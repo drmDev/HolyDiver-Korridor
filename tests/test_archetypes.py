@@ -11,7 +11,8 @@ import archetypes as A  # noqa: E402
 
 RUNES = ['rune_holybash', 'rune_destroyer', 'rune_strength', 'rune_portals', 'rune_shadow', 'rune_plague',
          'rune_pierce', 'rune_focus', 'rune_holycollapse', 'rune_aura', 'rune_lightning', 'rune_sidecannons',
-         'rune_holylaser', 'rune_echo', 'rune_onde', 'rune_silverbullet', 'rune_holyfervor', 'rune_holybullet']
+         'rune_holylaser', 'rune_echo', 'rune_onde', 'rune_silverbullet', 'rune_holyfervor', 'rune_holybullet',
+         'rune_burst']                     # Burst: in no build, the stock off-build rune
 
 
 class Cat:
@@ -63,20 +64,29 @@ class Ranking(unittest.TestCase):
 
     def test_committed_build_stacks_its_core(self):
         build = ['rune_holybash', 'gem_armor']
-        rows = self.rank(build, ctx(2, permanent=['rune_holybash']), {'rune_holybash': 30, 'rune_strength': 110})
+        rows = self.rank(build, ctx(2, permanent=['rune_holybash']), {'rune_holybash': 30, 'rune_burst': 110})
         self.assertEqual(rows[0]['id'], 'rune_holybash')
         self.assertIn('stacks your Holy build', rows[0]['why'])
         self.assertIn('off-build', rows[1]['why'])
+
+    def test_holy_bash_leads_the_holy_core_runes(self):
+        """In game (0.9009): a committed Holy build offered Holy Collapse and Holy Bash at the permanent pick was told
+        Holy Collapse: a tie at 97, settled by the game's offer order. Holy Bash comes first (boss damage too)."""
+        build = ['rune_holycollapse', 'gem_armor']
+        for c, nf in ((ctx(2, permanent=['rune_holycollapse']), True), (ctx(0), False)):
+            rows = self.rank(build, c, {'rune_holycollapse': 1, 'rune_holybullet': 1, 'rune_holybash': 1}, next_floor=nf)
+            self.assertEqual([r['id'] for r in rows],
+                             ['rune_holybash', 'rune_holycollapse', 'rune_holybullet'], nf)
 
     def test_holy_cooldown_engine_takes_holy_runes_over_a_flexible_pick(self):
         # in game (0.9001): a committed Holy cooldown engine was told Silver Bullet over Holy Fervor (+300% fire rate
         # while fervor is up, which the engine keeps up) because Holy Fervor counted as off-build
         build = ['rune_holycollapse', 'gem_armor']
         c = ctx(4, permanent=['rune_holycollapse'])
-        for holy in ('rune_holyfervor', 'rune_holybullet'):
+        for holy, why in (('rune_holyfervor', 'supports your Holy build'), ('rune_holybullet', 'stacks your Holy build')):
             rows = self.rank(build, c, {'rune_silverbullet': 4, holy: 22})
             self.assertEqual(rows[0]['id'], holy)
-            self.assertIn('supports your Holy build', rows[0]['why'])
+            self.assertIn(why, rows[0]['why'])          # Holy Bullet is a Holy core rune (Holy Shot)
 
     def test_extension_of_an_owned_rune_is_build_gear_whatever_leads(self):
         # in game (0.9001): Holy cooldown engine leading, Holy Bash owned (permanent): the Bash Gem (Holy Bash
@@ -94,7 +104,9 @@ class Ranking(unittest.TestCase):
 
     def test_an_item_that_multiplies_the_builds_gem_is_build_gear(self):
         """Eye of Saint Foy (priests drop 2 Holy gems) with Holy Bash stacking: Holy gems are the build's gems, so
-        the shop must not skip it for a reroll (seen in game: 'Reroll the shop' with the Eye on the shelf)."""
+        the shop must not skip it for a reroll (seen in game: 'Reroll the shop' with the Eye on the shelf). A paint is
+        not (in game 0.9009: 'Buy Grisaille Paint' to Holy): its gem buff is a pickup effect (Gray gems: a moment of
+        movement speed; Holy gems: 50 gold), never more of the gem's stat."""
         for iid, btype in (('trinket_priestsgive2gemsholy', 'priestsGive2Gems_Holy'),
                            ('trinket_priestsgive2gemsdamage', 'priestsGive2Gems_Damage'),
                            ('trinket_holygembuff', 'holyGemBuff')):
@@ -105,7 +117,7 @@ class Ranking(unittest.TestCase):
                             ['trinket_priestsgive2gemsholy', 'trinket_priestsgive2gemsdamage', 'trinket_holygembuff'])
         self.assertEqual(A.build_strategy(self.cat, build, ctx(1, permanent=build)).key, 'holy')
         self.assertIn('trinket_priestsgive2gemsholy', got)
-        self.assertIn('trinket_holygembuff', got)
+        self.assertNotIn('trinket_holygembuff', got)                     # a paint: pickup effect only
         self.assertNotIn('trinket_priestsgive2gemsdamage', got)          # damage gems are not this build's gems
 
     def test_portal_is_penalised_on_the_first_floor_only(self):
@@ -255,7 +267,7 @@ class ShortLabel(unittest.TestCase):
         self.assertEqual(cfg['archetypes']['elemental']['short'], 'Elemental')
 
     def test_other_labels(self):
-        self.assertEqual(self.short(self.HOLY, 'rune_strength'), 'Off-build')
+        self.assertEqual(self.short(self.HOLY, 'rune_burst'), 'Off-build')
         self.assertEqual(self.short(self.HOLY, 'rune_hystery'), 'Trap')
         self.assertEqual(self.short([], 'rune_onde', stage=0), 'No build')
         self.assertEqual(self.short(self.HOLY, 'gem_damage'), '')
@@ -342,6 +354,21 @@ class StatusBuild(unittest.TestCase):
                                                         {'type': 'healthMultiplier', 'amount': -20.0}])
         self.assertIsNone(self.value('trinket_glass')['value'])
 
+    def test_a_nail_is_not_gear_unless_the_build_lists_it(self):
+        """In game (0.9009): the shop said 'Buy Wooden Nail' to a Holy build: +100% regen multiplier is survival
+        gear, but it costs 10% max HP. A nail is gear only when the build names it in its trinkets (True Nail)."""
+        nail = dict(typeName='trinket', unlockable=False, rare=False, requirementName=None)
+        self.cat.items['trinket_wooden'] = dict(nail, id='trinket_wooden', bonuses=[
+            dict(type='regenMultiplier', amount=100), dict(type='healthMultiplier', amount=-10)])
+        self.cat.items['trinket_holycdmaxhp'] = dict(nail, id='trinket_holycdmaxhp', bonuses=[
+            dict(type='holyCooldown', amount=60), dict(type='healthMultiplier', amount=-30)])
+        self.cat.items['trinket_bile'] = dict(nail, id='trinket_bile', associatedRune='rune_onde', bonuses=[
+            dict(type='healthMultiplier', amount=-20)])
+        holy = (['rune_holybash', 'rune_onde'], ctx(2, permanent=['rune_holybash']))
+        self.assertIsNone(A.build_value(self.cat, *holy, 'trinket_wooden')['value'])
+        self.assertIsNone(A.build_value(self.cat, *holy, 'trinket_bile')['value'])        # owned rune's extension
+        self.assertEqual(A.build_value(self.cat, *holy, 'trinket_holycdmaxhp')['value'], A.config()['gear'])
+
     def test_a_holy_build_pays_nothing_for_weight(self):
         holy = ['rune_holybash']
         row = A.build_value(self.cat, holy, ctx(1, permanent=holy), 'rune_pierce')
@@ -407,7 +434,7 @@ class Goliath(unittest.TestCase):
         build = ['rune_holybash']
         c = ctx(2, permanent=build)
         self.assertGreaterEqual(A.build_value(self.cat, build, c, 'rune_giant')['value'], 55)
-        for other in ('rune_holybullet', 'rune_holyfervor', 'rune_pierce', 'rune_focus'):
+        for other in ('rune_holyfervor', 'rune_pierce', 'rune_focus'):   # Holy Bullet is core: it wins
             self.assertEqual(self.best(build, c, ['rune_giant', other])['id'], 'rune_giant', other)
 
     def test_a_holy_core_rune_beats_it_with_holy_runes(self):

@@ -80,7 +80,7 @@ class Flavor(unittest.TestCase):
     def test_every_line_fills(self):
         for kind, lines in DM.LINES.items():
             for i in range(len(lines)):
-                text = lines[i].format(rune='Holy Collapse', n=5, gem='Armor', name='Holy', what='holy gem', where='on the right')
+                text = lines[i].format(rune='Holy Collapse', alt='Plague', n=5, gem='Armor', name='Holy', what='holy gem', where='on the right')
                 self.assertNotIn('{', text)
                 self.assertLessEqual(len(text), 32, text)          # one line in the bubble
 

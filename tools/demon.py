@@ -2,7 +2,7 @@
 
 He only talks when there is something to act on. In combat that is just a key rune on the gate ahead (a core rune
 of a build, esp.key_rune) or a gate worth rerolling: no lane or side calls, no low-HP nagging (the HP ring shows
-it). In the catacombs: the shop, the gem handover, and news about the build (it leaned toward an archetype,
+it). After a boss: which permanent rune to take. In the catacombs: the shop, the gem handover, and news about the build (it leaned toward an archetype,
 committed to it, or got deeper since the last look). Otherwise he sits on the panel and says nothing.
 
 Every advice feature of the overlay says what it advises each frame with Voice.say(); Voice.pick() returns the most
@@ -23,7 +23,7 @@ from collections import namedtuple
 log = logging.getLogger('overlay')
 
 # source -> priority: survival first, then the decision in front of you, then news about the build
-PRIORITY = dict(danger=90, reroll=70, gate=60, gems=55, shop=50, treasure=45, leave=40, news=20)
+PRIORITY = dict(danger=90, reroll=70, pick=65, gate=60, gems=55, shop=50, treasure=45, leave=40, news=20)
 # treasure: under a buy or the gem handover, over 'leave the shop' (leaving would forget it)
 HOLD = 1.5                    # seconds a shown line stays unless something more urgent comes
 NEWS_SECONDS = 7.0            # how long build news is said after the build changed
@@ -33,11 +33,14 @@ Line = namedtuple('Line', 'source prio bubble head sub mood row')
 
 # his voice, by situation; {rune}, {n}, {gem}, {name} are filled in
 LINES = {
-    'gate': ("{rune}. Take.", "{rune}! Grab.", "{rune}. Feast."),
+    'gate': ("{rune}. Take.", "{rune}! Grab.", "{rune}. Get it."),
+    'pick': ("{rune}. Forever.", "{rune}. Keep it.", "Take {rune}. Mine."),
+    'pick_or': ("{rune} or {alt}.", "{rune}? {alt}? Pick.", "Pick: {rune}, {alt}."),
     'reroll': ("Reroll.", "Roll again.", "Burn a die."),
     'shop_buy': ("Buy it.", "Take it.", "Pay up."),
     'shop_buy_many': ("Buy all.", "Empty shelf.", "Take all."),
     'shop_buy_reroll': ("Buy. Reroll.", "Grab. Roll.", "Take. Roll."),
+    'shop_sell': ("Sell teeth. Buy it.", "Short? Sell gems. Buy.", "Sell trinkets. Then buy."),
     'shop_reroll': ("Roll for gear.", "Reroll. Gear.", "Hunt gear. Roll."),
     'shop_done': ("Done. Go.", "Leave.", "Go."),
     'shop_skip': ("No gear. Go.", "No build gear.", "Skip. No gear."),

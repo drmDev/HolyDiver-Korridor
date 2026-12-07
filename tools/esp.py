@@ -116,7 +116,6 @@ PLAQUE_TOP = 0.02                  # top edge of the top-centre plaque, share of
                                    # auto-slow / speed popup, rune gate reroll, shop, rune wall)
 WALL_LINE_SIZE = 16                 # the rune wall's one-line summary at the top edge (pt at 1080p)
 PLAQUE_SECOND = 0.17               # a second centre plaque under the shop plaque (gem handover, Turks deal)
-RUNE_PICK_LINE = 0.60              # 'Take <rune>' line: share of the height, open floor below the runes
 RUNE_PICK_RING = 62                # px at 1080p: ring radius around the recommended rune
 RING_DELAY = 10.0                  # seconds into a level before the player ring appears (the camera settles)
 RING_LIFT = 0.28                   # the player ring floats this high (25% of the ~1.1 m body)
@@ -154,6 +153,11 @@ UNIQUE_NAMES = {1: 'Key: door Rome → Lyon', 2: 'Key: door Clermont → Paris',
              10: 'Cup: +1 reroll at the start', 11: 'Bed: "the key is in a dream"', 12: 'Water way'}
 
 
+def item_id(g, cfg):
+    """The item id (suffix stripped) of an ItemConfig object in game memory."""
+    return C.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId')))
+
+
 def _num_list(g, ptr, idx):
     """element idx of an int[] / List<int> / float[] (damagePerStage-like fields)"""
     if not ptr:
@@ -165,10 +169,8 @@ def _num_list(g, ptr, idx):
     data, n = g.array(ptr)
     if not n:
         return 0
-    v = g.i32(data + 4 * min(idx, n - 1))
-    if cls.startswith('Single'):
-        v = g.f32(data + 4 * min(idx, n - 1))
-    return v
+    at = data + 4 * min(idx, n - 1)
+    return g.f32(at) if cls.startswith('Single') else g.i32(at)
 
 
 KEY_RUNE_FIT = 0.45                 # archetypes.fit of a core rune (0.48-1.0); support / flexible runes stay below
@@ -382,65 +384,60 @@ class Scene:
         return dict(t=now, cam=cw, fov=fov, player=ppos, enemies=enemies, gates=gates, hazards=hazards,
                     bl_stacks=bl_stacks if 0 <= bl_stacks < 50 else 0)
 
-
-# ------------------------------------------------------------------------------------------------ planning
-def _scene_read_hazards(self, pz):
-    """Fire on the floor (DamageZone), telegraphed arrows (FX_ArcherArrow) and instant attacks (FX_InstantAttack)
-    from R.fx.activeFXs. Returns hazards in world coordinates (zone / strike boxes, drawn by hazard_shapes)."""
-    g, nat = self.g, self.nat
-    out = []
-    try:
-        fx = g.q(g.static('R', 'fx')) if g.klass('R') else 0
-        if not fx:
-            return out
-        if 'FXManager' not in g.klasses:
-            g.learn(fx)
-        stage = self.stage
-        for f in g.list_ptrs(g.ptr(fx, 'FXManager', 'activeFXs')):
-            if not f or not g.q(f + 0x10):
-                continue
-            cls = self.fxcls.get(f) or g.learn(f) or ''
-            self.fxcls[f] = cls
-            if cls not in ('DamageZone', 'FX_ArcherArrow', 'FX_InstantAttack'):
-                continue
-            pos = nat.position(f)
-            if not pos:
-                continue
-            if cls == 'DamageZone':
-                # DamageZone.InRange: |dx| < actualSize and (unless checkOnlyWidth) |dz| < actualSize
-                half = g.num(f, cls, 'actualSize', 'f') or g.num(f, cls, 'size', 'f') or 0.75
-                half = half if 0.1 < half < 20 else 0.75
-                lane = g.bytes(f + g.fields(cls)['checkOnlyWidth'][0], 1) == b'\x01'
-                hole = g.bytes(f + g.fields(cls)['blackhole'][0], 1) == b'\x01'
-                dps = _num_list(g, g.ptr(f, cls, 'damagePerSecondPerStage'), stage) or (0 if hole else 100)
-                tele = (g.num(f, cls, 'telegraphDuration', 'f') or 0) - (g.num(f, cls, 't', 'f') or 0)
-                out.append(dict(kind='zone', x0=pos[0] - half, x1=pos[0] + half,
-                                z0=pz - 2 if lane else pos[2] - half, z1=pz + 40 if lane else pos[2] + half,
-                                dps=dps if not hole else 100, start=max(0.0, tele),
-                                label='black hole' if hole else ('fire along the lane' if lane else 'fire'),
-                                pos=pos, r=half))
-            elif cls == 'FX_ArcherArrow':
-                at = (g.num(f, cls, 'strikeTime', 'f') or 0) - (g.num(f, cls, 't', 'f') or 0)
-                rng = g.num(f, cls, 'strikeRange', 'f') or 0.8
-                if at >= 0:
-                    out.append(dict(kind='strike', x0=pos[0] - rng, x1=pos[0] + rng, z0=pz - 1, z1=pz + 1, at=at,
-                                    damage=_num_list(g, g.ptr(f, cls, 'damagePerStage'), stage) or 100,
-                                    label='arrow', pos=pos, r=rng))
-            else:
-                at = (g.num(f, cls, 'telegraphDuration', 'f') or 0) - (g.num(f, cls, 't', 'f') or 0)
-                size = g.num(f, cls, 'size', 'f') or 1.0
-                length = g.num(f, cls, 'length', 'f') or 2.0
-                if at >= 0:
-                    out.append(dict(kind='strike', x0=pos[0] - size / 2, x1=pos[0] + size / 2, z0=pos[2] - length / 2,
-                                    z1=pos[2] + length / 2, at=at,
-                                    damage=_num_list(g, g.ptr(f, cls, 'damagePerStage'), stage) or 100,
-                                    label='strike', pos=pos, r=size / 2))
-    except Exception:
-        log_once('floor hazards (fire, arrows, strikes)')
-    return out
-
-
-Scene.read_hazards = _scene_read_hazards
+    def read_hazards(self, pz):
+        """Fire on the floor (DamageZone), telegraphed arrows (FX_ArcherArrow) and instant attacks (FX_InstantAttack)
+        from R.fx.activeFXs. Returns hazards in world coordinates (zone / strike boxes, drawn by hazard_shapes)."""
+        g, nat = self.g, self.nat
+        out = []
+        try:
+            fx = g.q(g.static('R', 'fx')) if g.klass('R') else 0
+            if not fx:
+                return out
+            if 'FXManager' not in g.klasses:
+                g.learn(fx)
+            stage = self.stage
+            for f in g.list_ptrs(g.ptr(fx, 'FXManager', 'activeFXs')):
+                if not f or not g.q(f + 0x10):
+                    continue
+                cls = self.fxcls.get(f) or g.learn(f) or ''
+                self.fxcls[f] = cls
+                if cls not in ('DamageZone', 'FX_ArcherArrow', 'FX_InstantAttack'):
+                    continue
+                pos = nat.position(f)
+                if not pos:
+                    continue
+                if cls == 'DamageZone':
+                    # DamageZone.InRange: |dx| < actualSize and (unless checkOnlyWidth) |dz| < actualSize
+                    half = g.num(f, cls, 'actualSize', 'f') or g.num(f, cls, 'size', 'f') or 0.75
+                    half = half if 0.1 < half < 20 else 0.75
+                    lane = g.bytes(f + g.fields(cls)['checkOnlyWidth'][0], 1) == b'\x01'
+                    hole = g.bytes(f + g.fields(cls)['blackhole'][0], 1) == b'\x01'
+                    dps = _num_list(g, g.ptr(f, cls, 'damagePerSecondPerStage'), stage) or (0 if hole else 100)
+                    tele = (g.num(f, cls, 'telegraphDuration', 'f') or 0) - (g.num(f, cls, 't', 'f') or 0)
+                    out.append(dict(kind='zone', x0=pos[0] - half, x1=pos[0] + half,
+                                    z0=pz - 2 if lane else pos[2] - half, z1=pz + 40 if lane else pos[2] + half,
+                                    dps=dps if not hole else 100, start=max(0.0, tele),
+                                    label='black hole' if hole else ('fire along the lane' if lane else 'fire'),
+                                    pos=pos, r=half))
+                elif cls == 'FX_ArcherArrow':
+                    at = (g.num(f, cls, 'strikeTime', 'f') or 0) - (g.num(f, cls, 't', 'f') or 0)
+                    rng = g.num(f, cls, 'strikeRange', 'f') or 0.8
+                    if at >= 0:
+                        out.append(dict(kind='strike', x0=pos[0] - rng, x1=pos[0] + rng, z0=pz - 1, z1=pz + 1, at=at,
+                                        damage=_num_list(g, g.ptr(f, cls, 'damagePerStage'), stage) or 100,
+                                        label='arrow', pos=pos, r=rng))
+                else:
+                    at = (g.num(f, cls, 'telegraphDuration', 'f') or 0) - (g.num(f, cls, 't', 'f') or 0)
+                    size = g.num(f, cls, 'size', 'f') or 1.0
+                    length = g.num(f, cls, 'length', 'f') or 2.0
+                    if at >= 0:
+                        out.append(dict(kind='strike', x0=pos[0] - size / 2, x1=pos[0] + size / 2, z0=pos[2] - length / 2,
+                                        z1=pos[2] + length / 2, at=at,
+                                        damage=_num_list(g, g.ptr(f, cls, 'damagePerStage'), stage) or 100,
+                                        label='strike', pos=pos, r=size / 2))
+        except Exception:
+            log_once('floor hazards (fire, arrows, strikes)')
+        return out
 
 
 # ------------------------------------------------------------------------------------------------ overlay
@@ -465,6 +462,11 @@ class Esp:
 
     def opt(self, name):
         return self.opts.get(name, DEFAULT_OPTS.get(name, True))
+
+    def mod(self):
+        """What the mod reports for the overlay (build_helper.TestKeys.overlay_info), or None without the mod."""
+        info = getattr(self, 'mod_info', None)
+        return info() if callable(info) else None
 
     def encounter(self, name, settle=0.0):
         """The Encounter (plan-once advice) for one kind of encounter, created on first use."""
@@ -546,8 +548,7 @@ class Esp:
             self._level_since = None                 # the next level starts its own clock
             shapes = self.catacombs_shapes(ids, ctx, r[2], r[3])
             try:                                     # 'Speed back to x2' after the boss (win screen, rune pick)
-                shapes += self.speed_plaques(self.mod_info() if callable(getattr(self, 'mod_info', None)) else None,
-                                            r[2], r[3])
+                shapes += self.speed_plaques(self.mod(), r[2], r[3])
             except Exception:
                 log_once('speed banner')
             self.ov.show(bool(shapes))
@@ -586,8 +587,7 @@ class Esp:
             except Exception:
                 log_once('info panel')
         try:
-            shapes += self.speed_plaques(self.mod_info() if callable(getattr(self, 'mod_info', None)) else None,
-                                        r[2], r[3])
+            shapes += self.speed_plaques(self.mod(), r[2], r[3])
         except Exception:
             log_once('speed banner')
         self.ov.draw(shapes)
@@ -596,8 +596,8 @@ class Esp:
         """What the info panel says, by importance: the build (archetypes.describe: state, name, rows of runes to
         seek and risks), then a small status line (Rosaries, game speed) and the keys. No
         difficulty: it does not change a decision during a run."""
-        mod = self.mod_info() if callable(getattr(self, 'mod_info', None)) else None
-        m = dict(build=None, status=[], speed=None, off=None)       # keys: README (F7 / F5 / End)
+        mod = self.mod()
+        m = dict(build=None, status=[], speed=None, off=None, keys=bool(mod))   # keys: the F4 and + / - hints
         try:
             m['build'] = self.memo('panel_build', self.build_key(ids, ctx), lambda: A.describe(self.cat, ids, ctx))
         except Exception:
@@ -707,9 +707,9 @@ class Esp:
         Unga bunga: an iron plaque you read at a glance. The build name is the heading (display face; gold
         committed, amber leaning with a '?', parchment open) with the Rosary count at its right end; under it, on one
         line in amber, what to find more of or less of, each with a triangle for its direction: green up for more
-        ('▲ Holy'), red down for less; at that line's right end, under the Rosaries, the build's weight: a kettlebell
-        with a red down triangle (keep weight low) or a green up one (heavy is fine), none when the build has no
-        stance or is open. No rune names here: the runes are on the gate and the wall. Icons were tried: the game's rune and gem pictures did not say what they
+        ('▲ Holy'), red down for less; the build's weight is the last word of that line, text like the stats
+        ('▲ Fire Rate  ▼ Weight': keep weight low; green up: heavy is fine), none when the build has no stance or is
+        open. No rune names here: the runes are on the gate and the wall. Icons were tried: the game's rune and gem pictures did not say what they
         were. The game speed sits big in its own slot at the right end, lit while a change is announced. The
         version, tiny, under the slot. The demon perches on the top edge and talks in his bubble; the plaque itself
         has no sentences."""
@@ -753,6 +753,8 @@ class Esp:
         slot_w = 62 * k                                     # the speed slot
         num = int(17 * k)                                   # the Rosary count
         ricon = int(22 * k)
+        hint_size = max(9, int(11 * k))                     # the key hints: F4 by the Rosaries, + - in the slot (9 pt
+                                                            # at least: smaller read as specks at 720p)
         foot = 13 * k                                       # under the row: the version line
 
         name = ''
@@ -761,21 +763,22 @@ class Esp:
             name = 'Open' if b['state'] == 'open' else b['name'] + ('?' if b['state'] == 'leaning' else '')
             col = {'committed': P_GOLD, 'leaning': P_AMBER}.get(b['state'], P_PARCH)
         stats = list(b.get('stats') or ()) if b else []      # the panel: the build's name, then what to find more/less of
-        weight = b.get('weight') if b and b['state'] != 'open' else None     # 'light' / 'heavy': the kettlebell
+        weight = b.get('weight') if b and b['state'] != 'open' else None     # 'light' / 'heavy': the last stat word
         rosary = None
         if m['status']:
             text, rcol = m['status'][0]
             count, rest = (text.split(' · ', 1) + [''])[:2]      # '0 · F4 +3': the key that adds 3
             rest = rest.split(' ')[0]                            # 'F4'
-            rosary = (count, rest, rcol, text_w(count, num, False) + 3 * k + ricon
-                      + (4 * k + text_w(rest, int(11 * k), False) if rest else 0))
+            # the key that adds Rosaries, always there with the mod: small and dim, red with none left
+            hint, hcol = (rest, rcol) if rest else ('F4', P_LABEL) if m.get('keys') else ('', rcol)
+            rosary = (count, hint, rcol, hcol, text_w(count, num, False) + 3 * k + ricon
+                      + (4 * k + text_w(hint, hint_size, False) if hint else 0))
 
         room = min(right - x0 - 2 * pad - slot_w - 12 * k, PANEL_TEXT_W * k)    # the widest the left part may get
         arrow = ws * 0.8                                     # a stat's direction triangle (side, px): big enough to read
         arrow_gap = 6 * k                                    # triangle to its word
         stat_gap = 20 * k                                    # between stats
-        wicon = int(20 * k)                                  # the kettlebell
-        weight_w = (arrow + 3 * k + wicon) if weight else 0  # its triangle, then the kettlebell
+        weight_word = {'light': '−Weight', 'heavy': 'Weight'}.get(weight)     # down: keep it low; up: carry it
 
         def stat_parts(word):
             """'−Weight' -> ('Weight', False): the stat's name and whether to go up (False: go down, less)."""
@@ -787,10 +790,17 @@ class Esp:
 
         def fit(items):
             """The first stats that fit the room: the rest are dropped from the end."""
-            while len(items) > 1 and row_w(items) > room - (weight_w + stat_gap if weight_w else 0):
+            while len(items) > 1 and row_w(items) > room:
                 items = items[:-1]
             return items
-        lines = [fit(stats)] if stats or weight else []
+        # the weight word always shows: the stats make room for it (dropped from the end), then it goes last
+        if weight_word:
+            stat_line = fit(stats + [weight_word]) if stats else [weight_word]
+            if weight_word not in stat_line:
+                stat_line = stat_line[:-1] + [weight_word]
+        else:
+            stat_line = fit(stats)
+        lines = [stat_line] if stat_line else []
         left_w = room                           # one width whatever the content: the plate never changes shape
         x1 = round(x0 + pad + left_w + 12 * k + slot_w + pad)
         y0 = round(h * PANEL_TOP)
@@ -803,13 +813,13 @@ class Esp:
         if name:
             out.append(('textp', xt, cy, name, col, hs, 'display'))
         if rosary:                                          # '3' then the rosary, at the heading's right end
-            count, rest, rcol, rw = rosary
+            count, hint, rcol, hcol, rw = rosary
             rx = slot[0] - 10 * k - rw
             out.append(('textp', rx, cy, count, rcol, num))
             ix = rx + text_w(count, num, False) + 3 * k
             out.append(('image', ix, cy, 'icon_rosary', ricon, 'w'))    # gold: the game's brown one vanishes on iron
-            if rest:
-                out.append(('textp', ix + ricon + 4 * k, cy, rest, rcol, int(11 * k)))
+            if hint:
+                out.append(('textp', ix + ricon + 4 * k, cy, hint, hcol, hint_size))
 
         half = arrow / 2
 
@@ -829,23 +839,22 @@ class Esp:
                 tx = x + arrow + arrow_gap
                 out.append(('textp', tx, ly, name_, P_AMBER, ws, 'serif'))
                 x = tx + text_w(name_, ws, True) + stat_gap
-            if weight:                                      # right end, under the Rosaries: triangle, kettlebell
-                wx = slot[0] - 10 * k - weight_w
-                out.append(triangle(wx + half, ly, weight == 'heavy'))
-                out.append(('image', wx + arrow + 3 * k, ly, 'icon_weight', wicon, 'w'))
             y += line_h
 
-        # ---- the speed slot: the number big, lit (cyan) when it is not 1x; its chevrons on top
+        # ---- the speed slot: the number big, lit (cyan) when it is not 1x; its chevrons on top; the keys under it
+        #      ('+  −', small, label colour) unless the boss auto-slow shows the speed that comes back there
         if m['speed']:
             value, scol = m['speed']
             cur, after = (value.split(' → ') + [''])[:2]
             sx = (slot[0] + slot[2]) / 2
             out.append(('image', sx, slot[1] + 9 * k, 'icon_speed', int(14 * k), 'center'))
             big = int((26 if len(cur) <= 3 else 20 if len(cur) <= 4 else 16) * k)
-            mid = (slot[1] + slot[3]) / 2 + (4 if not after else 1) * k
+            mid = (slot[1] + slot[3]) / 2 + 1 * k
             out.append(('textp', sx, mid, cur, scol if scol != P_PARCH else P_DIM, big, None, 'center'))
             if after:                                       # the boss auto-slow: the speed that comes back
                 out.append(('textp', sx, slot[3] - 8 * k, '→' + after, P_PARCH, int(11 * k), None, 'center'))
+            else:
+                out.append(('textp', sx, slot[3] - 7 * k, '+  −', P_LABEL, hint_size, None, 'center'))
             if self.speed_flash(now):
                 out.append(('poly', [slot[0], slot[1], slot[2], slot[1], slot[2], slot[3], slot[0], slot[3]], '',
                             P_CYAN, max(1, int(2 * k)), ''))
@@ -956,12 +965,12 @@ class Esp:
         gate = ahead[0]
         key = (gate['left'], gate['right'], tuple(sorted(Counter(ids).items())), ctx['stage'], ctx.get('permanent'))
         if key not in self.gate_cache:
-            self.gate_cache = {key: AD.gate_choice(self.cat, ids, ctx, [gate['left'], gate['right']])}
+            rows = AD.gate_choice(self.cat, ids, ctx, [gate['left'], gate['right']])
+            self.gate_cache = {key: rows}
             log.info('gate: %s', '; '.join('%s %.1f%s' % (
                 r.get('name') or r['id'], r['value'] if r.get('value') is not None else float('nan'),
-                ' (%s)' % r['why'] if r.get('why') else '') for r in self.gate_cache[key])
-                     + ('; either is fine: %s' % self.gate_cache[key][0]['either']
-                        if self.gate_cache[key] and self.gate_cache[key][0].get('either') else ''))
+                ' (%s)' % r['why'] if r.get('why') else '') for r in rows)
+                     + ('; either is fine: %s' % rows[0]['either'] if rows and rows[0].get('either') else ''))
         rows = self.gate_cache[key]
         self.gate_reroll = self.reroll_advice(gate, ids, ctx, key)
         return gate, rows
@@ -1078,14 +1087,6 @@ class Esp:
         """Outline rectangle through two projected corners (any order)."""
         return ('rect', min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]), col, width)
 
-    def zone(self, P, x0, x1, z0, z1, col, fill=True):
-        """A floor area as a polygon: translucent fill (stipple) or outline only."""
-        pts = [P((x0, 0, z0)), P((x1, 0, z0)), P((x1, 0, z1)), P((x0, 0, z1))]
-        if not all(pts):
-            return []
-        flat = [c for p_ in pts for c in p_]
-        return [('poly', flat, col if fill else '', col, 4 if fill else 3, 'gray25' if fill else '')]
-
     @staticmethod
     def polyline(pts, col, width):
         """One 'path' shape through the projected points (None = behind the camera, skipped)."""
@@ -1161,12 +1162,10 @@ class Esp:
         P = self.projector(fr, w, h)
         if not rows[0].get('pick', rows[0].get('value') is not None):
             return self.either_shapes(fr, gate, rows[0], P)
-        x = -1.75 if rows[0]['id'] == gate['left'] else 1.75
-        p = P((x, GATE_HEIGHT, gate['pos'][2]))
-        if not p:
+        spot = self.gate_spot(P, gate, -1.75 if rows[0]['id'] == gate['left'] else 1.75)
+        if not spot:
             return []
-        px_, py_ = self.smoothed('gate', (gate['left'], gate['right'], gate.get('seg')), p)
-        py_ -= GATE_TEXT_LIFT
+        px_, py_ = spot
         out = [('badge', px_, py_, 11, GREEN, '✔')]
         label = rows[0].get('short') or rows[0].get('why', '').split('. Next:')[0]     # a few words; why goes to the log
         if label and not self.reroll_on(fr, gate):       # the reroll plaque says it when it shows
@@ -1184,12 +1183,19 @@ class Esp:
         Nothing while the reroll plaque says to reroll (it is the only reroll hint)."""
         if self.reroll_on(fr, gate):
             return []
-        p = P((0.0, GATE_HEIGHT, gate['pos'][2]))
-        if not p:
+        spot = self.gate_spot(P, gate, 0.0)
+        if not spot:
             return []
+        return [('plaque', spot[0], spot[1] - 20, [('Either', P_PARCH, GATE_WORD_SIZE, True)])]   # a small house-style tag
+
+    def gate_spot(self, P, gate, x):
+        """Screen point for a gate mark at world x (a half's centre, or 0 for the middle): GATE_HEIGHT above the
+        floor, smoothed per gate and lifted GATE_TEXT_LIFT px. None when it is behind the camera."""
+        p = P((x, GATE_HEIGHT, gate['pos'][2]))
+        if not p:
+            return None
         px_, py_ = self.smoothed('gate', (gate['left'], gate['right'], gate.get('seg')), p)
-        py_ -= GATE_TEXT_LIFT
-        return [('plaque', px_, py_ - 20, [('Either', P_PARCH, GATE_WORD_SIZE, True)])]   # a small house-style tag
+        return px_, py_ - GATE_TEXT_LIFT
 
     @staticmethod
     def warning_sign(cx, cy, r, col):
@@ -1406,32 +1412,51 @@ class Esp:
         """The recommended permanent rune (rows from archetypes.rank_runes, best first). Which rune matters most:
         a gold sigil ring around it (bronze and gold rings, four diamond studs) with its name on a plaque above,
         and one framed plaque in the open floor between the runes and the player (the runes float in the upper
-        half, the player stands low): a large gold 'Take <rune>' and the build in a word ('Holy').
-         Nothing is drawn over the other runes. The plaque shows even when the rune's position is
-        unknown, so the advice is never lost. Each new recommendation is logged once."""
+        half, the player stands low). What to take, the demon says in his bubble ('Holy Bullet. Forever.'): no plaque
+        in the middle of the screen. When another build's core rune is about as good (advice.pick_alternative: early
+        in an open run), both are ringed and he names both ('Holy Bullet or Plague.').
+         Nothing is drawn over the other runes. He says it even when the rune's position is unknown, so the advice
+        is never lost. Each new recommendation is logged once."""
         best = next((r for r in rows if r.get('value') is not None), None)
         if not best:
             return []
+        alt = AD.pick_alternative(rows)
+        picks = [best] + ([alt] if alt else [])
         k = scale(h)
-        why = best.get('short') or ''                      # one word: the build ('Holy'); the full reason is logged
-        out = [('plaque', w / 2, h * RUNE_PICK_LINE - 40 * k,
-                [('Take %s' % best['name'], P_GOLD, int(30 * k), True), (why, P_PARCH, int(15 * k), True)])]
-        p = spots.get(best['id'])
-        if p:
-            r = RUNE_PICK_RING * k
-            out += [('circle', p[0], p[1], r, O.INK, int(10 * k)), ('circle', p[0], p[1], r, P_BRONZE, int(6 * k)),
-                    ('circle', p[0], p[1], r, P_GOLD, max(2, int(2 * k))),
-                    ('circle', p[0], p[1], r - 9 * k, P_BRONZE, 1)]
-            for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):            # studs: a sigil, not a target reticle
-                sx, sy = p[0] + dx * r, p[1] + dy * r
-                out += [('poly', O.diamond(sx, sy, 11 * k), O.INK, '', 0, ''),
-                        ('poly', O.diamond(sx, sy, 8 * k), P_GOLD, P_BRONZE, 1, '')]
-            out.append(('text', p[0], p[1] - r - 30 * k, best['name'], P_GOLD, int(18 * k)))
-        key = (tuple(r['id'] for r in rows), best['id'])
+        why = ' or '.join(r.get('short') or '' for r in picks) if alt else best.get('short') or ''   # the build(s) in
+        if alt:                                                                                        # a word: 'Holy'
+            bubble = DM.flavor('pick_or', '%s|%s' % (best['id'], alt['id']), rune=best['name'], alt=alt['name'])
+        else:
+            bubble = DM.flavor('pick', best['id'], rune=best['name'])
+        self.voice_of().say('pick', bubble, 'Take ' + ' or '.join(r['name'] for r in picks), why)
+        out = []
+        marked = []
+        for pick in picks:
+            p = spots.get(pick['id'])
+            if p:
+                out += self.rune_pick_ring(p, pick['name'], k)
+            marked.append('%s at %.0f,%.0f' % (pick['name'], p[0], p[1]) if p else '%s: position unknown' % pick['name'])
+        key = (tuple(r['id'] for r in rows), best['id'], alt and alt['id'])
         if getattr(self, '_rune_pick_logged', None) != key:
             self._rune_pick_logged = key
-            log.info('rune pick: take %s (%s); offered %s; marked on screen: %s', best['name'], best.get('why'),
-                     ', '.join(r['name'] for r in rows), 'at %.0f,%.0f' % p if p else 'no, position unknown')
+            log.info('rune pick: take %s (%s)%s; offered %s; marked on screen: %s', best['name'], best.get('why'),
+                     '; or %s (%s, %.0f vs %.0f)' % (alt['name'], alt.get('why'), alt['value'], best['value'])
+                     if alt else '', ', '.join(r['name'] for r in rows), '; '.join(marked))
+        return out
+
+    @staticmethod
+    def rune_pick_ring(p, name, k):
+        """The gold sigil ring around a recommended permanent rune (bronze and gold rings, four diamond studs) and
+        its name above it."""
+        r = RUNE_PICK_RING * k
+        out = [('circle', p[0], p[1], r, O.INK, int(10 * k)), ('circle', p[0], p[1], r, P_BRONZE, int(6 * k)),
+               ('circle', p[0], p[1], r, P_GOLD, max(2, int(2 * k))),
+               ('circle', p[0], p[1], r - 9 * k, P_BRONZE, 1)]
+        for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):            # studs: a sigil, not a target reticle
+            sx, sy = p[0] + dx * r, p[1] + dy * r
+            out += [('poly', O.diamond(sx, sy, 11 * k), O.INK, '', 0, ''),
+                    ('poly', O.diamond(sx, sy, 8 * k), P_GOLD, P_BRONZE, 1, '')]
+        out.append(('text', p[0], p[1] - r - 30 * k, name, P_GOLD, int(18 * k)))
         return out
 
     def cheapest_gem(self, ids, ctx, left):
@@ -1462,7 +1487,7 @@ class Esp:
         name = C.title(self.cat.name(iid))
         try:
             unlocked, banned, _ = self.rune_pool_state()
-            favor_min = dict({'favor_min': 20}, **(A.config().get('wall') or {}))['favor_min']
+            favor_min = AD.wall_config()['favor_min']
             adv, base = AD.ban_advice(self.cat, ids, ctx, unlocked, banned, candidates=[iid])
             value = (AD.rune_plan(self.cat, ids, ctx, pool=[iid])[0]['value'] or 0)
             gain = adv[0]['ban_gain'] if adv else 0.0
@@ -1474,6 +1499,11 @@ class Esp:
             log_once('rune advice')
         return '%s %s' % (RUNE_ACTION['leave'][0], name), DIM
 
+    def save_file(self):
+        """The game's SaveFile object (static Data.saveFile), 0 when there is none yet."""
+        g = self.lv.g
+        return g.q(g.static('Data', 'saveFile'))
+
     def rune_pool_state(self):
         """(unlocked, banned, favored item ids) from the save: what decides the rune pool on gates. Read at most
         once a second (the overlay asks every frame and every id is a string read from game memory)."""
@@ -1481,7 +1511,7 @@ class Esp:
 
     def read_rune_pool_state(self):
         g = self.lv.g
-        sf = g.q(g.static('Data', 'saveFile'))
+        sf = self.save_file()
         unlocked = g.list_str(g.ptr(sf, 'SaveFile', 'unlockedItems')) if sf else []
         gs = g.ptr(sf, 'SaveFile', 'currentGameSave') if sf else 0
 
@@ -1503,7 +1533,7 @@ class Esp:
                 if d:
                     dcls = g.learn(d) or 'ShopOfferingDisplay'
                     cfg = g.ptr(d, dcls, 'currentItem')
-                    iid = C.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId'))) if cfg else None
+                    iid = item_id(g, cfg) if cfg else None
                     rows.append((iid, self.cat.items.get(iid, {}).get('typeName'), iid in ids))
             base = getattr(self, '_gem_base', None) or {}
             gems_total = sum(1 for i in ids if C.item_kind(self.cat, i) == 'gem')
@@ -1531,7 +1561,7 @@ class Esp:
         try:
             cfg = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopConfig')
             g.learn(cfg)
-            raw = [C.norm_id(g.mstr(g.ptr(c, 'ItemConfig', 'ItemId'))) for c in
+            raw = [item_id(g, c) for c in
                    g.list_ptrs(g.ptr(cfg, 'ShopConfig', 'offeredItems')) if c and (g.learn(c) or True)]
             val = ([i for i in raw if i in self.cat.items], max(1, g.num(cfg, 'ShopConfig', 'offeringAmount') or 3))
         except Exception:
@@ -1611,7 +1641,7 @@ class Esp:
             if not cfg:
                 continue
             g.learn(cfg)
-            iid = C.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId')))
+            iid = item_id(g, cfg)
             if iid and iid in self.cat.items:
                 pages.append(iid)
         # verdicts planned once for this seller's pages (Encounter): paying gold or acting on a page changes nothing
@@ -1646,7 +1676,7 @@ class Esp:
             cfg = g.ptr(d, dcls, 'currentItem')
             if cfg:
                 g.learn(cfg)
-                iid = C.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId')))
+                iid = item_id(g, cfg)
                 if iid:
                     items.append((d, iid))
         return items
@@ -1714,7 +1744,8 @@ class Esp:
         runes = {i: self.rune_verdict(i, ids, ctx) for _, i in items
                  if C.item_kind(self.cat, i) == 'rune' and self.opt('runes')}
         log.info('shop: plan for this shelf (%s): %s%s%s', ', '.join(seen) or 'empty',
-                 'buy ' + ', '.join(i for i, _ in buys) if buys else 'buy nothing',
+                 'buy ' + ', '.join(r['id'] + (' (short: sell first)' if r.get('sell') else '') for r in rr['buys'])
+                 if buys else 'buy nothing',
                  ', then reroll' if rr and rr['reroll'] else '',
                  '; runes: ' + ', '.join(t for t, _ in runes.values()) if runes else '')
         return rr, buys, runes
@@ -1737,6 +1768,8 @@ class Esp:
         k = scale(h)
         name = ', '.join(C.title(self.cat.name(i)) + (where or '') for i, where, _ in todo)
         build = next((b for _, _, b in todo if b), None)
+        left = {i for i, _, _ in todo}
+        short = any(r.get('sell') and r['id'] in left for r in (rr or {}).get('buys', ()))   # bought on credit
         lines = []
         if rr and rr['reroll']:
             lines.append(('Buy %s, Reroll' % name if todo else '↻ Reroll', P_GOLD, 24))     # nothing under it
@@ -1746,7 +1779,11 @@ class Esp:
             lines.append(('✔ Done', P_GREEN, 20))
         else:
             lines.append(('✖ Skip', P_RED, 20))
-        kind = ('shop_buy_reroll' if todo else 'shop_reroll') if rr and rr['reroll'] else             ('shop_buy' if len(todo) == 1 else 'shop_buy_many') if todo else 'shop_done' if planned else 'shop_skip'
+        if todo and short:                           # the purse is short: what to sell is the player's choice
+            lines.append(('Sell teeth and gems first', P_PARCH, 15))
+        kind = (('shop_buy_reroll' if todo else 'shop_reroll') if rr and rr['reroll'] else
+                'shop_sell' if short else
+                ('shop_buy' if len(todo) == 1 else 'shop_buy_many') if todo else 'shop_done' if planned else 'shop_skip')
         self.voice_of().say('shop', DM.flavor(kind, name), lines[0][0], lines[1][0] if len(lines) > 1 else '',
                             prio=DM.PRIORITY['leave'] if kind in ('shop_done', 'shop_skip') else None)
         return [('plaque', w / 2, h * PLAQUE_TOP, [(t, c, max(8, int(s * k)), True) for t, c, s in lines])]
@@ -1784,7 +1821,7 @@ class Esp:
             if not cfg:
                 continue
             g.learn(cfg)
-            iid = C.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId')))
+            iid = item_id(g, cfg)
             if iid in self.cat.items:
                 offers.append(iid)
         deal = AD.turks_deal(self.cat, ids, ctx, offers, gem, need)
@@ -1812,7 +1849,7 @@ class Esp:
             cfg = g.ptr(p, pc, 'currentConfig') if pc else 0
             if cfg:
                 g.learn(cfg)
-                iid = C.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId')))
+                iid = item_id(g, cfg)
                 if iid:
                     found.append((p, iid))
         if not found:
@@ -1858,7 +1895,7 @@ class Esp:
         'leave' the rest. Logged with the numbers behind it."""
         if not pool:
             return {}
-        cfg = dict({'max_favor': 2, 'favor_min': 20}, **(A.config().get('wall') or {}))
+        cfg = AD.wall_config()
         adv, _ = AD.ban_advice(self.cat, ids, ctx, unlocked, banned, candidates=pool)
         adv = {r['id']: r for r in adv}
         rows = {r['id']: r for r in AD.rune_plan(self.cat, ids, ctx, pool=pool)}
@@ -2007,7 +2044,7 @@ class Esp:
     def unlocked_trivia(self):
         """Trivia ids already in the player's book (SaveFile.unlockedTrivia: kept across runs)."""
         g = self.lv.g
-        sf = g.q(g.static('Data', 'saveFile'))
+        sf = self.save_file()
         return set(g.list_str(g.ptr(sf, 'SaveFile', 'unlockedTrivia')) or []) if sf else set()
 
     def secret_label(self, cls, obj):
@@ -2063,7 +2100,7 @@ class Esp:
         if now - getattr(self, '_td_t', 0) > 2 or sig != getattr(self, '_td_sig', None):
             self._td_sig = sig
             g = self.lv.g
-            sf = g.q(g.static('Data', 'saveFile'))
+            sf = self.save_file()
             gs = g.ptr(sf, 'SaveFile', 'currentGameSave') if sf else 0
             out = {}
             for p in g.list_ptrs(g.ptr(gs, 'GameSave', 'treasureSpotData')) if gs else []:
@@ -2077,7 +2114,7 @@ class Esp:
         secret object asks every frame)."""
         def read():
             g = self.lv.g
-            sf = g.q(g.static('Data', 'saveFile'))
+            sf = self.save_file()
             return set(g.list_i32(g.ptr(sf, 'SaveFile', field))) if sf else set()
         return self.memo('save_ints_' + field, (int(time.time()), self.pickup_sig()), read)
 
@@ -2111,12 +2148,9 @@ class Esp:
         g = self.lv.g
         # the game camera is reachable directly (no heap scan needed): CameraMovement.camera
         cm = self.lv.singleton('CameraMovement')
-        c = g.ptr(cm, 'CameraMovement', 'camera') if cm else 0
-        n = g.q(c + 0x10) if c else 0
-        if n and 10 < g.f32(n + CAM_FOV_OFF) < 120:
-            return c
-        for c in getattr(self, 'cameras', []):
-            n = g.q(c + 0x10)
+        direct = g.ptr(cm, 'CameraMovement', 'camera') if cm else 0
+        for c in [direct] + list(getattr(self, 'cameras', [])):   # then the heap scan's cameras (scan_secrets)
+            n = g.q(c + 0x10) if c else 0
             if n and 10 < g.f32(n + CAM_FOV_OFF) < 120:
                 return c
         return None

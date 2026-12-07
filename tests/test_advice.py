@@ -7,6 +7,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import advice as AD  # noqa: E402
+import archetypes as A  # noqa: E402
 from test_archetypes import RUNES, Cat, ctx  # noqa: E402
 
 HOLY = ['rune_holybash']                      # a permanent Holy Bash: the Holy build is committed
@@ -29,6 +30,8 @@ class Shop(Cat):
             it = self.items.setdefault(i, dict(id=i, typeName='trinket', bonuses=[], unlockable=False, rare=False,
                                                requirementName=None))
             it.update(price=self.PRICES.get(i, 2000), currencyName='gold')
+        self.items['trinket_holycdmaxhp']['bonuses'] = [dict(type='holyCooldown', amount=60.0),       # True Nail
+                                                        dict(type='healthMultiplier', amount=-30.0)]
 
 
 def plan(shelf, pool, dice, gold=7560, cat=None, ids=HOLY, k=3, marks=0):
@@ -62,9 +65,9 @@ class Gates(unittest.TestCase):
 
     def test_a_tie_gets_no_pick(self):
         """Two runes worth the same to the build (both off-build, or no build yet): a check mark would be a coin flip."""
-        open_ = AD.gate_choice(self.cat, [], ctx(0), ['rune_strength', 'rune_onde'])[0]
+        open_ = AD.gate_choice(self.cat, [], ctx(0), ['rune_burst', 'rune_onde'])[0]
         self.assertEqual((open_['pick'], open_['either']), (False, 'neither shapes your build yet'))
-        off = AD.gate_choice(self.cat, HOLY, holy(), ['rune_strength', 'rune_onde'])[0]
+        off = AD.gate_choice(self.cat, HOLY, holy(), ['rune_burst', 'rune_onde'])[0]
         self.assertEqual((off['pick'], off['either']), (False, 'both work against your build'))
 
     def test_lesser_evil_is_still_a_pick(self):
@@ -102,7 +105,7 @@ class GateReroll(unittest.TestCase):
         self.cat = Cat()
 
     def test_two_off_build_runes_with_dice_say_reroll(self):
-        info = AD.gate_reroll(self.cat, HOLY, holy(), ['rune_strength', 'rune_onde'], 3)
+        info = AD.gate_reroll(self.cat, HOLY, holy(), ['rune_burst', 'rune_onde'], 3)
         self.assertTrue(info['reroll'])
         self.assertEqual(info['why'], 'both runes work against your build')
         self.assertEqual(info['hope'][:2], ['Echo', 'Shadow'])        # the top runes: more damage in any build
@@ -120,20 +123,20 @@ class GateReroll(unittest.TestCase):
                 self.assertEqual(info['best']['id'], 'rune_giant')
 
     def test_fewer_dice_need_a_bigger_gain(self):
-        three = AD.gate_reroll(self.cat, HOLY, holy(), ['rune_strength', 'rune_onde'], 3)
-        one = AD.gate_reroll(self.cat, HOLY, holy(), ['rune_strength', 'rune_onde'], 1)
+        three = AD.gate_reroll(self.cat, HOLY, holy(), ['rune_burst', 'rune_onde'], 3)
+        one = AD.gate_reroll(self.cat, HOLY, holy(), ['rune_burst', 'rune_onde'], 1)
         self.assertEqual((one['margin'], three['margin']), (35, 12))
 
     def test_hope_names_only_runes_that_help(self):
         """Off-build runes all tie at the same negative value: none of them is something to hope for."""
         for r in list(self.cat.items):
-            if r.startswith('rune_') and r not in ('rune_holycollapse', 'rune_strength', 'rune_onde', 'rune_destroyer'):
+            if r.startswith('rune_') and r not in ('rune_holycollapse', 'rune_burst', 'rune_onde', 'rune_destroyer'):
                 del self.cat.items[r]
-        info = AD.gate_reroll(self.cat, HOLY, holy(), ['rune_strength', 'rune_onde'], 3)
+        info = AD.gate_reroll(self.cat, HOLY, holy(), ['rune_burst', 'rune_onde'], 3)
         self.assertEqual(info['hope'], ['Holycollapse'])
 
     def test_no_dice_or_no_rune_gate_gives_nothing(self):
-        self.assertIsNone(AD.gate_reroll(self.cat, [], ctx(0), ['rune_strength', 'rune_onde'], 0))
+        self.assertIsNone(AD.gate_reroll(self.cat, [], ctx(0), ['rune_burst', 'rune_onde'], 0))
         self.assertIsNone(AD.gate_reroll(self.cat, [], ctx(0), ['rune_strength', 'gem_armor'], 3))
 
 
@@ -359,9 +362,98 @@ class Turks(unittest.TestCase):
                                               rare=False, requirementName=None)
         self.assertIsNone(AD.turks_deal(self.cat, HOLY + ['gem_regen'] * 5, holy(), ['rune_hystery', 't_die'],
                                         'gem_regen', 5))
-        self.assertIsNone(AD.turks_deal(self.cat, ['gem_regen'] * 5, ctx(0), ['rune_strength'], 'gem_regen', 5))
+        self.assertIsNone(AD.turks_deal(self.cat, ['gem_regen'] * 5, ctx(0), ['rune_burst'], 'gem_regen', 5))
 
     def test_no_gear_or_too_few_gems_says_nothing(self):
         self.assertIsNone(AD.turks_deal(self.cat, HOLY + ['gem_regen'] * 5, holy(), ['t_die'], 'gem_regen', 5))
         self.assertIsNone(AD.turks_deal(self.cat, HOLY + ['gem_regen'] * 2, holy(), ['trinket_hppermark'],
                                         'gem_regen', 5))
+
+
+class PickAlternative(unittest.TestCase):
+    """The permanent pick names a second build's core rune when it is about as good as the best."""
+
+    def setUp(self):
+        self.cat = Cat()
+
+    def test_open_run_after_floor_one_names_holy_and_status(self):
+        rows = A.rank_runes(self.cat, [], ctx(0), ['rune_holybullet', 'rune_plague', 'rune_onde'], next_floor=True)
+        alt = AD.pick_alternative(rows)
+        self.assertEqual((rows[0]['id'], alt and alt['id']), ('rune_holybullet', 'rune_plague'))
+
+    def test_a_committed_build_names_one(self):
+        rows = A.rank_runes(self.cat, HOLY, ctx(1, permanent=HOLY), ['rune_holybullet', 'rune_plague'],
+                            next_floor=True)
+        self.assertIsNone(AD.pick_alternative(rows))
+
+    def test_same_build_is_not_an_alternative(self):
+        rows = A.rank_runes(self.cat, [], ctx(0), ['rune_holybullet', 'rune_holybash', 'rune_onde'], next_floor=True)
+        self.assertIsNone(AD.pick_alternative(rows))
+
+class ShortPurse(unittest.TestCase):
+    """In game (0.9009), Holy, 2322 gold and one die: the shelf held the Harp (2750) and the Bash Gem (2500) and the
+    shop said 'Reroll'. Real build gear up to 1000 gold short (shop.sell_reach) is suggested anyway with a note that
+    the player can sell teeth and gems: the Bash Gem (it upgrades the Holy Bash you own) before the Harp, and with
+    2000 gold or less there is never a reroll."""
+
+    def setUp(self):
+        self.cat = Shop()
+        harp = dict(id='t_harp', typeName='trinket', bonuses=[], unlockable=False, rare=False, requirementName=None,
+                    price=2750, currencyName='gold')
+        self.cat.items['t_harp'] = harp
+        self.cat.items['trinket_extensionholybash'] = dict(harp, id='trinket_extensionholybash', price=2500,
+                                                           associatedRune='rune_holybash')
+        A.strategies()['holy'].trinkets.append('t_harp')
+        self.addCleanup(A.strategies()['holy'].trinkets.remove, 't_harp')
+
+    def plan(self, gold, dice=1, shelf=('t_harp', 'trinket_extensionholybash')):
+        return AD.shop_plan(self.cat, HOLY, dict(holy(), gold=gold, marks=0), list(shelf), [], 4, dice)
+
+    def test_build_gear_a_little_out_of_reach_is_suggested_with_a_sell_note(self):
+        p = self.plan(2322)
+        self.assertEqual([(r['id'], r['sell']) for r in p['buys']], [('trinket_extensionholybash', True)])
+        self.assertFalse(p['reroll'])
+        self.assertIn('sell teeth and gems', p['why'])
+
+    def test_at_most_1000_gold_short(self):
+        self.assertEqual([r['id'] for r in self.plan(1500)['buys']], ['trinket_extensionholybash'])   # 1000 short
+        self.assertEqual(self.plan(1499)['buys'], [])                                                 # 1001 short
+
+    def test_affordable_gear_needs_no_selling(self):
+        p = self.plan(6000)
+        self.assertEqual([(r['id'], r['sell']) for r in p['buys']],
+                         [('trinket_extensionholybash', False), ('t_harp', False)])
+        self.assertNotIn('sell', p['why'])
+
+    def test_only_real_build_gear_is_worth_selling_for(self):
+        shop = A.config().setdefault('shop', {})
+        old = shop.get('sell_min')
+        shop['sell_min'] = 70                     # above the Bash Gem's 60: nothing is worth selling for
+        self.addCleanup(lambda: shop.update(sell_min=old) if old is not None else shop.pop('sell_min'))
+        self.assertEqual(self.plan(2322)['buys'], [])
+
+    def test_no_reroll_at_2000_gold_or_less(self):
+        for gold in (122, 2000):
+            p = self.plan(gold, dice=3, shelf=('t_filler',))
+            self.assertFalse(p['reroll'], gold)
+            self.assertIn('no reroll', p['why'])
+
+
+class Nails(unittest.TestCase):
+    """No nails unless vital to the build: an item that costs max HP is gear only when its bonus names the build
+    (the True Nail's holy cooldown for Holy, the Bloody Nail's bloodlust stacks for Blood), never by armor alone."""
+
+    def setUp(self):
+        self.cat = Shop()
+        nail = lambda i, t, a, hp: dict(id=i, typeName='trinket', unlockable=False, rare=False,  # noqa: E731
+                                        requirementName=None, bonuses=[dict(type=t, amount=a),
+                                                                       dict(type='healthMultiplier', amount=hp)])
+        self.cat.items['t_iron'] = nail('t_iron', 'armorMultiplier', 50.0, -20.0)
+        self.cat.items['t_bloody'] = nail('t_bloody', 'bloodlustMaxStacks', 1.0, -10.0)
+
+    def test_the_nail_that_names_the_build(self):
+        S = A.strategies()
+        self.assertTrue(S['holy'].is_gear(self.cat, 'trinket_holycdmaxhp'))
+        self.assertTrue(S['blood'].is_gear(self.cat, 't_bloody'))
+        self.assertFalse(S['holy'].is_gear(self.cat, 't_iron'))
+        self.assertFalse(S['holy'].is_gear(self.cat, 't_bloody'))

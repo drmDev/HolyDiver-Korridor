@@ -1,5 +1,5 @@
-"""KORRIDOR Helper: the mod's one script. No window: it runs the in-game overlay (build, shop, rune and boss advice)
-and the mod itself, which WRITES game memory: the difficulty (config/difficulty.ini: Rosaries per run, starting HP,
+"""KORRIDOR Helper: the mod's one script. No window: it runs the in-game overlay (build, shop and rune advice)
+and the mod itself, which WRITES game memory: the difficulty (config/difficulty.ini: Rosaries per run and
 gem multipliers), the game speed (+ / - in the game, config/speed.ini, tools/gamespeed.py) and the F4 key
 (+3 Rosaries).
 Stock values are written back on exit (End in the game, Ctrl+C or closing the console window).
@@ -53,6 +53,7 @@ import logging.handlers  # noqa: E402
 
 log = logging.getLogger('helper')
 LOG_FILE = os.path.join(C.ROOT, 'logs', 'debug.txt')
+LOG_FORMAT = '%(asctime)s %(levelname)-7s %(name)-7s %(message)s'         # time LEVEL area message (AGENTS.md)
 
 
 def setup_logging(level=logging.INFO):
@@ -71,12 +72,12 @@ def setup_logging(level=logging.INFO):
         pass
     if sys.stderr:
         con = logging.StreamHandler(sys.stderr)
-        con.setFormatter(logging.Formatter('%(asctime)s %(levelname)-7s %(name)-7s %(message)s', '%H:%M:%S'))
+        con.setFormatter(logging.Formatter(LOG_FORMAT, '%H:%M:%S'))
         root.addHandler(con)
     try:
         os.makedirs(os.path.dirname(LOG_FILE), exist_ok=True)
         f = logging.handlers.RotatingFileHandler(LOG_FILE, maxBytes=1_000_000, backupCount=1, encoding='utf-8')
-        f.setFormatter(logging.Formatter('%(asctime)s %(levelname)-7s %(name)-7s %(message)s', '%Y-%m-%d %H:%M:%S'))
+        f.setFormatter(logging.Formatter(LOG_FORMAT, '%Y-%m-%d %H:%M:%S'))
         root.addHandler(f)
     except OSError as ex:
         log.warning('logs/debug.txt not writable: %s', ex)
@@ -114,35 +115,34 @@ def load_overlay_cfg(path=None):
 
 # ============================================================================================================
 # Difficulty and the F4 key. These WRITE game memory, on purpose: F4 +3 Rosaries, and the difficulty
-#   (config/difficulty.ini): Rosaries per run, starting HP, gem multipliers. Stock values come back on close.
+#   (config/difficulty.ini): Rosaries per run, gem multipliers. Stock values come back on close. No HP bonus:
+#   starting HP (PlayerSettings.baseHP) is the game's own in every preset and never written.
 # ============================================================================================================
 
 DIFFICULTY_CFG = os.path.join(C.ROOT, 'config', 'difficulty.ini')
 
-# key -> (Doom-style name, rosaries per run, starting HP bonus, {gem id: multiplier})
+# key -> (Doom-style name, rosaries per run, {gem id: multiplier})
 GEMS_PLUS_50 = {'gem_regen': 1.5, 'gem_armor': 1.5, 'gem_holy': 1.5}
 DIFF_PRESETS = {
-    'easy': dict(name="I'm Too Holy to Die", rosaries=3, hp_bonus=2000.0, gem_mult=GEMS_PLUS_50),
-    'normal': dict(name='Hey, Not Too Penitent', rosaries=3, hp_bonus=2000.0, gem_mult={}),
-    'hard': dict(name='Smite Me Plenty', rosaries=1, hp_bonus=0.0, gem_mult={}),
-    'impossible': dict(name='Ultra-Martyrdom', rosaries=0, hp_bonus=0.0, gem_mult={}),
+    'easy': dict(name="I'm Too Holy to Die", rosaries=3, gem_mult=GEMS_PLUS_50),
+    'normal': dict(name='Hey, Not Too Penitent', rosaries=3, gem_mult={}),
+    'hard': dict(name='Smite Me Plenty', rosaries=1, gem_mult={}),
+    'impossible': dict(name='Ultra-Martyrdom', rosaries=0, gem_mult={}),
 }
 DIFF_ORDER = ('easy', 'normal', 'hard', 'impossible')
 DIFF_DEFAULT = 'easy'
 
-# Stock values from the game's own assets (data/catalog.json gem bonuses, data/player_settings.json baseHP).
-STOCK_BASE_HP = 600.0
+# Stock values from the game's own assets (data/catalog.json gem bonuses).
 STOCK_GEMS = {'gem_damage': 1.0, 'gem_reload': 5.0, 'gem_armor': 10.0, 'gem_regen': 6.0, 'gem_holy': 3.0}
 TOLERANCE = 1e-3
 
+
 def difficulty_perks(key):
-    """'3 Rosaries, +2000 HP, Regen/Armor/Holy gems +50%' (or 'base game, no bonuses')."""
+    """'3 Rosaries, Regen/Armor/Holy gems +50%' (or 'base game, no bonuses')."""
     p = DIFF_PRESETS[key]
-    if not (p['rosaries'] or p['hp_bonus'] or p['gem_mult']):
+    if not (p['rosaries'] or p['gem_mult']):
         return 'base game, no bonuses'
     parts = ['%d Rosar%s' % (p['rosaries'], 'y' if p['rosaries'] == 1 else 'ies')]
-    if p['hp_bonus']:
-        parts.append('+%g HP' % p['hp_bonus'])
     if p['gem_mult']:
         parts.append('Regen/Armor/Holy gems +%g%%' % round((max(p['gem_mult'].values()) - 1) * 100))
     return ', '.join(parts)
@@ -169,23 +169,21 @@ DIFF_TEMPLATE = """; KORRIDOR difficulty settings. The helper writes game memory
 ;
 ;   easy       "I'm Too Holy to Die"
 ;              - each run starts with 3 Rosaries (a revive each)
-;              - +2000 starting HP (PlayerSettings.baseHP 600 -> 2600)
 ;              - Regen, Armor and Holy Cooldown gems give +50%
 ;                (regen 6 -> 9, armor 10 -> 15, holy cooldown 3 -> 4.5)
 ;
 ;   normal     "Hey, Not Too Penitent"
 ;              - each run starts with 3 Rosaries
-;              - +2000 starting HP
 ;              - gems unchanged
 ;
 ;   hard       "Smite Me Plenty"
 ;              - each run starts with 1 Rosary
-;              - no HP bonus (stock 600 starting HP)
 ;              - gems unchanged
 ;
 ;   impossible "Ultra-Martyrdom"
-;              - the base game: no Rosaries, no HP bonus, gems unchanged
+;              - the base game: no Rosaries, gems unchanged
 ;
+; Starting HP is the game's own in every difficulty.
 ; Stock values are written back when the helper closes.
 level = easy
 """
@@ -215,19 +213,6 @@ def load_difficulty(path=DIFFICULTY_CFG, log=lambda s: None):
 
 
 # ---------------------------------------------------------------------------------------------- game memory
-def player_settings(g):
-    """The PlayerSettings instance: a static field of class R (R.player), checked by its class name."""
-    if not g.klass('R'):
-        return 0
-    names = ['player'] + [f for f, (_, st) in g.fields('R').items() if st and f != 'player']
-    for field in names:
-        a = g.static('R', field)
-        p = g.q(a) if a else 0
-        if p and g.learn(p) == 'PlayerSettings':
-            return p
-    return 0
-
-
 def gem_configs(g):
     """{gem id: ItemConfig ptr} from R.itemConfigByID (Dictionary<string, ItemConfig>: entries +0x18, count +0x20,
     entry = hash, next, key, value: 0x18 bytes)."""
@@ -262,7 +247,7 @@ def gem_bonuses(g, cfg):
 
 
 class Difficulty:
-    """Keeps PlayerSettings.baseHP and the gem amounts at the preset's values. Call apply() every second or so."""
+    """Keeps the gem amounts at the preset's values. Call apply() every second or so."""
 
     def __init__(self, game_getter, key=DIFF_DEFAULT, log=lambda s: None):
         self.game = game_getter
@@ -277,8 +262,9 @@ class Difficulty:
         return DIFF_PRESETS[self.key]
 
     def targets(self, key=None):
+        """{gem id: amount} for the preset: stock x multiplier, never compounding."""
         p = DIFF_PRESETS[key or self.key]
-        return STOCK_BASE_HP + p['hp_bonus'], {gid: stock * p['gem_mult'].get(gid, 1.0) for gid, stock in STOCK_GEMS.items()}
+        return {gid: stock * p['gem_mult'].get(gid, 1.0) for gid, stock in STOCK_GEMS.items()}
 
     def _write(self, g, addr, cur, stock, target, what):
         """Write target unless the value is neither stock nor ours (then a game update changed it: leave it)."""
@@ -302,19 +288,13 @@ class Difficulty:
         if key:
             self.key = key
         g = self.game()
-        hp_target, gem_targets = self.targets()
-        ok = []
-        ps = player_settings(g)
-        off = g.off('PlayerSettings', 'baseHP') if ps else None
-        if ps and off is not None:
-            a = ps + off
-            if self._write(g, a, g.f32(a), STOCK_BASE_HP, hp_target, 'baseHP'):
-                ok.append('base HP %.0f' % hp_target)
-        for gid, cfg in gem_configs(g).items():
+        gem_targets = self.targets()
+        gems = gem_configs(g)
+        for gid, cfg in gems.items():
             for b, amount, aoff in gem_bonuses(g, cfg):
                 if aoff is not None:
                     self._write(g, b + aoff, amount, STOCK_GEMS[gid], gem_targets[gid], gid)
-        self.note = '%s%s' % (self.preset['name'], (' (%s)' % ', '.join(ok)) if ok else ' (waiting for game data)')
+        self.note = '%s%s' % (self.preset['name'], ' (%d gems)' % len(gems) if gems else ' (waiting for game data)')
         return self.note
 
     def restore(self):
@@ -430,7 +410,11 @@ class Rosary:
         if added == need:
             self.note = 'Rosary: +%d' % added + (' (takes effect when the next level loads)' if st.get('state') == 'play' else '')
         else:
-            self.note = 'Rosary: no room in the item list (added %d of %d)' % (added, need)
+            # append_ptr never grows the list: with no spare capacity (a fresh run's empty list) nothing fits
+            size = g.i32(lst + 0x18) if lst else None
+            cap = g.array(g.q(lst + 0x10))[1] if lst else None
+            self.note = 'Rosary: no room in the item list (added %d of %d; list %s, size %s, capacity %s)' % (
+                added, need, hex(lst) if lst else 'not found', size, cap)
             self.retry_at = time.time() + 5
         return self.note
 
@@ -553,14 +537,12 @@ class TestKeys:
 
     def overlay_info(self):
         """What the in-game info panel shows from the mod."""
-        key = self.diff.key
         r = self.rosary
         # Rosaries still being added for this run (the item is located by a heap scan and the top-up waits for a
         # moment outside active play): the panel hides the count meanwhile instead of showing a misleading 0
         pending = bool(r.total > 0 and not r.granted)
         sp = self.speed
-        return dict(difficulty=DIFF_PRESETS[key]['name'], level=key, perks=difficulty_perks(key),
-                    rosary_pending=pending, speed=sp.speed, speed_auto_slow=sp.auto_slow, speed_after=sp.saved,
+        return dict(rosary_pending=pending, speed=sp.speed, speed_auto_slow=sp.auto_slow, speed_after=sp.saved,
                     speed_error=self.ts_err)
 
     def shutdown(self):
@@ -715,6 +697,7 @@ class Mod:
             if lost:
                 log.info('items lost: %s', ', '.join('%s x%d' % (self.cat.name(i), n) for i, n in lost.items()))
         self.items_last = items
+
 
 def selftest():
     """`KORRIDOR Helper.exe --selftest`: check the parts an exe build can lose (numpy, capstone, pillow, fonts,
@@ -877,7 +860,7 @@ def supervise():
     slog.propagate = False
     if sys.stderr and not slog.handlers:
         h = logging.StreamHandler(sys.stderr)
-        h.setFormatter(logging.Formatter('%(asctime)s %(levelname)-7s %(name)-7s %(message)s', '%H:%M:%S'))
+        h.setFormatter(logging.Formatter(LOG_FORMAT, '%H:%M:%S'))
         slog.addHandler(h)
         slog.setLevel(logging.INFO)
     env = dict(os.environ, **{CHILD_ENV: '1'})

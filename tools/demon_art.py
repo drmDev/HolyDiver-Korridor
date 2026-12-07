@@ -423,12 +423,6 @@ class Images:
         return img
 
 
-def flatten(img, key=(1, 1, 1)):
-    """The image on the overlay's transparent key colour (what the overlay window shows): for tests and previews."""
-    bg = Image.new('RGBA', img.size, key + (255,))
-    return Image.alpha_composite(bg, img)
-
-
 if __name__ == '__main__':
     out = sys.argv[1] if len(sys.argv) > 1 else ART_DIR
     for path, size in export(out):

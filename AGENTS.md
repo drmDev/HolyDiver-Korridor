@@ -37,7 +37,7 @@ advice and rating code (runes, shop, key targets) where a wrong result needs exp
 * At start: version, difficulty, which overlay parts are on and off (`config/overlay.json`).
 * Connecting to the game, and why it failed (each new reason once).
 * Run events: state (play/boss/pause/...), stage, gold, marks, HP on every change; items gained and lost.
-* Difficulty, game speed and F4: every write to game memory (HP, gems, Rosaries, timeScale).
+* Difficulty, game speed and F4: every write to game memory (gems, Rosaries, timeScale).
 * Rune advice (`runes:` lines): each ranking, permanent pick and gate reroll decision, with the numbers.
 * Overlay errors (each distinct error once, with a traceback), shop state, an available update.
 

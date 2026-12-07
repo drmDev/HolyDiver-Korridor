@@ -13,7 +13,10 @@ import catalog as C  # noqa: E402
 
 RUNE_GATES_PER_FLOOR = 6           # segments 4, 9, 14, 20, 25, 30 in the logs
 REROLL_MARGIN = [35, 20, 12]       # build value a fresh rune gate must add, by dice left (config "reroll" overrides)
-SHOP_DEFAULTS = {'worth_min': 30, 'build_chance': 0.35, 'rich_gold': 2000, 'rich_min_dice': 2}
+PICK_ALT_MARGIN = 15               # a second build's core rune this close to the best is named too (config "pick")
+SHOP_DEFAULTS = {'worth_min': 30, 'build_chance': 0.35, 'rich_gold': 2000, 'rich_min_dice': 2, 'reroll_min_gold': 2000,
+                 'sell_reach': 1000, 'sell_min': 50}
+WALL_DEFAULTS = {'max_favor': 2, 'favor_min': 20}
 
 
 def _rank(rows):
@@ -128,7 +131,12 @@ def gate_reroll(cat, ids, ctx, offered, dice, unlocked=(), banned=()):
         why = '%s cuts max HP by 30%%, %s is a weak pick' % (bad[0]['name'], best['name'])
     else:
         why = 'best here is %s: %s' % (best['name'], best['why'].split('. Next:')[0])
-    return dict(reroll=expected - best['value'] >= margin, best=best, expected=expected, margin=margin,
+    # Goliath (general keep_committed) is taken whenever it is the best here: only a core rune of your build beats
+    # it, never the hope of one on a fresh gate (more core runes in the pool raise that hope, not survival's worth)
+    keep = bool((cfg['general'].get(best['id']) or {}).get('keep_committed'))
+    if keep:
+        why += '; %s is always taken over a reroll' % best['name']
+    return dict(reroll=not keep and expected - best['value'] >= margin, best=best, expected=expected, margin=margin,
                 p_better=p_better, hope=hope, why=why, dice=int(dice))
 
 
@@ -158,6 +166,11 @@ def shop_config():
     return dict(SHOP_DEFAULTS, **(A.config().get('shop') or {}))
 
 
+def wall_config():
+    """Rune wall and page seller settings (config "wall"): max_favor, favor_min."""
+    return dict(WALL_DEFAULTS, **(A.config().get('wall') or {}))
+
+
 def _offer(cat, ids, ctx, iid, cfg):
     """build_value row plus price and currency for a shop item."""
     it = cat.items.get(iid) or {}
@@ -165,12 +178,16 @@ def _offer(cat, ids, ctx, iid, cfg):
                 currency=it.get('currencyName') or 'gold')
 
 
-def _buy(rows, purse, worth_min):
-    """The rows worth buying (build value >= worth_min), best first, while the purse pays: (bought, purse left)."""
+def _buy(rows, purse, cfg):
+    """The rows worth buying (build value >= shop.worth_min), best first, while the purse pays: (bought, purse left).
+    Real build gear (shop.sell_min or more) is bought on credit up to shop.sell_reach gold in all: the player sells
+    teeth and gems for the rest. Such a row gets 'sell': True and leaves the gold purse below 0."""
     purse, out = dict(purse), []
-    for r in _rank([r for r in rows if r['value'] is not None and r['value'] >= worth_min]):
+    for r in _rank([r for r in rows if r['value'] is not None and r['value'] >= cfg['worth_min']]):
         cur = 'marks' if r['currency'] == 'marks' else 'gold'
-        if r['price'] <= purse[cur]:
+        reach = cfg['sell_reach'] if cur == 'gold' and r['value'] >= cfg['sell_min'] else 0
+        if r['price'] <= purse[cur] + reach:
+            r['sell'] = r['price'] > purse[cur]
             purse[cur] -= r['price']
             out.append(r)
     return out, purse
@@ -178,27 +195,34 @@ def _buy(rows, purse, worth_min):
 
 def shop_plan(cat, ids, ctx, shelf, pool, k, dice, only_one=False):
     """The plan for one shop shelf: buy every affordable item with a build value of shop.worth_min or more, best
-    first; then, with dice, reroll when build gear the purse still pays for is in the shop's pool (not owned, not on
+    first. Real build gear (shop.sell_min or more) up to shop.sell_reach gold short is still suggested: the row says
+    'sell' and the player sells teeth and gems for the rest. Then, with dice, reroll when build gear the purse still pays for is in the shop's pool (not owned, not on
     this shelf) and your dice give shop.build_chance or more of seeing it on a fresh shelf of k items. A rich purse
     (shop.rich_gold or more left after buying) rolls whatever the odds: one die is enough, unless the pool is known
     and holds no build gear at all. With no build chosen yet (Open) gear has no value, so a rich purse rolls too (to
     find a build's gear), and with the pool unread it rolls blind. only_one: the shop sells one item per visit
-    (CatacombsInteractionManager_Shop.onlyOneChoice): only the best buy is planned.
+    (CatacombsInteractionManager_Shop.onlyOneChoice): only the best buy is planned. Never a reroll with
+    shop.reroll_min_gold or less of real gold left after the buys (a reroll would only show gear you cannot pay).
     dict(buys=[rows], reroll, hunt (build name), hope (gear names), p_build (per reroll), p_hunt (with all dice),
     dice, why)."""
     cfg, acfg = shop_config(), A.config()
-    buys, purse = _buy([_offer(cat, ids, ctx, i, acfg) for i in shelf], dict(gold=ctx.get('gold', 0) or 0,
-                                                                            marks=ctx.get('marks', 0) or 0),
-                       cfg['worth_min'])
+    buys, purse = _buy([_offer(cat, ids, ctx, i, acfg) for i in shelf],
+                       dict(gold=ctx.get('gold', 0) or 0, marks=ctx.get('marks', 0) or 0), cfg)
     if only_one and len(buys) > 1:                   # one item per visit: the best one, the purse keeps the rest
         purse['gold'] += sum(r['price'] for r in buys[1:] if r['currency'] != 'marks')
         purse['marks'] += sum(r['price'] for r in buys[1:] if r['currency'] == 'marks')
         buys = buys[:1]
+    real_gold = purse['gold']                        # gold left after the buys (< 0: sell teeth and gems)
+    selling = ' (sell teeth and gems for the rest)' if any(r.get('sell') for r in buys) else ''
     out = dict(buys=buys, reroll=False, hunt=None, hope=[], p_build=0.0, p_hunt=0.0, dice=int(dice or 0), why='')
+    if real_gold <= cfg['reroll_min_gold']:          # a reroll would show gear the purse cannot pay: never
+        out['why'] = (('buy the build gear here%s' % selling if buys else 'no build gear here') +
+                      ('; no reroll: %d gold left' % real_gold if dice else ''))
+        return out
     owned = set(ids) | {r['id'] for r in buys}
     pool = [i for i in dict.fromkeys(pool or ()) if i in cat.items and i not in owned]
     n, k = len(pool), max(1, int(k or 3))
-    rich = purse['gold'] >= cfg['rich_gold']
+    rich = real_gold >= cfg['rich_gold']                # banked gold, not what selling would raise
     # no build chosen yet (Open): gear has no build value, so nothing in the pool can be hunted by value. A rich
     # purse rolls then anyway, to find a build's gear; once a build is chosen the pool must hold some for it.
     nothing_chosen = A.describe(cat, ids, ctx)['state'] == 'open'
@@ -206,7 +230,7 @@ def shop_plan(cat, ids, ctx, shelf, pool, k, dice, only_one=False):
     # With one die the rich rule waits (shop.rich_min_dice): a single die rolls only on the odds (build_chance).
     rich_roll = rich and (dice or 0) >= cfg['rich_min_dice'] and not buys
     if rich_roll and (n < k or nothing_chosen):                 # unread pool, or no build yet
-        why = '%d gold banked%s: roll for build gear' % (purse['gold'], ', no build chosen yet' if nothing_chosen else '')
+        why = '%d gold banked%s: roll for build gear' % (real_gold, ', no build chosen yet' if nothing_chosen else '')
         out.update(reroll=True, why=why)
         return out
     if not dice or dice <= 0 or n < k:
@@ -226,7 +250,7 @@ def shop_plan(cat, ids, ctx, shelf, pool, k, dice, only_one=False):
                reroll=rich_roll or p_hunt >= cfg['build_chance'])
     out['why'] = ('Looking for %s gear: %s (%.0f%% chance with %d %s%s)' % (
         out['hunt'], ', '.join(out['hope']), p_hunt * 100, dice, 'die' if dice == 1 else 'dice',
-        ', %d gold banked' % purse['gold'] if rich and p_hunt < cfg['build_chance'] else '')
+        ', %d gold banked' % real_gold if rich and p_hunt < cfg['build_chance'] else '')
         if out['reroll'] else 'keep the dice: %.0f%% chance of %s gear' % (p_hunt * 100, out['hunt']))
     return out
 
@@ -241,6 +265,21 @@ def gems_to_hand_over(cat, ids, ctx, count):
     s = A.build_strategy(cat, ids, ctx)
     keep = s.gems if s else []
     return min(have, key=lambda g: (have[g] < count, g in keep, -keep.index(g) if g in keep else -have[g]))
+
+
+def pick_alternative(rows):
+    """The permanent rune pick's second choice: the best row (rows best first, archetypes.rank_runes) of ANOTHER
+    build, when both are build runes and it is within pick.alt_margin of the best. Early in an open run two
+    directions are both good (Holy Bullet or Plague) and the gap between them is the archetypes' evidence, not the
+    run: name both rather than pretend one is clearly right. None when the best is no build's rune (Echo, Goliath),
+    or nothing of another build comes close (a committed or leaning build: other builds' runes score far lower)."""
+    valued = [r for r in rows if r.get('value') is not None]
+    best = valued[0] if valued else None
+    if not best or not best.get('archetype'):
+        return None
+    margin = (A.config().get('pick') or {}).get('alt_margin', PICK_ALT_MARGIN)
+    alt = next((r for r in valued if r.get('archetype') and r['archetype'] != best['archetype']), None)
+    return alt if alt and alt['value'] > 0 and best['value'] - alt['value'] <= margin else None
 
 
 def pick_gem(cat, ids, ctx, gems):

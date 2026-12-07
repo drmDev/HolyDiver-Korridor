@@ -1,4 +1,4 @@
-"""Difficulty presets (build_helper.py): config parsing and the HP / gem writes, with a fake game memory.
+"""Difficulty presets (build_helper.py): config parsing and the gem writes, with a fake game memory.
 python -m unittest discover tests"""
 import os
 import sys
@@ -38,13 +38,15 @@ class Config(unittest.TestCase):
 class Presets(unittest.TestCase):
     def test_effects(self):
         d = BH.Difficulty(lambda: None)
-        hp, gems = d.targets('easy')
-        self.assertEqual(hp, 2600)
+        gems = d.targets('easy')
         self.assertEqual((gems['gem_regen'], gems['gem_armor'], gems['gem_holy']), (9, 15, 4.5))
         self.assertEqual((gems['gem_damage'], gems['gem_reload']), (1, 5))
-        self.assertEqual(d.targets('normal'), (2600, BH.STOCK_GEMS))
-        self.assertEqual(d.targets('hard'), (600, BH.STOCK_GEMS))
-        self.assertEqual(d.targets('impossible'), (600, BH.STOCK_GEMS))
+        for key in ('normal', 'hard', 'impossible'):
+            self.assertEqual(d.targets(key), BH.STOCK_GEMS, key)
+
+    def test_no_preset_raises_starting_hp(self):
+        self.assertFalse([k for k, p in BH.DIFF_PRESETS.items() if 'hp_bonus' in p])
+        self.assertNotIn('HP', ' '.join(BH.difficulty_perks(k) for k in BH.DIFF_ORDER))
         self.assertEqual([BH.DIFF_PRESETS[k]['rosaries'] for k in BH.DIFF_ORDER], [3, 3, 1, 0])
 
     def test_rosary_total(self):
@@ -109,9 +111,9 @@ class Writes(unittest.TestCase):
         g = FakeGame()
         d = BH.Difficulty(lambda: g, 'easy')
         d.apply()
-        self.assertEqual((g.f[0x120], g.f[0x514]), (2600, 9))
+        self.assertEqual((g.f[0x120], g.f[0x514]), (600, 9))     # base HP is never written, in any preset
         d.apply()                                               # idempotent: never compounds
-        self.assertEqual((g.f[0x120], g.f[0x514]), (2600, 9))
+        self.assertEqual((g.f[0x120], g.f[0x514]), (600, 9))
         d.apply('hard')
         self.assertEqual((g.f[0x120], g.f[0x514]), (600, 6))
         d.apply('easy')
@@ -120,10 +122,9 @@ class Writes(unittest.TestCase):
         self.assertEqual(d.key, 'easy')
 
     def test_unknown_value_left_alone(self):
-        g = FakeGame(base_hp=750.0)                             # a game update changed baseHP: do not guess
+        g = FakeGame(regen=7.0)                                 # a game update changed the gem: do not guess
         BH.Difficulty(lambda: g, 'easy').apply()
-        self.assertEqual(g.f[0x120], 750.0)
-        self.assertEqual(g.f[0x514], 9)
+        self.assertEqual(g.f[0x514], 7.0)
 
 
 if __name__ == '__main__':

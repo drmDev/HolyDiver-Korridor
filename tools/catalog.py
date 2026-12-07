@@ -12,27 +12,32 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import ROOT  # noqa: E402
 TEXT_COLUMN = 1                    # English column of the game's KORRIDOR Textual Content table
 
-# the gem a gem buff multiplies (ItemConfig bonus type -> gem id)
-GEM_BUFF_TARGET = {'fireRateGemBuff': 'gem_reload', 'damageGemBuff': 'gem_damage', 'regenGemBuff': 'gem_regen',
-                   'armorGemBuff': 'gem_armor', 'holyGemBuff': 'gem_holy'}
+
+
+
+def _read_json(path):
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
 
 
 class Catalog:
     def __init__(self, root=ROOT, lang_col=TEXT_COLUMN):
-        c = json.load(open(os.path.join(root, 'data', 'catalog.json'), encoding='utf-8'))
+        c = _read_json(os.path.join(root, 'data', 'catalog.json'))
         self.items = {}
         for i in c['items']:
             self.items.setdefault(i['id'], i)
         self.shops = {s['shopName']: [x for x in s['offeredItems'] if x] for s in c['shops']}
         self.shop_slots = {s['shopName']: (s.get('tail') or [0, 0, 3])[2] or 3 for s in c['shops']}
         self.enums = c['enums']
-        ps = json.load(open(os.path.join(root, 'data', 'player_settings.json'), encoding='utf-8'))
+        ps = _read_json(os.path.join(root, 'data', 'player_settings.json'))
         self.settings = {k: v['value'] for k, v in ps.items()}
         self.enemies = {k: v['baseHpPerStage'] for k, v in c.get('enemies', {}).items() if v['baseHpPerStage']}
         self.text = {}
         p = os.path.join(root, 'data', 'text_KORRIDOR_Textual_Content.csv')
         if os.path.exists(p):
-            for row in csv.reader(io.StringIO(open(p, encoding='utf-8').read())):
+            with open(p, encoding='utf-8') as f:
+                rows = list(csv.reader(io.StringIO(f.read())))
+            for row in rows:
                 if len(row) > lang_col:
                     self.text[row[0]] = (row[lang_col] or row[1]).rstrip()
                     self.text.setdefault(row[0].lower(), self.text[row[0]])
@@ -113,10 +118,10 @@ def has_blood(S):
 
 
 def gem_of_bonus(cat, btype):
-    """The gem a bonus multiplies: a gem buff (holyGemBuff -> gem_holy) or a priest double drop
-    (priestsGive2Gems_Holy -> gem_holy); None for any other bonus. `cat` is unused (kept for call sites)."""
-    if btype in GEM_BUFF_TARGET:
-        return GEM_BUFF_TARGET[btype]
+    """The gem a bonus gives more of: a priest double drop (priestsGive2Gems_Holy -> gem_holy); None for any other
+    bonus. The paints' gem buffs (holyGemBuff...) are NOT: in the game's own text they are pickup effects that never
+    raise the gem's stat ('Gray Gems give you a temporary movement speed bonus', 'Holy Gems give you 50 gold').
+    `cat` is unused (kept for call sites)."""
     if btype.startswith('priestsGive2Gems_'):
         return 'gem_' + btype.split('_', 1)[1].lower()
     return None

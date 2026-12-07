@@ -48,11 +48,6 @@ PLATE_MIN_SIZE = 14           # smaller text stays plain (it sits on top of othe
 _fonts = {}
 
 
-def chamfer(x0, y0, x1, y1, c):
-    """Rectangle with the top-left and bottom-right corners cut: the plate shape of every label."""
-    return [x0 + c, y0, x1, y0, x1, y1 - c, x1 - c, y1, x0, y1, x0, y0 + c]
-
-
 def diamond(x, y, r):
     """A small rhombus: the stud of the plaques and of the rune pick ring."""
     return [x, y - r, x + r * 0.75, y, x, y + r, x - r * 0.75, y]

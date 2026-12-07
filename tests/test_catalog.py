@@ -36,6 +36,6 @@ class Vitals(unittest.TestCase):
 
 class GemOfBonus(unittest.TestCase):
     def test_gem_buffs_and_double_drops_name_their_gem(self):
-        self.assertEqual(C.gem_of_bonus(None, 'holyGemBuff'), 'gem_holy')
+        self.assertIsNone(C.gem_of_bonus(None, 'holyGemBuff'))          # a paint: Holy gems give 50 gold, no stat
         self.assertEqual(C.gem_of_bonus(None, 'priestsGive2Gems_Holy'), 'gem_holy')
         self.assertIsNone(C.gem_of_bonus(None, 'baseDamage'))

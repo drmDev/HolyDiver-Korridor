@@ -6,8 +6,8 @@ top of the game and lets you set the difficulty and game speed.
 * **Overlay:** marks the enemies worth killing and the ones that can kill you, finds catacomb secrets and
   treasures, and says which gate, rune or shop item to take. A small demon on the info panel speaks up when you
   have something to act on.
-* **Difficulty:** four presets for Rosaries (revives), starting HP and gem strength, from much easier than the
-  base game down to the base game itself.
+* **Difficulty:** four presets for Rosaries (revives) and gem strength, from easier than the base game down to
+  the base game itself. Starting HP is always the game's own.
 * **Game speed:** `+` / `-` speed the game up or slow it down, and a boss fight drops back to normal speed on its
   own.
 
@@ -15,7 +15,7 @@ There is no helper window. Everything shows in the game's overlay, and what the 
 console window it runs in and to `logs\debug.txt`.
 
 > **This mod writes to the game's memory.** The overlay and its advice only read the game, but the difficulty, game
-> speed and F4 key change the running game: Rosaries, starting HP, gem amounts and Unity's time scale. Stock values
+> speed and F4 key change the running game: Rosaries, gem amounts and Unity's time scale. Stock values
 > are written back when the helper stops. Your save file is never touched.
 
 ## How much to trust it
@@ -72,12 +72,14 @@ All keys work only while the game has focus.
 
 Set in `config\difficulty.ini` (default **easy**); press F5 in the game after changing it.
 
-| Setting | Name | Rosaries per run | Starting HP | Gems |
-|---|---|---|---|---|
-| `easy` | I'm Too Holy to Die | 3 | +2000 | Regen, Armor and Holy Cooldown gems +50% |
-| `normal` | Hey, Not Too Penitent | 3 | +2000 | unchanged |
-| `hard` | Smite Me Plenty | 1 | unchanged | unchanged |
-| `impossible` | Ultra-Martyrdom | 0 | unchanged | unchanged (the base game) |
+| Setting | Name | Rosaries per run | Gems |
+|---|---|---|---|
+| `easy` | I'm Too Holy to Die | 3 | Regen, Armor and Holy Cooldown gems +50% |
+| `normal` | Hey, Not Too Penitent | 3 | unchanged |
+| `hard` | Smite Me Plenty | 1 | unchanged |
+| `impossible` | Ultra-Martyrdom | 0 | unchanged (the base game) |
+
+Starting HP is the game's own in every preset.
 
 ## Game speed
 
@@ -92,12 +94,13 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
 * **Info panel** (top left), an iron plaque read at a glance: your build's name ("Status", "Status?" while only
   leaning, "Open" with none) and your Rosary count (green, amber at the last one, red at none with the F4 key);
   under it the runes to look for, one word each ("Fire · Plague · Aura"), and in amber the build's stat
-  priorities ("Fire rate · −Weight"). The game speed sits big in its own slot on the right (cyan when not 1x, lit
+  priorities, each with a green up or red down triangle ("▲ Fire Rate ▼ Weight": more fire rate, less weight). The game speed sits big in its own slot on the right (cyan when not 1x, lit
   while a change is announced); the helper's version is the tiny text under it. Shown in the corridor (Epiphany
   included), every catacomb room and the permanent rune pick.
 * **The demon:** a horned paperclip on the panel's edge who says the one thing worth acting on. In a fight that is
-  only a key rune on the gate ahead or a gate worth rerolling. In the catacombs: the shop, the gem handover,
-  treasures and news about your build. Otherwise he stays quiet.
+  only a key rune on the gate ahead or a gate worth rerolling. After a boss: which permanent rune to take, both
+  when two builds are about as good ("Holy Bullet or Plague."); the runes get a gold ring. In the catacombs: the
+  shop, the gem handover, treasures and news about your build. Otherwise he stays quiet.
 * **Enemies:** the only marks are warnings: small red triangles on enemies that can kill you in one hit, orange
   ones on enemies whose hit costs 75% of your HP or more (once you are below 60% HP); only the 3 nearest. Priests
   and imps get no mark: the game shows them.
@@ -111,7 +114,9 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
 * **Permanent rune:** after a boss, a check mark on the rune to take and the reason.
 * **Rune wall and page seller:** every page says Favor, Ban or Leave. The plan is made once when you arrive (at
   most 2 favors and one ban) and does not change as you act on it.
-* **Shop:** one plaque says what to do and where: buy your build's gear, reroll to hunt for it, or skip. With dice
+* **Shop:** one plaque says what to do and where: buy your build's gear, reroll to hunt for it, or skip. Valuable
+  gear up to 1000 gold out of reach is still suggested, with a note to sell teeth and gems first. Items that cost
+  max HP (the nails) are only suggested when they name your build (the True Nail for Holy). With dice
   it names the gear still in that shop and your odds of finding it. With 2000 gold or more left after buying, even
   one die says reroll, whatever the odds (unless the shop holds no gear for your build at all). Also: which cup hides one of your build's gems,
   whether the Turks deal is worth it, and which gems to hand over (never your build's own while others will do).
@@ -138,12 +143,15 @@ winning runs and player guidance and live in `config\archetypes.json`:
 
 | Build | Core runes | Supported by (best first) |
 |---|---|---|
-| Holy | Holy Bash, Holy Collapse | Holy Bullet, Holy Fervor, Focus, Lightning, Echo |
-| Status | Fire, Plague, Aura | Spread, Lightning, Noise, Radius, Echo, Haste, Onde; fire rate gear, minus-weight items and the Fire rate gem |
+| Holy | Holy Bash, Holy Collapse, Holy Bullet | Focus (Holy Shot), Damocles (Armor), Goliath (Max Health), Holy Fervor, Lightning, Echo, Shadow |
+| Status (Flamethrower) | Fire, Plague, Aura | Spread, Lightning, Noise, Radius, Echo, Haste, Onde; fire rate gear, minus-weight items and the Fire rate gem |
 | Portal + Shadow | Portal, Shadow | Pierce, Plague |
 | Elemental spread | Aura, Lightning | Side Cannons, Shadow |
 | Heavy weapons | Destroyer | Liver of Saint Claire (Bust of Saint Antonio is gear too), Lightning, Aura |
 | Laser DoT | Holy Laser | Plague, Side Cannons, Echo |
+| Boss damage | Strength | Focus, Echo, Silver Bullet, Pierce, Shadow; damage gear and the Damage gem |
+| Rapid hit | Scar | Haste, Onde, Silver Bullet, Noise, Radius, Echo, Shadow; fire rate gear, minus-weight items and the Fire rate gem |
+| Blood | Bloodlust, Bloodshots, Bloodbat | Bloodbile, Spread, Goliath, Echo, Shadow; blood and regen gear, Regen then Fire rate gems |
 
 * With no build yet, a core rune or a flexible pick (Focus, Pierce, Silver Bullet) is recommended. Once a build is
   set by a permanent core rune, more of it is, and unrelated runes count against it.

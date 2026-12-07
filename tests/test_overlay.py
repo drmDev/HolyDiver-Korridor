@@ -242,7 +242,7 @@ class InfoPanel(unittest.TestCase):
     def test_runes_then_stats_one_word_each(self):
         """The panel: the build's name, then one line in amber of what to find more of (green up) or less of (red
         down). No rune names on the plaque, no dot separators."""
-        out = serif_esp(STATUS).info_panel_shapes(None, [], {}, 1920, 1080)
+        out = serif_esp(dict(STATUS, weight=None)).info_panel_shapes(None, [], {}, 1920, 1080)   # weight: its own test
         texts = [s for s in out if s[0] == 'textp']
         self.assertFalse([s for s in texts if s[3] in ('Fire', 'Plague', 'Aura', 'Spread')])   # no runes
         stats = [s for s in texts if s[3] in ('Fire Rate', 'Bash')]
@@ -250,31 +250,40 @@ class InfoPanel(unittest.TestCase):
         self.assertTrue(all(s[4] == esp.P_AMBER for s in stats))
         self.assertEqual(stats[0][2], stats[1][2])                      # one line
         self.assertLess(stats[0][1], stats[1][1])                       # left to right
-        self.assertFalse([s for s in texts if '·' in s[3] or '−' in s[3] or s[3] == 'Weight'])
+        self.assertFalse([s for s in texts if '·' in s[3] or '−' in s[3]])
         tris = [s for s in out if s[0] == 'poly' and s[2] in (esp.P_GREEN, esp.P_RED)]
         self.assertEqual([t[2] for t in tris][:2], [esp.P_GREEN, esp.P_GREEN])   # more Fire Rate, more Bash
         self.assertLess(tris[0][1][1], tris[0][1][3])                    # the up triangle's apex is above its base
         self.assertFalse([s for s in out if s[0] == 'image' and s[3].startswith('item_')])
 
     def test_the_weight_mark(self):
-        """Weight divides fire rate: the panel says per build whether to keep it low (kettlebell, red down) or
-        carry it (green up), at the stats line's right end, right of the stats. Open and unjudged builds: no mark."""
+        """Weight divides fire rate: the panel says per build whether to keep it low (red down) or carry it (green
+        up), as the word 'Weight' right after the stats on their line, like a stat ('▲ Fire Rate  ▼ Weight'). No
+        icon. Open and unjudged builds: no word."""
         for stance, col in (('light', esp.P_RED), ('heavy', esp.P_GREEN)):
             out = serif_esp(dict(STATUS, weight=stance)).info_panel_shapes(None, [], {}, 1920, 1080)
-            bell = [s for s in out if s[0] == 'image' and s[3] == 'icon_weight']
-            self.assertEqual(len(bell), 1, stance)
-            tris = [s for s in out if s[0] == 'poly' and s[2] in (esp.P_GREEN, esp.P_RED)]
-            mark = tris[-1]
+            self.assertFalse([s for s in out if s[0] == 'image' and s[3] == 'icon_weight'], stance)
+            words = [s for s in out if s[0] == 'textp' and s[3] in ('Fire Rate', 'Bash', 'Weight')]
+            self.assertEqual(words[-1][3], 'Weight', stance)                    # last on the line
+            self.assertEqual(len({w[2] for w in words}), 1, stance)             # one line
+            self.assertEqual(words[-1][4], esp.P_AMBER)                         # text like the stats
+            mark = [s for s in out if s[0] == 'poly' and s[2] in (esp.P_GREEN, esp.P_RED)][-1]
             self.assertEqual(mark[2], col, stance)
             apex, base = mark[1][1], mark[1][3]
             self.assertTrue(apex > base if stance == 'light' else apex < base, stance)
-            self.assertLess(mark[1][0], bell[0][1])                      # the triangle, then the kettlebell
-            words = [s for s in out if s[0] == 'textp' and s[3] in ('Fire Rate', 'Bash')]
-            self.assertTrue(all(w[1] < mark[1][4] for w in words))       # right of every stat
-            self.assertAlmostEqual(bell[0][2], words[0][2])              # on the stats line
+            self.assertLess(words[-2][1], mark[1][0])                           # after the stat before it
+            self.assertLess(mark[1][0], words[-1][1])                           # the triangle, then the word
         for b in (dict(STATUS, weight=None), dict(STATUS, state='open', weight='light')):
             out = panel_esp(b).info_panel_shapes(None, [], {}, 1920, 1080)
-            self.assertFalse([s for s in out if s[0] == 'image' and s[3] == 'icon_weight'])
+            self.assertFalse([s for s in out if s[0] == 'textp' and s[3] == 'Weight'])
+
+    def test_the_weight_word_survives_a_narrow_panel(self):
+        """Stats are dropped from the end to make room: the weight word itself always shows."""
+        wide = lambda text, size, style=True: len(text) * size * 0.72
+        e = panel_esp(dict(STATUS, stats=['Supercalifragilistic', 'Expialidocious'], weight='light'))
+        e.ov = types.SimpleNamespace(measure=wide)
+        texts = [s[3] for s in e.info_panel_shapes(None, [], {}, 1280, 720) if s[0] == 'textp']
+        self.assertIn('Weight', texts)
 
     def test_the_plate_keeps_one_width_whatever_the_content(self):
         """The screenshot: the panel jumped wider and narrower as the build changed. Its width is the window's, not
@@ -287,7 +296,8 @@ class InfoPanel(unittest.TestCase):
 
     def test_words_that_do_not_fit_are_dropped_from_the_end(self):
         wide = lambda text, size, style=True: len(text) * size * 0.72
-        e = panel_esp(dict(STATUS, stats=['Supercalifragilistic', 'Expialidocious', 'Antidisestablishment']))
+        e = panel_esp(dict(STATUS, stats=['Supercalifragilistic', 'Expialidocious', 'Antidisestablishment'],
+                           weight=None))
         e.ov = types.SimpleNamespace(measure=wide)
         texts = [s[3] for s in e.info_panel_shapes(None, [], {}, 1280, 720) if s[0] == 'textp']
         self.assertIn('Supercalifragilistic', texts)
@@ -370,6 +380,25 @@ class InfoPanel(unittest.TestCase):
         self.assertEqual(esp.Esp.rosary_status(0, False), ('0', esp.P_RED))
         out = panel_esp(STATUS, dict(speed=1.0)).info_panel_shapes(None, [], {}, 1920, 1080)
         self.assertIn('F4', [s[3] for s in out if s[0] == 'textp'])
+
+    def test_the_keys_are_hinted_small(self):
+        """F4 (adds Rosaries) by the Rosary count and + - (game speed) in the speed slot: small, in the label colour, there
+        whenever the mod runs. Without the mod neither key does anything: no hints."""
+        out = panel_esp(STATUS, dict(speed=1.0)).info_panel_shapes(None, ['trinket_revive'] * 3, {}, 1920, 1080)
+        texts = {s[3]: s for s in out if s[0] == 'textp'}
+        icon = next(s for s in out if s[0] == 'image' and s[3] == 'icon_rosary')
+        self.assertEqual(texts['F4'][4], esp.P_LABEL)
+        self.assertGreater(texts['F4'][1], icon[1])                          # after the rosary icon
+        self.assertLess(texts['F4'][5], texts['3'][5])                       # smaller than the count
+        slot = plate_of(out)[6]
+        keys = texts['+  −']
+        self.assertTrue(slot[0] < keys[1] < slot[2] and slot[1] < keys[2] < slot[3])   # inside the speed slot
+        self.assertGreater(keys[2], texts['1x'][2])                          # under the speed
+        self.assertEqual(keys[4], esp.P_LABEL)
+        bare = [s[3] for s in panel_esp(STATUS).info_panel_shapes(None, ['trinket_revive'] * 3, {}, 1920, 1080)
+                if s[0] == 'textp']
+        self.assertNotIn('F4', bare)
+        self.assertNotIn('+  −', bare)
 
     def test_the_rosary_icon_is_drawn(self):
         import demon_art
@@ -828,6 +857,15 @@ class ShopPlaque(unittest.TestCase):
         skip = e.shop_advice_line(None, [], 1920, 1080)
         self.assertEqual(skip[0][3][0][0], '✖ Skip')
 
+    def test_a_short_purse_says_sell_until_the_item_is_bought(self):
+        e = make_esp()
+        e.cat = types.SimpleNamespace(name=lambda i: 'Bash Gem')
+        rr = dict(reroll=False, buys=[dict(id='t_bash', sell=True)])
+        out = e.shop_advice_line(rr, [('t_bash', '  ↘', 'Holy')], 1920, 1080, planned=True)
+        self.assertEqual([t for t, *_ in out[0][3]], ['★ Buy Bash Gem  ↘', 'Sell teeth and gems first'])
+        done = e.shop_advice_line(rr, [], 1920, 1080, planned=True)
+        self.assertEqual([t for t, *_ in done[0][3]], ['✔ Done'])
+
 
 class RerollLine(unittest.TestCase):
     INFO = dict(reroll=True, dice=3, why='both runes work against your build', hope=['Holy Bash', 'Focus'],
@@ -1224,19 +1262,45 @@ class RunePick(unittest.TestCase):
                  'Next: more Holy Bash'), dict(id='rune_onde', name='Onde', value=-5.0, why='no build direction')]
 
     def test_best_rune_is_ringed_and_named(self):
-        out = make_esp().rune_pick_marks(self.ROWS, {'rune_holybash': (300, 400), 'rune_onde': (700, 400)}, 1000, 800)
+        e = make_esp()
+        out = e.rune_pick_marks(self.ROWS, {'rune_holybash': (300, 400), 'rune_onde': (700, 400)}, 1000, 800)
         rings = [s for s in out if s[0] == 'circle']
         self.assertTrue(rings and all(s[1:3] == (300, 400) for s in rings))     # around the best rune only
-        lines = [t for t, *_ in out[0][3]] if out[0][0] == 'plaque' else []
-        self.assertEqual(lines, ['Take Holy Bash', 'Holy'])                   # which rune, then the build in a word
+        self.assertFalse([s for s in out if s[0] == 'plaque'])                 # no plaque mid-screen: the demon says it
         self.assertIn('Holy Bash', [s[3] for s in out if s[0] == 'text'])     # named above the ring
+        line = e.voice_of().pick()
+        self.assertEqual((line.source, line.head, line.sub), ('pick', 'Take Holy Bash', 'Holy'))
+        self.assertIn('Holy Bash', line.bubble)
         self.assertFalse(any('Next:' in str(s) for s in out))
 
-    def test_take_line_stays_when_the_position_is_unknown(self):
-        out = make_esp().rune_pick_marks(self.ROWS, {}, 1000, 800)
-        self.assertEqual(out[0][0], 'plaque')
-        self.assertEqual(out[0][3][0][0], 'Take Holy Bash')
+    def test_the_demon_says_it_when_the_position_is_unknown(self):
+        e = make_esp()
+        out = e.rune_pick_marks(self.ROWS, {}, 1000, 800)
         self.assertFalse(any(s[0] == 'circle' for s in out))
+        self.assertEqual(e.voice_of().pick().head, 'Take Holy Bash')
+
+    def test_two_builds_about_as_good_are_both_named(self):
+        """After floor 1 nothing is chosen: Holy Bullet and Plague both set a direction, a few points apart (the
+        archetypes' evidence, not the run). Both are ringed and the demon names both; the rest get nothing."""
+        rows = [dict(id='rune_holybullet', name='Holy Bullet', value=76.0, short='Holy', archetype='holy', why='pivot'),
+                dict(id='rune_plague', name='Plague', value=67.0, short='Status', archetype='status', why='pivot'),
+                dict(id='rune_fire', name='Fire', value=67.0, short='Status', archetype='status', why='pivot'),
+                dict(id='rune_onde', name='Onde', value=0.0, short='No build', why='no build direction')]
+        spots = {'rune_holybullet': (300, 400), 'rune_plague': (600, 400), 'rune_fire': (700, 400),
+                 'rune_onde': (800, 400)}
+        e = make_esp()
+        out = e.rune_pick_marks(rows, spots, 1000, 800)
+        self.assertEqual({s[1:3] for s in out if s[0] == 'circle'}, {(300, 400), (600, 400)})
+        line = e.voice_of().pick()
+        self.assertEqual((line.head, line.sub), ('Take Holy Bullet or Plague', 'Holy or Status'))
+        self.assertTrue('Holy Bullet' in line.bubble and 'Plague' in line.bubble, line.bubble)
+
+    def test_a_clear_winner_names_one(self):
+        rows = [dict(id='rune_holybullet', name='Holy Bullet', value=97.0, short='Holy', archetype='holy', why='core'),
+                dict(id='rune_plague', name='Plague', value=16.0, short='Status', archetype='status', why='away')]
+        e = make_esp()
+        e.rune_pick_marks(rows, {}, 1000, 800)
+        self.assertEqual(e.voice_of().pick().head, 'Take Holy Bullet')
 
     def test_on_by_default(self):
         self.assertTrue(esp.DEFAULT_OPTS['runepick'])

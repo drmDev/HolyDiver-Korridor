@@ -2,6 +2,17 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9010
+- **More builds.** New archetypes from player guidance: Boss damage (Strength, Focus, Echo), Rapid hit (Scar with Haste or Onde) and Blood (Bloodlust with Bloodshots or Bloodbat). Holy covers Holy Shot (Holy Bullet + Focus), Armor/Defense (Holy Bash + Damocles) and Max Health (Holy Collapse + Goliath) in its support order; Status covers Flamethrower (Fire, Aura, Noise).
+- **Holy Bash first.** Among Holy's runes, ties go to Holy Bash, then Holy Collapse, then Holy Bullet (Status: Plague, then Fire, then Aura).
+- **The demon names the rune pick.** The "Take X" plaque in the middle of the screen is gone: the demon says it in his voice, and the picks are ringed. When two builds are both good early on, he names both ("Holy Bullet or Plague"). He no longer says "feast".
+- **No nails unless they name the build.** An item that costs max HP is suggested only when its bonus is the build's own: the True Nail (holy cooldown) for Holy, the Bloody Nail and Bile Gem for Blood. The Iron Nail's armor alone is not worth the max HP. Paints are not build gear.
+- **A short purse still buys build gear.** Valuable build gear (a build trinket, an upgrade of a rune you own like the Bash Gem) up to 1000 gold out of reach is suggested, with "Sell teeth and gems first" on the plaque and from the demon. The Bash Gem comes before the Harp.
+- **No shop reroll with 2000 gold or less** left after buying: the new shelf could not be paid.
+- **Panel:** the weight word sits at the end of the stats line ("▲ Fire Rate ▼ Weight"), with no kettlebell. Small key reminders: F4 beside the Rosaries, "+ −" under the game speed.
+- **Difficulty no longer changes starting HP** in any preset: it is the game's own. The presets set Rosaries and gem bonuses only.
+- **Rosary diagnostics:** when the run-start Rosaries cannot be added, the log names the item list's address, size and capacity.
+
 ## 0.9009
 - **For developers:** a `/cleanup` skill for Claude Code (`.claude/skills/cleanup/SKILL.md`) that simplifies the code without changing behavior. Nothing changes in the mod.
 

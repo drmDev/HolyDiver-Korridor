@@ -42,13 +42,18 @@ _cfg = None
 _logged = set()
 
 
+def _read_json(path):
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
+
+
 def config(path=None):
     """config/archetypes.json, read once (F5 reloads the mod, and with it this file)."""
     global _cfg
     if path:
-        return json.load(open(path, encoding='utf-8'))
+        return _read_json(path)
     if _cfg is None:
-        _cfg = json.load(open(CFG_PATH, encoding='utf-8'))
+        _cfg = _read_json(CFG_PATH)
         log.info('runes: %d archetypes from %s (%s)', len(_cfg['archetypes']), CFG_PATH,
                  ', '.join(a['name'] for a in _cfg['archetypes'].values()))
     return _cfg
@@ -64,13 +69,18 @@ def persistent(cat, ids, ctx):
 # odd one, a single bonus type): a build wants whole groups, not a list of effects. survival is what keeps you alive
 # (armor, regen, max HP, revive); a build that wants armor wants its survival too.
 BONUS_FAMILIES = {
-    'survival': ('armor', 'armorMultiplier', 'baseDamagePerArmor', 'goldToArmor', 'armorGemBuff',
+    'survival': ('armor', 'armorMultiplier', 'baseDamagePerArmor', 'goldToArmor',
                  'regen', 'regenMultiplier', 'goldToRegen', 'maxHPPerLevel', 'revive', 'divineShield'),
     'holy': ('holyBashAmount', 'widerHolyBash', 'holyCooldown', 'holyDamage', 'goldToHolyDamage',
              'holyFervorDuration', 'holyRegen', 'holyLaser', 'holyHammer', 'holyHammerSize', 'holyBulletDamage',
              'holyBulletPierce', 'holyFervorReloadSpeedMultiplier', 'holyCollapseDamageMultiplier',
              'holyCollapseLessReduction'),
     'fire': ('fireRate', 'fireRateMultiplier', 'goldToFireRate'),
+    'damage': ('baseDamage', 'damageMultiplier', 'goldToDamage'),
+    # Player.HasBloodEffect (catalog.BLOOD_ON) plus what bloodlust stacks scale: duration, max stacks, regen
+    'blood': ('bloodlustReloadSpeedMultiplier', 'bloodlustRegenMultiplier', 'bloodlustSideCannonsPairBonus',
+              'bloodlustDuration', 'bloodlustMaxStacks', 'bloodbat', 'bloodbatDamage', 'bloodbileDamage',
+              'bloodbileDuration', 'bloodbileSlow'),
 }
 
 # A stacking bonus's "gate": what the build's totals must have before the stack counts (config "stack": "gate").
@@ -185,6 +195,7 @@ class Strategy:
             if bonus > 0:
                 v += bonus
                 why += '; early: sets the direction of the run'
+        v -= 0.01 * self.core.index(rune)                 # ties go to the first core rune (Holy Bash over Collapse)
         return Candidate(v, why + '. Next: ' + self.spec['next'], self.key, short)
 
     def open_bonus(self, b):
@@ -250,13 +261,21 @@ class Strategy:
     def is_gear(self, cat, iid):
         """The item brings this build online: one of its trinkets, the extension trinket of one of its core runes
         (associatedRune), an item with one of its bonuses (holy cooldown for Holy), an item that multiplies one of
-        its gems (the Eye of Saint Foy's Holy gems), or an item that cuts what it cuts (minus weight for Status;
-        never one that costs max HP, like the Glass Nail)."""
+        its gems (the Eye of Saint Foy: priests drop 2 Holy gems; not the paints, whose gem buffs are pickup
+        effects), or an item that cuts what it cuts (minus weight for Status).
+        An item that costs max HP (the nails: Wooden Nail -10%, Glass Nail -20%...) is gear only when it names the
+        build: one of its bonuses carries the build's own word (the True Nail's holy cooldown for Holy, the Bloody
+        Nail's bloodlust stacks for Blood), or the build lists it in its trinkets. Armor or regen alone is not
+        worth the max HP."""
         it = cat.items.get(iid) or {}
-        if iid in self.trinkets or it.get('associatedRune') in self.core:
+        if iid in self.trinkets:
+            return True
+        if _cuts_hp(it):
+            return any(bn['amount'] > 0 and self.key in bn['type'].lower() for bn in it.get('bonuses', ()))
+        if it.get('associatedRune') in self.core:
             return True
         return any(bn['amount'] > 0 and (bn['type'] in self.wanted or C.gem_of_bonus(cat, bn['type']) in self.gems)
-                   or bn['amount'] < 0 and bn['type'] in self.cuts and not _cuts_hp(it)
+                   or bn['amount'] < 0 and bn['type'] in self.cuts
                    for bn in it.get('bonuses', ()))
 
     def gem_rank(self, gem):
@@ -267,7 +286,7 @@ class Strategy:
 
     def weight_stance(self):
         """'light', 'heavy' or None: whether the build should carry little weight or can carry a lot (the panel's
-        kettlebell). Config "weight", else 'light' when it cuts weight. None = not judged: no mark."""
+        '▼ Weight' / '▲ Weight' word after the stats). Config "weight", else 'light' when it cuts weight. None = not judged: no mark."""
         w = self.spec.get('weight') or ('light' if 'weight' in self.cuts else None)
         return w if w in ('light', 'heavy') else None
 
@@ -325,7 +344,8 @@ def strategies(cfg=None):
 
 
 def _cuts_hp(it):
-    """The item costs max HP (Glass Nail: -50 weight, -20% max HP): a trade like the risky runes, not gear."""
+    """The item costs max HP (the nails, the Bile, Hystery and Passion Gems): a trade like the risky runes, gear only
+    when a build lists it in its trinkets (Strategy.is_gear, Build.serves)."""
     return any(bn['type'] == 'healthMultiplier' and bn['amount'] < 0 for bn in it.get('bonuses', ()))
 
 
@@ -372,8 +392,9 @@ class Build:
         s = self.strategy
         if s and s.is_gear(self.cat, iid):
             return s.name
-        rune = (self.cat.items.get(iid) or {}).get('associatedRune')
-        if rune and rune != iid and rune in self.have:
+        it = self.cat.items.get(iid) or {}
+        rune = it.get('associatedRune')
+        if rune and rune != iid and rune in self.have and not _cuts_hp(it):    # the Bile Gem costs 20% max HP
             return self.cat.name(rune)
         return None
 
@@ -483,6 +504,10 @@ def build_value(cat, ids, ctx, iid, next_floor=False, cfg=None, build=None):
                 mine = s is not None and serves == s.name
                 row.update(value=b.cfg['gear'], why='feeds your %s build' % serves, build=serves,
                            short=s.short if mine else serves, archetype=s.key if mine else None)
+                rune = (cat.items.get(iid) or {}).get('associatedRune')
+                if rune and rune != iid and rune in b.have:      # upgrades a rune you own (Bash Gem, Holy Bash)
+                    row.update(value=b.cfg.get('gear_extension', b.cfg['gear']),
+                               why='upgrades your %s (%s build)' % (cat.name(rune), serves))
     return row
 
 
