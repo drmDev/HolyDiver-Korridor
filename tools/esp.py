@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import archetypes as A  # noqa: E402
 import advice as AD  # noqa: E402
 import catalog as C  # noqa: E402
+import decisions as DEC  # noqa: E402
 import demon as DM  # noqa: E402
 import heapscan as HS  # noqa: E402
 import live as L  # noqa: E402
@@ -485,6 +486,35 @@ class Esp:
     def build_key(ids, ctx):
         return (tuple(ids), ctx.get('gold'), ctx.get('marks'), ctx.get('stage'), ctx.get('permanent'))
 
+    def decision_context(self, ids, ctx):
+        """What a decision was made in, for the decision log (decisions.record fields): stage (as the run lines show
+        it, from 1), gold, marks, dice, the build the panel names, and what the build holds (runes and trinkets
+        by name, 40 at most; the gems only as a count: there are dozens)."""
+        perm = ctx.get('permanent') or ()
+        held = Counter()
+        for i in ids:
+            if C.item_kind(self.cat, i) in ('rune', 'trinket'):
+                held[C.title(self.cat.name(i)) + (' (permanent)' if i in perm else '')] += 1
+        d = A.describe(self.cat, ids, ctx)
+        return dict(stage=(ctx.get('stage') or 0) + 1, gold=ctx.get('gold'), marks=ctx.get('marks'),
+                    rerolls=(getattr(self, 'state', None) or {}).get('rerolls'), build=d['name'], build_state=d['state'],
+                    owned=['%s x%d' % (n, c) if c > 1 else n for n, c in held.most_common(40)],
+                    gems=sum(1 for i in ids if C.item_kind(self.cat, i) == 'gem'))
+
+    def log_decision(self, kind, key, **fields):
+        """decisions.record with the context of this frame. Never raises: a failure is logged once, and a context that
+        cannot be built leaves the record without it."""
+        try:
+            try:
+                base = self.decision_context(getattr(self, '_dec_ids', []), getattr(self, '_dec_ctx', {}))
+            except Exception:
+                log_once('decision log: context')
+                base = {}
+            return DEC.record(kind, key, **dict(base, **fields))
+        except Exception:
+            log_once('decision log: ' + kind)
+            return None
+
     def poll_hotkey(self):
         import ctypes
         down = bool(ctypes.windll.user32.GetAsyncKeyState(HOTKEY_VK) & 0x8000)
@@ -541,6 +571,7 @@ class Esp:
                    teeth=st_.get('teeth', 0) or 0,
                    # runes kept past the boss ('rune_x-permanent'): the build archetype lives in these
                    permanent=frozenset(C.norm_id(i) for i in st_.get('items') or [] if i and i.endswith('-permanent')))
+        self._dec_ids, self._dec_ctx = ids, ctx                # what the decision log records a decision against
         if st_.get('state') == 'pause' and st_.get('in_level'):
             self.ov.show(False)                    # the pause menu sits on top of the corridor: keep it clean
             return
@@ -973,6 +1004,14 @@ class Esp:
                      + ('; either is fine: %s' % rows[0]['either'] if rows and rows[0].get('either') else ''))
         rows = self.gate_cache[key]
         self.gate_reroll = self.reroll_advice(gate, ids, ctx, key)
+        rr = self.gate_reroll
+        self.log_decision(
+            'gate', (gate['left'], gate['right'], ctx['stage']),
+            options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why')) for r in rows],
+            either=rows[0].get('either') if rows else None,
+            reroll=dict(advised=rr['reroll'], dice=rr['dice'], best=rr['best']['name'], best_value=rr['best']['value'],
+                        expected=rr['expected'], margin=rr['margin'], p_better=rr['p_better'], why=rr['why'])
+            if rr else None)
         return gate, rows
 
     def reroll_advice(self, gate, ids, ctx, key):
@@ -1442,6 +1481,9 @@ class Esp:
             log.info('rune pick: take %s (%s)%s; offered %s; marked on screen: %s', best['name'], best.get('why'),
                      '; or %s (%s, %.0f vs %.0f)' % (alt['name'], alt.get('why'), alt['value'], best['value'])
                      if alt else '', ', '.join(r['name'] for r in rows), '; '.join(marked))
+            self.log_decision('rune_pick', key, advised=best['name'], alt=alt['name'] if alt else None,
+                              options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'))
+                                       for r in rows])
         return out
 
     @staticmethod
@@ -1494,6 +1536,9 @@ class Esp:
             act = ('favor' if value >= favor_min else 'ban' if gain > 1 and value < base * 0.6 else 'leave')
             log.info('rune verdict: %s %s (value %.0f, favor from %d, ban gain %.1f, gate average %.1f)',
                      act, name, value, favor_min, gain, base)
+            if act != 'leave':
+                self.log_decision(act, (iid, 'verdict', (ctx or {}).get('stage')), id=iid, name=name, value=value,
+                                  ban_gain=gain, gate_average=base, favor_min=favor_min)
             return '%s %s' % (RUNE_ACTION[act][0], name), {'favor': GREEN, 'ban': RED, 'leave': DIM}[act]
         except Exception:
             log_once('rune advice')
@@ -1517,7 +1562,9 @@ class Esp:
 
         def ids_of(field):
             return [C.norm_id(x) for x in g.list_str(g.ptr(gs, 'GameSave', field))] if gs else []
-        return unlocked, ids_of('bannedItems'), ids_of('favoredItems')
+        banned, favored = ids_of('bannedItems'), ids_of('favoredItems')
+        DEC.note_pool(banned, favored)                       # a favor or ban the player just did resolves its record
+        return unlocked, banned, favored
 
     def shop_debug(self, cur, ids):
         """What the shop room looks like to the helper (logs/shop_debug.txt, written when it changes)."""
@@ -1748,6 +1795,9 @@ class Esp:
                  if buys else 'buy nothing',
                  ', then reroll' if rr and rr['reroll'] else '',
                  '; runes: ' + ', '.join(t for t, _ in runes.values()) if runes else '')
+        self.log_decision('shop', (cur, tuple(seen), rr.get('dice')), shelf=list(seen), buys=[i for i, _ in buys],
+                          reroll=bool(rr.get('reroll')), dice=rr.get('dice'), p_build=rr.get('p_build'),
+                          p_hunt=rr.get('p_hunt'), why=rr.get('why'))
         return rr, buys, runes
 
     def shelf_hint(self, items, d, w, h):
@@ -1908,6 +1958,12 @@ class Esp:
         log.info('rune wall plan: %s', '; '.join('%s %s (value %.0f, ban gain %.1f, %s)' % (
             verdict[i][0], rows[i]['name'], rows[i]['value'] or 0, adv[i]['ban_gain'] if i in adv else 0,
             rows[i].get('why', '')) for i in pool))
+        names = {rows[i]['name']: verdict[i][0] for i in pool}
+        for i in pool:
+            if verdict[i][0] != 'leave':
+                self.log_decision(verdict[i][0], (i, 'wall', (ctx or {}).get('stage')), id=i, name=rows[i]['name'],
+                                  value=rows[i]['value'] or 0, ban_gain=adv[i]['ban_gain'] if i in adv else 0.0,
+                                  favor_min=cfg['favor_min'], why=rows[i].get('why', ''), verdict=names)
         return verdict
 
     def secret_shapes(self, w, h):

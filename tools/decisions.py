@@ -19,8 +19,8 @@ _open = {}             # seq -> payload of records without an outcome
 
 def reset():
     """Forget everything (tests)."""
-    global _run, _runs, _seq
-    _run, _runs, _seq = None, 0, 0
+    global _run, _runs, _seq, _pool
+    _run, _runs, _seq, _pool = None, 0, 0, None
     _last_key.clear()
     _open.clear()
 
@@ -99,3 +99,21 @@ def note_gains(gained, name_of):
         hit = next((i for i in gained if i in offered), None)
         if hit is not None:
             outcome(seq, 'took %s' % name_of(hit))
+
+
+_pool = None           # (banned, favored) as last seen
+
+
+def note_pool(banned, favored):
+    """The save's banned and favored rune ids, read now: a rune that newly appears resolves the open `ban` / `favor`
+    decision about it. The first call only stores the baseline."""
+    global _pool
+    now = (set(banned), set(favored))
+    last, _pool = _pool, now
+    if last is None:
+        return
+    for seq, p in list(_open.items()):
+        if p['kind'] == 'favor' and p.get('id') in now[1] - last[1]:
+            outcome(seq, 'favored %s' % p['id'])
+        elif p['kind'] == 'ban' and p.get('id') in now[0] - last[0]:
+            outcome(seq, 'banned %s' % p['id'])

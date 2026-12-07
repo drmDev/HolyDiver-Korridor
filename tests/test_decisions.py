@@ -157,5 +157,25 @@ class RunEvents(unittest.TestCase):
         self.assertEqual(payloads(cm)[1]['outcome'], 'took rune_a')
 
 
+class Pool(unittest.TestCase):
+    def setUp(self):
+        decisions.reset()
+
+    def test_favor_outcome_from_pool_change(self):
+        decisions.note_pool([], [])                                      # baseline: writes nothing
+        with self.assertLogs('decide', 'INFO') as cm:
+            decisions.record('favor', 'k', id='rune_x')
+            decisions.record('ban', 'k', id='rune_y')
+            decisions.note_pool([], ['rune_x'])
+            decisions.note_pool(['rune_y'], ['rune_x'])
+        self.assertEqual([p.get('outcome') for p in payloads(cm)[2:]], ['favored rune_x', 'banned rune_y'])
+
+    def test_first_call_is_only_a_baseline(self):
+        with self.assertLogs('decide', 'INFO') as cm:
+            decisions.record('favor', 'k', id='rune_x')
+            decisions.note_pool([], ['rune_x'])                          # already favored before: no outcome
+        self.assertEqual(len(cm.output), 1)
+
+
 if __name__ == '__main__':
     unittest.main()

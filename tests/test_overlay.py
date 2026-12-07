@@ -1415,3 +1415,125 @@ class EpiphanyShowsOnlyThePanel(unittest.TestCase):
         self.assertFalse(e.ring_wanted(70, 100))
         self.assertTrue(e.ring_wanted(50, 100))
         self.assertFalse(e.ring_wanted(50, 0))
+
+
+class DecisionRecords(unittest.TestCase):
+    """The `decide` records (tools/decisions.py) written next to the existing prose log lines: once per encounter."""
+
+    def setUp(self):
+        import decisions
+        self.dec = decisions
+        decisions.reset()
+        self.addCleanup(decisions.reset)
+
+    def records(self, cm):
+        import json
+        return [json.loads(m.split('decide ', 1)[1]) for m in cm.output]
+
+    def patch(self, obj, name, value):
+        old = getattr(obj, name)
+        setattr(obj, name, value)
+        self.addCleanup(setattr, obj, name, old)
+
+    def test_gate_logs_one_record_while_the_player_stays(self):
+        e = make_esp()
+        e.gate_cache, e.state = {}, {}
+        e.cat = types.SimpleNamespace(name=str, items={})
+        e.reroll_advice = lambda *a: None
+        e.decision_context = lambda ids, ctx: dict(stage=2, build='Holy')
+        self.patch(esp.AD, 'gate_choice', lambda cat, ids, ctx, opts: [
+            dict(id='rune_a', name='A', value=68.1, why='feeds Holy'), dict(id='rune_b', name='B', value=float('nan'))])
+        gate = dict(pos=(0, 0, 5.0), left='rune_a', right='rune_b')
+        fr = dict(player=(0, 0, 0.0), gates=[gate])
+        ctx = dict(stage=1, permanent=frozenset())
+        with self.assertLogs('decide', 'INFO') as cm:
+            e.gate_advice(fr, ['x'], ctx, None)
+            e.gate_advice(fr, ['x', 'gem_y'], ctx, None)          # picked a gem up while standing at the same gate
+        rec = self.records(cm)
+        self.assertEqual(len(rec), 1)
+        self.assertEqual((rec[0]['kind'], rec[0]['stage'], rec[0]['build']), ('gate', 2, 'Holy'))
+        self.assertEqual([o['id'] for o in rec[0]['options']], ['rune_a', 'rune_b'])
+        self.assertIsNone(rec[0]['options'][1]['value'])
+
+    def test_shop_shelf_logs_once_when_followed(self):
+        clock = [100.0]
+        self.patch(esp.time, 'time', lambda: clock[0])
+        e = make_esp()
+        names = {'t_mare': 'Red Mare', 't_paint': 'Ochre Paint', 't_die': 'Wooden Die'}
+        e.cat = types.SimpleNamespace(name=names.get, items={i: {'typeName': 'trinket'} for i in names})
+        e.lv = types.SimpleNamespace(g=types.SimpleNamespace(ptr=lambda *a: 1))
+        e.state = {'rerolls': 0}
+        e.obj_array = lambda p: [1, 2, 3]
+        e.shelf_hint = lambda items, d, w, h: ''
+        e.build_key = lambda ids, ctx: 0
+        e.decision_context = lambda ids, ctx: {}
+        e.shelf_items = lambda disp: [('d1', 't_mare'), ('d2', 't_paint'), ('d3', 't_die')]
+        e.shop_plan = lambda cur, ids, ctx, shelf_ids, seen=(): dict(
+            reroll=False, buys=[dict(id=i, build=None) for i in shelf_ids[:1]], hunt=None, hope=[], dice=0,
+            p_build=0.0, p_hunt=0.0, why='cheap')
+        with self.assertLogs('decide', 'INFO') as cm:
+            e.shelf_shapes(1, [], {}, 1920, 1080)
+            clock[0] += esp.SHOP_SETTLE + 0.1
+            e.shelf_shapes(1, [], {}, 1920, 1080)
+            e.shelf_shapes(1, ['t_mare'], {}, 1920, 1080)         # bought the starred item
+            e.shelf_shapes(1, ['t_mare'], {}, 1920, 1080)
+        rec = self.records(cm)
+        self.assertEqual(len(rec), 1)
+        self.assertEqual((rec[0]['kind'], rec[0]['buys'], rec[0]['why']), ('shop', ['t_mare'], 'cheap'))
+        self.assertEqual(rec[0]['shelf'], ['t_mare', 't_paint', 't_die'])
+
+    def test_wall_plan_logs_favor_and_ban_records(self):
+        e = make_esp()
+        e.cat = types.SimpleNamespace(name=lambda i: i[5:].title(), items={})
+        e.decision_context = lambda ids, ctx: {}
+        self.patch(esp.AD, 'wall_config', lambda: dict(favor_min=20, max_favor=1))
+        self.patch(esp.AD, 'ban_advice', lambda cat, ids, ctx, unlocked, banned, candidates: (
+            [dict(id='rune_b', ban_gain=3.0), dict(id='rune_a', ban_gain=0.0), dict(id='rune_c', ban_gain=0.0)], 45.0))
+        self.patch(esp.AD, 'rune_plan', lambda cat, ids, ctx, pool: [
+            dict(id='rune_a', name='A', value=60.0, why='core'), dict(id='rune_b', name='B', value=5.0, why='weak'),
+            dict(id='rune_c', name='C', value=10.0, why='meh')])
+        with self.assertLogs('decide', 'INFO') as cm:
+            e.banwall_verdict([], {}, ['rune_a', 'rune_b', 'rune_c'], [], [])
+        rec = self.records(cm)
+        self.assertEqual([(r['kind'], r['id']) for r in rec], [('favor', 'rune_a'), ('ban', 'rune_b')])
+        self.assertEqual(rec[0]['verdict'], {'A': 'favor', 'B': 'ban', 'C': 'leave'})
+
+    def test_verdict_for_a_page_seller_rune_logs_favor(self):
+        e = make_esp()
+        e.cat = types.SimpleNamespace(name=lambda i: i[5:].title(), items={})
+        e.decision_context = lambda ids, ctx: {}
+        e.rune_pool_state = lambda: ([], [], [])
+        self.patch(esp.AD, 'ban_advice', lambda *a, **k: ([dict(id='rune_a', ban_gain=0.0)], 45.0))
+        self.patch(esp.AD, 'rune_plan', lambda *a, **k: [dict(id='rune_a', value=60.0, why='core')])
+        with self.assertLogs('decide', 'INFO') as cm:
+            e.rune_verdict('rune_a', [], {})
+        rec = self.records(cm)
+        self.assertEqual((rec[0]['kind'], rec[0]['id'], rec[0]['value']), ('favor', 'rune_a', 60.0))
+
+    def test_rune_pick_logs_once(self):
+        e = make_esp()
+        e.decision_context = lambda ids, ctx: {}
+        rows = RunePick.ROWS
+        with self.assertLogs('decide', 'INFO') as cm:
+            e.rune_pick_marks(rows, {}, 1000, 800)
+            e.rune_pick_marks(rows, {}, 1000, 800)
+        rec = self.records(cm)
+        self.assertEqual(len(rec), 1)
+        self.assertEqual((rec[0]['kind'], rec[0]['advised']), ('rune_pick', 'Holy Bash'))
+        self.assertEqual([o['id'] for o in rec[0]['options']], ['rune_holybash', 'rune_onde'])
+
+    def test_no_decisions_for_gems(self):
+        e = make_esp()
+        e.cat = types.SimpleNamespace(name=str, items={})
+        self.patch(esp.AD, 'gems_to_hand_over', lambda cat, ids, ctx, n: 'gem_armor')
+        with self.assertNoLogs('decide', 'INFO'):
+            e.cheapest_gem([], {}, 5)
+
+    def test_a_failing_context_still_records_and_never_raises(self):
+        e = make_esp()
+        def boom(ids, ctx):
+            raise KeyError('x')
+        e.decision_context = boom
+        with self.assertLogs('decide', 'INFO') as cm:
+            e.log_decision('gate', 'k', options=[])
+        self.assertEqual(len(cm.output), 1)
