@@ -6,8 +6,8 @@ top of the game and lets you set the difficulty and game speed.
 * **Overlay:** marks the enemies worth killing and the ones that can kill you, finds catacomb secrets and
   treasures, and says which gate, rune or shop item to take. A small demon on the info panel speaks up when you
   have something to act on.
-* **Difficulty:** four presets for Rosaries (revives) and gem strength, from easier than the base game down to
-  the base game itself. Starting HP is always the game's own.
+* **Difficulty:** three presets for how many Rosaries (revives) a run starts with: 3, 1 or 0 (the base game).
+  Starting HP and the gems are always the game's own.
 * **Game speed:** `+` / `-` speed the game up or slow it down, and a boss fight drops back to normal speed on its
   own.
 
@@ -15,8 +15,8 @@ There is no helper window. Everything shows in the game's overlay, and what the 
 console window it runs in and to `logs\debug.txt`.
 
 > **This mod writes to the game's memory.** The overlay and its advice only read the game, but the difficulty, game
-> speed and F4 key change the running game: Rosaries, gem amounts and Unity's time scale. Stock values
-> are written back when the helper stops. Your save file is never touched.
+> speed and F4 key change the running game: Rosaries and Unity's time scale. The game speed is
+> written back when the helper stops. Your save file is never touched.
 
 ## How much to trust it
 
@@ -50,8 +50,8 @@ start `kh.bat` instead of the exe.
 3. On the first start, and after every game update, the helper finds the game and extracts the item data it needs
    from the game files. This takes up to a minute.
 4. To stop, press **End** while the game has focus, press **Ctrl+C** in the console, or close the console. The
-   difficulty and speed changes are undone on the way out. If the helper is killed instead (Task Manager, a
-   crash), they stay until the game restarts.
+   speed change is undone on the way out. If the helper is killed instead (Task Manager, a
+   crash), it stays until the game restarts.
 
 If the game runs as administrator, run the helper as administrator too.
 
@@ -64,22 +64,21 @@ All keys work only while the game has focus.
 | `+` (or `=`, numpad `+`) | Faster by one step (0.5x; hold to repeat) |
 | `-` (or numpad `-`) | Slower by one step |
 | F4 | +3 Rosaries on top of the difficulty's (during a run) |
-| F5 | Reload the mod and its settings from disk (stock values are restored, then reapplied) |
+| F5 | Reload the mod and its settings from disk (the game speed is restored, then reapplied) |
 | F7 | Hide or show the overlay |
-| End | Quit the mod (stock values are restored first) |
+| End | Quit the mod (the game speed is restored first) |
 
 ## Difficulty
 
 Set in `config\difficulty.ini` (default **easy**); press F5 in the game after changing it.
 
-| Setting | Name | Rosaries per run | Gems |
-|---|---|---|---|
-| `easy` | I'm Too Holy to Die | 3 | Regen, Armor and Holy Cooldown gems +50% |
-| `normal` | Hey, Not Too Penitent | 3 | unchanged |
-| `hard` | Smite Me Plenty | 1 | unchanged |
-| `impossible` | Ultra-Martyrdom | 0 | unchanged (the base game) |
+| Setting | Name | Rosaries per run |
+|---|---|---|
+| `easy` | I'm Too Holy to Die | 3 |
+| `normal` | Hey, Not Too Penitent | 1 |
+| `hard` | Smite Me Plenty | 0 (the base game) |
 
-Starting HP is the game's own in every preset.
+Rosaries are the only thing a difficulty changes: starting HP and the gems are the game's own.
 
 ## Game speed
 
@@ -197,6 +196,9 @@ Settings are kept when you unpack a new version over the old folder.
   loaded and what went wrong.
 * **No overlay:** the game must be windowed and in focus; F7 toggles the overlay.
 * **The game was not found:** put the path to its folder in `config\game_path.txt`.
+* **A recommendation looks wrong:** the helper logs every gate, rune, favor/ban and shop recommendation with the
+  situation it was made in. After the run, `python tools\run_report.py` (the source version; `--list` shows all
+  runs) prints them as one timeline: send that. With the exe, send the `logs` folder instead.
 * **Something else:** run `KORRIDOR Helper.exe --selftest` (or `kh.bat --selftest`) and send `logs\selftest.txt`
   together with the `logs` folder.
 

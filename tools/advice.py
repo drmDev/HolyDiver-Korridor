@@ -178,6 +178,12 @@ def _offer(cat, ids, ctx, iid, cfg):
                 currency=it.get('currencyName') or 'gold')
 
 
+def offer_rows(cat, ids, ctx, shelf):
+    """One row per shelf item (build value, reason, price, currency): what the shop plan weighs, for the decision log."""
+    cfg = A.config()
+    return [_offer(cat, ids, ctx, i, cfg) for i in shelf]
+
+
 def _buy(rows, purse, cfg):
     """The rows worth buying (build value >= shop.worth_min), best first, while the purse pays: (bought, purse left).
     Real build gear (shop.sell_min or more) is bought on credit up to shop.sell_reach gold in all: the player sells

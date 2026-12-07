@@ -1,8 +1,7 @@
 """KORRIDOR Helper: the mod's one script. No window: it runs the in-game overlay (build, shop and rune advice)
-and the mod itself, which WRITES game memory: the difficulty (config/difficulty.ini: Rosaries per run and
-gem multipliers), the game speed (+ / - in the game, config/speed.ini, tools/gamespeed.py) and the F4 key
-(+3 Rosaries).
-Stock values are written back on exit (End in the game, Ctrl+C or closing the console window).
+and the mod itself, which WRITES game memory: the difficulty (config/difficulty.ini: Rosaries per run), the game
+speed (+ / - in the game, config/speed.ini, tools/gamespeed.py) and the F4 key (+3 Rosaries).
+The game speed is written back to stock on exit (End in the game, Ctrl+C or closing the console window).
 F5 in the game reloads the mod from the files on disk (the started process supervises the mod process).
 
 Everything useful for debugging goes to the log: the console window and logs/debug.txt (see AGENTS.md, Logging).
@@ -48,6 +47,7 @@ def _add_user_site():
 _add_user_site()
 import catalog as C  # noqa: E402
 import gamespeed as GS  # noqa: E402
+import decisions  # noqa: E402
 import logging  # noqa: E402
 import logging.handlers  # noqa: E402
 
@@ -115,37 +115,26 @@ def load_overlay_cfg(path=None):
 
 # ============================================================================================================
 # Difficulty and the F4 key. These WRITE game memory, on purpose: F4 +3 Rosaries, and the difficulty
-#   (config/difficulty.ini): Rosaries per run, gem multipliers. Stock values come back on close. No HP bonus:
-#   starting HP (PlayerSettings.baseHP) is the game's own in every preset and never written.
+#   (config/difficulty.ini): Rosaries per run, nothing else. No HP bonus and no gem multipliers: starting HP and the
+#   gems are the game's own in every preset and never written.
 # ============================================================================================================
 
 DIFFICULTY_CFG = os.path.join(C.ROOT, 'config', 'difficulty.ini')
 
-# key -> (Doom-style name, rosaries per run, {gem id: multiplier})
-GEMS_PLUS_50 = {'gem_regen': 1.5, 'gem_armor': 1.5, 'gem_holy': 1.5}
+# key -> (Doom-style name, Rosaries per run)
 DIFF_PRESETS = {
-    'easy': dict(name="I'm Too Holy to Die", rosaries=3, gem_mult=GEMS_PLUS_50),
-    'normal': dict(name='Hey, Not Too Penitent', rosaries=3, gem_mult={}),
-    'hard': dict(name='Smite Me Plenty', rosaries=1, gem_mult={}),
-    'impossible': dict(name='Ultra-Martyrdom', rosaries=0, gem_mult={}),
+    'easy': dict(name="I'm Too Holy to Die", rosaries=3),
+    'normal': dict(name='Hey, Not Too Penitent', rosaries=1),
+    'hard': dict(name='Smite Me Plenty', rosaries=0),
 }
-DIFF_ORDER = ('easy', 'normal', 'hard', 'impossible')
+DIFF_ORDER = ('easy', 'normal', 'hard')
 DIFF_DEFAULT = 'easy'
-
-# Stock values from the game's own assets (data/catalog.json gem bonuses).
-STOCK_GEMS = {'gem_damage': 1.0, 'gem_reload': 5.0, 'gem_armor': 10.0, 'gem_regen': 6.0, 'gem_holy': 3.0}
-TOLERANCE = 1e-3
 
 
 def difficulty_perks(key):
-    """'3 Rosaries, Regen/Armor/Holy gems +50%' (or 'base game, no bonuses')."""
-    p = DIFF_PRESETS[key]
-    if not (p['rosaries'] or p['gem_mult']):
-        return 'base game, no bonuses'
-    parts = ['%d Rosar%s' % (p['rosaries'], 'y' if p['rosaries'] == 1 else 'ies')]
-    if p['gem_mult']:
-        parts.append('Regen/Armor/Holy gems +%g%%' % round((max(p['gem_mult'].values()) - 1) * 100))
-    return ', '.join(parts)
+    """'3 Rosaries', '1 Rosary' or 'base game, no Rosaries'."""
+    n = DIFF_PRESETS[key]['rosaries']
+    return '%d Rosar%s' % (n, 'y' if n == 1 else 'ies') if n else 'base game, no Rosaries'
 
 
 def describe_difficulty(key):
@@ -165,26 +154,13 @@ DIFF_TEMPLATE = """; KORRIDOR difficulty settings. The helper writes game memory
 ; Edit and restart the helper to apply (Ctrl+C in its console, then start it again).
 
 [difficulty]
-; Which difficulty the helper applies. One of: easy, normal, hard, impossible.
+; Which difficulty the helper applies. One of: easy, normal, hard.
+; The only thing it changes is how many Rosaries (a revive each) a run starts with.
+; Starting HP and the gems are the game's own in every difficulty.
 ;
-;   easy       "I'm Too Holy to Die"
-;              - each run starts with 3 Rosaries (a revive each)
-;              - Regen, Armor and Holy Cooldown gems give +50%
-;                (regen 6 -> 9, armor 10 -> 15, holy cooldown 3 -> 4.5)
-;
-;   normal     "Hey, Not Too Penitent"
-;              - each run starts with 3 Rosaries
-;              - gems unchanged
-;
-;   hard       "Smite Me Plenty"
-;              - each run starts with 1 Rosary
-;              - gems unchanged
-;
-;   impossible "Ultra-Martyrdom"
-;              - the base game: no Rosaries, gems unchanged
-;
-; Starting HP is the game's own in every difficulty.
-; Stock values are written back when the helper closes.
+;   easy       "I'm Too Holy to Die"      - each run starts with 3 Rosaries
+;   normal     "Hey, Not Too Penitent"    - each run starts with 1 Rosary
+;   hard       "Smite Me Plenty"          - the base game: no Rosaries
 level = easy
 """
 
@@ -210,101 +186,6 @@ def load_difficulty(path=DIFFICULTY_CFG, log=lambda s: None):
     if key is None:
         log('difficulty.ini: unknown difficulty %r, using %s' % (raw, DIFF_DEFAULT))
     return key or DIFF_DEFAULT
-
-
-# ---------------------------------------------------------------------------------------------- game memory
-def gem_configs(g):
-    """{gem id: ItemConfig ptr} from R.itemConfigByID (Dictionary<string, ItemConfig>: entries +0x18, count +0x20,
-    entry = hash, next, key, value: 0x18 bytes)."""
-    a = g.static('R', 'itemConfigByID') if g.klass('R') else 0
-    d = g.q(a) if a else 0
-    if not d:
-        return {}
-    count = g.i32(d + 0x20)
-    data, length = g.array(g.q(d + 0x18))
-    out = {}
-    for i in range(min(count, length)):
-        e = data + i * 0x18
-        k, v = g.q(e + 0x08), g.q(e + 0x10)
-        if k and v:
-            gid = g.mstr(k)
-            if gid in STOCK_GEMS:
-                out[gid] = v
-    return out
-
-
-def gem_bonuses(g, cfg):
-    """[(bonus ptr, amount, amount offset)] of an ItemConfig's bonuses array."""
-    g.learn(cfg)
-    data, length = g.array(g.ptr(cfg, 'ItemConfig', 'bonuses'))
-    out = []
-    for i in range(length):
-        b = g.q(data + 8 * i)
-        if b:
-            bc = g.learn(b) or 'Bonus'
-            out.append((b, g.num(b, bc, 'amount', 'f'), g.off(bc, 'amount')))
-    return out
-
-
-class Difficulty:
-    """Keeps the gem amounts at the preset's values. Call apply() every second or so."""
-
-    def __init__(self, game_getter, key=DIFF_DEFAULT, log=lambda s: None):
-        self.game = game_getter
-        self.log = log
-        self.key = key
-        self.written = {}          # address -> value we wrote (to tell our own writes from a game update)
-        self.warned = set()
-        self.note = ''
-
-    @property
-    def preset(self):
-        return DIFF_PRESETS[self.key]
-
-    def targets(self, key=None):
-        """{gem id: amount} for the preset: stock x multiplier, never compounding."""
-        p = DIFF_PRESETS[key or self.key]
-        return {gid: stock * p['gem_mult'].get(gid, 1.0) for gid, stock in STOCK_GEMS.items()}
-
-    def _write(self, g, addr, cur, stock, target, what):
-        """Write target unless the value is neither stock nor ours (then a game update changed it: leave it)."""
-        if cur is None:
-            return False
-        if abs(cur - target) <= TOLERANCE:
-            self.written[addr] = target
-            return True
-        if abs(cur - stock) > TOLERANCE and abs(cur - self.written.get(addr, stock)) > TOLERANCE:
-            if what not in self.warned:
-                self.warned.add(what)
-                self.log('difficulty: %s is %.3g (neither stock %g nor ours), skipped' % (what, cur, stock))
-            return False
-        g.pm.write_float(addr, float(target))
-        self.written[addr] = target
-        self.log('difficulty %s: %s %.3g -> %.3g' % (self.key, what, cur, target))
-        return True
-
-    def apply(self, key=None):
-        """Bring the game to the preset (key: switch preset first). Returns a status line."""
-        if key:
-            self.key = key
-        g = self.game()
-        gem_targets = self.targets()
-        gems = gem_configs(g)
-        for gid, cfg in gems.items():
-            for b, amount, aoff in gem_bonuses(g, cfg):
-                if aoff is not None:
-                    self._write(g, b + aoff, amount, STOCK_GEMS[gid], gem_targets[gid], gid)
-        self.note = '%s%s' % (self.preset['name'], ' (%d gems)' % len(gems) if gems else ' (waiting for game data)')
-        return self.note
-
-    def restore(self):
-        """Stock values back (on exit)."""
-        key = self.key
-        try:
-            self.key = 'impossible'
-            self.apply()
-        finally:
-            self.key = key
 
 
 ROSARY_ITEM = 'trinket_revive'
@@ -446,10 +327,7 @@ class TestKeys:
         self.keys = {}
         self.msg = 'waiting for the game…'
         key = load_difficulty(log=self.log)
-        self.diff = Difficulty(lambda: self.g, key, self.log)
         self.rosary = Rosary(lambda: self.g, self.log, total=DIFF_PRESETS[key]['rosaries'])
-        self.diff_at = 0.0
-        self.last_note = None
         self.log('difficulty: %s (config/difficulty.ini)' % describe_difficulty(key))
         self.speed = GS.SpeedControl(GS.load_speed(SPEED_CFG))
         self.ts, self.ts_at, self.ts_err, self.ts_written = None, 0.0, None, False
@@ -546,7 +424,7 @@ class TestKeys:
                     speed_error=self.ts_err)
 
     def shutdown(self):
-        """Stock HP / gem values back (on exit). Runs once."""
+        """Game speed back to stock (on exit). Runs once."""
         if getattr(self, 'done', False):
             return
         self.done = True
@@ -554,13 +432,11 @@ class TestKeys:
         self.speed_live = False
         try:
             if self.lv.g is not None:
-                self.diff.restore()
-                self.log('difficulty: stock values restored')
                 if self.ts is not None and self.ts.addr and self.ts_written:
                     self.ts.set(1.0)
                     self.log('speed: x1 restored')
         except Exception as ex:
-            self.log('difficulty restore failed: %s' % ex)
+            self.log('restore failed: %s' % ex)
 
     # ------------------------------------------------------------------ loop
     def tick(self):
@@ -589,15 +465,6 @@ class TestKeys:
             note = self.rosary.step(st)
             if note:
                 self.msg = note
-        if time.time() >= self.diff_at:
-            self.diff_at = time.time() + 1.0
-            try:
-                self.diff.apply()
-            except Exception as ex:
-                self.diff.note = 'difficulty: %s' % ex
-        if self.diff.note != self.last_note:               # log what changed, not every tick
-            self.last_note = self.diff.note
-            self.log('difficulty state: %s' % (self.diff.note or '-'))
 
 
 class Mod:
@@ -685,6 +552,14 @@ class Mod:
     def log_run_events(self, st):
         run = (bool(st.get('in_level')), bool(st.get('started')), st.get('state'), st.get('stage'))
         if run != self.run_last:
+            # a run is `started` the whole time, also between stages in the catacombs (in_level False: shop, rune wall)
+            was_running = bool(self.run_last and self.run_last[1])
+            if run[1] and not was_running:
+                # attaching (or reloading with F5) in the middle of a run: it goes on, it is not a new one
+                midrun = self.run_last is None and ((st.get('gold') or 0) > 0 or (st.get('stage') or 0) > 0)
+                log.info('decision log: run %d %s', decisions.start_run(), 'resumed' if midrun else 'started')
+            elif was_running and not run[1]:
+                decisions.end_run()
             self.run_last = run
             log.info('run: in_level=%s started=%s state=%s stage=%s gold=%s marks=%s hp=%.0f',
                      run[0], run[1], run[2], (run[3] or 0) + 1 if run[1] else '-', st.get('gold'), st.get('marks'),
@@ -694,6 +569,7 @@ class Mod:
             got, lost = items - self.items_last, self.items_last - items
             if got:
                 log.info('items gained: %s', ', '.join('%s x%d' % (self.cat.name(i), n) for i, n in got.items()))
+                decisions.note_gains(got, self.cat.name)
             if lost:
                 log.info('items lost: %s', ', '.join('%s x%d' % (self.cat.name(i), n) for i, n in lost.items()))
         self.items_last = items
@@ -811,7 +687,7 @@ def main():
             elif not os.environ.get(CHILD_ENV):
                 log_once_f5()
             else:
-                log.info('F5 pressed in the game: restoring stock values and reloading the mod from disk')
+                log.info('F5 pressed in the game: restoring the game speed and reloading the mod from disk')
                 reload.append(True)
                 stop.append(True)
         elif not f5_down and not f5_tapped:
@@ -835,7 +711,7 @@ def main():
     try:
         root.mainloop()
     finally:
-        mod.keys.shutdown()                          # stock HP / gems back
+        mod.keys.shutdown()                          # game speed back to stock
         log.info('reloading' if reload else 'stopped')
     return RELOAD_EXIT if reload else 0
 
@@ -851,7 +727,7 @@ def child_command(argv=None, frozen=None, exe=None, script=None):
 def supervise():
     """The process the player starts: runs the mod as a child and starts a fresh one (re-reading every file from
     disk) whenever it exits with RELOAD_EXIT (F5 in the game). Ctrl+C reaches the child through the shared console,
-    which restores the stock values and exits; the supervisor then returns its exit code."""
+    which restores the game speed and exits; the supervisor then returns its exit code."""
     import subprocess
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     # console only: the child owns logs/debug.txt (two processes rotating one file would clash); the child's own
