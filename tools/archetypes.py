@@ -80,13 +80,18 @@ def fit(cat, ids, ctx, rune, cfg=None, commit=None):
     return _fit(cat, ids, ctx, rune, cfg, commit)[:3]
 
 
+def short_name(a):
+    """An archetype's one-word name for the gate ('Plague' for Plague propagation): config "short", else its name."""
+    return a.get('short') or a['name']
+
+
 def _fit(cat, ids, ctx, rune, cfg=None, commit=None):
-    """fit() plus a short label for the gate ('Holy core', 'Pivot: Holy', 'Off-build')."""
+    """fit() plus a short label for the gate: the build's short name ('Holy'), 'Off-build', 'Trap'..."""
     cfg = cfg or config()
     V = cfg['value']
     risky = cfg.get('risky') or {}
     if rune in risky.get('runes', ()):                 # -30% max HP: against any build
-        return risky.get('value', -0.6), 'cuts max HP by 30%: a trap for any build', None, 'Trap: -30% max HP'
+        return risky.get('value', -0.6), 'cuts max HP by 30%: a trap for any build', None, 'Trap'
     scores, lead = commit or commitment(cat, ids, ctx, cfg)
     stage = ctx.get('stage', 0) or 0
     have = Counter(ids)
@@ -95,7 +100,7 @@ def _fit(cat, ids, ctx, rune, cfg=None, commit=None):
         rule = (a.get('rules') or {}).get(rune, {})
         if rune in a['core']:
             v = V['core'] * a['evidence']
-            why, short = 'pivot into %s (core rune)' % a['name'], 'Pivot: %s' % a['name']
+            why, short = 'pivot into %s (core rune)' % a['name'], short_name(a)
             if rule.get('needs_any') and not any(have.get(x) for x in rule['needs_any']):
                 v *= rule['without']
                 why = rule.get('without_why', why)
@@ -109,7 +114,7 @@ def _fit(cat, ids, ctx, rune, cfg=None, commit=None):
                 why, short = rule.get('early_why', 'too early'), 'Too early'
             elif lead == key:
                 v += V['committed_core']
-                why, short = 'stacks your %s build (core)' % a['name'], '%s core' % a['name']
+                why = 'stacks your %s build (core)' % a['name']
             elif lead and v > 0:
                 v *= V['pivot_away']
                 why += ', away from your %s build' % cfg['archetypes'][lead]['name']
@@ -117,7 +122,7 @@ def _fit(cat, ids, ctx, rune, cfg=None, commit=None):
         elif rune in a.get('support', ()) and scores.get(key, 0) >= cfg['commit']['lean']:
             share = min(scores[key], 2.0) / 2.0
             v = V['support_min'] + (V['support_max'] - V['support_min']) * share
-            cands.append((v, 'supports your %s build' % a['name'], key, 'Supports %s' % a['name']))
+            cands.append((v, 'supports your %s build' % a['name'], key, short_name(a)))
     g = cfg['general'].get(rune)
     if g:
         v = g['value']
@@ -128,14 +133,14 @@ def _fit(cat, ids, ctx, rune, cfg=None, commit=None):
         why = 'flexible pick: ' + g['why']
         if lead:
             v *= V['committed_general']
-        cands.append((v, why, None, 'Flexible pick'))
+        cands.append((v, why, None, 'Flexible'))
     if cands:
         v, why, key, short = max(cands, key=lambda x: x[0])
     elif lead:
         v, why, key = V['off_build'], 'off-build: dilutes your %s build' % cfg['archetypes'][lead]['name'], None
         short = 'Off-build'
     else:
-        v, why, key, short = 0.0, 'no build direction', None, 'No build yet'
+        v, why, key, short = 0.0, 'no build direction', None, 'No build'
     wave, boss = _balance(ids, cfg)                    # wave clear and boss damage are separate problems
     if rune in cfg['boss_damage'] and wave - boss >= V['balance_gap']:
         v += V['balance_bonus']
@@ -150,7 +155,7 @@ def _fit(cat, ids, ctx, rune, cfg=None, commit=None):
 
 def build_value(cat, ids, ctx, iid, next_floor=False, cfg=None, commit=None):
     """What `iid` is worth to the build: dict(id, name, value, why, short, archetype, build, fit); `short` is a
-    few words for the gate ('Holy core', 'Pivot: Holy', 'Holy gear'), '' when there is nothing to say.
+    word or two for the gate (the build's short name, 'Off-build', 'Trap'), '' when there is nothing to say.
 
     value is 0-100, None = nothing to say (not build gear, unknown id); build = the name of what it feeds (an
     archetype, or an owned rune whose extension it is). next_floor=True: judged on what persists, one floor later
@@ -173,11 +178,12 @@ def build_value(cat, ids, ctx, iid, next_floor=False, cfg=None, commit=None):
         gems = list(a.get('gems', ())) if a else []
         if kind == 'gem' and iid in gems:
             row.update(value=cfg['gear'] - gems.index(iid), why='feeds your %s build' % a['name'], archetype=key,
-                       build=a['name'], short='%s gear' % a['name'])
+                       build=a['name'], short=short_name(a))
         else:
             serves = build_items(cat, build, c, [iid], cfg).get(iid)
             if serves:
-                row.update(value=cfg['gear'], why='feeds your %s build' % serves, build=serves, short='%s gear' % serves,
+                row.update(value=cfg['gear'], why='feeds your %s build' % serves, build=serves,
+                           short=short_name(a) if a and serves == a['name'] else serves,
                            archetype=key if a and serves == a['name'] else None)
     return row
 

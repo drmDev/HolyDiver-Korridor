@@ -232,20 +232,29 @@ class ShortLabel(unittest.TestCase):
     def short(self, ids, iid, stage=1):
         return A.build_value(self.cat, ids, ctx(stage, permanent=ids), iid)['short']
 
-    def test_labels(self):
-        self.assertEqual(self.short([], 'rune_holybash', stage=0), 'Pivot: Holy')
-        self.assertEqual(self.short(self.HOLY, 'rune_holycollapse'), 'Holy core')
+    def test_a_build_item_is_labelled_with_the_build_alone(self):
+        self.assertEqual(self.short([], 'rune_holybash', stage=0), 'Holy')        # a pivot
+        self.assertEqual(self.short(self.HOLY, 'rune_holycollapse'), 'Holy')      # stacking the build
+        self.assertEqual(self.short(self.HOLY, 'gem_holy'), 'Holy')               # gear
+        self.assertEqual(self.short(self.HOLY, 'trinket_hppermark'), 'Holy')
+
+    def test_long_build_names_use_their_short_name(self):
+        cfg = A.config()
+        for key, a in cfg['archetypes'].items():
+            self.assertTrue(a.get('short') and ' ' not in a['short'], key)
+        self.assertEqual(cfg['archetypes']['plague']['short'], 'Plague')
+
+    def test_other_labels(self):
         self.assertEqual(self.short(self.HOLY, 'rune_strength'), 'Off-build')
-        self.assertEqual(self.short(self.HOLY, 'rune_hystery'), 'Trap: -30% max HP')
-        self.assertEqual(self.short(self.HOLY, 'gem_holy'), 'Holy gear')
-        self.assertEqual(self.short([], 'rune_onde', stage=0), 'No build yet')
+        self.assertEqual(self.short(self.HOLY, 'rune_hystery'), 'Trap')
+        self.assertEqual(self.short([], 'rune_onde', stage=0), 'No build')
         self.assertEqual(self.short(self.HOLY, 'gem_damage'), '')
 
     def test_every_rune_label_is_short(self):
         for iid, it in self.cat.items.items():
             if it['typeName'] == 'rune':
                 for ids in ([], self.HOLY):
-                    self.assertLessEqual(len(self.short(ids, iid)), 28, iid)
+                    self.assertLessEqual(len(self.short(ids, iid)), 12, iid)
 
 
 if __name__ == '__main__':

@@ -167,12 +167,12 @@ class GateMark(unittest.TestCase):
         self.assertEqual(out[0][3], 'Either is fine · no reroll needed')
 
     def test_a_pick_shows_its_short_label_not_the_reason(self):
-        rows = [dict(self.ROWS[0], fit=0.9, short='Pivot: Plague',
+        rows = [dict(self.ROWS[0], fit=0.9, short='Plague',
                      why='pivot into Plague propagation (core rune), away from your Holy build. Next: x'), self.ROWS[1]]
         out = make_esp().gate_shapes(frame(), self.gate(5), rows, 1000, 800)
-        self.assertEqual(out[1][3], 'Pivot: Plague')
+        self.assertEqual(out[1][3], 'Plague')
         bad = [dict(self.ROWS[0], fit=-0.3, short='Off-build', why='off-build: dilutes'), self.ROWS[1]]
-        self.assertEqual(make_esp().gate_shapes(frame(), self.gate(5), bad, 1000, 800)[1][3], 'Lesser evil: Off-build')
+        self.assertEqual(make_esp().gate_shapes(frame(), self.gate(5), bad, 1000, 800)[1][3], 'Lesser evil')
 
     def test_when_a_reroll_is_advised_the_plaque_speaks_alone(self):
         e = make_esp()

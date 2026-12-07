@@ -1,5 +1,5 @@
 {
-  "_about": "Build archetypes (tools/archetypes.py): every piece of advice decides from build value, 0-100. From the 'Winning Build Archetypes & Rune Pivot Points' write-up: only archetypes with a reported success; Revenge stacking and endgame elemental scaling are left out as unproven, Onde is unassigned. A rune is worth its archetype fit x 100. A trinket or gem that is build gear (the archetype's trinkets, bonuses, gems and gem multipliers, the extension trinket of a core or owned rune) is worth gear; a gem one less per place it comes later in the archetype's gems list. Anything else gets no advice. Edit and press F5 in the game.",
+  "_about": "Build archetypes (tools/archetypes.py): every piece of advice decides from build value, 0-100. From the 'Winning Build Archetypes & Rune Pivot Points' write-up: only archetypes with a reported success; Revenge stacking and endgame elemental scaling are left out as unproven, Onde is unassigned. A rune is worth its archetype fit x 100. A trinket or gem that is build gear (the archetype's trinkets, bonuses, gems and gem multipliers, the extension trinket of a core or owned rune) is worth gear; a gem one less per place it comes later in the archetype's gems list. Anything else gets no advice. An archetype's short is the one word the gate shows (Plague for Plague propagation). Edit and press F5 in the game.",
   "gear": 50,
   "risky": {"_about": "Runes that trade max HP for damage (Hystery: +50% fire rate, Passion: +8 damage and +20%, both -30% max HP). They count against any build (value, as a fit). A rune gate offering one of them leaves one real option, so its reroll margin is multiplied by reroll_margin_factor.", "runes": ["rune_hystery", "rune_passion"], "value": -0.6, "reroll_margin_factor": 0.5},
   "wall": {"_about": "Rune ban wall: the whole plan is made once when you arrive and kept until you leave (it never changes as you act). Favor at most max_favor runes, each worth at least favor_min (build value: a core rune is 57 or more, a support rune 25-40); favoring more only dilutes the ones that matter. Ban the one rune whose removal helps most, ties going to the weakest rune.", "max_favor": 2, "favor_min": 20},
@@ -35,6 +35,7 @@
   "archetypes": {
     "holy": {
       "name": "Holy",
+      "short": "Holy",
       "evidence": 0.95,
       "_about": "One Holy build: Holy Bash stacking and the Holy cooldown engine take the same goodies (Holy gems, armor, holy cooldown, the holy trinkets), so they are one archetype with two core runes.",
       "core": ["rune_holybash", "rune_holycollapse"],
@@ -47,6 +48,7 @@
     },
     "plague": {
       "name": "Plague propagation",
+      "short": "Plague",
       "evidence": 0.8,
       "core": ["rune_plague"],
       "support": ["rune_pierce", "rune_lightning", "rune_sidecannons", "rune_echo", "rune_portals", "rune_shadow"],
@@ -55,6 +57,7 @@
     },
     "portal": {
       "name": "Portal + Shadow",
+      "short": "Portal",
       "evidence": 0.8,
       "core": ["rune_portals", "rune_shadow"],
       "support": ["rune_pierce", "rune_plague"],
@@ -67,6 +70,7 @@
     },
     "elemental": {
       "name": "Elemental spread",
+      "short": "Elemental",
       "evidence": 0.9,
       "core": ["rune_aura", "rune_lightning"],
       "support": ["rune_sidecannons", "rune_shadow"],
@@ -78,6 +82,7 @@
     },
     "heavy": {
       "name": "Heavy weapons",
+      "short": "Heavy",
       "evidence": 1.0,
       "core": ["rune_destroyer"],
       "support": ["rune_aura", "rune_lightning", "rune_sidecannons", "rune_echo"],
@@ -91,6 +96,7 @@
     },
     "laser": {
       "name": "Laser DoT",
+      "short": "Laser",
       "evidence": 1.0,
       "core": ["rune_holylaser"],
       "support": ["rune_plague", "rune_sidecannons", "rune_echo"],

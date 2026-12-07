@@ -1167,8 +1167,8 @@ class Esp:
         out = [('badge', px_, py_, 13, GREEN, '✔')]
         label = rows[0].get('short') or rows[0].get('why', '').split('. Next:')[0]     # a few words; why goes to the log
         if label and not self.reroll_on(fr, gate):       # the reroll plaque says it when it shows
-            if (rows[0].get('fit') or 0) < 0:                # both halves hurt the build: say it is the lesser evil
-                label = 'Lesser evil: ' + label
+            if (rows[0].get('fit') or 0) < 0:                # both halves hurt the build: the lesser evil
+                label = 'Lesser evil'
             out.append(('text', px_, py_ - GATE_TEXT_LIFT, label[:1].upper() + label[1:], GREEN, 14))   # on a plaque
         if key_rune(rows[0]):                    # the demon speaks in combat only for a rune that shapes the build
             name = rows[0].get('name') or rows[0]['id']
