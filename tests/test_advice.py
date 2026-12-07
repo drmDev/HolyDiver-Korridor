@@ -82,6 +82,12 @@ class Gates(unittest.TestCase):
         self.assertTrue(rows[0]['why'].startswith('avoid Hystery: cuts max HP'), rows[0]['why'])
         self.assertEqual(rows[0]['short'], 'Avoid Hystery')
 
+    def test_two_support_runes_are_ranked_by_the_support_list(self):
+        """In game (0.9005): Lightning vs Holy Bullet for a Holy build said 'Either is fine' (both 40). Holy Bullet
+        only works in a Holy build and comes first in its support list, so it is the pick."""
+        rows = AD.gate_choice(self.cat, HOLY, holy(), ['rune_lightning', 'rune_holybullet'])
+        self.assertEqual((rows[0]['id'], rows[0]['pick'], rows[0]['short']), ('rune_holybullet', True, 'Holy'))
+
     def test_a_clear_winner_is_a_pick(self):
         self.assertTrue(AD.gate_choice(self.cat, HOLY, holy(), ['gem_regen', 'gem_holy'])[0]['pick'])
 

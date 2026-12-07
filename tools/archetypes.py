@@ -122,6 +122,7 @@ def _fit(cat, ids, ctx, rune, cfg=None, commit=None):
         elif rune in a.get('support', ()) and scores.get(key, 0) >= cfg['commit']['lean']:
             share = min(scores[key], 2.0) / 2.0
             v = V['support_min'] + (V['support_max'] - V['support_min']) * share
+            v -= 0.01 * a['support'].index(rune)      # list order breaks ties (one value point per place), as for gems
             cands.append((v, 'supports your %s build' % a['name'], key, short_name(a)))
     g = cfg['general'].get(rune)
     if g:
