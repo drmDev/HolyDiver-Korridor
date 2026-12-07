@@ -147,14 +147,24 @@ class PanelLine(unittest.TestCase):
         self.esp = esp
 
     def test_normal_speed_is_quiet(self):
-        self.assertEqual(self.esp.Esp.speed_status(dict(speed=1.0)), ('×1 speed', self.esp.P_DIM))
-        self.assertEqual(self.esp.Esp.speed_status(dict(speed=1.25)), ('×1.25 speed', self.esp.P_CYAN))
+        self.assertEqual(self.esp.Esp.speed_status(dict(speed=1.0)), ('1x', self.esp.P_PARCH))
+        self.assertEqual(self.esp.Esp.speed_status(dict(speed=1.25)), ('1.25x', self.esp.P_CYAN))
 
     def test_boss_auto_slow_and_error(self):
         out = self.esp.Esp.speed_status(dict(speed=1.0, speed_auto_slow=True, speed_after=2.5))
-        self.assertEqual(out[0], '×1 boss · ×2.5 after')
+        self.assertEqual(out[0], '1x boss · 2.5x after')
         out = self.esp.Esp.speed_status(dict(speed=2.0, speed_error='icall not resolved yet'))
-        self.assertEqual(out, ('speed n/a', self.esp.P_RED))
+        self.assertEqual(out, ('n/a', self.esp.P_RED))
+
+    def test_popup_on_change_only(self):
+        e = self.esp.Esp.__new__(self.esp.Esp)
+        at = lambda sp, t, auto=False: e.speed_popup(dict(speed=sp, speed_auto_slow=auto), 1920, 1080, now=t)
+        self.assertEqual(at(1.0, 0), [])                                      # the starting speed: no popup
+        out = at(1.5, 1)
+        self.assertEqual([l[0] for s in out for l in s[3]], ['SPEED', '1.5x'])
+        self.assertTrue(at(1.5, 1 + self.esp.SPEED_POPUP - 0.1))             # stays a moment...
+        self.assertEqual(at(1.5, 1 + self.esp.SPEED_POPUP + 0.1), [])        # ...then goes
+        self.assertEqual(at(1.0, 10, auto=True), [])                          # boss auto-slow: the banner says it
 
 if __name__ == '__main__':
     unittest.main()

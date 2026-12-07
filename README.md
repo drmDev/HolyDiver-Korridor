@@ -7,7 +7,7 @@ Anyway, main function that I want - markers on key enemies is working great, oth
 
 
 A mod for KORRIDOR: an overlay on top of the game, plus a difficulty setting.
-It marks key enemies, finds catacomb secrets, rates gate and shop choices, and suggests where to stand. It gives no boss advice.
+It marks key enemies and deadly ones, finds catacomb secrets, and rates gate, rune and shop choices. It gives no boss advice.
 
 There is no helper window: everything happens in the in-game overlay, and what the mod is doing is written to the
 console window it runs in and to `logs\debug.txt`.
@@ -21,7 +21,6 @@ console window it runs in and to `logs\debug.txt`.
 | **Key enemy markers** (priests and the gem they drop, golden imps, mark imps) | Works 100%: the data comes straight from the game |
 | **Secret search** in the catacombs (hidden spots, treasures, levers, doors) | Works 100% |
 | **Gate choice** | Works 100% |
-| **Lane choice** ("where to stand", the green frame) | A good hint, but not always the optimal one. Use your own judgement |
 | **Rune choice** (rune gates, permanent rune, rune bans) | Based on build archetypes players reported winning with (see Rune advice below), not verified by the helper. The permanent pick (`runepick`) and favor/ban advice (`runes`) are on; turn either off in `config\overlay.json`) |
 | Everything else (shop) | Estimates based on a model of the game: useful, but can be wrong |
 
@@ -109,10 +108,9 @@ Runes are recommended for the build they lead to, not for the biggest stat gain.
 
 | Build | Pivot runes | What it wants next |
 |---|---|---|
-| Holy Bash stacking | Holy Bash | more Holy Bash, armor, Holy CDR |
+| Holy | Holy Bash, Holy Collapse | Holy Bash, Holy Collapse, Holy CDR, armor |
 | Plague propagation | Plague | Pierce, Lightning, Spread |
 | Portal + Shadow | Portal, Shadow | Shadow, Pierce, Plague |
-| Holy cooldown engine | Holy Collapse | Holy CDR, Echo, boss damage |
 | Elemental spread | Aura, Lightning | Lightning, Spread |
 | Heavy weapons | Destroyer | weight artifacts, fire rate |
 | Laser DoT | Holy Laser | Plague, Spread, Echo |
@@ -132,18 +130,17 @@ Each part is switched in `config\overlay.json` (create it if missing; restart th
 
 | Key | Default | What it shows |
 |---|---|---|
-| `panel` | on | Info panel top left, under the gold, with **the demon** perched on it: a horned paperclip who speaks only when there is something to act on: low HP first, then the gate or shop in front of you, then news about your build when it changes ("Left. Obviously.", "Buy, then roll again.", "I smell Elemental spread..."). Otherwise he sits on the panel in silence. The panel row he means gets a green bar; he snarls when you are about to die. The panel's heading is your build's name; the pips beside it show how deep you are (hollow while leaning, lit as the build deepens). Rows: an icon and a phrase for the runes to seek, what the stats need (amber) and the build's weakness (red). The art is a generated placeholder: put a PNG at `assets\demon\demon.png` (or `demon_warn.png`, `icon_seek.png`...) to replace it. Header: the build state (No build yet / Leaning toward / Your build · Just started, Taking shape or Fully online). Rows: the runes to seek or pivot into, what the stats need, the build's risk. Small status line: Rosaries (red at none, with "F4 +3") and game speed. The keys, small and dim. Shown in the corridor and in the shop |
-| `advice` | on | Where to stand: green frame on the floor; "MOVE" when your current lane is deadly |
+| `panel` | on | Info panel top left, under the gold, with **the demon** clamped to its edge: a horned paperclip who speaks only when there is something to act on. In a fight that is only a key rune on the gate ahead (a core rune of a build: "Holy Bash. Take it.") or a gate worth rerolling; low HP shows on the HP ring, not in his bubble. In the catacombs: the shop, the gem handover, and news about your build when it changed ("Buy, then roll again.", "I smell Elemental spread..."). Otherwise he sits on the panel in silence. The panel row he means gets a green bar. The panel's heading is your build's name. Rows: an icon and a phrase for the runes to seek, what the stats need (amber) and the build's weakness (red). The art is a generated placeholder: put a PNG at `assets\demon\demon.png` (or `demon_warn.png`, `icon_seek.png`...) to replace it. A SPEED row shows the game speed (a short plaque pops up when it changes); a small status line shows Rosaries (red at none, with "F4 +3"). Shown in the corridor and in the shop |
 | `danger` | on | Red marks over enemies that can kill you in one hit |
 | `markimp` | on | Green marks over mark imps (worth killing, they heal) |
 | `hitbox` | on | Ring under the hero; its colour and arc show HP |
 | `targets` | on | Markers on priests (with the gem they drop) and golden imps |
 | `hazards` | on | Fire on the floor, arrows, troll blast radius |
 | `gates` | on | Which gate to take |
-| `shop` | on | One plaque at the top of the shop says what to do, naming the item and where it is: "Buy Red Mare ↘ bottom right, then reroll", "↻ Reroll the shop", "★ Buy Red Mare ↘ bottom right" or "✖ Nothing worth buying: skip". Under it, the gear your build is hunting for and the odds with your dice ("⚄ 85% in 5 rerolls"). A non-build item needs enough value for its price; with reroll dice it rerolls when a fresh shop is clearly better, when nothing here is worth buying and your gold pays for two or more items, or when your dice give a good chance of a build item (`shop` in `configrchetypes.json`). Also: what is under the cups, "Gems Suggested: 5 <gem>" (the gem worth least to your build; its own gems go last) in shops that want gems, and for the page seller, on a small plaque on the right, whether each page is worth paying for ("Pay to ban Strength") |
+| `shop` | on | One plaque at the top of the shop says what to do, naming the item and where it is: "Buy Red Mare ↘ bottom right, then reroll", "↻ Reroll the shop", "★ Buy Red Mare ↘ bottom right" or "✖ Nothing worth buying: skip". Under it, the gear your build is hunting for and the odds with your dice ("⚄ 85% in 5 rerolls"). A non-build item needs enough value for its price; with reroll dice it rerolls when a fresh shop is clearly better, when nothing here is worth buying and your gold pays for two or more items, or when your dice give a good chance of a build item (`shop` in `config\archetypes.json`). Items that feed your build count as build gear: its trinkets and bonuses, and items that multiply its gems (the Eye of Saint Foy's double Holy gems for a Holy build). Also: what is under the cups, a "Hand over 5 <gem>" plaque (the gem worth least to your build; its own gems go last) in shops that want gems, and for the page seller, on a small plaque on the right, whether each page is worth paying for ("Pay to ban Strength") |
 | `runepick` | on | After a boss, which permanent rune to take: a check mark on it and a line at the top with the reason |
-| `runes` | on | Rune ban wall and vendor pages: every page says Favor (green), Ban (red) or Leave (grey), with a summary line; shop runes too. The wall's plan is made once when you arrive (at most 2 favors, one ban: `wall` in `configrchetypes.json`) and does not change as you act; done pages lose their chip |
-| `secrets` | on | Hidden spots in the current room and the run's treasures |
+| `runes` | on | Rune ban wall and vendor pages: every page says Favor (green), Ban (red) or Leave (grey), with a summary line; shop runes too. The wall's plan is made once when you arrive (at most 2 favors, one ban: `wall` in `config\archetypes.json`) and does not change as you act; done pages lose their chip |
+| `secrets` | on | Hidden spots in the current room and the run's treasures: a pulsing gold ring around a treasure you can take, a gold edge arrow when it is out of view, and the demon points at it |
 | `update` | on | Check GitHub for a new version on start |
 
 The overlay hides while the game is paused.

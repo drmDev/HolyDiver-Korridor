@@ -46,7 +46,7 @@ class Ranking(unittest.TestCase):
     def test_early_holy_bash_is_a_pivot_and_beats_a_bare_destroyer(self):
         rows = self.rank([], ctx(0), {'rune_holybash': 40, 'rune_destroyer': 150})
         self.assertEqual(rows[0]['id'], 'rune_holybash')
-        self.assertIn('pivot into Holy Bash stacking', rows[0]['why'])
+        self.assertIn('pivot into Holy', rows[0]['why'])
         self.assertIn('weight artifact', rows[1]['why'])
 
     def test_destroyer_with_a_weight_artifact_is_a_real_pivot(self):
@@ -58,7 +58,7 @@ class Ranking(unittest.TestCase):
         build = ['rune_holybash', 'gem_armor']
         rows = self.rank(build, ctx(2, permanent=['rune_holybash']), {'rune_holybash': 30, 'rune_strength': 110})
         self.assertEqual(rows[0]['id'], 'rune_holybash')
-        self.assertIn('stacks your Holy Bash stacking build', rows[0]['why'])
+        self.assertIn('stacks your Holy build', rows[0]['why'])
         self.assertIn('off-build', rows[1]['why'])
 
     def test_holy_cooldown_engine_takes_holy_runes_over_a_flexible_pick(self):
@@ -69,7 +69,7 @@ class Ranking(unittest.TestCase):
         for holy in ('rune_holyfervor', 'rune_holybullet'):
             rows = self.rank(build, c, {'rune_silverbullet': 4, holy: 22})
             self.assertEqual(rows[0]['id'], holy)
-            self.assertIn('supports your Holy cooldown engine build', rows[0]['why'])
+            self.assertIn('supports your Holy build', rows[0]['why'])
 
     def test_extension_of_an_owned_rune_is_build_gear_whatever_leads(self):
         # in game (0.9001): Holy cooldown engine leading, Holy Bash owned (permanent): the Bash Gem (Holy Bash
@@ -79,11 +79,29 @@ class Ranking(unittest.TestCase):
         self.cat.items['trinket_extensionplague'] = dict(id='trinket_extensionplague', typeName='trinket',
                                                          bonuses=[], associatedRune='rune_plague')
         build = ['rune_holycollapse', 'rune_holycollapse', 'rune_holybash']
-        self.assertEqual(A.build_archetype(self.cat, build, ctx(4, permanent=build), A.config()), 'holy_cd')
+        self.assertEqual(A.build_archetype(self.cat, build, ctx(4, permanent=build), A.config()), 'holy')
         got = A.build_items(self.cat, build, ctx(4, permanent=build),
                             ['trinket_extensionholybash', 'trinket_extensionplague'])
         self.assertIn('trinket_extensionholybash', got)
         self.assertNotIn('trinket_extensionplague', got)                 # no Plague rune: not build gear
+
+    def test_an_item_that_multiplies_the_builds_gem_is_build_gear(self):
+        """Eye of Saint Foy (priests drop 2 Holy gems) with Holy Bash stacking: Holy gems are the build's gems, so
+        the shop must not skip it for a reroll (seen in game: 'Reroll the shop' with the Eye on the shelf)."""
+        for iid, btype in (('trinket_priestsgive2gemsholy', 'priestsGive2Gems_Holy'),
+                           ('trinket_priestsgive2gemsdamage', 'priestsGive2Gems_Damage'),
+                           ('trinket_holygembuff', 'holyGemBuff')):
+            self.cat.items[iid] = dict(id=iid, typeName='trinket', unlockable=False, rare=False, requirementName=None,
+                                       bonuses=[dict(type=btype, amount=1.0)], associatedRune=None)
+        self.cat.rules = {'gemBuffTarget': {'holyGemBuff': 'gem_holy'}}
+        build = ['rune_holybash-permanent'.split('-')[0]]
+        got = A.build_items(self.cat, build, ctx(1, permanent=build),
+                            ['trinket_priestsgive2gemsholy', 'trinket_priestsgive2gemsdamage', 'trinket_holygembuff'])
+        self.assertEqual(A.build_archetype(self.cat, build, ctx(1, permanent=build), A.config()), 'holy')
+        self.assertIn('trinket_priestsgive2gemsholy', got)
+        self.assertIn('trinket_holygembuff', got)
+        self.assertNotIn('trinket_priestsgive2gemsdamage', got)          # damage gems are not this build's gems
+        self.assertEqual(B.gem_of_bonus(self.cat, 'priestsGive2Gems_Reload'), 'gem_reload')
 
     def test_portal_is_penalised_on_the_first_floor_only(self):
         early = self.rank([], ctx(0), {'rune_portals': 80, 'rune_focus': 30})
@@ -91,6 +109,18 @@ class Ranking(unittest.TestCase):
         self.assertIn('too early for Portal', early[1]['why'])
         later = self.rank([], ctx(2), {'rune_portals': 80, 'rune_focus': 30})
         self.assertEqual(later[0]['id'], 'rune_portals')
+
+    def test_one_holy_build_takes_every_holy_core_rune(self):
+        """Holy Bash stacking and the Holy cooldown engine are one Holy build: with a permanent Holy Bash, Holy
+        Collapse stacks the build (core), above support and filler (seen in game: the wall favored Pierce and
+        Lightning and left Holy Collapse)."""
+        build = ['rune_holybash']
+        rows = self.rank(build, ctx(1, permanent=build),
+                         {'rune_pierce': 42, 'rune_lightning': 16, 'rune_holycollapse': 19, 'rune_holyfervor': 10})
+        self.assertEqual(rows[0]['id'], 'rune_holycollapse')
+        self.assertIn('stacks your Holy build (core)', rows[0]['why'])
+        self.assertEqual(A.build_archetype(self.cat, ['rune_holycollapse'], ctx(1, permanent=['rune_holycollapse']),
+                                           A.config()), 'holy')
 
     def test_shadow_alone_is_weak_and_strong_with_portal(self):
         alone = self.rank([], ctx(2), {'rune_shadow': 30, 'rune_pierce': 30})
@@ -135,9 +165,9 @@ class Ranking(unittest.TestCase):
         self.assertEqual(lean['state'], 'leaning')
         self.assertEqual(lean['rows'][0], ('Commit', 'Plague', False))
         d = A.describe(self.cat, ['rune_holybash'], ctx(1, permanent=['rune_holybash']))
-        self.assertEqual((d['state'], d['name'], d['strength']), ('committed', 'Holy Bash stacking', 1))
-        self.assertEqual(d['rows'], [('Seek', 'More Holy Bash · Armor · Holy CDR', False),
-                                     ('Risk', 'Off-build runes', True)])
+        self.assertEqual((d['state'], d['name'], d['strength']), ('committed', 'Holy', 1))
+        self.assertEqual(d['rows'], [('Seek', 'Holy Bash · Holy Collapse · Holy CDR · Armor', False),
+                                     ('Risk', 'Off-build runes; Holy Collapse alone is weak on bosses', True)])
 
 class GateReroll(unittest.TestCase):
     """B.gate_reroll: a reroll draws a fresh pair from the rune pool; advised when that beats the better rune here."""
@@ -249,7 +279,7 @@ class GateGems(unittest.TestCase):
         rows = B.gate_choice(self.cat, ['rune_holybash'], ctx(1, permanent=['rune_holybash']),
                              ['gem_regen', 'gem_holy'])
         self.assertEqual(rows[0]['id'], 'gem_holy')
-        self.assertEqual(rows[0]['why'], 'feeds your Holy Bash stacking build')
+        self.assertEqual(rows[0]['why'], 'feeds your Holy build')
 
     def test_without_a_build_stats_decide(self):
         rows = B.gate_choice(self.cat, [], ctx(0), ['gem_regen', 'gem_holy'])
@@ -259,7 +289,7 @@ class GateGems(unittest.TestCase):
 class ShopReroll(unittest.TestCase):
     """B.shop_reroll: hunt for a build item with your dice, or reroll when a fresh shop is clearly better."""
     TABLE = {'t_femurs': (28, 1750, None), 't_scepter': (22, 2250, None), 't_die': (16, 2000, None),
-             't_candle': (48, 1750, 'Holy Bash stacking'), 't_foot': (51, 2250, 'Holy Bash stacking'),
+             't_candle': (48, 1750, 'Holy'), 't_foot': (51, 2250, 'Holy'),
              't_eye': (10, 3200, None)}                     # Eye of Saint Lazarus: 2 Regen gems per priest, 3200g
     POOL = ['t_femurs', 't_scepter', 't_die', 't_candle', 't_foot', 't_eye'] + ['t_filler%d' % i for i in range(5)]
 
@@ -294,7 +324,7 @@ class ShopReroll(unittest.TestCase):
         r = self.run_(['t_femurs', 't_scepter', 't_die'], 2)
         self.assertTrue(r['reroll'])
         self.assertTrue(r['buy_first'])                                   # 7560 - 1750 still pays for the gear
-        self.assertIn('Looking for Holy Bash stacking gear', r['why'])
+        self.assertIn('Looking for Holy gear', r['why'])
 
     def test_short_on_gold_rerolls_without_buying(self):
         r = self.run_(['t_femurs', 't_scepter', 't_die'], 2, gold=3000)
@@ -352,6 +382,13 @@ class ShopReroll(unittest.TestCase):
         self.assertFalse(r['buy_first'])
         self.assertFalse(B.worth_buying(dict(affordable=True, value=10, build=None, currency='gold', vper1000=3.1)))
         self.assertTrue(B.worth_buying(dict(affordable=True, value=10, build='X', currency='gold', vper1000=3.1)))
+
+    def test_a_nail_is_only_taken_as_build_gear(self):
+        # in game (0.9002): the nail shop starred a Lead Nail (+20% execute, -20% max HP) for a Holy build. A nail
+        # costs 10-30% max HP: only worth it as gear of the build (the True Nail's holy cooldown for Holy)
+        nail = dict(affordable=True, value=17, currency='marks', vper1000=None, hp_cost=20)
+        self.assertFalse(B.worth_buying(dict(nail, build=None), gold=8307))
+        self.assertTrue(B.worth_buying(dict(nail, build='Holy', value=72, hp_cost=30), gold=8307))
 
 
 class Bans(unittest.TestCase):

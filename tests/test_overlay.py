@@ -36,6 +36,11 @@ def badges_of(shapes, col):
     return [s for s in shapes if s[0] == 'poly' and s[2] == col and s[3] == '#ffffff']
 
 
+def plaque_lines(shapes):
+    """The text lines of every plaque, in order (the shape tuple layout is known here only)."""
+    return [line[0] for s in shapes if s[0] == 'plaque' for line in s[3]]
+
+
 def polys(shapes, col):
     return [s for s in shapes if s[0] == 'poly' and s[2] == col]
 
@@ -137,9 +142,9 @@ class InfoPanel(unittest.TestCase):
         self.assertEqual(e.info_panel_shapes(frame(), [], {}, 1920, 1080), still)
         self.assertTrue(still)
 
-    def test_build_depth_shows_as_lit_pips_under_one_heading(self):
+    def test_one_heading_no_pips_and_a_speed_row(self):
         e = make_esp()
-        e.mod_info = None
+        e.mod_info = lambda: dict(speed=1.25)
         e.memo = lambda key, bk, fn: (dict(state='committed', name='Holy cooldown engine', strength=1,
                                            rows=[('Seek', 'Holy CDR', False)]) if key == 'panel_build' else None)
         e.build_key = lambda ids, ctx: 0
@@ -147,8 +152,29 @@ class InfoPanel(unittest.TestCase):
         texts = [s[3] for s in out if s[0] == 'textp']
         self.assertIn('Holy cooldown engine', texts)                       # the name is the heading...
         self.assertFalse([t for t in texts if 'BUILD' in t])                # ...no 'BUILD' / 'YOUR BUILD' labels
-        lit = [s for s in out if s[0] == 'poly' and s[2] == esp.O.P_EMBER]
-        self.assertEqual(len(lit), 1)                                       # strength 1 of 3
+        self.assertFalse([s for s in out if s[0] == 'poly' and s[2] == esp.O.P_EMBER])   # no depth diamonds
+        self.assertIn('Speed', texts)
+        self.assertIn('1.25x', texts)
+
+    def test_no_line_runs_past_the_frame(self):
+        """Rows are wrapped by their measured width (the screenshot: 'More Holy Bash · Armor · Holy CDR' ran out)."""
+        e = make_esp()
+        e.mod_info = None
+        wide = lambda text, size, style=True: len(text) * size * 0.72     # a wide bold serif
+        e.ov = types.SimpleNamespace(measure=wide)
+        e.memo = lambda key, bk, fn: (dict(state='committed', name='Holy Bash stacking', strength=0, rows=[
+            ('Commit', 'Holy Bash', False), ('Then', 'More Holy Bash · Armor · Holy CDR', False),
+            ('Seek', 'Supercalifragilistic expialidocious holy cooldown reduction gear', False)])
+            if key == 'panel_build' else 'Less weight (fire rate ÷2.6)')
+        e.build_key = lambda ids, ctx: 0
+        for w, h in ((1920, 1080), (1280, 720), (2560, 1440)):
+            out = e.info_panel_shapes(frame(), [], {}, w, h)
+            frame_x1 = max(s[1][2] for s in out if s[0] == 'poly' and len(s[1]) == 16)
+            for s in out:
+                if s[0] == 'textp' and (len(s) < 8 or s[7] != 'e'):
+                    self.assertLessEqual(s[1] + wide(s[3], s[5]), frame_x1, (w, s[3]))
+            texts = ' '.join(s[3] for s in out if s[0] == 'textp')
+            self.assertIn('Holy CDR', texts)                                # wrapped, not dropped
 
     def test_panel_shows_in_the_shop(self):
         e = make_esp()
@@ -310,6 +336,83 @@ class FollowTheAdvice(unittest.TestCase):
         self.assertEqual(seen, ['5 gem_armor', '4 gem_armor', '3 gem_armor', '2 gem_armor', '1 gem_armor'])
 
 
+class Treasure(unittest.TestCase):
+    """A treasure you can take: a ring around the spot with the label lifted clear of the game's gem, an edge arrow
+    when it is out of view, and the demon pointing at it (above 'leave the shop', below a buy)."""
+
+    def test_ring_around_the_spot_and_label_above(self):
+        e = make_esp()
+        out = e.treasure_marker((500, 400), 'treasure: damage gem', 0.0)
+        rings = [s for s in out if s[0] == 'circle']
+        self.assertTrue(rings and all(s[1:3] == (500, 400) for s in rings))
+        (lab,) = [s for s in out if s[0] == 'text']
+        self.assertEqual(lab[3], '◆ damage gem')
+        self.assertLess(lab[2], 400 - max(s[3] for s in rings))      # above the ring, not on the gem
+
+    def test_out_of_view_arrow_points_the_way(self):
+        right = esp.Esp.treasure_edge_arrow((3.0, 0.0, 1.0), 1000, 800)
+        left = esp.Esp.treasure_edge_arrow((-3.0, 0.0, -1.0), 1000, 800)
+        self.assertGreater(right[0][1][0], 900)
+        self.assertLess(left[0][1][0], 100)
+
+    def test_the_demon_points_at_it(self):
+        e = make_esp()
+        e.voice_of().begin()
+        e.treasure_voice([((4.0, 0.0, 3.0), 'treasure: holy gem'), ((0.0, 0.0, 20.0), 'treasure: armor gem')])
+        (line,) = e.voice_of().lines
+        self.assertIn('on the right', line.bubble)                  # the nearer one
+        self.assertEqual(line.sub, 'holy gem')
+        self.assertGreater(esp.DM.PRIORITY['treasure'], esp.DM.PRIORITY['leave'])
+        self.assertLess(esp.DM.PRIORITY['treasure'], esp.DM.PRIORITY['shop'])
+
+    def test_quiet_without_treasure(self):
+        e = make_esp()
+        e.voice_of().begin()
+        e.treasure_voice([])
+        self.assertEqual(e.voice_of().lines, [])
+
+
+class QuietInCombat(unittest.TestCase):
+    """In the corridor the demon speaks only for a key rune (a core build rune) or a reroll: no side calls for stat
+    gates, no build news (it waits for the catacombs)."""
+    GEM = [dict(id='gem_reload', name='Fire rate gem', value=5.0), dict(id='gem_armor', name='Armor gem', value=1.0)]
+    CORE = [dict(id='rune_holybash', name='Holy Bash', value=40.0, fit=0.9, archetype='holy', why='stacks your Holy build'),
+            dict(id='rune_focus', name='Focus', value=10.0, fit=0.3, archetype=None)]
+    FILLER = [dict(id='rune_focus', name='Focus', value=20.0, fit=0.3, archetype=None, why='flexible pick'),
+              dict(id='rune_pierce', name='Pierce', value=10.0, fit=0.2, archetype=None)]
+
+    def said(self, rows):
+        e = make_esp()
+        e.gate_reroll = None
+        e.voice_of().begin()
+        gate = dict(left=rows[0]['id'], right=rows[1]['id'], pos=(0.0, 0.0, 5.0))
+        out = e.gate_shapes(frame(), gate, rows, 1000, 800)
+        self.assertTrue(out)                                        # the check mark shows either way
+        return [l.source for l in e.voice_of().lines]
+
+    def test_a_stat_gate_gets_no_words(self):
+        self.assertEqual(self.said(self.GEM), [])
+
+    def test_a_filler_rune_gets_no_words(self):
+        self.assertEqual(self.said(self.FILLER), [])
+
+    def test_a_core_rune_is_named(self):
+        e = make_esp()
+        e.gate_reroll = None
+        e.voice_of().begin()
+        e.gate_shapes(frame(), dict(left='rune_holybash', right='rune_focus', pos=(0.0, 0.0, 5.0)), self.CORE, 1000, 800)
+        (line,) = e.voice_of().lines
+        self.assertIn('Holy Bash', line.bubble)
+        self.assertNotIn('eft', line.bubble)                        # no left / right
+        self.assertNotIn('ight', line.bubble)
+
+    def test_key_rune_rule(self):
+        self.assertTrue(esp.key_rune(self.CORE[0]))
+        self.assertFalse(esp.key_rune(self.FILLER[0]))
+        self.assertFalse(esp.key_rune(self.GEM[0]))
+        self.assertFalse(esp.key_rune(None))
+
+
 class SpeedBanner(unittest.TestCase):
     def test_auto_slow_is_announced_then_fades(self):
         e = make_esp()
@@ -318,11 +421,11 @@ class SpeedBanner(unittest.TestCase):
         self.assertEqual(e.speed_banner(play, 1920, 1080, now=0), [])
         out = e.speed_banner(boss, 1920, 1080, now=1)
         lines = [t for t, *_ in out[0][3]]
-        self.assertEqual(lines, ['AUTO-SLOW', 'Boss fight: speed ×1', '×2 comes back after the fight'])
+        self.assertEqual(lines, ['AUTO-SLOW', 'Boss fight: speed 1x', '2x comes back after the fight'])
         self.assertTrue(e.speed_banner(boss, 1920, 1080, now=3))
         self.assertEqual(e.speed_banner(boss, 1920, 1080, now=1 + esp.SPEED_BANNER + 0.1), [])
         back = e.speed_banner(dict(play), 1920, 1080, now=60)
-        self.assertEqual(back[0][3][1][0], 'Speed back to ×2')
+        self.assertEqual(back[0][3][1][0], 'Speed back to 2x')
 
     def test_nothing_when_the_speed_does_not_change(self):
         e = make_esp()
@@ -486,7 +589,7 @@ class GemList(unittest.TestCase):
 
     def test_one_line_count_and_gem_name(self):
         out = self.esp_with_names().gem_suggest_shapes('gem_armor', 5, 1920, 1017)
-        self.assertEqual([s[3] for s in out], ['Gems Suggested: 5 Armor gem'])
+        self.assertEqual(plaque_lines(out), ['HAND OVER', '5 Armor gem', 'the gems you need least'])
         self.assertEqual(out[0][1], 960.0)                                      # centred
 
     def test_no_gem_draws_nothing(self):
@@ -799,12 +902,11 @@ class RuneWall(unittest.TestCase):
         out = self.esp().banwall_marks(self.PAGES, v, True, 1000, 800)
         chips = {s[1]: s[3] for s in out if s[2] == 300}
         self.assertEqual(chips, {100: 'Leave', 300: '★ Favor', 500: '✖ Ban'})
-        summary = [s[3] for s in out if s[2] != 300]
-        self.assertEqual(summary, ['★ Favor Focus', '✖ Ban Hystery', 'Leave the other one as it is'])
+        self.assertEqual(plaque_lines(out), ['RUNE WALL', '★ Favor Focus', '✖ Ban Hystery', 'Leave the other one as it is'])
 
     def test_no_ban_worth_making_is_said(self):
         v = {'rune_echo': ('leave', 'Echo'), 'rune_focus': ('favor', 'Focus'), 'rune_hystery': ('leave', 'Hystery')}
-        summary = [s[3] for s in self.esp().banwall_marks(self.PAGES, v, True, 1000, 800) if s[2] != 300]
+        summary = plaque_lines(self.esp().banwall_marks(self.PAGES, v, True, 1000, 800))
         self.assertIn('No ban worth making', summary)
         self.assertIn('Leave the other 2 as they are', summary)
 
@@ -852,13 +954,13 @@ class RuneWall(unittest.TestCase):
         self.assertEqual({k: v for k, v in first.items() if k != 'rune_aura'}, after)   # the rest unchanged
         state['favored'], state['banned'] = ['rune_aura', 'rune_focus'], ['rune_bloodshots']
         done = e.banwall_shapes(7, [], {}, 1000, 800)
-        self.assertEqual([s[3] for s in done], ['✔ All set: leave the rest, you can go'])
+        self.assertEqual(plaque_lines(done), ['RUNE WALL', '✔ All set: leave the rest, you can go'])
         self.assertEqual(len(calls), 1)                             # planned once for the visit
 
     def test_nothing_to_do(self):
         v = {'rune_echo': ('leave', 'Echo')}
         out = self.esp().banwall_marks(self.PAGES[:1], v, False, 1000, 800)
-        self.assertEqual([s[3] for s in out], ['✔ All set: leave the rest, you can go'])
+        self.assertEqual(plaque_lines(out), ['RUNE WALL', '✔ All set: leave the rest, you can go'])
 
 
 class RunePickerReady(unittest.TestCase):

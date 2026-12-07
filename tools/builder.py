@@ -392,9 +392,13 @@ def worth_buying(row, cfg=None, gold=None):
     keeping the gold, or a reroll die, does more. Except when rich: while `gold` pays for the item and rich_items
     more like it, any positive gain is worth it (the value already counts the gold spent, e.g. goldToHolyDamage).
     The bar alone told a player with 8000 gold and 4 dice that a +6 item for 2000 gold was not worth buying, so no
-    fresh shop was ever worth a die."""
+    fresh shop was ever worth a die. An item that costs max HP (row 'hp_cost', the nails: -10% to -30% max HP) is
+    worth it only as build gear: the stats model starred a Lead Nail (+20% execute, -20% max HP) for a Holy build
+    with nothing to gain from it."""
     cfg = cfg or shop_config()
     if not row['affordable'] or row['value'] <= 0:
+        return False
+    if row.get('hp_cost') and not row['build']:
         return False
     if row['build'] or row['currency'] == 'marks' or row['vper1000'] is None:
         return True
@@ -405,13 +409,16 @@ def worth_buying(row, cfg=None, gold=None):
 
 def shop_rows(cat, ids, ctx, offer_ids):
     """rank_shop rows plus 'build' (the archetype the item brings online, archetypes.build_items, or None) and
-    'value' = stats gain + build_item_bonus for build items; 'vper1000' = value per 1000 gold."""
+    'value' = stats gain + build_item_bonus for build items; 'vper1000' = value per 1000 gold; 'hp_cost' = the
+    max HP percent the item takes (0 for most)."""
     import archetypes as A
     cfg = shop_config()
     rows = rank_shop(cat, ids, ctx, offer_ids)
     build = A.build_items(cat, ids, ctx, [r['id'] for r in rows])
     for r in rows:
         r['build'] = build.get(r['id'])
+        r['hp_cost'] = -sum(b['amount'] for b in cat.items[r['id']].get('bonuses') or ()
+                            if b['type'] == 'healthMultiplier' and b['amount'] < 0)
         r['value'] = r['delta'] + (cfg['build_item_bonus'] if r['build'] else 0)
         r['vper1000'] = r['value'] * r['per1000'] / r['delta'] if r['per1000'] and r['delta'] else r['per1000']
         r['worth'] = worth_buying(r, cfg, gold=ctx.get('gold', 0) or 0)
@@ -467,8 +474,9 @@ def shop_reroll(cat, ids, ctx, shelf, pool, k, dice):
                                                     if build and not have_build else '')
     else:
         reroll = expected - best_v >= margin
-        why = 'A new shop is likely better' + ('; %s gear: %s' % (rows[build[0]]['build'], ', '.join(hope))
-                                               if build and not have_build else '')
+        why = ('A new shop is likely better' if reroll else          # the reason must match the decision (logs)
+               'Best here (%.0f) is within %.0f of a fresh shop (%.0f avg): keep the die' % (best_v, margin, expected))
+        why += ('; %s gear: %s' % (rows[build[0]]['build'], ', '.join(hope)) if build and not have_build else '')
     after = None if reroll else _reroll_after_buys(cat, ids, ctx, here, pool, k, margin, cfg)
     if after:
         reroll, why = True, after['why']
@@ -537,6 +545,17 @@ def shop_buys(rows, ctx, reserve=0):
 SEGMENTS_PER_FLOOR = 32
 
 
+def gem_of_bonus(cat, btype):
+    """The gem a bonus multiplies: a gem buff (rules gemBuffTarget, e.g. holyGemBuff -> gem_holy) or a priest
+    double drop (priestsGive2Gems_Holy -> gem_holy); None for any other bonus."""
+    target = (getattr(cat, 'rules', None) or {}).get('gemBuffTarget', {})
+    if btype in target:
+        return target[btype]
+    if btype.startswith('priestsGive2Gems_'):
+        return 'gem_' + btype.split('_', 1)[1].lower()
+    return None
+
+
 def item_kind(cat, iid):
     it = cat.items.get(iid)
     return it['typeName'] if it else None
@@ -552,7 +571,7 @@ def gate_choice(cat, ids, ctx, options, segment=0, next_options=None):
     import archetypes as A
     f = cat.rules.get('gemFutureWeight', 0.6)
     # one rule with the shop and the vendor: a gem the build's archetype relies on (its "gems", e.g. Holy gems for
-    # Holy Bash stacking) gets the same build_item_bonus as a build item in a shop
+    # the Holy build) gets the same build_item_bonus as a build item in a shop
     acfg = A.config()
     lead = A.build_archetype(cat, ids, ctx, acfg)
     keep = set(acfg['archetypes'][lead].get('gems', ())) if lead else set()
@@ -618,7 +637,7 @@ GEM_TIE = 1.1                      # gem losses within 10% count as equal (gem_t
 
 def gem_to_give(cat, ids, ctx, amount=1, candidates=None):
     """Shop offerings cost gems: which gem type hurts least to give away (judged on the next floor). Gems the build's
-    archetype relies on (archetypes.build_gems, e.g. Holy gems for Holy Bash stacking) come after all the others,
+    archetype relies on (archetypes.build_gems, e.g. Holy gems for the Holy build) come after all the others,
     whatever their score: rows carry 'protected'."""
     import archetypes as A
     keep = A.build_gems(cat, ids, ctx)

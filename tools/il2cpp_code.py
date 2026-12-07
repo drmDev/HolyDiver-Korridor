@@ -92,14 +92,13 @@ class Code:
         raise RuntimeError('module not found: ' + image_name)
 
     def disasm(self, va, max_len=0x600):
-        max_len = int(__import__("os").environ.get("DIS_LEN", max_len))
+        max_len = int(os.environ.get("DIS_LEN", max_len))
         off = va - self.base
         code = self.img[off:off + max_len]
         out = []
         for ins in self.cs.disasm(code, va):
             out.append(ins)
-            if (ins.mnemonic in ('ret', 'int3') and not __import__('os').environ.get('DIS_ALL')) or (ins.mnemonic == 'jmp' and len(out) > 1 and
-                                                   not ins.op_str.startswith('0x') and False):
+            if ins.mnemonic in ('ret', 'int3') and not os.environ.get('DIS_ALL'):
                 break
         return out
 

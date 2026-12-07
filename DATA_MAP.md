@@ -48,7 +48,7 @@ Classes from `Assembly-CSharp` (full field list: `dump\types.txt`):
 * `CatacombsManager` / `ShopOfferingDisplay.currentItem`: what is on the shop shelves now.
 
 Field offsets are read from the IL2CPP structures (Il2CppClass -> FieldInfo.offset) of the running game
-(`tools\memreader.py`, cached in `cache\klass_slots.json`).
+(`tools\memreader.py`, cached in `data\klass_slots.json`, rebuilt by `update_data.py`).
 
 ## Tools
 

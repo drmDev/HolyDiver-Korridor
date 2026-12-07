@@ -40,9 +40,9 @@ FONT_FAMILIES = ('Bahnschrift SemiBold Condensed', 'Bahnschrift', 'Segoe UI')
 # the info panel's build words: an old-style serif close to the game's own lettering (the game ships no font file,
 # its text is baked into texture atlases)
 SERIF_FAMILIES = ('Palatino Linotype', 'Book Antiqua', 'Constantia', 'Georgia')
-# the aggressive display faces (assets/fonts, SIL OFL, loaded privately for this process): 'display' for headlines
-# (build name, the demon's punchline, plaque headlines), 'label' for small caps (YOUR BUILD · TAKING SHAPE, SEEK...)
-FONT_FILES = {'display': ('PirataOne-Regular.ttf', 'Pirata One'), 'label': ('MetalMania-Regular.ttf', 'Metal Mania')}
+# the aggressive display face (assets/fonts, SIL OFL, loaded privately for this process): 'display' for headlines
+# (build name, the demon's punchline, plaque headlines)
+FONT_FILES = {'display': ('PirataOne-Regular.ttf', 'Pirata One')}
 PLATE_MIN_SIZE = 14           # smaller text stays plain (it sits on top of other marks)
 _fonts = {}
 
@@ -73,7 +73,7 @@ def jagged(x0, y0, x1, y1, tx, ty, teeth=7):
     for i in range(n):
         a = 2 * math.pi * i / n - math.pi
         da = (a - tail_a + math.pi) % (2 * math.pi) - math.pi
-        if abs(da) < math.pi / n * 1.2:
+        if abs(da) < math.pi / n * 0.75:                 # a slim tail base: a pointer, not a wedge
             if not any(p == (tx, ty) for p in zip(pts[::2], pts[1::2])):
                 pts += [tx, ty]
             continue
@@ -155,15 +155,13 @@ class Overlay:
         fams = set(tkfont.families(self.win))
         self.family = next((f for f in FONT_FAMILIES if f in fams), 'Segoe UI')
         self.serif = next((f for f in SERIF_FAMILIES if f in fams), self.family)
-        # display falls back to the serif, label to the condensed sans, when a bundled font is missing
-        self.styles = {'display': loaded.get('display') if loaded.get('display') in fams else self.serif,
-                       'label': loaded.get('label') if loaded.get('label') in fams else self.family}
-        log.info('overlay fonts: sans %s, serif %s, display %s, label %s', self.family, self.serif,
-                 self.styles['display'], self.styles['label'])
+        # display falls back to the serif when the bundled font is missing
+        self.styles = {'display': loaded.get('display') if loaded.get('display') in fams else self.serif}
+        log.info('overlay fonts: sans %s, serif %s, display %s', self.family, self.serif, self.styles['display'])
         self.images = None                  # demon_art.Images, made on the first 'image' shape
 
     def font(self, size, serif=False):
-        """serif: False (condensed sans), True (old-style serif), or a style name: 'display' / 'label'."""
+        """serif: False (condensed sans), True (old-style serif), or the style name 'display'."""
         key = (size, serif)
         if key not in _fonts:
             styles = getattr(self, 'styles', {})
@@ -207,21 +205,30 @@ class Overlay:
             c.create_line(*pts, fill=INK, width=6, capstyle='round', joinstyle='miter')
             c.create_line(*pts, fill=accent, width=3, capstyle='round', joinstyle='miter')
 
+    def label_box(self, x, y, text, size, left=False):
+        """(x0, y0, x1, y1, plated) of a 'text' / 'textl' label as label() draws it: the banner's frame for a big
+        label, the bare text for a small one. esp.declutter uses it, so labels are kept apart by their real size."""
+        f = self.font(size, True)
+        tw, th = self.measure(text, size), f.metrics('linespace')
+        if size < PLATE_MIN_SIZE or len(text) < 2:
+            x0 = x if left else x - tw / 2
+            return x0, y - th / 2, x0 + tw, y + th / 2, False
+        pad = 16 + size * 0.3 + th * 0.35                 # room for the pointed ends
+        x0 = x - pad if left else x - tw / 2 - pad
+        return x0, y - th / 2 - 5, x0 + tw + 2 * pad, y + th / 2 + 5, True
+
     def label(self, x, y, text, col, size, left):
         """Text: big labels sit on a framed plaque in serif (the theme's tone of `col`), small ones get a hard
         shadow only (they sit on top of other marks)."""
         c, col = self.canvas, TONE.get(col, col)
         f = self.font(size, True)
-        if size < PLATE_MIN_SIZE or len(text) < 2:
+        x0, y0, x1, y1, plated = self.label_box(x, y, text, size, left)
+        if not plated:
             anchor = 'w' if left else 'center'
             c.create_text(x + 1, y + 1, text=text, fill=INK, font=f, anchor=anchor)
             c.create_text(x, y, text=text, fill=col, font=f, anchor=anchor)
             return
-        tw, th = self.measure(text, size), f.metrics('linespace')
-        pad = 16 + size * 0.3
-        pad += th * 0.35                                  # room for the pointed ends
-        x0 = x - pad if left else x - tw / 2 - pad
-        x1, y0, y1 = x0 + tw + 2 * pad, y - th / 2 - 5, y + th / 2 + 5
+        pad = 16 + size * 0.3 + f.metrics('linespace') * 0.35
         self.frame(x0, y0, x1, y1, col)
         c.create_text(x0 + pad + 1, y + 1, text=text, fill=INK, font=f, anchor='w')
         c.create_text(x0 + pad, y, text=text, fill=col, font=f, anchor='w')
@@ -327,7 +334,7 @@ class Overlay:
                 c.create_line(s[1], s[2], s[3], s[2], fill=s[4], width=1)
             elif kind == 'textp':                       # ('textp', x, y, str, color, size[, 'serif'][, anchor])
                 style = s[6] if len(s) > 6 else None                       # plain text at any size, with a shadow
-                f = self.font(s[5], style if style in ('display', 'label') else style == 'serif')
+                f = self.font(s[5], style if style == 'display' else style == 'serif')
                 anchor = s[7] if len(s) > 7 else 'w'
                 c.create_text(s[1] + 1, s[2] + 1, text=s[3], fill=INK, font=f, anchor=anchor)
                 c.create_text(s[1], s[2], text=s[3], fill=s[4], font=f, anchor=anchor)

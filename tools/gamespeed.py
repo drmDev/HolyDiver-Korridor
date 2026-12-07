@@ -212,6 +212,21 @@ def _rip_target(ins):
     return ins.address + ins.size + int(m.group(2), 16) * (1 if m.group(1) == '+' else -1) if m else None
 
 
+_TS_VA = {}                         # (GameAssembly.dll path, size) -> file VA of Time.set_timeScale
+
+
+def set_timescale_va():
+    """File VA of Time.set_timeScale in GameAssembly.dll, from the metadata (il2cpp_code.build_index: ~0.25 s, so
+    it is done once per DLL build; TimeScale.find retries every few seconds until the icall is resolved)."""
+    import il2cpp_code as C
+    key = (C.DLL, os.path.getsize(C.DLL) if os.path.exists(C.DLL) else 0)
+    if key not in _TS_VA:
+        _, _, idx = C.build_index(extra=('UnityEngine.CoreModule.dll',))
+        _TS_VA.clear()
+        _TS_VA[key] = idx['Time']['set_timeScale'][0]
+    return _TS_VA[key]
+
+
 class TimeScale:
     """Finds and writes Unity's Time.timeScale float. `game` = memreader game (.bytes, .q, .delta, .pm)."""
 
@@ -233,9 +248,7 @@ class TimeScale:
             self.err = 'capstone is not installed (run install.bat)'
             return None
         try:
-            import il2cpp_code as C
-            _, _, idx = C.build_index(extra=('UnityEngine.CoreModule.dll',))
-            va = idx['Time']['set_timeScale'][0] + self.g.delta
+            va = set_timescale_va() + self.g.delta
             slot = next((_rip_target(i) for i in self._dis(va, 64)
                          if i.mnemonic == 'mov' and i.op_str.startswith('rax, qword ptr [rip')), None)
             fn = self.g.q(slot) if slot else 0

@@ -72,15 +72,15 @@ class News(unittest.TestCase):
 
 class Flavor(unittest.TestCase):
     def test_same_situation_same_words_and_filled(self):
-        a = DM.flavor('gate', 'rune_aura', side='left')
-        self.assertEqual(a, DM.flavor('gate', 'rune_aura', side='left'))
+        a = DM.flavor('gate', 'rune_aura', rune='Aura')
+        self.assertEqual(a, DM.flavor('gate', 'rune_aura', rune='Aura'))
         self.assertNotIn('{', a)
-        self.assertIn('eft', a)
+        self.assertIn('Aura', a)
 
     def test_every_line_fills(self):
         for kind, lines in DM.LINES.items():
             for i in range(len(lines)):
-                text = lines[i].format(side='left', Side='Left', n=5, gem='Armor', name='Holy')
+                text = lines[i].format(rune='Holy Collapse', n=5, gem='Armor', name='Holy', what='holy gem', where='on the right')
                 self.assertNotIn('{', text)
                 self.assertLessEqual(len(text), 32, text)          # one line in the bubble
 

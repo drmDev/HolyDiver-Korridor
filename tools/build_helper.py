@@ -34,7 +34,7 @@ def _add_user_site():
     cands = []
     try:
         cands.append(site.getusersitepackages())
-    except Exception:
+    except Exception:     # runs before logging is set up; the APPDATA candidates below cover the same folder
         pass
     for base in (os.environ.get('APPDATA'),
                  os.path.join(os.environ.get('USERPROFILE') or os.path.expanduser('~'), 'AppData', 'Roaming')):
@@ -67,7 +67,7 @@ def setup_logging(level=logging.INFO):
         logging.getLogger(name).setLevel(logging.WARNING)
     try:
         sys.stderr.reconfigure(errors='replace')      # item names the console code page cannot show
-    except Exception:
+    except (AttributeError, ValueError):              # no console (frozen exe without one) or a wrapped stream
         pass
     if sys.stderr:
         con = logging.StreamHandler(sys.stderr)
@@ -94,12 +94,22 @@ except Exception:  # pragma: no cover
     E_DEFAULTS = {}
 
 
-def load_overlay_cfg():
-    try:
-        return json.load(open(CFG_PATH, encoding='utf-8'))
-    except Exception:
+def load_overlay_cfg(path=None):
+    """config/overlay.json (feature switches, edited by hand); {} when missing. A file that does not parse is
+    logged, so a typo is not mistaken for 'everything on'."""
+    path = path or CFG_PATH
+    if not os.path.exists(path):
         return {}
-
+    try:
+        with open(path, encoding='utf-8') as f:
+            cfg = json.load(f)
+    except (OSError, ValueError) as ex:
+        log.error('%s unreadable, using the defaults (every feature on): %s', path, ex)
+        return {}
+    if not isinstance(cfg, dict):
+        log.error('%s is not a JSON object, using the defaults', path)
+        return {}
+    return cfg
 
 
 # ============================================================================================================
@@ -446,9 +456,9 @@ class TestKeys:
     """Headless: applies the difficulty, keeps the run's Rosaries topped up, handles F4 (+3 Rosaries) and the game
     speed (+ / -, config/speed.ini)."""
 
-    def __init__(self, root):
+    def __init__(self, root, live=None):
         self.root = root
-        self.lv = L.Live()
+        self.lv = live or L.Live()       # shared with the overlay (Mod)
         self.keys = {}
         self.msg = 'waiting for the game…'
         key = load_difficulty(log=self.log)
@@ -475,8 +485,7 @@ class TestKeys:
         return self.lv.g
 
     def read(self):
-        self.lv.attach()
-        return self.lv.read()
+        return self.lv.state(max_age=0.1)
 
     def pressed(self, vk):
         down = bool(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000)
@@ -516,8 +525,8 @@ class TestKeys:
         self.speed_live = bool(st.get('in_level') and st.get('started') and state in GS.ACTIVE_STATES)
         if not self.speed_live:
             return                                       # pause, choices, menus: the game sets timeScale itself
-        if self.ts is None:
-            self.ts = GS.TimeScale(self.g)
+        if self.ts is None or self.ts.g is not self.g:   # first time, or the game was reattached
+            self.ts, self.ts_err = GS.TimeScale(self.g), None
         if self.ts.addr is None:
             if time.time() < self.ts_at:
                 return
@@ -577,8 +586,9 @@ class TestKeys:
             self.step()
         except Exception as ex:          # game closed / restarting
             self.speed_live = False
-            self.lv = L.Live()
-            self.ts, self.ts_err = None, None            # a new game process: find Time.timeScale again
+            if not self.lv.alive():
+                self.lv.reset('mod tick failed and the game is not running')
+                self.ts, self.ts_err = None, None        # a new game process: find Time.timeScale again
             self.msg = 'no game: %s' % ex
         if self.msg != getattr(self, 'last_msg', None):
             self.last_msg = self.msg
@@ -616,17 +626,18 @@ class Mod:
         self.root = root
         self.cat = B.Catalog()
         self.cfg = load_overlay_cfg()
-        self.live, self.live_retry, self.attach_err = None, 0.0, None
+        self.lv = L.Live()               # the one game reader, shared with the overlay and the memory writers
+        self.live_retry, self.attach_err = 0.0, None
         self.run_last, self.items_last = None, None
         self.esp = None
         if self.cfg.get('overlay', True):
             try:
                 import esp as E
-                self.esp = E.Esp(root, self.cat)
+                self.esp = E.Esp(root, self.cat, live=self.lv)
                 self.esp.opts.update({k: v for k, v in self.cfg.items() if k in E.DEFAULT_OPTS})
             except Exception:
                 log.exception('in-game overlay disabled')
-        self.keys = TestKeys(root)
+        self.keys = TestKeys(root, live=self.lv)
         if self.esp is not None:
             self.esp.mod_info = self.keys.overlay_info
         self.log_settings()
@@ -656,37 +667,36 @@ class Mod:
             log.info('update check skipped: %s', ex)
             return
         if info:
-            log.warning('version %s is available: download it from the GitHub releases page', info['version'])
+            log.warning('version %s is available: download it from the GitHub releases page (%s)', info['version'],
+                        info['url'])
 
     def tick(self):
         try:
             self.poll_live()
         except Exception:
             log.exception('game state poll failed')
-        self.root.after(300 if self.live else 1000, self.tick)
+        self.root.after(300 if self.lv.g is not None else 1000, self.tick)
 
     def poll_live(self):
         """Read the running game and log run events (state, stage, items)."""
         now = time.time()
-        if self.live is None:
+        if self.lv.g is None:
             if now - self.live_retry < 5:
                 return
             self.live_retry = now
             try:
-                self.live = L.Live()
-                self.live.attach()
-                log.info('attached to the game')
+                self.lv.attach()
             except Exception as ex:
                 if str(ex) != self.attach_err:              # retried every 5 s: log each new reason once
                     self.attach_err = str(ex)
                     log.info('waiting for the game: %s', ex)
-                self.live = None
                 return
         try:
-            st = self.live.read()
+            st = self.lv.state(max_age=0.3)
         except Exception:
-            log.warning('reading the game failed, reattaching', exc_info=True)
-            self.live = None
+            log.warning('reading the game failed', exc_info=True)
+            if not self.lv.alive():
+                self.lv.reset('the game is not running')
             return
         self.log_run_events(st)
 
@@ -707,7 +717,7 @@ class Mod:
         self.items_last = items
 
 def selftest():
-    """`KORRIDOR Helper.exe --selftest`: check the parts an exe build can lose (worker process, numpy, capstone,
+    """`KORRIDOR Helper.exe --selftest`: check the parts an exe build can lose (numpy, capstone, pillow, fonts,
     game path) and write logs/selftest.txt. For diagnosing a player's machine."""
     import traceback
     out = []
@@ -731,17 +741,8 @@ def selftest():
         return 'up to date'
     step('game data', data)
 
-    def planner():
-        import concurrent.futures as CF
-        import multiprocessing as MP
-        import sim as SIM
-        st = B.stats(B.Catalog(), [], dict(stage=0))
-        en = [dict(ptr=i, name='Imp', pos=(SIM.LANE_X[i % 6], 0.0, 10.0 + i), hp=30, maxhp=30, slot=i % 6, vz=-6.0,
-                   boss=False, size=1, money=0, troll=False, item=None, value=0.15, urgent=None) for i in range(120)]
-        with CF.ProcessPoolExecutor(max_workers=1, mp_context=MP.get_context('spawn')) as ex:
-            best, res = ex.submit(SIM.choose_spot, en, [], st, B.Catalog().settings, 900, 0.0, 0.0).result(timeout=60)
-        return 'worker process answered, best x=%.2f' % best['x']
-    step('planner worker', planner)
+    step('display font', lambda: '%s present' % __import__('overlay').FONT_FILES['display'][0] if os.path.exists(
+        os.path.join(B.ROOT, 'assets', 'fonts', __import__('overlay').FONT_FILES['display'][0])) else 1 / 0)
     step('game folder', lambda: __import__('gamepath').find())
     d = os.path.join(B.ROOT, 'logs')
     os.makedirs(d, exist_ok=True)
@@ -774,8 +775,11 @@ def main():
                 import selfcheck
                 res = selfcheck.run()
                 selfcheck.save(res)
-                for text, kind in selfcheck.summary(res):
+                text, kind = selfcheck.summary(res)        # one (text, kind); text None when all is fine
+                if text:
                     (log.error if kind == 'bad' else log.warning)('selfcheck: %s', text)
+                else:
+                    log.info('selfcheck: all fine')
             except Exception:
                 log.exception('selfcheck failed')
     except Exception:
@@ -843,7 +847,8 @@ def main():
     try:
         ctypes.windll.kernel32.SetConsoleCtrlHandler(on_console_close, True)
     except Exception:
-        pass
+        log.warning('console close handler not installed: closing the console may skip the stock-value restore',
+                    exc_info=True)
     try:
         root.mainloop()
     finally:
@@ -887,13 +892,6 @@ def supervise():
 
 
 if __name__ == '__main__':
-    import multiprocessing
-    multiprocessing.freeze_support()      # the exe build: worker processes (planner) start through this same exe
-    try:
-        import updater
-        updater.cleanup()                 # files moved aside by the last update
-    except Exception:
-        pass
     if '--selftest' in sys.argv:
         selftest()
     elif os.environ.get(CHILD_ENV):

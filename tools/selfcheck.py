@@ -45,7 +45,7 @@ def _bonus_from_source(src):
 def write_index(path):
     """Build step: save what the checks would scan from the sources."""
     json.dump(dict(fields=sorted(used_fields(force_source=True)),
-                   bonus=sorted(_bonus_from_source(_sources(('builder.py', 'sim.py'))))),
+                   bonus=sorted(_bonus_from_source(_sources(('builder.py',))))),
               open(path, 'w', encoding='utf-8'))
 
 
@@ -84,8 +84,8 @@ def has_field(types, cls, field):
 
 
 def known_bonus_types(cat):
-    """Bonus types the scoring understands: read in stats()/sim, valued as special effects, or linked by rules."""
-    src = _sources(('builder.py', 'sim.py'))
+    """Bonus types the scoring understands: read in builder.stats(), valued as special effects, or linked by rules."""
+    src = _sources(('builder.py',))
     known = _bonus_from_source(src) if src else set((_index() or {}).get('bonus', []))
     R = cat.rules
     known |= set(R.get('special', {})) | set(R.get('needs', {})) | set(R.get('gemBuffTarget', {}))

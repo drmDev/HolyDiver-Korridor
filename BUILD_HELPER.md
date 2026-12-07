@@ -1,7 +1,7 @@
 # KORRIDOR build helper: developer notes
 
-There is no window. `tools\build_helper.py` runs the in-game overlay (gate, shop and rune advice, lane advice, the
-info panel) and the mod itself, which writes game memory: difficulty (`config\difficulty.ini`), game speed
+There is no window. `tools\build_helper.py` runs the in-game overlay (gate, shop and rune advice, danger and key-target marks,
+the info panel) and the mod itself, which writes game memory: difficulty (`config\difficulty.ini`), game speed
 (`config\speed.ini`, `+`/`-`) and the F4 key (+3 Rosaries).
 Everything needed for debugging goes to the log: the console and `logs\debug.txt` (rules: `AGENTS.md`, Logging).
 

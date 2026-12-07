@@ -90,7 +90,7 @@ def live_components(game, klass_ptrs, limit=2000):
             if arr and 0 < cnt < 64:
                 b = game.bytes(arr, cnt * 16) or b''
                 comps = [struct.unpack_from('<Q', b, i * 16 + 8)[0] for i in range(len(b) // 16)]
-                if nat in comps and game.q(nat + 0x18) == o or nat in comps:
+                if nat in comps:
                     good.append(o)
         out[k] = good
     return out

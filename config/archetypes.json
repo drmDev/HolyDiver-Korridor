@@ -33,15 +33,17 @@
   "wave_clear": ["rune_holycollapse", "rune_plague", "rune_sidecannons", "rune_lightning", "rune_aura", "rune_portals"],
   "boss_damage": ["rune_holybash", "rune_destroyer", "rune_focus", "rune_silverbullet", "rune_pierce", "rune_strength", "rune_holybullet"],
   "archetypes": {
-    "holy_bash": {
-      "name": "Holy Bash stacking",
+    "holy": {
+      "name": "Holy",
       "evidence": 0.95,
-      "core": ["rune_holybash"],
-      "support": ["rune_focus", "rune_lightning", "rune_shadow", "rune_echo"],
+      "_about": "One Holy build: Holy Bash stacking and the Holy cooldown engine take the same goodies (Holy gems, armor, holy cooldown, the holy trinkets), so they are one archetype with two core runes.",
+      "core": ["rune_holybash", "rune_holycollapse"],
+      "support": ["rune_focus", "rune_lightning", "rune_shadow", "rune_echo", "rune_holyfervor", "rune_holybullet", "rune_giant"],
       "gems": ["gem_holy", "gem_armor"],
-      "bonuses": ["holyBashAmount", "widerHolyBash", "holyCooldown"],
-      "next": "more Holy Bash, armor, Holy CDR",
-      "risk": "off-build runes"
+      "bonuses": ["holyBashAmount", "widerHolyBash", "holyCooldown", "holyDamage", "goldToHolyDamage", "holyFervorDuration"],
+      "trinkets": ["trinket_hppermark", "trinket_hppermarksmall", "trinket_holycdmaxhp", "trinket_holycdweight"],
+      "next": "Holy Bash, Holy Collapse, Holy CDR, armor",
+      "risk": "off-build runes; Holy Collapse alone is weak on bosses"
     },
     "plague": {
       "name": "Plague propagation",
@@ -62,17 +64,6 @@
         "rune_portals": {"not_before_stage": 1, "early": -0.5, "early_why": "too early for Portal (can ruin the run)"},
         "rune_shadow": {"needs_any": ["rune_portals"], "without": 0.1, "without_why": "Shadow is weak without Portal"}
       }
-    },
-    "holy_cd": {
-      "name": "Holy cooldown engine",
-      "evidence": 0.85,
-      "core": ["rune_holycollapse"],
-      "support": ["rune_holyfervor", "rune_holybullet", "rune_echo", "rune_giant"],
-      "gems": ["gem_holy"],
-      "bonuses": ["holyCooldown", "holyDamage", "goldToHolyDamage", "holyFervorDuration"],
-      "trinkets": ["trinket_hppermark", "trinket_hppermarksmall", "trinket_holycdmaxhp", "trinket_holycdweight"],
-      "next": "Holy CDR, Echo, boss damage",
-      "risk": "Holy Collapse is weak on bosses"
     },
     "elemental": {
       "name": "Elemental spread",

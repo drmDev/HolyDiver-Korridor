@@ -1,5 +1,6 @@
-"""Procedural placeholder art for the overlay's advisor: a demonic paperclip ("the demon") that perches on the info
-panel and gives the most urgent advice in a speech bubble, plus the panel's row icons.
+"""Procedural placeholder art for the overlay's advisor: a demonic paperclip ("the demon") hanging from the info
+panel's top edge like a metal charm on a gargoyle clamp, giving the most urgent advice in a speech bubble, plus the
+panel's row icons. Clean silhouette: horns, the iron clip, eyes and grin, the clamp; no flames.
 
 Drawn with Pillow at 4x and scaled down. The overlay window has no real alpha (a colour key makes one colour
 transparent), so every pixel ends up either opaque or fully transparent; every shape has a black outline, so the
@@ -23,7 +24,9 @@ log = logging.getLogger('overlay')
 
 ART_DIR = os.path.join(paths.ROOT, 'assets', 'demon')
 SS = 4                                   # supersampling
-DEMON_W, DEMON_H = 150, 162              # design units of the demon (1 unit = 1 px at 1080p)
+DEMON_W, DEMON_H = 118, 162              # design units of the demon (1 unit = 1 px at 1080p)
+DEMON_OX = 21                            # the figure is drawn around x = 80: shifted onto the narrower canvas
+EDGE_Y = 142                             # the panel's top edge in design units (esp.DEMON_GRIP above the bottom)
 INK = (8, 3, 4, 255)
 
 
@@ -68,13 +71,14 @@ def taper(pts, r0, r1):
 class Pen:
     """ImageDraw on a 4x RGBA canvas, taking design units."""
 
-    def __init__(self, w, h, scale):
+    def __init__(self, w, h, scale, ox=0.0):
         self.k = scale * SS
+        self.ox = ox                                   # design x drawn at the canvas's left edge
         self.img = Image.new('RGBA', (max(1, round(w * self.k)), max(1, round(h * self.k))), (0, 0, 0, 0))
         self.d = ImageDraw.Draw(self.img)
 
     def P(self, pts):
-        return [(x * self.k, y * self.k) for x, y in pts]
+        return [((x - self.ox) * self.k, y * self.k) for x, y in pts]
 
     def line(self, pts, width, fill):
         """A round-jointed polyline (round caps too)."""
@@ -107,6 +111,7 @@ class Pen:
         self.d.ellipse(self._box(cx, cy, rx, ry), fill=fill)
 
     def _box(self, cx, cy, rx, ry):
+        cx -= self.ox
         return ((cx - rx) * self.k, (cy - ry) * self.k, (cx + rx) * self.k, (cy + ry) * self.k)
 
     def radial(self, cx, cy, rx, ry, stops, outline=1.6):
@@ -151,54 +156,19 @@ IRON = [(40, 6, 8), (96, 14, 14), (150, 26, 24), (200, 54, 40), (240, 110, 84), 
 # a squat clip: short legs, so the whole demon is about 4/5 of the first version's height
 CLIP_OUTER = [(58, 120), (58, 54)] + arc(80, 54, 22, 180, 360) + [(102, 54), (102, 118)] + arc(80, 118, 22, 0, 180)
 CLIP_INNER = [(68, 118), (68, 63)] + arc(80, 63, 12, 180, 360) + [(92, 63), (92, 102)]
-FIRE = [(255, 252, 220), (255, 226, 92), (255, 150, 30), (226, 62, 16), (140, 18, 8)]    # core to rim
-FIRE_EDGE = (74, 8, 4, 255)
-
-
-def tongue(cx, base, w, h, lean, phase, n=16):
-    """Outline of one flame tongue: wide at the base, a wavering body, a thin tip curling to the side."""
-    left, right = [], []
-    for k in range(n + 1):
-        t = k / n
-        y = base - h * t
-        half = w / 2 * (1 - t) ** 0.85 * (1 + 0.18 * math.sin(phase + t * 7.0))
-        xc = cx + lean * h * t ** 1.7 + 0.1 * w * math.sin(phase * 1.3 + t * 5.5)
-        left.append((xc - half, y))
-        right.append((xc + half, y))
-    return left + right[::-1]
-
-
-def fire(p, flames):
-    """Layered flames: each tongue drawn rim to core (deep red, orange, yellow, a white-hot heart near the base),
-    the inner layers shorter and narrower on the same base; a thin dark-red edge, no black outline."""
-    for cx, base, w, h, lean, phase, hot in flames:
-        layers = FIRE[1:] if not hot else FIRE
-        for i, col in enumerate(reversed(layers)):          # rim first
-            f = 1 - i / (len(layers) + 0.6)
-            pts = tongue(cx, base, w * f, h * f ** 1.25, lean, phase)
-            if i == 0:
-                p.line(pts + [pts[0]], 1.4, FIRE_EDGE)
-            p.d.polygon(p.P(pts), fill=col + (255,))
+CLAMP = [(150, 128, 118), (92, 74, 70), (46, 36, 36)]      # dark iron: lit top to shadowed bottom
+RIVET = (214, 188, 160, 255)
 
 
 def draw_demon(scale=1.0, mood='talk'):
     """PIL RGBA image of the demon at `scale` (1.0 = DEMON_W x DEMON_H px). mood: 'talk' (grin) or 'warn'
-    (snarl, angrier brows, white-hot eyes) for danger advice."""
+    (snarl, angrier brows, white-hot eyes). He hangs by a ring from an iron clamp biting over the panel's top
+    edge (EDGE_Y): a charm on the frame, nothing behind him."""
     W, H = max(1, round(DEMON_W * scale)), max(1, round(DEMON_H * scale))
-    p = Pen(DEMON_W, DEMON_H, scale)
+    p = Pen(DEMON_W, DEMON_H, scale, ox=DEMON_OX)
     hot = mood == 'warn'
 
-    # back flames (darker, taller) rising from the panel edge behind him
-    fire(p, [(18, 162, 20, 34, -0.35, 0.3, False), (38, 162, 26, 52, -0.2, 2.6, False),
-             (62, 162, 22, 40, -0.1, 4.4, False), (98, 162, 22, 42, 0.1, 1.5, False),
-             (120, 162, 26, 54, 0.22, 3.7, False), (140, 162, 20, 36, 0.35, 5.6, False)])
-
-    # tail: a whip from the lower left with a spade tip
-    tail = smooth([(60, 132), (40, 142), (22, 134), (14, 118), (20, 102)])
-    p.tube(tail, 7, [(80, 8, 10), (170, 26, 22), (220, 60, 44)], outline=3)
-    p.poly([(20, 90), (30, 106), (20, 101), (10, 106)], (205, 34, 26, 255))
-
-    # horns: shorter and curved, blood red at the base fading to bone at the tip, with dark ridges
+    # horns: short and curved, blood red at the base fading to bone at the tip, with dark ridges
     for side in (-1, 1):
         bx = 80 + side * 15
         curve = smooth([(bx, 38), (bx + side * 9, 26), (bx + side * 20, 19), (bx + side * 30, 14), (bx + side * 33, 4)])
@@ -211,6 +181,16 @@ def draw_demon(scale=1.0, mood='talk'):
             r = 7 * (1 - t) + 0.8
             p.line([(ax - nx / ln * r * 0.8, ay - ny / ln * r * 0.8), (ax + nx / ln * r * 0.8, ay + ny / ln * r * 0.8)],
                    1.1, (70, 10, 10))
+
+    # the clamp: a jaw folded over the panel edge and a riveted plate on its face, a ring the clip hangs from
+    p.tube(arc(80, 136, 6.5, 0, 360, 24), 3.4, CLAMP)
+    p.gradient_poly([(58, EDGE_Y - 8), (102, EDGE_Y - 8), (107, EDGE_Y), (53, EDGE_Y)],
+                    CLAMP[0] + (255,), CLAMP[1] + (255,), EDGE_Y - 8, EDGE_Y, outline=1.4)
+    p.gradient_poly([(55, EDGE_Y), (105, EDGE_Y), (101, 160), (59, 160)],
+                    CLAMP[1] + (255,), CLAMP[2] + (255,), EDGE_Y, 160, outline=1.4)
+    p.line([(57, EDGE_Y + 1.2), (103, EDGE_Y + 1.2)], 1.0, (178, 52, 34))       # a crimson glint on the edge
+    for rx in (64, 96):
+        p.ellipse(rx, 152, 2.6, 2.6, RIVET, outline=1.0)
 
     # the paperclip body: dark iron with a hot red sheen
     p.tube(CLIP_OUTER, 12, IRON)
@@ -237,28 +217,12 @@ def draw_demon(scale=1.0, mood='talk'):
     fy = 95 if not hot else 91
     for fx in (73, 87):
         p.poly([(fx - 3, fy - 1), (fx + 3, fy - 1), (fx, fy + 7)], (250, 244, 226, 255), outline=1.0)
-
-    # front flames: shorter, hotter tongues licking up around his base
-    fire(p, [(28, 162, 18, 26, -0.3, 1.2, True), (48, 162, 20, 32, -0.15, 3.3, True),
-             (66, 162, 16, 22, 0.1, 5.1, True), (80, 162, 18, 28, 0.0, 2.2, True),
-             (96, 162, 16, 24, -0.1, 0.7, True), (112, 162, 18, 30, 0.2, 4.6, True),
-             (132, 162, 16, 22, 0.3, 6.0, True)])
-    for ex, ey, r in ((34, 112, 1.6), (126, 104, 1.3), (62, 104, 1.1), (100, 98, 1.2)):      # embers
-        p.ellipse(ex, ey, r, r, (255, 190, 60, 255), outline=0.8)
-
-    # clawed hand gripping the panel edge at the lower right (over the flames)
-    arm = smooth([(102, 106), (116, 118), (122, 134)])
-    p.tube(arm, 10, [(80, 8, 10), (180, 34, 28), (225, 70, 50)], outline=3)
-    p.ellipse(123, 141, 10, 8, (190, 34, 28, 255))
-    for fx in (114, 123, 132):
-        claw = smooth([(fx, 142), (fx + 1, 152), (fx - 2, 160)])
-        p.gradient_poly(taper(claw, 3.4, 0.5), (250, 238, 214, 255), (140, 118, 92, 255), 142, 160, outline=1.2)
     return p.done(W, H)
 
 
 def draw_icon(kind, size=24):
     """Small panel row icons (PIL RGBA): 'pivot' (two arrows), 'seek' (target), 'risk' (warning triangle),
-    'commit' (star), 'stats' (bars), anything else a chevron."""
+    'commit' (star), 'stats' (bars), 'speed' (double chevron, cyan), anything else a chevron."""
     s = size / 24.0
     p = Pen(24, 24, s)
     if kind == 'pivot':
@@ -285,6 +249,10 @@ def draw_icon(kind, size=24):
         for i, hgt in enumerate((8, 13, 18)):
             x = 4 + i * 7
             p.poly([(x, 22), (x + 5, 22), (x + 5, 22 - hgt), (x, 22 - hgt)], (230, 170, 90, 255), outline=1.0)
+    elif kind == 'speed':
+        for x in (3, 11):
+            p.line([(x, 5), (x + 8, 12), (x, 19)], 5.2, INK)
+            p.line([(x, 5), (x + 8, 12), (x, 19)], 3.0, (114, 210, 234))
     else:
         p.line([(7, 4), (16, 12), (7, 20)], 5.2, INK)
         p.line([(7, 4), (16, 12), (7, 20)], 3.0, (226, 196, 124))
@@ -295,7 +263,7 @@ GENERATORS = {
     'demon': lambda h: draw_demon(h / DEMON_H, 'talk'),
     'demon_warn': lambda h: draw_demon(h / DEMON_H, 'warn'),
 }
-ICONS = ('pivot', 'seek', 'risk', 'commit', 'stats', 'then')
+ICONS = ('pivot', 'seek', 'risk', 'commit', 'stats', 'speed', 'then')
 for _k in ICONS:
     GENERATORS['icon_' + _k] = (lambda kind: lambda h: draw_icon(kind, h))(_k)
 

@@ -96,7 +96,7 @@ class Native:
             return hit[1]                  # same native object as before: its Transform has not changed
         go = g.q(nat + L['go'])
         arr = g.q(go + L['comp']) if go else 0
-        tr = g.q(arr + L['stride'] - 8) if arr else 0
+        tr = g.q(arr + 8) if arr else 0                # component 0 (the Transform): entry +8, as in discover()
         if tr:
             if len(cache) > 2000:
                 cache.clear()

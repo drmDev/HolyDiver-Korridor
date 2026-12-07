@@ -128,3 +128,46 @@ class Writes(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Shutdown(unittest.TestCase):
+    """TestKeys.shutdown: what runs on End, Ctrl+C and closing the console. Stock values must come back, the game
+    speed too when the mod changed it, and a second call (console handler, then the finally) does nothing."""
+
+    def keys(self, ts_written=True, attached=True):
+        import types
+        calls = []
+        k = BH.TestKeys.__new__(BH.TestKeys)
+        k.speed_keys = types.SimpleNamespace(stop=lambda: calls.append('keys stopped'))
+        k.lv = types.SimpleNamespace(g=object() if attached else None)
+        k.diff = types.SimpleNamespace(restore=lambda: calls.append('stock difficulty'))
+        k.ts = types.SimpleNamespace(addr=0x1234, set=lambda v: calls.append('speed x%g' % v))
+        k.ts_written = ts_written
+        k.log = lambda text: None
+        return k, calls
+
+    def test_restores_difficulty_and_speed_once(self):
+        k, calls = self.keys()
+        k.shutdown()
+        k.shutdown()
+        self.assertEqual(calls, ['keys stopped', 'stock difficulty', 'speed x1'])
+
+    def test_speed_left_alone_when_the_mod_never_wrote_it(self):
+        k, calls = self.keys(ts_written=False)
+        k.shutdown()
+        self.assertEqual(calls, ['keys stopped', 'stock difficulty'])
+
+    def test_nothing_written_without_a_game(self):
+        k, calls = self.keys(attached=False)
+        k.shutdown()
+        self.assertEqual(calls, ['keys stopped'])
+
+    def test_a_failed_restore_is_logged_not_raised(self):
+        k, calls = self.keys()
+        lines = []
+        k.log = lines.append
+        def boom():
+            raise OSError('game closed')
+        k.diff.restore = boom
+        k.shutdown()
+        self.assertTrue(any('restore failed' in s for s in lines))

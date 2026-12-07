@@ -2,6 +2,18 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9003
+- The demon is quiet in a fight: he speaks only for a key rune on the gate ahead (a core rune of a build, named: "Holy Bash. Take it.") or a gate worth rerolling. No "Left. Obviously." for stat gates, no low-HP line (the HP ring shows it); build news waits for the catacombs.
+- One **Holy** build instead of Holy Bash stacking and Holy cooldown engine (they want the same gems, bonuses and trinkets): Holy Bash and Holy Collapse are its core runes, Holy Bullet, Holy Fervor, Focus, Lightning and Echo support it. A permanent pick or rune wall with Holy Bash owned now favors Holy Collapse (it favored Holy Bullet, or Pierce and Lightning, before).
+- Shop: an item that multiplies your build's gems is build gear (the Eye of Saint Foy, priests drop 2 Holy gems, for the Holy build). It was rated as a flat special effect and the shop said to reroll instead.
+- Nail shop: a nail (10-30% max HP) is only advised when it is gear of your build (the True Nail's holy cooldown for Holy); otherwise skip, or reroll for that nail. It starred a Lead Nail for a Holy build before.
+- Treasures stand out: a pulsing gold ring around the spot (the game's gem stays visible inside), the label lifted above it, and a gold arrow at the screen edge when the room's treasure is out of view. The demon points at it ("Treasure on the right. Take it."), over "That's all. Leave." in a shop.
+- Info panel: lines are wrapped by their measured width, so long rows no longer run past the frame. The depth pips are gone; game speed has its own row (Speed 1.25x) and a short plaque pops up when it changes.
+- The demon is redrawn without the flames: a cleaner horned clip clamped onto the panel's edge like a riveted metal charm.
+- Gem handover, Turks deal and rune wall summary on the same framed plaques as the shop; labels are kept apart by their real size.
+- Leaner: the lane simulation (no longer shown since 0.9000) and its worker process are gone, the unused updater download/restart code and the unused Metal Mania font removed. One shared game reader instead of three; a missing game class is rescanned at most every 3 s.
+- Fixes: the self-check after a game update was never logged; a broken `config/overlay.json` is logged instead of silently resetting every option.
+
 ## 0.9002
 - **The demon**: a horned paperclip advisor perches on the info panel and says the one most urgent piece of advice in a jagged speech bubble (low HP, then the gate, reroll, shop or gem handover in front of you, then the build). New hellish look for the panel and every plaque: blood-black plates, ember edges, spiked banner ends, icon chips per panel row. Placeholder art is generated with Pillow (new dependency); a PNG in `assets/demon/` replaces it.
 - Game speed: 0.5x per press (an unedited old `config/speed.ini` is upgraded); `+` / `-` now apply at once and can be held to repeat (own key thread instead of the 100 ms mod tick, which could drop quick taps).

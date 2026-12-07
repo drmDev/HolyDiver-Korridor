@@ -193,11 +193,14 @@ def build_archetype(cat, ids, ctx, cfg):
 
 def build_items(cat, ids, ctx, item_ids, cfg=None):
     """{item id: archetype name} for the items among item_ids that bring the build's archetype online: its
-    trinkets, the extension trinket of one of its core runes (associatedRune), or an item with one of its
-    bonuses (config "bonuses", e.g. holy cooldown for Holy Bash stacking). Also, whatever archetype leads: the
-    extension trinket of a rune you own (e.g. the Bash Gem with a permanent Holy Bash in a Holy cooldown engine),
+    trinkets, the extension trinket of one of its core runes (associatedRune), an item with one of its
+    bonuses (config "bonuses", e.g. holy cooldown for the Holy build), or an item that multiplies one of its
+    gems (config "gems": a gem buff, or priests dropping two, e.g. the Eye of Saint Foy's Holy gems for the Holy
+    build; it was rated as a flat special effect and skipped for a reroll). Also, whatever archetype leads: the
+    extension trinket of a rune you own (e.g. the Bash Gem with a permanent Holy Bash in another build),
     named after that rune: it was skipped for "build gear" of the lead archetype before."""
     cfg = cfg or config()
+    import builder as B                                 # builder imports this module
     key = build_archetype(cat, ids, ctx, cfg)
     a = cfg['archetypes'][key] if key else None
     owned = set(ids)
@@ -206,7 +209,9 @@ def build_items(cat, ids, ctx, item_ids, cfg=None):
         it = cat.items.get(i) or {}
         rune = it.get('associatedRune')
         if a and (i in a.get('trinkets', ()) or rune in a['core']
-                  or any(b['type'] in a.get('bonuses', ()) and b['amount'] > 0 for b in it.get('bonuses', ()))):
+                  or any(b['amount'] > 0 and (b['type'] in a.get('bonuses', ())
+                                              or B.gem_of_bonus(cat, b['type']) in a.get('gems', ()))
+                         for b in it.get('bonuses', ()))):
             out[i] = a['name']
         elif rune and rune != i and rune in owned:
             out[i] = cat.name(rune)

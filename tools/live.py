@@ -3,7 +3,9 @@
 python tools/live.py           print state once
 python tools/live.py --watch   log every change to logs/live_YYYYmmdd_HHMMSS.jsonl (Ctrl+C to stop)
 """
+import ctypes
 import json
+import logging
 import os
 import sys
 import time
@@ -15,15 +17,58 @@ GAME_STATES = {0: 'play', 1: 'boss', 2: 'pause', 3: 'defeat', 4: 'cinematic', 5:
                6: 'win', 7: 'forgive'}
 
 
+log = logging.getLogger('helper')
+STILL_ACTIVE = 259                  # GetExitCodeProcess: the process is running
+
+
 class Live:
+    """The game process as seen by the whole mod: ONE per process (build_helper.Mod makes it and hands it to the
+    overlay and the memory writers), so the game is attached, class-scanned and read once instead of three times.
+    state() serves the run state read at most every `max_age` seconds; reset() drops the attachment when the game
+    is gone (alive() says so), and everyone reattaches on their next call."""
+
     def __init__(self):
         self.g = None
         self.last_scan = 0
+        self._st, self._st_t = None, 0.0
 
     def attach(self):
         if self.g is None:
             self.g = M.Game()
+            log.info('game attached (pid %s, GameAssembly at 0x%x)', getattr(self.g.pm, 'process_id', '?'), self.g.base)
         return self.g
+
+    def alive(self):
+        """True while the attached game process is still running (False when not attached)."""
+        g = self.g
+        if g is None:
+            return False
+        code = ctypes.c_ulong(0)
+        try:
+            ok = ctypes.windll.kernel32.GetExitCodeProcess(ctypes.c_void_p(g.pm.process_handle), ctypes.byref(code))
+        except Exception:
+            log.warning('game process check failed', exc_info=True)
+            return False
+        return bool(ok) and code.value == STILL_ACTIVE
+
+    def reset(self, why=''):
+        """Forget the attachment (the game closed or restarted): the next attach() starts over."""
+        g, self.g, self._st = self.g, None, None
+        if g is not None:
+            log.info('game detached%s', ': ' + why if why else '')
+            try:
+                g.pm.close_process()
+            except Exception:
+                log.warning('closing the game process handle failed', exc_info=True)
+
+    def state(self, max_age=0.1):
+        """read(), shared: a read younger than max_age seconds is served again (the overlay, the mod tick and
+        the run-event log all ask). Callers must not change the dict."""
+        now = time.time()
+        if self._st is None or now - self._st_t >= max_age:
+            self.attach()
+            self._st, self._st_t = self.read(), now
+        return self._st
 
     def singleton(self, cls):
         g = self.g

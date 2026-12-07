@@ -15,6 +15,7 @@ import sys
 import ctypes
 import ctypes.wintypes as _wt
 import threading
+import time
 
 import pymem
 import pymem.process
@@ -29,6 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import ROOT  # noqa: E402
 SLOTS_CACHE = os.path.join(ROOT, 'data', 'klass_slots.json')
+KLASS_RETRY = 3.0                   # seconds between scans for a class that is not loaded yet
 KLASS_NAME, KLASS_NS, KLASS_PARENT, KLASS_FIELDS, KLASS_STATICS = 0x10, 0x18, 0x58, 0x80, 0xb8
 FI_SIZE = 0x20
 TYPE_ATTR_STATIC = 0x10
@@ -70,6 +72,7 @@ class Game:
         self.meta_fields = c['fields']
         self.klasses = {}
         self.field_cache = {}
+        self.klass_miss = {}          # class name -> time of the last scan that did not find it
 
     # ------------------------------------------------------------ primitives
     def bytes(self, a, n):
@@ -178,8 +181,16 @@ class Game:
         return self.klasses
 
     def klass(self, name):
+        """The class pointer, or None while the class is not loaded. A missing class is rescanned at most every
+        KLASS_RETRY seconds: callers ask every frame (PermanentRuneChoiceManager is absent most of a run), and a
+        scan reads ~2000 slots."""
         if name not in self.klasses:
+            now = time.time()
+            if now - self.klass_miss.get(name, 0.0) < KLASS_RETRY:
+                return None
             self.find_klasses()
+            if name not in self.klasses:
+                self.klass_miss[name] = now
         return self.klasses.get(name)
 
     def find_klasses_by_name(self, names, full_scan=False, namespaces=None):

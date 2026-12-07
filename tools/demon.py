@@ -1,8 +1,9 @@
 """The demon's voice: the ONE most urgent piece of advice right now, said in the speech bubble over the info panel.
 
-He only talks when there is something to act on: low HP, the gate or reroll in front of you, the shop, the gem
-handover, or news about the build (it just leaned toward an archetype, committed to it, or got deeper). Otherwise he
-sits on the panel and says nothing; there is no filler like "stay the course".
+He only talks when there is something to act on. In combat that is just a key rune on the gate ahead (a core rune
+of a build, esp.key_rune) or a gate worth rerolling: no lane or side calls, no low-HP nagging (the HP ring shows
+it). In the catacombs: the shop, the gem handover, and news about the build (it leaned toward an archetype,
+committed to it, or got deeper since the last look). Otherwise he sits on the panel and says nothing.
 
 Every advice feature of the overlay says what it advises each frame with Voice.say(); Voice.pick() returns the most
 urgent line. A line that was showing stays for at least HOLD seconds unless something more urgent comes, so a gate
@@ -22,18 +23,17 @@ from collections import namedtuple
 log = logging.getLogger('overlay')
 
 # source -> priority: survival first, then the decision in front of you, then news about the build
-PRIORITY = dict(danger=90, reroll=70, gate=60, gems=55, shop=50, news=20)
+PRIORITY = dict(danger=90, reroll=70, gate=60, gems=55, shop=50, treasure=45, leave=40, news=20)
+# treasure: under a buy or the gem handover, over 'leave the shop' (leaving would forget it)
 HOLD = 1.5                    # seconds a shown line stays unless something more urgent comes
 NEWS_SECONDS = 7.0            # how long build news is said after the build changed
 
 # bubble: what he says; head / sub: the plain version (logs); row: the panel row it is about (it gets an accent)
 Line = namedtuple('Line', 'source prio bubble head sub mood row')
 
-# his voice, by situation; {side}, {Side}, {n}, {gem}, {name} are filled in
+# his voice, by situation; {rune}, {n}, {gem}, {name} are filled in
 LINES = {
-    'danger': ("You're dying!", "Bleeding out. MOVE!", "Not yet, mortal. Dodge!"),
-    'gate': ("{Side}. Trust me.", "Go {side}, mortal.", "{Side}. Obviously."),
-    'gate_lesser': ("Both reek. {Side}.", "Pick your poison: {side}.", "{Side}. It hurts less."),
+    'gate': ("{rune}. Take it.", "{rune}! Grab it, mortal.", "{rune}. Now we feast."),
     'reroll': ("Reroll it. Both are trash.", "Roll again. I insist.", "Neither. Burn a die."),
     'shop_buy': ("Buy it. Now.", "Take it. You need it.", "That one. Pay up."),
     'shop_buy_many': ("Buy them all.", "Empty that shelf.", "Take them. All of them."),
@@ -41,6 +41,7 @@ LINES = {
     'shop_reroll': ("Roll the shop. Again.", "Junk. Reroll.", "Your gold itches. Roll."),
     'shop_done': ("Done. Get out.", "That's all. Leave.", "Nothing left. Go."),
     'shop_skip': ("Nothing here. Leave.", "Rubbish. Walk away.", "Keep your gold."),
+    'treasure': ("Treasure {where}. Take it.", "Loot {where}. Mine. Yours.", "Shiny, {where}. Grab it."),
     'gems': ("Feed him {n} {gem}.", "Give {n} {gem}. Spare the rest.", "{n} {gem}. He'll live with it."),
     'news_open': ("No build yet. Hunt a pivot.", "Shapeless. Find a pivot."),
     'news_leaning': ("I smell {name}...", "{name}? Commit.", "Leaning {name}. Seal it."),
@@ -53,9 +54,6 @@ def flavor(kind, key='', **fmt):
     """One of his LINES for `kind`, picked by a stable hash of (kind, key), filled with fmt."""
     lines = LINES[kind]
     text = lines[zlib.crc32(('%s|%s' % (kind, key)).encode('utf-8')) % len(lines)]
-    side = fmt.get('side')
-    if side:
-        fmt.setdefault('Side', side[:1].upper() + side[1:])
     return text.format(**fmt)
 
 
