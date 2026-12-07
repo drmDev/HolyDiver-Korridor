@@ -1,5 +1,5 @@
-"""Rune advice by build archetype (tools/archetypes.py, config/archetypes.json). No game data needed: the stats part
-of the ranking is given (stats_rows) or stubbed, so these tests pin the archetype logic only."""
+"""Build advice by archetype (tools/archetypes.py, config/archetypes.json): rune fit and build value. No game data
+needed."""
 import os
 import sys
 import unittest
@@ -21,8 +21,8 @@ class Cat:
         for t in ('trinket_weightdamage', 'trinket_hppermark'):
             self.items[t] = dict(id=t, typeName='trinket', bonuses=[], unlockable=False, rare=False,
                                  requirementName=None)
-        self.items['gem_armor'] = dict(id='gem_armor', typeName='gem', bonuses=[], unlockable=False, rare=False,
-                                       requirementName=None)
+        for g in ('gem_armor', 'gem_holy', 'gem_damage'):
+            self.items[g] = dict(id=g, typeName='gem', bonuses=[], unlockable=False, rare=False, requirementName=None)
 
     def name(self, iid):
         return iid.replace('rune_', '').title()
@@ -40,8 +40,8 @@ class Ranking(unittest.TestCase):
     def setUp(self):
         self.cat = Cat()
 
-    def rank(self, ids, c, deltas, next_floor=False):
-        return A.rank_runes(self.cat, ids, c, list(deltas), stats_rows=stats(deltas), next_floor=next_floor)
+    def rank(self, ids, c, options, next_floor=False):
+        return A.rank_runes(self.cat, ids, c, list(options), next_floor=next_floor)
 
     def test_early_holy_bash_is_a_pivot_and_beats_a_bare_destroyer(self):
         rows = self.rank([], ctx(0), {'rune_holybash': 40, 'rune_destroyer': 150})
@@ -54,7 +54,7 @@ class Ranking(unittest.TestCase):
         self.assertEqual(rows[0]['id'], 'rune_destroyer')
         self.assertIn('Heavy weapons', rows[0]['why'])
 
-    def test_committed_build_stacks_its_core_over_higher_stats(self):
+    def test_committed_build_stacks_its_core(self):
         build = ['rune_holybash', 'gem_armor']
         rows = self.rank(build, ctx(2, permanent=['rune_holybash']), {'rune_holybash': 30, 'rune_strength': 110})
         self.assertEqual(rows[0]['id'], 'rune_holybash')
@@ -93,7 +93,6 @@ class Ranking(unittest.TestCase):
                            ('trinket_holygembuff', 'holyGemBuff')):
             self.cat.items[iid] = dict(id=iid, typeName='trinket', unlockable=False, rare=False, requirementName=None,
                                        bonuses=[dict(type=btype, amount=1.0)], associatedRune=None)
-        self.cat.rules = {'gemBuffTarget': {'holyGemBuff': 'gem_holy'}}
         build = ['rune_holybash-permanent'.split('-')[0]]
         got = A.build_items(self.cat, build, ctx(1, permanent=build),
                             ['trinket_priestsgive2gemsholy', 'trinket_priestsgive2gemsdamage', 'trinket_holygembuff'])
@@ -101,7 +100,6 @@ class Ranking(unittest.TestCase):
         self.assertIn('trinket_priestsgive2gemsholy', got)
         self.assertIn('trinket_holygembuff', got)
         self.assertNotIn('trinket_priestsgive2gemsdamage', got)          # damage gems are not this build's gems
-        self.assertEqual(B.gem_of_bonus(self.cat, 'priestsGive2Gems_Reload'), 'gem_reload')
 
     def test_portal_is_penalised_on_the_first_floor_only(self):
         early = self.rank([], ctx(0), {'rune_portals': 80, 'rune_focus': 30})
@@ -236,30 +234,61 @@ class VendorGems(unittest.TestCase):
 
 
 class RiskyRunes(unittest.TestCase):
-    """Hystery and Passion cut max HP by 30%: against any build unless survivability stays excellent."""
+    """Hystery and Passion cut max HP by 30%: they always count against the build."""
     def setUp(self):
         self.cat = Cat()
         for r in ('rune_hystery', 'rune_passion'):
             self.cat.items[r] = dict(id=r, typeName='rune', bonuses=[], unlockable=False, rare=False,
                                      requirementName=None)
-        self.real = A._body_with
-        self.addCleanup(setattr, A, '_body_with', self.real)
 
-    def test_penalised_with_ordinary_survivability(self):
-        A._body_with = lambda cat, ids, cx, rune: 12.0
+    def test_risky_rune_always_counts_against(self):
         for rune in ('rune_hystery', 'rune_passion'):
-            f, why, _ = A.fit(self.cat, [], ctx(1), rune)
+            f, why, _ = A.fit(self.cat, ['gem_armor'] * 9, ctx(1), rune)
             self.assertLess(f, 0)
             self.assertIn('cuts max HP by 30%', why)
-        rows = A.rank_runes(self.cat, [], ctx(1), ['rune_hystery', 'rune_focus'],
-                            stats_rows=stats({'rune_hystery': 90, 'rune_focus': 20}))
-        self.assertEqual(rows[0]['id'], 'rune_focus')                  # even with far bigger stats
+        rows = A.rank_runes(self.cat, [], ctx(1), ['rune_hystery', 'rune_focus'])
+        self.assertEqual(rows[0]['id'], 'rune_focus')
 
-    def test_allowed_when_survivability_is_excellent(self):
-        A._body_with = lambda cat, ids, cx, rune: 60.0
-        f, why, _ = A.fit(self.cat, [], ctx(1), 'rune_hystery')
-        self.assertNotIn('cuts max HP', why)
-        self.assertGreaterEqual(f, 0)
+
+class BuildValue(unittest.TestCase):
+    """One measure for every decision: what an item is worth to the build, 0-100, or None (say nothing)."""
+    HOLY = ['rune_holybash']
+
+    def setUp(self):
+        self.cat = Cat()
+
+    def value(self, ids, iid, stage=1):
+        return A.build_value(self.cat, ids, ctx(stage, permanent=ids), iid)
+
+    def test_rune_value_is_fit_times_100(self):
+        row = self.value(self.HOLY, 'rune_holycollapse')
+        f, why, key = A.fit(self.cat, self.HOLY, ctx(1, permanent=self.HOLY), 'rune_holycollapse')
+        self.assertAlmostEqual(row['value'], f * 100)
+        self.assertEqual((row['why'], row['archetype'], row['id']), (why, 'holy', 'rune_holycollapse'))
+
+    def test_build_trinket_has_gear_value(self):
+        row = self.value(self.HOLY, 'trinket_hppermark')
+        self.assertEqual(row['value'], A.config()['gear'])
+        self.assertEqual(row['archetype'], 'holy')
+        self.assertIn('Holy', row['why'])
+
+    def test_build_gem_value_follows_gems_order(self):
+        gear = A.config()['gear']
+        self.assertEqual(self.value(self.HOLY, 'gem_holy')['value'], gear)          # first in the Holy gems list
+        self.assertEqual(self.value(self.HOLY, 'gem_armor')['value'], gear - 1)
+
+    def test_non_gear_item_is_none(self):
+        self.assertIsNone(self.value(self.HOLY, 'trinket_weightdamage')['value'])
+        self.assertIsNone(self.value(self.HOLY, 'gem_damage')['value'])
+
+    def test_open_build_gear_is_none(self):
+        self.assertIsNone(self.value([], 'trinket_hppermark', stage=0)['value'])
+        self.assertIsNone(self.value([], 'gem_holy', stage=0)['value'])
+
+    def test_unknown_item_is_none(self):
+        row = self.value(self.HOLY, 'trinket_from_a_game_update')
+        self.assertIsNone(row['value'])
+        self.assertEqual(row['name'], 'trinket_from_a_game_update')
 
 
 class GateGems(unittest.TestCase):

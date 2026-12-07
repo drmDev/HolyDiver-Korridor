@@ -503,7 +503,7 @@ def gate_choice(cat, ids, ctx, options, segment=0, next_options=None):
     next_rows = {r['id']: r for r in choose(cat, ids, nxt, options)}
     left = max(0.15, 1 - (segment or 0) / SEGMENTS_PER_FLOOR)
     runes = [o for o in options if item_kind(cat, o) == 'rune' and o in now_rows]
-    rune_rows = {r['id']: r for r in A.rank_runes(cat, ids, ctx, runes, stats_rows=now_rows)} if runes else {}
+    rune_rows = {r['id']: r for r in A.rank_runes(cat, ids, ctx, runes)} if runes else {}
     out = []
     for iid in options:
         r = dict(now_rows.get(iid) or dict(id=iid, name=iid, delta=None, bonuses=[], reasons=[], stats=''))

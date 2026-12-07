@@ -1,4 +1,5 @@
-"""Rune advice from build archetypes (config/archetypes.json) instead of raw stats gain.
+"""What a build is, and what an item is worth to it (config/archetypes.json). Every piece of advice (advice.py)
+decides from build_value.
 
 A rune is worth what it does for a build direction: a core rune is a pivot into an archetype (more so once the build
 is committed to it), a support rune helps an archetype the build leans toward, a few general-purpose runes keep an
@@ -6,9 +7,9 @@ uncommitted build flexible, and anything else dilutes a committed build. Rules f
 prerequisites (Shadow wants Portal, Destroyer wants a weight artifact), timing (no Portal on the first floor, Aura
 fades later) and wave clear vs boss damage balance.
 
-Ranking value = blend.archetype x fit x blend.scale + blend.stats x stats delta. blend.scale is fixed (about the stats
-gain of the best runes), so values from different option sets compare (a single page vs the whole pool in the ban
-math). Only the reason text is shown to the player, never the number.
+Build value, on one 0-100 scale: a rune is fit x 100 (negative = against the build); a trinket or gem that is build
+gear is worth `gear` (a gem a little less the later it comes in the archetype's gems list); anything else is None,
+and the advice says nothing about it. Only the reason text is shown to the player, never the number.
 
 Gate runes are lost after the boss: for the next floor (permanent pick, bans) only what persists counts: gems,
 trinkets and permanent runes (ctx['permanent'], from the '-permanent' id suffix).
@@ -21,6 +22,7 @@ from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import ROOT  # noqa: E402
+import catalog as C  # noqa: E402
 
 log = logging.getLogger('runes')
 CFG_PATH = os.path.join(ROOT, 'config', 'archetypes.json')
@@ -78,12 +80,8 @@ def fit(cat, ids, ctx, rune, cfg=None, commit=None):
     cfg = cfg or config()
     V = cfg['value']
     risky = cfg.get('risky') or {}
-    if rune in risky.get('runes', ()):                 # -30% max HP: only with excellent survivability
-        body = _body_with(cat, ids, ctx, rune)
-        if body is None or body < risky.get('min_body', 45):
-            return (risky.get('value', -0.6), 'cuts max HP by 30%%: only with excellent survivability (%s)'
-                    % ('yours: %.0f of %d' % (body, risky.get('min_body', 45)) if body is not None else 'unknown'),
-                    None)
+    if rune in risky.get('runes', ()):                 # -30% max HP: against any build
+        return risky.get('value', -0.6), 'cuts max HP by 30%: a trap for any build', None
     scores, lead = commit or commitment(cat, ids, ctx, cfg)
     stage = ctx.get('stage', 0) or 0
     have = Counter(ids)
@@ -144,39 +142,41 @@ def fit(cat, ids, ctx, rune, cfg=None, commit=None):
     return v, why, key
 
 
-def _body_with(cat, ids, ctx, rune):
-    """Survivability with `rune` taken: body kills you can afford per minute (builder.stats), None if unknown."""
-    try:
-        import builder as B
-        return B.stats(cat, list(ids) + [rune], ctx)['body']
-    except Exception:
-        log.debug('runes: survivability unknown for %s', rune, exc_info=True)
-        return None
-
-
-def rank_runes(cat, ids, ctx, options, stats_rows=None, next_floor=False):
-    """Rank rune options: rows (best first) with id, name, value (the blended ranking value), fit, delta (stats gain,
-    for logs only), why (the text the player sees) and archetype. next_floor=True: judged on what persists (the
-    permanent pick after the boss, bans for the next floor), one floor later."""
-    import builder as B
-    cfg = config()
-    W = cfg['blend']
+def build_value(cat, ids, ctx, iid, next_floor=False, cfg=None, commit=None):
+    """What `iid` is worth to the build: dict(id, name, value, why, archetype, fit). value is 0-100, None = nothing to
+    say (not build gear, unknown id). next_floor=True: judged on what persists, one floor later (the permanent pick
+    after the boss, bans for the next floor)."""
+    cfg = cfg or config()
     build = persistent(cat, ids, ctx) if next_floor else list(ids)
     c = dict(ctx, stage=(ctx.get('stage', 0) or 0) + 1) if next_floor else ctx
-    if stats_rows is None:
-        stats_rows = {r['id']: r for r in B.choose(cat, build, c, [o for o in options if o in cat.items])}
+    kind = C.item_kind(cat, iid)
+    row = dict(id=iid, name=cat.name(iid) if kind else iid, value=None, why='', archetype=None, fit=None)
+    if kind is None:
+        row['why'] = 'not in the catalog'
+    elif kind == 'rune':
+        f, why, key = fit(cat, build, c, iid, cfg, commit or commitment(cat, build, c, cfg))
+        row.update(value=f * 100, why=why, archetype=key, fit=f)
+    else:
+        key = build_archetype(cat, build, c, cfg)
+        a = cfg['archetypes'][key] if key else None
+        gems = list(a.get('gems', ())) if a else []
+        if kind == 'gem' and iid in gems:
+            row.update(value=cfg['gear'] - gems.index(iid), why='feeds your %s build' % a['name'], archetype=key)
+        else:
+            serves = build_items(cat, build, c, [iid], cfg).get(iid)
+            if serves:
+                row.update(value=cfg['gear'], why='feeds your %s build' % serves,
+                           archetype=key if a and serves == a['name'] else None)
+    return row
+
+
+def rank_runes(cat, ids, ctx, options, next_floor=False):
+    """Rank rune options by build value, best first (rows of build_value; unknown ids last, value None)."""
+    cfg = config()
+    build = persistent(cat, ids, ctx) if next_floor else list(ids)
+    c = dict(ctx, stage=(ctx.get('stage', 0) or 0) + 1) if next_floor else ctx
     commit = commitment(cat, build, c, cfg)
-    scale = W['scale']
-    rows = []
-    for o in options:
-        if o not in stats_rows or stats_rows[o]['delta'] is None:
-            rows.append(dict(id=o, name=cat.name(o) if o in cat.items else o, value=None, fit=None, delta=None,
-                             why='not in the catalog', archetype=None))
-            continue
-        f, why, key = fit(cat, build, c, o, cfg, commit)
-        d = stats_rows[o]['delta']
-        rows.append(dict(id=o, name=stats_rows[o]['name'], value=W['archetype'] * f * scale + W['stats'] * d,
-                         fit=f, delta=d, why=why, archetype=key))
+    rows = [build_value(cat, build, c, o, cfg=cfg, commit=commit) for o in options]
     rows.sort(key=lambda r: -(r['value'] if r['value'] is not None else -1e9))
     _log_ranking(commit, rows, next_floor, c.get('stage', 0))
     return rows
@@ -200,7 +200,6 @@ def build_items(cat, ids, ctx, item_ids, cfg=None):
     extension trinket of a rune you own (e.g. the Bash Gem with a permanent Holy Bash in another build),
     named after that rune: it was skipped for "build gear" of the lead archetype before."""
     cfg = cfg or config()
-    import builder as B                                 # builder imports this module
     key = build_archetype(cat, ids, ctx, cfg)
     a = cfg['archetypes'][key] if key else None
     owned = set(ids)
@@ -210,7 +209,7 @@ def build_items(cat, ids, ctx, item_ids, cfg=None):
         rune = it.get('associatedRune')
         if a and (i in a.get('trinkets', ()) or rune in a['core']
                   or any(b['amount'] > 0 and (b['type'] in a.get('bonuses', ())
-                                              or B.gem_of_bonus(cat, b['type']) in a.get('gems', ()))
+                                              or C.gem_of_bonus(cat, b['type']) in a.get('gems', ()))
                          for b in it.get('bonuses', ()))):
             out[i] = a['name']
         elif rune and rune != i and rune in owned:
@@ -220,7 +219,7 @@ def build_items(cat, ids, ctx, item_ids, cfg=None):
 
 def build_gems(cat, ids, ctx, cfg=None):
     """Gem ids the build's archetype relies on (its "gems" in config/archetypes.json), for the committed archetype
-    or, while none is, the one the build leans toward. Vendors get these last (builder.gem_to_give)."""
+    or, while none is, the one the build leans toward. Vendors get these last (advice.gems_to_hand_over)."""
     cfg = cfg or config()
     lead = build_archetype(cat, ids, ctx, cfg)
     return set(cfg['archetypes'][lead].get('gems', ())) if lead else set()
@@ -278,5 +277,5 @@ def _log_ranking(commit, rows, next_floor, stage):
     _logged.add(key)
     log.info('runes: %s, %s floor %d -> %s', ('build %s' % lead) if lead else 'no build committed',
              'next' if next_floor else 'this', stage + 1,
-             '; '.join('%s: %s (fit %.2f, stats %+.0f)' % (r['name'], r['why'], r['fit'] or 0, r['delta'] or 0)
+             '; '.join('%s: %s (value %.0f)' % (r['name'], r['why'], r['value'])
                        for r in rows if r['value'] is not None))
