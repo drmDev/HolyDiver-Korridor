@@ -45,7 +45,7 @@ class Records(unittest.TestCase):
             self.assertIsNone(decisions.record('gate', 'same'))
             self.assertEqual(decisions.record('gate', 'other'), 2)
             self.assertEqual(decisions.record('gate', 'same'), 3)       # only the LAST key per kind is remembered
-        self.assertEqual(len(cm.output), 3)
+        self.assertEqual(len([p for p in payloads(cm) if 'kind' in p]), 3)      # (the old gates also get an outcome)
 
     def test_kinds_dedupe_independently(self):
         with self.assertLogs('decide', 'INFO') as cm:
@@ -144,10 +144,32 @@ class RunEvents(unittest.TestCase):
         self.mod.log_run_events(self.state())
         self.assertEqual(decisions.current_run(), 2)
 
-    def test_leaving_the_level_ends_the_run(self):
+    def test_leaving_the_game_run_ends_it(self):
         self.mod.log_run_events(self.state())
         self.mod.log_run_events(self.state(in_level=False, started=False))
         self.assertIsNone(decisions.current_run())
+
+    def test_the_hub_between_stages_is_still_the_same_run(self):
+        """Real log: after a boss the game is in_level=False started=True (the catacombs: shop, rune wall, page
+        seller). The run goes on, and the decisions made there belong to it."""
+        self.mod.log_run_events(self.state())
+        self.mod.log_run_events(self.state(state='choosePermanentRune'))
+        self.mod.log_run_events(self.state(in_level=False, state=None, stage=1))
+        with self.assertLogs('decide', 'INFO') as cm:
+            decisions.record('shop', 'k', buys=[])
+        self.mod.log_run_events(self.state(stage=1))
+        self.assertEqual(payloads(cm)[0]['run'], 1)
+        self.assertEqual(decisions.current_run(), 1)
+
+    def test_attaching_mid_run_logs_resumed_not_started(self):
+        with self.assertLogs('helper', 'INFO') as cm:
+            self.mod.log_run_events(self.state(gold=900.0, stage=2))
+        self.assertTrue(any('decision log: run 1 resumed' in m for m in cm.output), cm.output)
+
+    def test_attaching_at_the_start_of_a_run_logs_started(self):
+        with self.assertLogs('helper', 'INFO') as cm:
+            self.mod.log_run_events(self.state(gold=0.0, stage=0))
+        self.assertTrue(any('decision log: run 1 started' in m for m in cm.output), cm.output)
 
     def test_gain_resolves_open_decision(self):
         self.mod.log_run_events(self.state(items=[]))
@@ -155,6 +177,39 @@ class RunEvents(unittest.TestCase):
             decisions.record('gate', 'k', options=[{'id': 'rune_a'}])
             self.mod.log_run_events(self.state(items=['rune_a']))
         self.assertEqual(payloads(cm)[1]['outcome'], 'took rune_a')
+
+
+class Outcomes(unittest.TestCase):
+    def setUp(self):
+        decisions.reset()
+
+    def test_a_shop_buy_the_mod_did_not_advise_is_reported_with_the_advice(self):
+        with self.assertLogs('decide', 'INFO') as cm:
+            decisions.record('shop', 'k', options=[{'id': 'a'}, {'id': 'b'}], buys=['a'])
+            decisions.note_gains({'b': 1}, str.upper)
+        self.assertEqual(payloads(cm)[1]['outcome'], 'took B (advised A)')
+
+    def test_a_shop_buy_when_nothing_was_advised(self):
+        with self.assertLogs('decide', 'INFO') as cm:
+            decisions.record('shop', 'k', options=[{'id': 'a'}], buys=[])
+            decisions.note_gains({'a': 1}, str.upper)
+        self.assertEqual(payloads(cm)[1]['outcome'], 'took A (advised nothing)')
+
+    def test_a_new_decision_of_the_same_kind_closes_the_old_one(self):
+        with self.assertLogs('decide', 'INFO') as cm:
+            first = decisions.record('gate', 'k1', options=[{'id': 'a'}, {'id': 'b'}])
+            decisions.record('gate', 'k2', options=[{'id': 'c'}, {'id': 'd'}])
+            decisions.note_gains({'a': 1}, str)                # a rune taken at some other gate: not the old one
+        out = [p for p in payloads(cm) if 'outcome' in p]
+        self.assertEqual(out, [{'seq': first, 'outcome': 'none taken before the next gate'}])
+
+    def test_one_gain_resolves_only_the_newest_decision(self):
+        with self.assertLogs('decide', 'INFO') as cm:
+            decisions.record('gate', 'k', options=[{'id': 'a'}])
+            shop = decisions.record('shop', 'k', options=[{'id': 'a'}], buys=['a'])
+            decisions.note_gains({'a': 1}, str)
+        out = [p for p in payloads(cm) if 'outcome' in p]
+        self.assertEqual([p['seq'] for p in out], [shop])
 
 
 class Pool(unittest.TestCase):

@@ -71,6 +71,10 @@ def record(kind, key, **fields):
     if kind in _last_key and _last_key[kind] == key:
         return None
     _last_key[kind] = key
+    if kind in ENCOUNTER_KINDS:                       # a new gate / shelf / rune choice: the old one is over
+        for old, p in list(_open.items()):
+            if p['kind'] == kind:
+                outcome(old, 'none taken before the next %s' % kind.replace('_', ' '))
     _seq += 1
     payload = clean(dict(seq=_seq, run=_run, kind=kind, **fields))
     _open[_seq] = payload
@@ -91,17 +95,26 @@ def open_decisions(kind=None):
 
 def note_gains(gained, name_of):
     """Items just gained ({item id: count}): resolve the open gate, rune pick and shop decisions that offered one of
-    them with 'took <name>'. Gains that match nothing leave every decision open."""
-    for seq, p in list(_open.items()):
-        if p['kind'] not in ('gate', 'rune_pick', 'shop'):
+    them with 'took <name>' (a shop buy the mod did not advise says what it advised). Each gained item resolves at
+    most one decision, the newest that offered it; gains that match nothing leave every decision open."""
+    left = set(gained)
+    for seq in sorted(_open, reverse=True):
+        p = _open[seq]
+        if p['kind'] not in ENCOUNTER_KINDS:
             continue
         offered = [o.get('id') for o in p.get('options') or [] if isinstance(o, dict)] + list(p.get('buys') or [])
-        hit = next((i for i in gained if i in offered), None)
-        if hit is not None:
-            outcome(seq, 'took %s' % name_of(hit))
+        hit = next((i for i in gained if i in left and i in offered), None)
+        if hit is None:
+            continue
+        left.discard(hit)
+        what = 'took %s' % name_of(hit)
+        if p['kind'] == 'shop' and hit not in (p.get('buys') or []):
+            what += ' (advised %s)' % (', '.join(name_of(i) for i in p['buys']) or 'nothing')
+        outcome(seq, what)
 
 
 _pool = None           # (banned, favored) as last seen
+ENCOUNTER_KINDS = ('gate', 'rune_pick', 'shop')   # decisions an item gain can resolve
 
 
 def note_pool(banned, favored):

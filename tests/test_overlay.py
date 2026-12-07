@@ -1467,6 +1467,9 @@ class DecisionRecords(unittest.TestCase):
         e.shelf_hint = lambda items, d, w, h: ''
         e.build_key = lambda ids, ctx: 0
         e.decision_context = lambda ids, ctx: {}
+        self.patch(esp.AD, 'offer_rows', lambda cat, ids, ctx, shelf: [
+            dict(id=i, name=names[i], value=55.0 if i == 't_mare' else None, why='', price=100, currency='gold')
+            for i in shelf])
         e.shelf_items = lambda disp: [('d1', 't_mare'), ('d2', 't_paint'), ('d3', 't_die')]
         e.shop_plan = lambda cur, ids, ctx, shelf_ids, seen=(): dict(
             reroll=False, buys=[dict(id=i, build=None) for i in shelf_ids[:1]], hunt=None, hope=[], dice=0,
@@ -1480,7 +1483,8 @@ class DecisionRecords(unittest.TestCase):
         rec = self.records(cm)
         self.assertEqual(len(rec), 1)
         self.assertEqual((rec[0]['kind'], rec[0]['buys'], rec[0]['why']), ('shop', ['t_mare'], 'cheap'))
-        self.assertEqual(rec[0]['shelf'], ['t_mare', 't_paint', 't_die'])
+        self.assertEqual([(o['id'], o['value'], o['buy']) for o in rec[0]['options']],
+                         [('t_mare', 55.0, True), ('t_paint', None, False), ('t_die', None, False)])
 
     def test_wall_plan_logs_favor_and_ban_records(self):
         e = make_esp()

@@ -1795,9 +1795,19 @@ class Esp:
                  if buys else 'buy nothing',
                  ', then reroll' if rr and rr['reroll'] else '',
                  '; runes: ' + ', '.join(t for t, _ in runes.values()) if runes else '')
-        self.log_decision('shop', (cur, tuple(seen), rr.get('dice')), shelf=list(seen), buys=[i for i, _ in buys],
-                          reroll=bool(rr.get('reroll')), dice=rr.get('dice'), p_build=rr.get('p_build'),
-                          p_hunt=rr.get('p_hunt'), why=rr.get('why'))
+        buy_ids = [i for i, _ in buys]
+        try:
+            rows = AD.offer_rows(self.cat, ids, ctx, list(seen))
+        except Exception:
+            log_once('decision log: shop rows')
+            rows = [dict(id=i) for i in seen]
+        sells = {r['id'] for r in rr['buys'] if r.get('sell')}
+        self.log_decision('shop', (cur, tuple(seen), rr.get('dice')), buys=buy_ids, reroll=bool(rr.get('reroll')),
+                          dice=rr.get('dice'), p_build=rr.get('p_build'), p_hunt=rr.get('p_hunt'),
+                          hunt=rr.get('hunt'), hope=rr.get('hope'), why=rr.get('why'),
+                          options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'),
+                                        price=r.get('price'), currency=r.get('currency'), buy=r['id'] in buy_ids,
+                                        sell=r['id'] in sells) for r in rows])
         return rr, buys, runes
 
     def shelf_hint(self, items, d, w, h):

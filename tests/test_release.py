@@ -18,3 +18,12 @@ class Whitelist(unittest.TestCase):
     def test_shipped_files_exist(self):
         for rel in MR.FILES:
             self.assertTrue(os.path.exists(os.path.join(ROOT, rel)), rel)
+
+
+class Docs(unittest.TestCase):
+    def test_readme_names_the_report_script_and_has_no_stray_control_characters(self):
+        with open(os.path.join(ROOT, 'README.md'), encoding='utf-8', newline='') as f:
+            text = f.read()
+        backslash, cr = chr(92), chr(13)
+        self.assertIn('tools' + backslash + 'run_report.py', text)    # a scripted edit once made that backslash-r a CR
+        self.assertNotIn(cr, text.replace(cr + chr(10), chr(10)))

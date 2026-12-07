@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
 
 LINE = re.compile(r'^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (\w+)\s+(\S+)\s+(.*)$')   # build_helper.LOG_FORMAT
-START = re.compile(r'^decision log: run (\d+) started')
+START = re.compile(r'^decision log: run (\d+) (started|resumed)')
 RAW_PREFIXES = ('run:', 'items gained:', 'items lost:', 'decision log:')
 
 
@@ -30,6 +30,7 @@ class Run:
     def __init__(self, n, game_id, start_i=None, start_ts=None):
         self.n, self.game_id, self.start_i, self.start_ts = n, game_id, start_i, start_ts
         self.start_missing = start_i is None and game_id is not None
+        self.ended = False                 # a `started=False` run line came after it
         self.decisions = []
 
     @property
@@ -75,9 +76,16 @@ def group_runs(entries):
     for e in entries:
         m = START.match(e['text']) if e['area'] == 'helper' else None
         if m:
-            cur = Run(0, int(m.group(1)), e['i'], e['ts'])
-            runs.append(cur)
+            gid = int(m.group(1))
+            if m.group(2) == 'resumed' and cur is not None and not cur.ended:
+                cur.game_id = gid                  # an F5 reload in the middle of the run: the same run goes on
+            else:
+                cur = Run(0, gid, None if m.group(2) == 'resumed' else e['i'], e['ts'])
+                runs.append(cur)
             by_seq.clear()
+            continue
+        if cur is not None and e['area'] == 'helper' and e['text'].startswith('run:') and 'started=False' in e['text']:
+            cur.ended = True
             continue
         d = e['data']
         if not d:
@@ -118,8 +126,8 @@ def raw_for(entries, run, runs):
         if e['area'] != 'helper' or not e['text'].startswith(RAW_PREFIXES):
             continue
         out.append(e)
-        if e['i'] > last and e['text'].startswith('run:') and ('started=False' in e['text'] or 'in_level=False' in e['text']):
-            break
+        if e['i'] > last and e['text'].startswith('run:') and 'started=False' in e['text']:
+            break                                   # (in_level=False alone is the hub between stages: the run goes on)
     return out
 
 
@@ -167,12 +175,19 @@ def render_decision(d):
         if d.get('verdict'):
             out.append('Plan for the wall: ' + ', '.join('%s %s' % (n, a) for n, a in d['verdict'].items()))
     elif kind == 'shop':
-        out.append('Shelf: ' + (', '.join(d.get('shelf') or []) or 'empty'))
-        out.append('Buy: ' + (', '.join(d.get('buys') or []) or 'nothing'))
+        for o in d.get('options') or []:
+            out.append('- %s %s%s %s %s%s%s' % (o.get('name') or o.get('id'), num(o.get('value')),
+                                                 ' (%s)' % o['why'] if o.get('why') else '', num(o.get('price'), '%d'),
+                                                 o.get('currency') or 'gold', ' | buy' if o.get('buy') else '',
+                                                 ' (sell teeth and gems first)' if o.get('sell') else ''))
+        names = {o.get('id'): o.get('name') or o.get('id') for o in d.get('options') or []}
+        out.append('Buy: ' + (', '.join(names.get(i, i) for i in d.get('buys') or []) or 'nothing'))
         out.append('Reroll: %s (dice %s; build gear odds %s per reroll, %s with all dice)' % (
             'yes' if d.get('reroll') else 'no', d.get('dice'),
             num(None if d.get('p_build') is None else d['p_build'] * 100, '%.0f%%'),
             num(None if d.get('p_hunt') is None else d['p_hunt'] * 100, '%.0f%%')))
+        if d.get('hunt'):
+            out.append('Hunting %s gear: %s' % (d['hunt'], ', '.join(d.get('hope') or [])))
         if d.get('why'):
             out.append('Why: ' + d['why'])
     out.append('Outcome: %s' % (d.get('outcome') or 'none seen'))

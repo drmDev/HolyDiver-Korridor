@@ -198,7 +198,7 @@ Settings are kept when you unpack a new version over the old folder.
 * **No overlay:** the game must be windowed and in focus; F7 toggles the overlay.
 * **The game was not found:** put the path to its folder in `config\game_path.txt`.
 * **A recommendation looks wrong:** the helper logs every gate, rune, favor/ban and shop recommendation with the
-  situation it was made in. After the run, `python toolsun_report.py` (the source version; `--list` shows all
+  situation it was made in. After the run, `python tools\run_report.py` (the source version; `--list` shows all
   runs) prints them as one timeline: send that. With the exe, send the `logs` folder instead.
 * **Something else:** run `KORRIDOR Helper.exe --selftest` (or `kh.bat --selftest`) and send `logs\selftest.txt`
   together with the `logs` folder.

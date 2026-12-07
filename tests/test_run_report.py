@@ -144,16 +144,49 @@ class Output(Case):
         self.assertNotIn('noise that is not a run line', out)
         self.assertLess(out.index('### #1'), out.index('items gained'))
 
+    def test_raw_keeps_the_hub_lines_between_stages(self):
+        """in_level=False with started=True is the hub (shop, wall): the run is not over there."""
+        p = self.write('a.txt', start('05:00:00', 1), decide('05:00:01', **GATE),
+                       line('05:00:03', 'helper', 'run: in_level=False started=True state=None stage=2 gold=1 marks=1 hp=9'),
+                       line('05:00:04', 'helper', 'items gained: Hub buy x1'),
+                       line('05:00:05', 'helper', 'run: in_level=False started=False state=None stage=- gold=0 marks=0 hp=0'),
+                       line('05:00:06', 'helper', 'items gained: After the run x1'))
+        _, out, _ = self.report('--log', p, '--raw')
+        self.assertIn('Hub buy', out)
+        self.assertNotIn('After the run', out)
+
+    def test_resumed_after_a_reload_continues_the_same_run(self):
+        p = self.write('a.txt', start('05:00:00', 1), decide('05:00:01', **GATE),
+                       line('05:10:00', 'helper', 'decision log: run 1 resumed'),
+                       decide('05:10:01', **dict(GATE, seq=1)))
+        runs = RR.group_runs(RR.parse_log([p])[0])
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(len(runs[0].decisions), 2)
+
+    def test_resumed_after_the_run_ended_is_a_new_run_with_no_start(self):
+        p = self.write('a.txt', start('05:00:00', 1), decide('05:00:01', **GATE),
+                       line('05:05:00', 'helper', 'run: in_level=False started=False state=None stage=- gold=0 marks=0 hp=0'),
+                       line('05:10:00', 'helper', 'decision log: run 1 resumed'),
+                       decide('05:10:01', **dict(GATE, seq=1)))
+        runs = RR.group_runs(RR.parse_log([p])[0])
+        self.assertEqual(len(runs), 2)
+        self.assertTrue(runs[1].start_missing)
+
     def test_shop_favor_and_rune_pick_render(self):
         p = self.write('a.txt', start('05:00:00', 1),
-                       decide('05:00:01', seq=1, run=1, kind='shop', stage=1, gold=900, shelf=['t_a', 't_b'], buys=['t_a'],
-                              reroll=True, dice=2, p_build=0.4, p_hunt=0.6, why='cheap'),
+                       decide('05:00:01', seq=1, run=1, kind='shop', stage=1, gold=900,
+                              options=[dict(id='t_a', name='Red Mare', value=55.0, why='build gear', price=300,
+                                            currency='gold', buy=True, sell=False),
+                                       dict(id='t_b', name='Paint', value=None, why='', price=90, currency='gold')],
+                              buys=['t_a'], reroll=True, dice=2, p_build=0.4, p_hunt=0.6, hunt='Holy',
+                              hope=['Goliath'], why='cheap'),
                        decide('05:00:02', seq=2, run=1, kind='favor', stage=1, id='rune_x', name='Haste', value=60.0,
                               ban_gain=0.0, gate_average=45.0, favor_min=20, why='core', verdict={'Haste': 'favor'}),
                        decide('05:00:03', seq=3, run=1, kind='rune_pick', stage=1, advised='Holy Bash', alt=None,
                               options=[dict(id='rune_h', name='Holy Bash', value=60.0, why='core')]))
         _, out, _ = self.report('--log', p)
-        for want in ('Buy: t_a', 'Reroll: yes', 'Favor Haste', 'Advised: Holy Bash', 'Outcome: none seen'):
+        for want in ('Buy: Red Mare', 'Red Mare 55.0 (build gear) 300 gold', 'Paint n/a', 'Reroll: yes', 'Goliath',
+                     'Favor Haste', 'Advised: Holy Bash', 'Outcome: none seen'):
             self.assertIn(want, out)
 
 

@@ -555,10 +555,13 @@ class Mod:
     def log_run_events(self, st):
         run = (bool(st.get('in_level')), bool(st.get('started')), st.get('state'), st.get('stage'))
         if run != self.run_last:
-            was_running = bool(self.run_last and self.run_last[0] and self.run_last[1])
-            if run[0] and run[1] and not was_running:
-                log.info('decision log: run %d started', decisions.start_run())
-            elif was_running and not (run[0] and run[1]):
+            # a run is `started` the whole time, also between stages in the catacombs (in_level False: shop, rune wall)
+            was_running = bool(self.run_last and self.run_last[1])
+            if run[1] and not was_running:
+                # attaching (or reloading with F5) in the middle of a run: it goes on, it is not a new one
+                midrun = self.run_last is None and ((st.get('gold') or 0) > 0 or (st.get('stage') or 0) > 0)
+                log.info('decision log: run %d %s', decisions.start_run(), 'resumed' if midrun else 'started')
+            elif was_running and not run[1]:
                 decisions.end_run()
             self.run_last = run
             log.info('run: in_level=%s started=%s state=%s stage=%s gold=%s marks=%s hp=%.0f',
@@ -687,7 +690,7 @@ def main():
             elif not os.environ.get(CHILD_ENV):
                 log_once_f5()
             else:
-                log.info('F5 pressed in the game: restoring stock values and reloading the mod from disk')
+                log.info('F5 pressed in the game: restoring the game speed and reloading the mod from disk')
                 reload.append(True)
                 stop.append(True)
         elif not f5_down and not f5_tapped:
@@ -727,7 +730,7 @@ def child_command(argv=None, frozen=None, exe=None, script=None):
 def supervise():
     """The process the player starts: runs the mod as a child and starts a fresh one (re-reading every file from
     disk) whenever it exits with RELOAD_EXIT (F5 in the game). Ctrl+C reaches the child through the shared console,
-    which restores the stock values and exits; the supervisor then returns its exit code."""
+    which restores the game speed and exits; the supervisor then returns its exit code."""
     import subprocess
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     # console only: the child owns logs/debug.txt (two processes rotating one file would clash); the child's own
