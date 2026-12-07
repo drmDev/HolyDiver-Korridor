@@ -387,6 +387,32 @@ class SecretLabels(unittest.TestCase):
                          'trivia S3: click')
 
 
+class HolyGemTreasure(unittest.TestCase):
+    """A holy gem spot gives something only with a holy effect (CatacombsTreasureSpot.TryObtain calls
+    Player.HasHoly). The screenshot: 'holy gem' ringed in a Status run holding holy gems, and nothing to take."""
+
+    def esp(self, bonuses):
+        e = make_esp()
+        e.cat = types.SimpleNamespace(items={'x': {'typeName': 'trinket', 'bonuses': [
+            {'type': t, 'amount': 1} for t in bonuses]}})
+        e.state = {'items': ['x']}
+        e.treasure_data = lambda: {'spot': (5, False)}
+        e.unlocked_trivia = lambda: set()
+        e.lv = types.SimpleNamespace(g=types.SimpleNamespace(ptr=lambda *a: 0, mstr=lambda p: None))
+        hs = sys.modules['heapscan']
+        self.addCleanup(setattr, hs, 'go_name', hs.go_name)
+        hs.go_name = lambda g, obj: 'spot'
+        return e
+
+    def test_hidden_without_a_holy_effect(self):
+        # holy cooldown from holy gems is a 'holy...' bonus, but not a holy effect
+        self.assertIsNone(self.esp(['holyCooldown']).secret_label('CatacombsTreasureSpot', 1))
+
+    def test_shown_with_a_holy_effect(self):
+        self.assertEqual(self.esp(['holyBashAmount']).secret_label('CatacombsTreasureSpot', 1),
+                         'treasure: holy gem')
+
+
 class ShelfPlan(unittest.TestCase):
     def test_an_item_the_catalog_does_not_know_does_not_break_the_plan(self):
         """A game update can put a new item on the shelf before the data is rebuilt: the rest still gets advice."""
@@ -766,8 +792,11 @@ class GemsNeeded(unittest.TestCase):
         self.e.gems_handed_over = lambda cur: self.listed
         outer = self
 
+        self.learned = []
+
         class G:
             ptr = lambda s_, obj, cls, field: 1                      # noqa: E731
+            learn = lambda s_, obj: outer.learned.append(obj)        # noqa: E731
             num = lambda s_, obj, cls, field, kind='i': (            # noqa: E731
                 outer.total[0] if field == 'requireGemsToMakeOffers' else outer.progress[0])
         self.e.lv = type('Lv', (), {'g': G()})()
@@ -788,9 +817,15 @@ class GemsNeeded(unittest.TestCase):
         self.progress[0] = 5
         self.assertEqual(self.e.gems_still_needed(1, gems), (0, 5))
 
-    def test_unreadable_config_assumes_five(self):
+    def test_unreadable_config_asks_for_nothing(self):
+        # unknown is not 'wants gems': at Mephisto the handover flashed up before the flag could be read
         self.total[0] = None
-        self.assertEqual(self.e.gems_still_needed(1, ['gem_a'] * 10), (5, 0))
+        self.assertEqual(self.e.gems_still_needed(1, ['gem_a'] * 10), (0, 0))
+
+    def test_the_config_class_is_learned_before_its_flag_is_read(self):
+        # the reader knows ShopConfig's fields only once it has seen one: learn it here, not only in the pool read
+        self.e.gems_still_needed(1, ['gem_a'] * 10)
+        self.assertIn(1, self.learned)
 
     def test_a_shop_that_wants_no_gems_asks_for_none(self):
         self.total[0] = 0                                                   # Mephisto, marks shops

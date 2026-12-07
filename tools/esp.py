@@ -1360,15 +1360,17 @@ class Esp:
 
         The total is GEMS_REQUIRED when the shop's config says it wants gems (ShopConfig.requireGemsToMakeOffers, a
         bool: read as one byte, the next byte is requireMarksToMakeOffers), 0 when it does not (Mephisto, marks
-        shops), GEMS_REQUIRED when unreadable. The game's
+        shops) or cannot be read (no handover advice beats a wrong one). The game's
         requirementCount is the number handed over so far (logs/shop_debug.txt: 0 on arrival, 1 after one gem, 5 once
         the offers show). What you gave is the largest of three readings: that counter, the game's list of handed-over
         gems (type unverified) and the drop in your gem total since the first look at this shop. The baseline is kept
         for the whole visit and starts over only for another shop or after you gained gems."""
         g = self.lv.g
         cfg = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopConfig')
+        if cfg:
+            g.learn(cfg)                                      # ShopConfig's fields are known only once one is seen
         wants = g.num(cfg, 'ShopConfig', 'requireGemsToMakeOffers', 'b') if cfg else None
-        total = 0 if wants == 0 else GEMS_REQUIRED
+        total = GEMS_REQUIRED if wants else 0                 # unknown is not 'wants gems': say nothing
         progress = g.num(cur, 'CatacombsInteractionManager_Shop', 'requirementCount') or 0
         have = sum(1 for i in ids if C.item_kind(self.cat, i) == 'gem')
         base = getattr(self, '_gem_base', None)
@@ -2084,11 +2086,10 @@ class Esp:
             note = ''
             if req and req not in self.unlocked_trivia():
                 note = ' — trivia %s' % req
-            if kind == 5:                                   # TryObtain: holy gem only if you have a holy effect
+            if kind == 5:               # TryObtain calls Player.HasHoly: no holy effect, nothing to take: hide it
                 ids = [C.norm_id(i) for i in self.state.get('items') or [] if i]
-                S = C.totals(self.cat, ids)
-                if not any(k.startswith('holy') and v > 0 for k, v in S.items()):
-                    note += ' — need holy'
+                if not C.has_holy(C.totals(self.cat, ids)):    # holy gems' cooldown alone is not a holy effect
+                    return None
             return 'treasure: %s%s' % (TREASURE_NAMES.get(kind, kind), note)
         if cls == 'CatacombsSecretTrivia':
             tid = g.mstr(g.ptr(obj, cls, 'triviaID')) or '?'
