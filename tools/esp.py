@@ -109,7 +109,9 @@ RUNE_PICK_FALLBACK = 5.0           # seconds after the rune choice opens when ca
 PAGE_SELLER_X, PAGE_SELLER_Y = 0.80, 0.52    # page seller plaque: centre x and top, shares of the window (right side,
                                              # under the inventory, above the stats)
 SPEED_BANNER = 3.5                 # seconds the boss auto-slow announcement stays up
-SPEED_BANNER_Y = 0.20              # its top edge, share of the height
+PLAQUE_TOP = 0.02                  # top edge of the top-centre plaque, share of the height: one per scene (boss
+                                   # auto-slow / speed popup, rune gate reroll, shop, rune wall)
+PLAQUE_SECOND = 0.17               # a second centre plaque under the shop plaque (gem handover, Turks deal)
 RUNE_PICK_LINE = 0.60              # 'Take <rune>' line: share of the height, open floor below the runes
 RUNE_PICK_RING = 62                # px at 1080p: ring radius around the recommended rune
 RING_DELAY = 10.0                  # seconds into a level before the player ring appears (the camera settles)
@@ -644,7 +646,7 @@ class Esp:
         if not b or now - b[0] > SPEED_BANNER:
             return []
         k = scale(h)
-        return [('plaque', w / 2, h * SPEED_BANNER_Y, [(t, c, max(8, int(s * k)), serif) for t, c, s, serif in b[1]])]
+        return [('plaque', w / 2, h * PLAQUE_TOP, [(t, c, max(8, int(s * k)), serif) for t, c, s, serif in b[1]])]
 
     @staticmethod
     def rosary_status(revives, mod=True):
@@ -677,7 +679,7 @@ class Esp:
         if not pop or now - pop[0] > SPEED_POPUP:
             return []
         k = scale(h)
-        return [('plaque', w / 2, h * SPEED_BANNER_Y, [('SPEED', P_LABEL, max(8, int(11 * k)), False),
+        return [('plaque', w / 2, h * PLAQUE_TOP, [('SPEED', P_LABEL, max(8, int(11 * k)), False),
                                                        ('%gx' % pop[1], P_CYAN, int(30 * k), True)])]
 
     def info_panel_shapes(self, fr, ids, ctx, w, h):
@@ -983,7 +985,7 @@ class Esp:
             lines.append(('Keeping your dice? %s is the %s' % (
                 best['name'], 'lesser evil' if (best.get('fit') or 0) < 0 else 'better pick'), P_DIM, 12))
         # at the very top, above the gate's own labels (rune names and bonuses sit around 17-28% of the height)
-        return [('plaque', w / 2, h * 0.012, [(t, c, max(8, int(s * k)), True) for t, c, s in lines])]
+        return [('plaque', w / 2, h * PLAQUE_TOP, [(t, c, max(8, int(s * k)), True) for t, c, s in lines])]
 
     # ---------------------------------------------------------------- drawing: level
     @staticmethod
@@ -1415,7 +1417,7 @@ class Esp:
         self.voice_of().say('gems', DM.flavor('gems', gem, n=left, gem=self.cat.name(gem).replace(' gem', '')),
                             'Hand over %d %s' % (left, self.cat.name(gem)), 'the gems you need least')
         k = scale(h)
-        return [('plaque', w / 2, h * 0.17, [('HAND OVER', P_LABEL, max(8, int(11 * k)), False),
+        return [('plaque', w / 2, h * PLAQUE_SECOND, [('HAND OVER', P_LABEL, max(8, int(11 * k)), False),
                                              ('%d %s' % (left, self.cat.name(gem)), P_GREEN, int(24 * k), True),
                                              ('the gems you need least', P_PARCH, int(14 * k), True)])]
 
@@ -1701,7 +1703,7 @@ class Esp:
         kind = ('shop_buy_reroll' if todo else 'shop_reroll') if rr and rr['reroll'] else             ('shop_buy' if len(todo) == 1 else 'shop_buy_many') if todo else 'shop_done' if planned else 'shop_skip'
         self.voice_of().say('shop', DM.flavor(kind, name), lines[0][0], lines[1][0] if len(lines) > 1 else '',
                             prio=DM.PRIORITY['leave'] if kind in ('shop_done', 'shop_skip') else None)
-        return [('plaque', w / 2, h * 0.025, [(t, c, max(8, int(s * k)), True) for t, c, s in lines])]
+        return [('plaque', w / 2, h * PLAQUE_TOP, [(t, c, max(8, int(s * k)), True) for t, c, s in lines])]
 
     def cups_shapes(self, deal, kind, ids, ctx, w, h):
         """Cups game: a starred name above the cup holding the build gem worth most; nothing when no cup holds one."""
@@ -1746,9 +1748,9 @@ class Esp:
         k = scale(h)
         kicker = ('TURKS DEAL', P_LABEL, max(8, int(11 * k)), False)
         if deal['ok']:
-            return [('plaque', w / 2, h * 0.17, [kicker, ('★ %s' % self.cat.name(iid), P_GREEN, int(22 * k), True),
+            return [('plaque', w / 2, h * PLAQUE_SECOND, [kicker, ('★ %s' % self.cat.name(iid), P_GREEN, int(22 * k), True),
                                                  ('for %d× %s' % (need, self.cat.name(gem)), P_PARCH, int(15 * k), True)])]
-        return [('plaque', w / 2, h * 0.17, [kicker, ('✖ Not worth the gems', P_RED, int(20 * k), True)])]
+        return [('plaque', w / 2, h * PLAQUE_SECOND, [kicker, ('✖ Not worth the gems', P_RED, int(20 * k), True)])]
 
     def banwall_shapes(self, cur, ids, ctx, w, h):
         """Ban/favor advice above each uncovered page: favor the best rune for the next floor, ban the weakest."""
@@ -1788,7 +1790,7 @@ class Esp:
         acts = [a for a, _ in verdict.values()]
         kicker = ('RUNE WALL', P_LABEL, max(8, int(11 * k)), False)
         if 'favor' not in acts and 'ban' not in acts:
-            return [('plaque', w / 2, h * 0.12, [kicker, ('✔ All set: leave the rest, you can go', P_GREEN,
+            return [('plaque', w / 2, h * PLAQUE_TOP, [kicker, ('✔ All set: leave the rest, you can go', P_GREEN,
                                                           int(20 * k), True)])]
         out = []
         for p, iid in found:                             # chips above the pages in the world
@@ -1806,7 +1808,7 @@ class Esp:
         if leave:
             lines.append(('Leave the other %d as they are' % leave if leave > 1 else 'Leave the other one as it is',
                           DIM, 15))
-        out.append(('plaque', w / 2, h * 0.12, [kicker] + [(t, c, int(s * k), True) for t, c, s in lines]))
+        out.append(('plaque', w / 2, h * PLAQUE_TOP, [kicker] + [(t, c, int(s * k), True) for t, c, s in lines]))
         return out
 
     def banwall_verdict(self, ids, ctx, pool, unlocked, banned):

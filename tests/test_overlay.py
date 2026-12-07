@@ -290,6 +290,33 @@ class ShopPlanGuard(unittest.TestCase):
         self.assertEqual((info['buys'], info['reroll']), ([], False))
 
 
+class PlaqueSlots(unittest.TestCase):
+    """Centre plaques share two heights: the top slot (one per scene: boss auto-slow, speed popup, rune gate reroll,
+    shop, rune wall) and the slot under the shop plaque (gem handover, Turks deal). The auto-slow banner sat at 20%
+    of the height, over the corridor."""
+    def tops(self, out):
+        return [s[2] for s in out if s[0] == 'plaque']
+
+    def test_top_slot(self):
+        e = make_esp()
+        h = 1080
+        e.speed_banner(dict(speed_auto_slow=False, speed=2.0), 1920, h, now=0)
+        banner = e.speed_banner(dict(speed_auto_slow=True, speed=1.0, speed_after=2.0), 1920, h, now=1)
+        e.speed_popup(dict(speed=1.0), 1920, h, now=0)
+        popup = e.speed_popup(dict(speed=1.5), 1920, h, now=1)
+        e.cat = types.SimpleNamespace(name=lambda i: 'Red Mare')
+        shop = e.shop_advice_line(None, [], 1920, h)
+        wall = e.banwall_marks([], {'rune_a': ('favor', 'A')}, True, 1920, h)
+        for out in (banner, popup, shop, wall):
+            self.assertEqual(self.tops(out), [h * esp.PLAQUE_TOP])
+
+    def test_second_slot_under_the_shop_plaque(self):
+        e = make_esp()
+        e.cat = types.SimpleNamespace(name=lambda i: 'Armor gem')
+        self.assertEqual(self.tops(e.gem_suggest_shapes('gem_armor', 5, 1920, 1080)), [1080 * esp.PLAQUE_SECOND])
+        self.assertLess(esp.PLAQUE_TOP, esp.PLAQUE_SECOND)
+
+
 class ShopPool(unittest.TestCase):
     def test_pool_from_game_files_when_the_live_read_is_empty(self):
         e = make_esp()
