@@ -22,14 +22,24 @@ def _rank(rows):
 
 
 def gate_choice(cat, ids, ctx, options):
-    """Rank a gate's options by build value, best first; an option with no value counts as 0 here (neutral beats a
-    rune that works against the build). rows[0]['pick'] is True only for a clear winner with a value: a tie, or a
-    neutral option on top, is no advice and the overlay marks nothing."""
+    """Rank a gate's options by build value, best first; an option with no value counts as 0 here, so a neutral
+    option beats a rune that works against the build (its why then says what it avoids). rows[0] says what to do:
+    'pick' True for a clear winner, else 'either': why it is a free choice (a tie, or nothing for the build)."""
     cfg = A.config()
     eff = lambda r: r['value'] if r['value'] is not None else 0.0       # noqa: E731
     rows = sorted((A.build_value(cat, ids, ctx, o, cfg=cfg) for o in options), key=lambda r: -eff(r))
-    if rows:
-        rows[0]['pick'] = rows[0]['value'] is not None and (len(rows) < 2 or eff(rows[0]) > eff(rows[1]))
+    if not rows:
+        return rows
+    top, second = rows[0], (rows[1] if len(rows) > 1 else None)
+    clear = second is None or eff(top) > eff(second)
+    if clear and top['value'] is None and second is not None:       # the other one hurts the build
+        top['why'] = 'avoid %s: %s' % (second['name'], second['why'].split('. Next:')[0])
+    top['pick'] = clear and (top['value'] is not None or second is not None)
+    if not top['pick']:
+        t = eff(top)
+        top['either'] = ('neither feeds your build' if all(r['value'] is None for r in rows) else
+                         'both serve your build equally' if t > 0 else
+                         'both work against your build' if t < 0 else 'neither shapes your build yet')
     return rows
 
 

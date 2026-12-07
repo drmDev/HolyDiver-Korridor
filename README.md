@@ -98,7 +98,8 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
   (with the gem they drop) and golden imps.
 * **Hazards:** fire on the floor, arrows, troll blast radius.
 * **Player ring:** a ring under the hero whose colour and arc show your HP.
-* **Gates:** which gate feeds your build (no mark when neither does). On a rune gate, if you have reroll dice and a fresh gate is clearly better, a
+* **Gates:** a check mark over the gate that feeds your build; when neither is better, "Either is fine" with why
+  (and "no need to reroll" while you hold dice), so a free choice never reads as a reroll hint. On a rune gate, if you have reroll dice and a fresh gate is clearly better, a
   "Reroll this gate" plaque says why.
 * **Permanent rune:** after a boss, a check mark on the rune to take and the reason.
 * **Rune wall and page seller:** every page says Favor, Ban or Leave. The plan is made once when you arrive (at

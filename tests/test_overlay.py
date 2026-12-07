@@ -136,14 +136,36 @@ class GateMark(unittest.TestCase):
         far = e.gate_shapes(frame(), self.gate(esp.GATE_RANGE + 1), self.ROWS, 1000, 800)
         self.assertEqual((len(near), far), (1, []))
 
-    def test_a_gate_without_a_pick_draws_nothing(self):
-        rows = [dict(id='a', value=-30.0, pick=False), dict(id='b', value=-30.0)]
-        self.assertEqual(make_esp().gate_shapes(frame(), self.gate(5), rows, 1000, 800), [])
+    NO_PICK = [dict(id='a', value=None, pick=False, either='neither feeds your build'), dict(id='b', value=None)]
 
-    def test_gate_without_build_value_draws_nothing(self):
-        """Two gems the build does not use: no check mark, no reason, no demon line (the mod says nothing)."""
-        rows = [dict(id='a', value=None), dict(id='b', value=None)]
-        self.assertEqual(make_esp().gate_shapes(frame(), self.gate(5), rows, 1000, 800), [])
+    def test_a_gate_without_a_pick_says_either_is_fine(self):
+        """No pick is still advice: a free choice, said at the gate's centre, with no check mark on either half."""
+        e = make_esp()
+        e.state = {'rerolls': 0}
+        out = e.gate_shapes(frame(), self.gate(5), self.NO_PICK, 1000, 800)
+        self.assertEqual([s[0] for s in out], ['text'])
+        self.assertEqual(out[0][3], 'Either is fine: neither feeds your build')
+        self.assertEqual(out[0][1], 500)                                   # centred between the halves
+
+    def test_with_dice_it_says_no_need_to_reroll(self):
+        e = make_esp()
+        e.state = {'rerolls': 2}
+        out = e.gate_shapes(frame(), self.gate(5), self.NO_PICK, 1000, 800)
+        self.assertEqual(out[0][3], 'Either is fine: neither feeds your build · no need to reroll')
+
+    def test_when_a_reroll_is_advised_the_plaque_speaks_alone(self):
+        e = make_esp()
+        e.state = {'rerolls': 2}
+        e.gate_reroll = dict(reroll=True, why='both runes work against your build', hope=['Holy Bash'], dice=2)
+        self.assertEqual(e.gate_shapes(frame(), self.gate(5), self.NO_PICK, 1000, 800), [])
+        lines = plaque_lines(e.reroll_shapes(frame(), self.gate(5), 1000, 800, self.NO_PICK))
+        self.assertEqual(lines[0], '↻ Reroll this gate')
+        self.assertEqual(lines[-1], 'Keeping your dice? Either is fine')
+
+    def test_far_gate_says_nothing_yet(self):
+        e = make_esp()
+        e.state = {'rerolls': 0}
+        self.assertEqual(e.gate_shapes(frame(), self.gate(esp.GATE_RANGE + 1), self.NO_PICK, 1000, 800), [])
 
     def test_mark_sits_on_the_recommended_half(self):
         e = make_esp()

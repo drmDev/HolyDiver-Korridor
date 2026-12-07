@@ -50,6 +50,7 @@ class Gates(unittest.TestCase):
     def test_two_off_build_gems_get_no_advice(self):
         rows = AD.gate_choice(self.cat, HOLY, holy(), ['gem_regen', 'gem_damage'])
         self.assertIsNone(rows[0]['value'])
+        self.assertEqual((rows[0]['pick'], rows[0]['either']), (False, 'neither feeds your build'))
 
     def test_without_a_build_gems_get_no_advice(self):
         self.assertIsNone(AD.gate_choice(self.cat, [], ctx(0), ['gem_regen', 'gem_holy'])[0]['value'])
@@ -61,8 +62,10 @@ class Gates(unittest.TestCase):
 
     def test_a_tie_gets_no_pick(self):
         """Two runes worth the same to the build (both off-build, or no build yet): a check mark would be a coin flip."""
-        self.assertFalse(AD.gate_choice(self.cat, [], ctx(0), ['rune_strength', 'rune_onde'])[0]['pick'])
-        self.assertFalse(AD.gate_choice(self.cat, HOLY, holy(), ['rune_strength', 'rune_onde'])[0]['pick'])
+        open_ = AD.gate_choice(self.cat, [], ctx(0), ['rune_strength', 'rune_onde'])[0]
+        self.assertEqual((open_['pick'], open_['either']), (False, 'neither shapes your build yet'))
+        off = AD.gate_choice(self.cat, HOLY, holy(), ['rune_strength', 'rune_onde'])[0]
+        self.assertEqual((off['pick'], off['either']), (False, 'both work against your build'))
 
     def test_lesser_evil_is_still_a_pick(self):
         self.cat.items['rune_hystery'] = dict(id='rune_hystery', typeName='rune', bonuses=[], unlockable=False,
@@ -71,13 +74,12 @@ class Gates(unittest.TestCase):
         self.assertEqual((rows[0]['id'], rows[0]['pick']), ('rune_strength', True))
 
     def test_a_neutral_item_beats_a_rune_against_the_build(self):
-        """Hystery (against any build) next to a gem the build does not use: the gem is the better pick, so the mod
-        must not mark Hystery; the gem has nothing to say for it either, so no mark at all."""
+        """Hystery (against any build) next to a gem the build does not use: the gem is the pick, to avoid Hystery."""
         self.cat.items['rune_hystery'] = dict(id='rune_hystery', typeName='rune', bonuses=[], unlockable=False,
                                               rare=False, requirementName=None)
         rows = AD.gate_choice(self.cat, HOLY, holy(), ['rune_hystery', 'gem_regen'])
-        self.assertEqual(rows[0]['id'], 'gem_regen')
-        self.assertFalse(rows[0]['pick'])
+        self.assertEqual((rows[0]['id'], rows[0]['pick']), ('gem_regen', True))
+        self.assertTrue(rows[0]['why'].startswith('avoid Hystery: cuts max HP'), rows[0]['why'])
 
     def test_a_clear_winner_is_a_pick(self):
         self.assertTrue(AD.gate_choice(self.cat, HOLY, holy(), ['gem_regen', 'gem_holy'])[0]['pick'])

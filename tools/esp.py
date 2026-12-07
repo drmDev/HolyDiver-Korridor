@@ -982,7 +982,9 @@ class Esp:
         lines = [('↻ Reroll this gate', P_GOLD, 22), (info['why'][:1].upper() + info['why'][1:], P_PARCH, 14),
                  ('Could bring %s  ·  ⚄ %s' % (' or '.join(info['hope']), dice), P_LABEL, 13)]
         best = (rows or [None])[0]
-        if best and best.get('name'):
+        if best and not best.get('pick', True):              # a tie: no half is better than the other
+            lines.append(('Keeping your dice? Either is fine', P_DIM, 12))
+        elif best and best.get('name'):
             lines.append(('Keeping your dice? %s is the %s' % (
                 best['name'], 'lesser evil' if (best.get('fit') or 0) < 0 else 'better pick'), P_DIM, 12))
         # at the very top, above the gate's own labels (rune names and bonuses sit around 17-28% of the height)
@@ -1133,14 +1135,17 @@ class Esp:
         return out
 
     def gate_shapes(self, fr, gate, rows, w, h):
-        """A green check mark above the recommended half of the gate, once it is within GATE_RANGE.
-        Nothing on the other half."""
-        if (not gate or not rows or gate['left'] == gate['right'] or rows[0].get('value') is None
-                or not rows[0].get('pick', True)):           # a tie or nothing for the build: no advice
+        """Once the gate is within GATE_RANGE it always says something: a green check mark above the recommended
+        half (nothing on the other half), or, with no pick (advice.gate_choice 'either'), one line at its centre that
+        it is a free choice and, with dice, that no reroll is needed. A reroll worth making has its own plaque
+        (reroll_shapes), which then speaks alone."""
+        if not gate or not rows or gate['left'] == gate['right']:
             return []
         if gate['pos'][2] - fr['player'][2] > GATE_RANGE:      # only when you are close to it
             return []
         P = self.projector(fr, w, h)
+        if not rows[0].get('pick', rows[0].get('value') is not None):
+            return self.either_shapes(fr, gate, rows[0], P)
         x = -1.75 if rows[0]['id'] == gate['left'] else 1.75
         p = P((x, GATE_HEIGHT, gate['pos'][2]))
         if not p:
@@ -1158,6 +1163,20 @@ class Esp:
             self.voice_of().say('gate', DM.flavor('gate', rows[0]['id'], rune=name), 'Take %s' % name,
                                 (rows[0].get('why') or '').split('. Next:')[0])
         return out
+
+    def either_shapes(self, fr, gate, row, P):
+        """A free choice at the gate: 'Either is fine: <why>', and '· no need to reroll' while you hold dice, so it
+        never reads as a reroll hint. Nothing while the reroll plaque says to reroll."""
+        if self.reroll_on(fr, gate):
+            return []
+        p = P((0.0, GATE_HEIGHT, gate['pos'][2]))
+        if not p:
+            return []
+        px_, py_ = self.smoothed('gate', (gate['left'], gate['right'], gate.get('seg')), p)
+        text = 'Either is fine: %s' % (row.get('either') or 'neither changes your build')
+        if (getattr(self, 'state', None) or {}).get('rerolls'):
+            text += ' · no need to reroll'
+        return [('text', px_, py_, text, P_PARCH, 14)]
 
     @staticmethod
     def warning_sign(cx, cy, r, col):
