@@ -6,7 +6,6 @@ dist/
 config/overlay.json
 config/game_path.txt
 config/*.bak
-assets/demon/preview/
 __pycache__/
 *.pyc
 

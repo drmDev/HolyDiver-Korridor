@@ -103,6 +103,23 @@ class Art(unittest.TestCase):
         self.assertEqual(img.size, (60, 120))
         self.assertEqual(img.getpixel((5, 5)), (200, 0, 0, 255))
 
+    def test_the_shipped_pngs_exist_and_are_what_the_overlay_loads(self):
+        """assets/demon holds the exported PNGs of DA.SHIPPED (no generator run at start-up); make_release ships the
+        same list, and the PNGs match the generator's art (same size, hard alpha)."""
+        from PIL import Image
+        import make_release as MR
+        for name in DA.SHIPPED:
+            path = os.path.join(DA.ART_DIR, name + '.png')
+            self.assertTrue(os.path.exists(path), path)
+            self.assertIn('assets/demon/%s.png' % name, MR.ASSETS)
+            with Image.open(path) as im:
+                self.assertEqual(im.mode, 'RGBA', name)
+                gen = DA.GENERATORS[name](DA.DEMON_H * DA.MASTER if name.startswith('demon') else 24 * DA.MASTER)
+                self.assertEqual(im.size, gen.size, name)
+                alphas = set(im.getchannel('A').getdata())
+                self.assertLessEqual(alphas, {0, 255}, name)
+        self.assertEqual(DA.load('icon_rosary', 22).size, (22, 22))
+
 
 class ShopLines(unittest.TestCase):
     def test_skip_and_reroll_talk_about_build_gear_not_value(self):

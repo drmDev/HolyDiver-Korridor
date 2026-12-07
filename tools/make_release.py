@@ -22,6 +22,8 @@ DOCS = ['README.md', 'CHANGELOG.md']
 CONFIG = ['config/archetypes.json', 'config/update.json', 'config/difficulty.ini', 'config/speed.ini']
 ASSETS = ['assets/fonts/PirataOne-Regular.ttf', 'assets/fonts/OFL-PirataOne.txt']   # overlay display font (SIL OFL,
                                                                                     # licence shipped alongside)
+ASSETS += ['assets/demon/%s.png' % n for n in ('demon', 'demon_warn', 'icon_rosary', 'icon_speed')]   # the demon and
+                                                                                    # icons (demon_art.SHIPPED)
 FILES = ['kh.bat', 'install.bat', 'requirements.txt'] + DOCS + CONFIG + ASSETS
 EMPTY_DIRS = ['logs', 'dump', 'data']
 EXE_NAME = 'KORRIDOR Helper'

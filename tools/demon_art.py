@@ -6,9 +6,10 @@ Drawn with Pillow at 4x and scaled down. The overlay window has no real alpha (a
 transparent), so every pixel ends up either opaque or fully transparent; every shape has a black outline, so the
 hard outer edge reads as part of the outline.
 
-Real art can replace it later: a PNG at assets/demon/<name>.png (e.g. assets/demon/demon.png) is used instead of the
-generated one and scaled to the same height. Run `python tools/demon_art.py [folder]` to write the generated
-images there for a look (default: assets/demon/preview).
+The art the overlay draws is shipped as PNG files in assets/demon/ (SHIPPED below), exported from this generator at
+MASTER px per design unit, so the overlay only downscales them. Real art replaces one by overwriting its PNG. A
+missing PNG falls back to the generator. The info panel's plate is not exported: it is sized to the window.
+Run `python tools/demon_art.py [folder]` to re-export the shipped PNGs (default: assets/demon).
 """
 import logging
 import math
@@ -341,6 +342,22 @@ for _k in ICONS:
     GENERATORS['icon_' + _k] = (lambda kind: lambda h: draw_icon(kind, h))(_k)
 
 
+SHIPPED = ('demon', 'demon_warn', 'icon_rosary', 'icon_speed')   # the images the overlay draws (esp.py)
+MASTER = 4                                                        # PNG px per design unit: downscaled at runtime
+
+
+def export(out_dir=ART_DIR, names=SHIPPED):
+    """Write the named generated images as PNGs (RGBA, hard alpha) into out_dir: the shipped art."""
+    os.makedirs(out_dir, exist_ok=True)
+    paths_out = []
+    for name in names:
+        img = GENERATORS[name](DEMON_H * MASTER if name.startswith('demon') else 24 * MASTER)
+        path = os.path.join(out_dir, name + '.png')
+        img.save(path, optimize=True)
+        paths_out.append((path, img.size))
+    return paths_out
+
+
 def size_of(name, height):
     """(width, height) in px of the image `name` drawn at `height` (generated art keeps its aspect)."""
     if name.startswith('demon'):
@@ -407,9 +424,6 @@ def flatten(img, key=(1, 1, 1)):
 
 
 if __name__ == '__main__':
-    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ART_DIR, 'preview')
-    os.makedirs(out, exist_ok=True)
-    for name, gen in GENERATORS.items():
-        gen(DEMON_H * 2 if name.startswith('demon') else 48).save(os.path.join(out, name + '.png'))
-    draw_plate(300, 100, 1.0, (230, 22, 288, 88)).save(os.path.join(out, 'plate.png'))
-    print('wrote', len(GENERATORS), 'images to', out)
+    out = sys.argv[1] if len(sys.argv) > 1 else ART_DIR
+    for path, size in export(out):
+        print('wrote', path, '%dx%d' % size)
