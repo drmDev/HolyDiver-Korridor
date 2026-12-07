@@ -283,6 +283,18 @@ class InfoPanel(unittest.TestCase):
             for gone in ('Off-build', 'Rosaries', 'Speed'):
                 self.assertNotIn(gone, text, fr)
 
+    def test_the_row_names_at_most_three_things(self):
+        """'Fire · Plague · Aura · Spread · Lightning' wrapped to two lines: the panel keeps the first three."""
+        e = make_esp()
+        e.mod_info = None
+        e.memo = lambda key, bk, fn: (dict(state='committed', name='Status', strength=1, rows=[
+            ('Seek', 'Fire · Plague · Aura · Spread · Lightning', False)]) if key == 'panel_build' else None)
+        e.build_key = lambda ids, ctx: 0
+        texts = [s[3] for s in e.info_panel_shapes(frame(), [], {}, 1920, 1080) if s[0] == 'textp']
+        self.assertIn('Fire · Plague · Aura', texts)                     # one line
+        self.assertNotIn('Spread', ' '.join(texts))
+        self.assertEqual(esp.PANEL_ROW_MAX, 3)
+
     def test_panel_sits_high_enough(self):
         self.assertLessEqual(esp.PANEL_TOP, 0.37)
 
