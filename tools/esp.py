@@ -121,6 +121,7 @@ PAGE_SELLER_X, PAGE_SELLER_Y = 0.80, 0.52    # page seller plaque: centre x and 
 SPEED_BANNER = 3.5                 # seconds the boss auto-slow announcement stays up
 PLAQUE_TOP = 0.02                  # top edge of the top-centre plaque, share of the height: one per scene (boss
                                    # auto-slow / speed popup, rune gate reroll, shop, rune wall)
+WALL_LINE_SIZE = 16                 # the rune wall's one-line summary at the top edge (pt at 1080p)
 PLAQUE_SECOND = 0.17               # a second centre plaque under the shop plaque (gem handover, Turks deal)
 RUNE_PICK_LINE = 0.60              # 'Take <rune>' line: share of the height, open floor below the runes
 RUNE_PICK_RING = 62                # px at 1080p: ring radius around the recommended rune
@@ -1844,29 +1845,26 @@ class Esp:
         return self.banwall_marks(found, verdict, 'ban' not in (a for a, _ in plan.values()), w, h)
 
     def banwall_marks(self, found, verdict, can_ban, w, h):
-        """Every uncovered page gets a chip above it (Favor / Ban / Leave, RUNE_ACTION), and one summary at a fixed
-        spot says the same in words: what to favor, what to ban (or that no ban is worth it), how many to leave.
+        """Every uncovered page gets a chip above it (Favor / Ban / Leave, RUNE_ACTION), and one small line at the top
+        edge sums it up out of the way ('★ Haste  ✖ Scar', or '✔ Done'), for pages off screen.
         found: [(page object, rune id)]; verdict: {rune id: (action, rune name)} from banwall_verdict."""
         k = scale(h)
         acts = [a for a, _ in verdict.values()]
-        kicker = ('WALL', P_LABEL, max(8, int(11 * k)), False)
+        size = max(8, int(WALL_LINE_SIZE * k))
         if 'favor' not in acts and 'ban' not in acts:
-            return [('plaque', w / 2, h * PLAQUE_TOP, [kicker, ('✔ Done', P_GREEN, int(20 * k), True)])]
+            return [('plaque', w / 2, h * PLAQUE_TOP, [('✔ Done', P_GREEN, size, True)])]
         out = []
         for p, iid in found:                             # chips above the pages in the world
             if iid in verdict:
-                text, col, size = RUNE_ACTION[verdict[iid][0]]
-                out += self.obj_label(p, text, col, int(size * k), w, h, dy=1.0)
-        lines = []
+                text, col, csize = RUNE_ACTION[verdict[iid][0]]
+                out += self.obj_label(p, text, col, int(csize * k), w, h, dy=1.0)
+        parts = []                                       # one small line at the top edge: the chips say the rest
         for act in ('favor', 'ban'):
             names = [n for a, n in verdict.values() if a == act]
             if names:
-                lines.append(('%s %s' % (RUNE_ACTION[act][0], ', '.join(names)), RUNE_ACTION[act][1], 22))
-        if 'ban' not in acts and can_ban:
-            lines.append(('No ban', P_PARCH, 16))
-        if acts.count('leave'):
-            lines.append(('Leave rest', DIM, 15))
-        out.append(('plaque', w / 2, h * PLAQUE_TOP, [kicker] + [(t, c, int(s * k), True) for t, c, s in lines]))
+                parts.append('%s %s' % (RUNE_ACTION[act][0].split()[0], ', '.join(names)))
+        col = RUNE_ACTION['favor'][1] if 'favor' in acts else RUNE_ACTION['ban'][1]
+        out.append(('plaque', w / 2, h * PLAQUE_TOP, [('  '.join(parts), col, size, True)]))
         return out
 
     def banwall_verdict(self, ids, ctx, pool, unlocked, banned):

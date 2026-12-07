@@ -1089,13 +1089,15 @@ class RuneWall(unittest.TestCase):
         out = self.esp().banwall_marks(self.PAGES, v, True, 1000, 800)
         chips = {s[1]: s[3] for s in out if s[2] == 300}
         self.assertEqual(chips, {100: 'Leave', 300: '★ Favor', 500: '✖ Ban'})
-        self.assertEqual(plaque_lines(out), ['WALL', '★ Favor Focus', '✖ Ban Hystery', 'Leave rest'])
+        self.assertEqual(plaque_lines(out), ['★ Focus  ✖ Hystery'])         # one small line at the top edge
+        plaque = [s for s in out if s[0] == 'plaque'][0]
+        self.assertLessEqual(plaque[2], 800 * esp.PLAQUE_TOP)
+        self.assertLess(plaque[3][0][2], 18)
 
     def test_no_ban_worth_making_is_said(self):
         v = {'rune_echo': ('leave', 'Echo'), 'rune_focus': ('favor', 'Focus'), 'rune_hystery': ('leave', 'Hystery')}
         summary = plaque_lines(self.esp().banwall_marks(self.PAGES, v, True, 1000, 800))
-        self.assertIn('No ban', summary)
-        self.assertIn('Leave rest', summary)
+        self.assertEqual(summary, ['★ Focus'])
 
     # the wall from the log: value, ban gain
     WALL = {'rune_revenge': (-9, 2.8), 'rune_aura': (36, -7.6), 'rune_onde': (8, 1.1), 'rune_focus': (24, -3.5),
@@ -1141,13 +1143,13 @@ class RuneWall(unittest.TestCase):
         self.assertEqual({k: v for k, v in first.items() if k != 'rune_aura'}, after)   # the rest unchanged
         state['favored'], state['banned'] = ['rune_aura', 'rune_focus'], ['rune_bloodshots']
         done = e.banwall_shapes(7, [], {}, 1000, 800)
-        self.assertEqual(plaque_lines(done), ['WALL', '✔ Done'])
+        self.assertEqual(plaque_lines(done), ['✔ Done'])
         self.assertEqual(len(calls), 1)                             # planned once for the visit
 
     def test_nothing_to_do(self):
         v = {'rune_echo': ('leave', 'Echo')}
         out = self.esp().banwall_marks(self.PAGES[:1], v, False, 1000, 800)
-        self.assertEqual(plaque_lines(out), ['WALL', '✔ Done'])
+        self.assertEqual(plaque_lines(out), ['✔ Done'])
 
 
 class RunePickerReady(unittest.TestCase):
