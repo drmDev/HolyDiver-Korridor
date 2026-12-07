@@ -20,7 +20,6 @@ import archetypes as A  # noqa: E402
 import advice as AD  # noqa: E402
 import catalog as C  # noqa: E402
 import decisions as DEC  # noqa: E402
-import demon as DM  # noqa: E402
 import heapscan as HS  # noqa: E402
 import live as L  # noqa: E402
 import overlay as O  # noqa: E402
@@ -132,10 +131,8 @@ P_GREEN, P_RED, P_CYAN = O.P_GREEN, O.P_RED, O.P_CYAN
 PANEL_LEFT = 0.045                 # panel's left edge, share of the width (the game's thin bar is left of it)
 PANEL_TEXT_W = 220                  # px at 1080p: the panel's text width, the same for every build (the plate never resizes)
 PANEL_ROW_MAX = 3                  # the panel's one row names at most this many runes (best first: one line)
-PANEL_TOP = 0.37                   # panel's top edge, share of the height: under the gold counter with room for the
-                                   # demon perched on it, so the middle of the left wall stays free
-DEMON_HEIGHT = 130                 # px at 1080p: the demon advisor on the panel (demon_art)
-DEMON_GRIP = 16                    # px at 1080p: how far his clamp reaches down over the panel's top edge
+PANEL_TOP = 0.37                   # panel's top edge, share of the height: under the gold counter, so the middle of the
+                                   # left wall stays free
 SPEED_POPUP = 1.4                  # seconds the 'SPEED 1.5x' popup stays after + / - changed the game speed
 P_HAIR_TEXT = '#6e5a4e'             # the version tag: there, but not read by accident
 PANEL_MAX_RIGHT = 0.26             # the panel never reaches past this share of the width (the track is beyond)
@@ -172,17 +169,6 @@ def _num_list(g, ptr, idx):
         return 0
     at = data + 4 * min(idx, n - 1)
     return g.f32(at) if cls.startswith('Single') else g.i32(at)
-
-
-KEY_RUNE_FIT = 0.45                 # archetypes.fit of a core rune (0.48-1.0); support / flexible runes stay below
-
-
-def key_rune(row):
-    """True when a gate's recommended pick is a rune that shapes the build (a core rune of an archetype: pivot into it
-    or stack it). The demon speaks about a gate in combat only then; stat gems and filler runes get the check mark
-    on the gate and nothing more. A top rune (Echo: x1.5 on any build) counts too."""
-    return bool(row and row.get('value') is not None
-                and (row.get('top') or row.get('archetype') and (row.get('fit') or 0) >= KEY_RUNE_FIT))
 
 
 ARROWS = {(-1, -1): '↖', (0, -1): '↑', (1, -1): '↗', (-1, 0): '←', (1, 0): '→', (-1, 1): '↙', (0, 1): '↓', (1, 1): '↘'}
@@ -552,7 +538,6 @@ class Esp:
 
     # ---------------------------------------------------------------- main loop
     def frame_once(self):
-        self.voice_of().begin()                  # features say their advice this frame; the panel's demon picks
         if not self.enabled:
             self.ov.show(False)
             return
@@ -599,7 +584,6 @@ class Esp:
             log_once('epiphany timer')
             epi_left = 0.0
         hp_now = st_.get('hp') or st['hp']          # low HP: the pulsing ring and screen edge say it (player_shapes);
-                                                    # the demon stays quiet in combat except for key runes / rerolls
         # no boss advice (strikes, spawns, walls, "move here"): the overlay does not read the boss pattern
         gate, gate_rows = self.gate_advice(fr, ids, ctx, st_.get('segment') or 0)
         shapes = []
@@ -742,8 +726,8 @@ class Esp:
         ('▲ Fire Rate  ▼ Weight': keep weight low; green up: heavy is fine), none when the build has no stance or is
         open. No rune names here: the runes are on the gate and the wall. Icons were tried: the game's rune and gem pictures did not say what they
         were. The game speed sits big in its own slot at the right end, lit while a change is announced. The
-        version, tiny, under the slot. The demon perches on the top edge and talks in his bubble; the plaque itself
-        has no sentences."""
+        version, tiny, under the slot.
+        The plaque itself has no sentences."""
         k = scale(h)
         now = time.time() if now is None else now
         x0 = round(w * PANEL_LEFT)
@@ -764,19 +748,10 @@ class Esp:
                     log_once('info panel: text measure')
             return len(text) * size * {'display': 0.5, True: 0.68}.get(style, 0.6)   # Pirata One is condensed
 
-        # ---- the demon's line: the most urgent advice of this frame (features said theirs earlier in the frame),
-        # or news about the build when it just changed; nothing otherwise (he sits on the panel, silent)
-        voice = self.voice_of()
         b = m['build']
-        if fr is None:                                      # build news waits for the catacombs: quiet in combat
-            news = self.__dict__.setdefault('_build_news', DM.BuildNews()).update(b)
-            if news:
-                voice.say('news', news['bubble'], news['head'], row=news['row'])
-        line = voice.pick()
-
         # ---- sizes (1080p points x k)
         pad = 12 * k
-        top = DEMON_GRIP * k + 4 * k                        # the demon's clamp bites the top edge
+        top = 8 * k                                         # air above the heading
         hs = int(24 * k)                                    # heading
         head_h = hs * 1.3
         ws = int(15 * k)                                    # the word lines
@@ -891,36 +866,6 @@ class Esp:
                             P_CYAN, max(1, int(2 * k)), ''))
         out.append(('textp', x1 - pad, y1 - foot / 2 - 1 * k, 'v' + VERSION, P_HAIR_TEXT, max(7, int(8 * k)), None,
                     'e'))
-        out += self.demon_shapes(line, x0, x1, y0, k)      # over the panel: his clamp bites its top edge
-        return out
-
-    def voice_of(self):
-        """The demon's voice (demon.Voice), created on first use."""
-        v = self.__dict__.get('voice')
-        if v is None:
-            v = self.voice = DM.Voice()
-        return v
-
-    def demon_shapes(self, line, x0, x1, y0, k):
-        """The demon perched on the panel's top edge (claws over it) and, only when he has something to say, his
-        jagged speech bubble to the right. A snarling demon for danger advice."""
-        import demon_art
-        dh = int(DEMON_HEIGHT * k)
-        dw = demon_art.size_of('demon', dh)[0]
-        dx, dy = x0 - 4 * k, y0 - dh + DEMON_GRIP * k
-        out = [('image', dx, dy, 'demon_warn' if line and line.mood == 'warn' else 'demon', dh, 'nw')]
-        if not line:
-            return out
-        size = int(22 * k)
-        col = P_RED if line.mood == 'warn' else P_GOLD
-        bx0 = dx + dw + 30 * k                              # clear of him: the bubble floats beside, not on his face
-        tw = len(line.bubble) * size * 0.5                  # Pirata One is condensed: about half a point per char
-        bx1 = bx0 + max(150 * k, tw + 56 * k)
-        by0 = dy + dh * 0.18
-        by1 = by0 + size * 1.5 + 28 * k
-        # the tail points TOWARD him and stops a gap short of his right side: from his nose it read as a snout
-        mouth = (dx + dw + 8 * k, dy + dh * 0.5)
-        out.append(('bubble', bx0, by0, bx1, by1, mouth[0], mouth[1], [(line.bubble, col, size, 'display')]))
         return out
 
     def altar_segments(self):
@@ -935,13 +880,13 @@ class Esp:
         return self._altars
 
     def corridor_panel_wanted(self):
-        """The info panel (and the demon on it) in the corridor: always (Info panel setting), Epiphany included."""
+        """The info panel in the corridor: always (Info panel setting), Epiphany included."""
         return bool(self.opt('panel'))
 
     @staticmethod
     def markers_wanted(epi_left):
         """Markers on the game world (danger, hazards, HP ring, gates): not during Epiphany, the altar's
-        few seconds of all-out shooting; the panel and the demon stay."""
+        few seconds of all-out shooting; the panel stays."""
         return not epi_left > 0
 
     def gate_mark_wanted(self, st_, gate):
@@ -1052,10 +997,8 @@ class Esp:
         if not self.reroll_on(fr, gate):
             return []
         info = self.gate_reroll
-        self.voice_of().say('reroll', DM.flavor('reroll', '%s|%s' % (gate['left'], gate['right'])), 'Reroll',
-                            info['why'])
         k = scale(h)
-        lines = [('↻ Reroll', P_GOLD, 22)]                  # just the word: the reason is the demon's line
+        lines = [('↻ Reroll', P_GOLD, 22)]                  # just the word: the reason is in the log
         best = (rows or [None])[0]
         if best and not best.get('pick', True):              # a tie: no half is better than the other
             lines.append(('Else: either', P_DIM, 12))
@@ -1211,10 +1154,6 @@ class Esp:
             if (rows[0].get('fit') or 0) < 0:                # both halves hurt the build: the lesser evil
                 label = 'Lesser evil'
             out.append(('textl', px_ + 16, py_, label[:1].upper() + label[1:], GREEN, GATE_WORD_SIZE))
-        if key_rune(rows[0]):                    # the demon speaks in combat only for a rune that shapes the build
-            name = rows[0].get('name') or rows[0]['id']
-            self.voice_of().say('gate', DM.flavor('gate', rows[0]['id'], rune=name), 'Take %s' % name,
-                                rows[0].get('short') or rows[0].get('build') or '')     # one word: 'Holy'
         return out
 
     def either_shapes(self, fr, gate, row, P):
@@ -1256,7 +1195,7 @@ class Esp:
     # ---------------------------------------------------------------- catacombs
     def catacombs_shapes(self, ids, ctx, w, h):
         """Off the corridor: the rune pick, or a catacomb room (shop, rune wall, treasure rooms...). The info panel,
-        with the demon on it, shows in all of them, on top of the room's own advice."""
+        shows in all of them, on top of the room's own advice."""
         out = self.catacomb_room_shapes(ids, ctx, w, h)
         if out is None:                              # not in the catacombs (menus, win screen): nothing at all
             return []
@@ -1292,7 +1231,7 @@ class Esp:
         cur = g.ptr(cm, 'CatacombsManager', 'currentInteractionManager')
         cls = g.learn(cur) if cur else None
         out = []
-        if self.opt('secrets'):                      # before the panel: the demon may point at a treasure
+        if self.opt('secrets'):
             out += self.secret_shapes(w, h)
         if cls == 'CatacombsInteractionManager_Shop' and self.opt('shop'):
             out += self.shop_shapes(cur, ids, ctx, w, h)
@@ -1451,23 +1390,15 @@ class Esp:
         """The recommended permanent rune (rows from archetypes.rank_runes, best first). Which rune matters most:
         a gold sigil ring around it (bronze and gold rings, four diamond studs) with its name on a plaque above,
         and one framed plaque in the open floor between the runes and the player (the runes float in the upper
-        half, the player stands low). What to take, the demon says in his bubble ('Holy Bullet. Forever.'): no plaque
-        in the middle of the screen. When another build's core rune is about as good (advice.pick_alternative: early
-        in an open run), both are ringed and he names both ('Holy Bullet or Plague.').
-         Nothing is drawn over the other runes. He says it even when the rune's position is unknown, so the advice
-        is never lost. Each new recommendation is logged once."""
+        half, the player stands low). No plaque in the middle of the screen. When another build's core rune is about as good
+        (advice.pick_alternative: early in an open run), both are ringed. Nothing is drawn over the other runes.
+        Each new recommendation is logged once."""
         best = next((r for r in rows if r.get('value') is not None), None)
         if not best:
             return []
         alt = AD.pick_alternative(rows)
         picks = [best] + ([alt] if alt else [])
         k = scale(h)
-        why = ' or '.join(r.get('short') or '' for r in picks) if alt else best.get('short') or ''   # the build(s) in
-        if alt:                                                                                        # a word: 'Holy'
-            bubble = DM.flavor('pick_or', '%s|%s' % (best['id'], alt['id']), rune=best['name'], alt=alt['name'])
-        else:
-            bubble = DM.flavor('pick', best['id'], rune=best['name'])
-        self.voice_of().say('pick', bubble, 'Take ' + ' or '.join(r['name'] for r in picks), why)
         out = []
         marked = []
         for pick in picks:
@@ -1515,8 +1446,6 @@ class Esp:
         merchant has enough."""
         if not gem:
             return []
-        self.voice_of().say('gems', DM.flavor('gems', gem, n=left, gem=C.title(self.cat.name(gem)).replace(' Gem', '')),
-                            'Give %d %s' % (left, C.title(self.cat.name(gem))), 'least needed')
         k = scale(h)
         return [('plaque', w / 2, h * PLAQUE_SECOND, [('GIVE', P_LABEL, max(8, int(11 * k)), False),
                                              ('%d %s' % (left, C.title(self.cat.name(gem))), P_GREEN, int(24 * k), True)])]
@@ -1749,7 +1678,7 @@ class Esp:
         plan = enc.get((cur, self.shelf_slots(disp, seen), tuple(seen), self.state.get('rerolls') or 0),
                        lambda: self.shelf_plan(cur, ids, ctx, items, seen))
         if not enc.ready:
-            # mid-reroll: keep the last advice word for word (plaque and the demon's line) until the new shelf is
+            # mid-reroll: keep the last advice word for word (the plaque) until the new shelf is
             # planned; never blank or a fallback line in between, which read as 'nothing to do here'. Held for
             # SHOP_HOLD seconds from when the plan was lost (not from the latest shelf change)
             held = getattr(self, '_shelf_said', None)
@@ -1822,7 +1751,7 @@ class Esp:
     def shop_advice_line(self, rr, todo, w, h, planned=False):
         """The shop's one instruction, on one plaque at the top: the action with the items NAMED and where they
         are ('Buy Red Mare ↘, Reroll', '↻ Reroll', '★ Buy Red Mare ↘', '✖ Skip', '✔ Done' once the planned buys
-        are made). Nothing under a reroll: the reason is the demon's line, the odds are not shown.
+        are made). Nothing under a reroll: the odds are not shown.
         todo: [(item id, where, build archetype or None)] still to buy from the shelf's plan; planned: the plan
         had buys at all."""
         k = scale(h)
@@ -1841,11 +1770,6 @@ class Esp:
             lines.append(('✖ Skip', P_RED, 20))
         if todo and short:                           # the purse is short: what to sell is the player's choice
             lines.append(('Sell teeth and gems first', P_PARCH, 15))
-        kind = (('shop_buy_reroll' if todo else 'shop_reroll') if rr and rr['reroll'] else
-                'shop_sell' if short else
-                ('shop_buy' if len(todo) == 1 else 'shop_buy_many') if todo else 'shop_done' if planned else 'shop_skip')
-        self.voice_of().say('shop', DM.flavor(kind, name), lines[0][0], lines[1][0] if len(lines) > 1 else '',
-                            prio=DM.PRIORITY['leave'] if kind in ('shop_done', 'shop_skip') else None)
         return [('plaque', w / 2, h * PLAQUE_TOP, [(t, c, max(8, int(s * k)), True) for t, c, s in lines])]
 
     def cups_shapes(self, deal, kind, ids, ctx, w, h):
@@ -2009,7 +1933,6 @@ class Esp:
         if len(rooms) > 5000:
             rooms.clear()
         tick, sig = int(time.time()), self.pickup_sig()      # labels: re-read each second, and at once on a pickup
-        treasures = []                                       # (camera-space x, label) of the room's open treasures
         for cls, col, obj in self.secrets:
             if not g.q(obj + 0x10):
                 continue
@@ -2032,14 +1955,11 @@ class Esp:
             if cls == 'CatacombsTreasureSpot':
                 v = U.qrot((-cw[1][0], -cw[1][1], -cw[1][2], cw[1][3]),
                            (pos[0] - cw[0][0], pos[1] - cw[0][1], pos[2] - cw[0][2]))   # camera space
-                if ' — ' not in label and not label.endswith('?'):                       # one you can take now (no trivia or holy effect missing)
-                    treasures.append((v, label))
                 out += (self.treasure_marker(p, label, time.time()) if on_screen
                         else self.treasure_edge_arrow(v, w, h))
             elif on_screen:
                 near = math.dist(cw[0], pos) <= SECRET_LABEL_RANGE
                 out += self.secret_marker(cls, obj, label, p, col, near)
-        self.treasure_voice(treasures)
         return out
 
     def treasure_marker(self, p, label, now):
@@ -2062,17 +1982,6 @@ class Esp:
         d = 1 if right else -1
         return [('poly', [x + d * s, y, x - d * s * 0.6, y - s, x - d * s * 0.6, y + s], P_GOLD, '#0b0d10', 2, ''),
                 ('text', x - d * 18, y + s + 14, 'Treasure', P_GOLD, 12)]
-
-    def treasure_voice(self, treasures):
-        """The demon points at the room's treasure you can take, the nearest first: which side, and what it is."""
-        if not treasures:
-            return
-        v, label = min(treasures, key=lambda t: t[0][0] ** 2 + t[0][2] ** 2)
-        where = ('behind you' if v[2] <= 0.05 else 'on the right' if v[0] > abs(v[2]) * 0.35
-                 else 'on the left' if v[0] < -abs(v[2]) * 0.35 else 'ahead')
-        what = label.replace('Treasure: ', '')
-        self.voice_of().say('treasure', DM.flavor('treasure', what, what=what, where=where),
-                            'Treasure %s' % where, what)
 
     def secret_marker(self, cls, obj, label, p, col, near):
         """A quiet icon for a secret object, its text only when you are close (progressive disclosure). A locked door

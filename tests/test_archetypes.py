@@ -487,7 +487,7 @@ class OpenRunPicksADirection(unittest.TestCase):
 class EchoAnyBuild(unittest.TestCase):
     """Echo repeats 50% of every damage you deal (echoDamage 50, 'deals a fraction of every damage you deal again'):
     x1.5 on any build. A top rune (general, top): taken whenever a gate offers it, over any core rune, Goliath and
-    any support, open or committed; the demon speaks for it in a fight like a key rune."""
+    any support, open or committed."""
 
     def setUp(self):
         self.cat = Cat()

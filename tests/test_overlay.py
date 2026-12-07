@@ -336,12 +336,6 @@ class InfoPanel(unittest.TestCase):
         p = plate_of(out)
         self.assertTrue(p[1] < v[0][1] <= p[3] and p[2] < v[0][2] < p[4])
 
-    def test_the_lit_row_when_the_demon_talks_about_it(self):
-        e = panel_esp(STATUS)
-        e.voice_of().say('news', 'Status. Burn.', row='Seek')
-        out = e.info_panel_shapes(frame(), [], {}, 1920, 1080)
-        self.assertTrue([s for s in out if s[0] == 'poly' and s[2] == esp.P_GREEN])
-
     def test_nothing_runs_past_the_plate(self):
         wide = lambda text, size, style=True: len(text) * size * 0.72
         b = dict(STATUS, name='Supercalifragilistic', seek=['Lightning', 'Collapse', 'Destroyer'])
@@ -401,14 +395,14 @@ class InfoPanel(unittest.TestCase):
         self.assertNotIn('+  −', bare)
 
     def test_the_rosary_icon_is_drawn(self):
-        import demon_art
-        self.assertIn('icon_rosary', demon_art.GENERATORS)
-        self.assertEqual(demon_art.GENERATORS['icon_rosary'](24).size, (24, 24))
+        import panel_art
+        self.assertIn('icon_rosary', panel_art.GENERATORS)
+        self.assertEqual(panel_art.GENERATORS['icon_rosary'](24).size, (24, 24))
 
     def test_the_rosary_hangs_diagonally(self):
         """Turned 45 degrees: the loop of beads at the top left, the cross (upright) at the bottom right."""
-        import demon_art
-        a = demon_art.GENERATORS['icon_rosary'](48).getchannel('A')
+        import panel_art
+        a = panel_art.GENERATORS['icon_rosary'](48).getchannel('A')
         ink = lambda box: sum(a.crop(box).tobytes())
         tl, tr, bl, br = ink((0, 0, 24, 24)), ink((24, 0, 48, 24)), ink((0, 24, 24, 48)), ink((24, 24, 48, 48))
         self.assertGreater(tl, tr * 1.2)
@@ -440,8 +434,8 @@ class InfoPanel(unittest.TestCase):
         return e
 
     def test_panel_shows_in_every_catacomb_room(self):
-        """The screenshot: a treasure room with a 'gold bonus' ring, but no panel, so the demon pointing at it was
-        silent. The panel (and the demon on it) belongs in every room, not only the shop."""
+        """The screenshot: a treasure room with a 'gold bonus' ring, but no panel, so the panel was missing.
+        The panel belongs in every room, not only the shop."""
         for room in (None, 'CatacombsInteractionManager_BanWall', 'CatacombsInteractionManager_Something'):
             out = self.catacombs(room).catacombs_shapes([], {}, 1920, 1080)
             self.assertIn(('rule', 1, 2, 3, '#8c6a36'), out, room)
@@ -620,7 +614,6 @@ class FollowTheAdvice(unittest.TestCase):
         e.shop_plan = advice
 
         def title(ids):
-            e.voice_of().begin()                                            # a new overlay frame
             out = e.shelf_shapes(1, ids, {}, 1920, 1080)
             return out and [s for s in out if s[0] == 'plaque'][0][3][0][0]
         self.assertFalse(title([]))                                         # arriving: the shelf settles first
@@ -630,8 +623,8 @@ class FollowTheAdvice(unittest.TestCase):
         self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll')           # never 'buy Wooden Die'
         self.assertEqual(len(calls), 1)
         # reroll: the die goes first, then the displays refill one by one. Until the new shelf is planned the last
-        # advice stays word for word (in game the plaque vanished and the demon fell back to the build line, which
-        # read as 'nothing to do here' just before 'Buy it')
+        # advice stays word for word (in game the plaque vanished, which read as 'nothing to do
+        # here' just before 'Buy it')
         e.state['rerolls'] = 4
         self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll')
         shelf[:] = [('d1', 't_x')]
@@ -640,7 +633,6 @@ class FollowTheAdvice(unittest.TestCase):
         shelf[:] = [('d1', 't_x'), ('d2', 't_y'), ('d3', 't_z')]
         clock[0] += 0.5
         self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll')
-        self.assertIn(e.voice_of().pick(clock[0]).bubble, esp.DM.LINES['shop_reroll'])   # the demon holds too
         clock[0] += esp.SHOP_SETTLE + 0.1
         self.assertEqual(title(['t_mare', 't_paint']), 'Buy X, Y, Reroll')        # the new shelf's plan
         self.assertEqual(len(calls), 2)
@@ -662,7 +654,6 @@ class FollowTheAdvice(unittest.TestCase):
                                                              buys=[dict(id=i, build=None) for i in s[:2]])
 
         def title(ids):
-            e.voice_of().begin()
             out = e.shelf_shapes(1, ids, {}, 1920, 1080)
             return out and [s for s in out if s[0] == 'plaque'][0][3][0][0]
         title([])
@@ -747,7 +738,7 @@ class FollowTheAdvice(unittest.TestCase):
 
 class Treasure(unittest.TestCase):
     """A treasure you can take: a ring around the spot with the label lifted clear of the game's gem, an edge arrow
-    when it is out of view, and the demon pointing at it (above 'leave the shop', below a buy)."""
+    when it is out of view."""
 
     def test_ring_around_the_spot_and_label_above(self):
         e = make_esp()
@@ -764,64 +755,20 @@ class Treasure(unittest.TestCase):
         self.assertGreater(right[0][1][0], 900)
         self.assertLess(left[0][1][0], 100)
 
-    def test_the_demon_points_at_it(self):
-        e = make_esp()
-        e.voice_of().begin()
-        e.treasure_voice([((4.0, 0.0, 3.0), 'Treasure: holy gem'), ((0.0, 0.0, 20.0), 'Treasure: armor gem')])
-        (line,) = e.voice_of().lines
-        self.assertIn('on the right', line.bubble)                  # the nearer one
-        self.assertEqual(line.sub, 'holy gem')
-        self.assertGreater(esp.DM.PRIORITY['treasure'], esp.DM.PRIORITY['leave'])
-        self.assertLess(esp.DM.PRIORITY['treasure'], esp.DM.PRIORITY['shop'])
-
-    def test_quiet_without_treasure(self):
-        e = make_esp()
-        e.voice_of().begin()
-        e.treasure_voice([])
-        self.assertEqual(e.voice_of().lines, [])
-
-
-class QuietInCombat(unittest.TestCase):
-    """In the corridor the demon speaks only for a key rune (a core build rune) or a reroll: no side calls for stat
-    gates, no build news (it waits for the catacombs)."""
+class GateCheckMark(unittest.TestCase):
+    """In the corridor a gate within range gets its check mark whatever the rune is: the panel and the markers on the
+    game world are all there is, no spoken advice."""
     GEM = [dict(id='gem_reload', name='Fire rate gem', value=5.0), dict(id='gem_armor', name='Armor gem', value=1.0)]
     CORE = [dict(id='rune_holybash', name='Holy Bash', value=40.0, fit=0.9, archetype='holy', why='stacks your Holy build'),
             dict(id='rune_focus', name='Focus', value=10.0, fit=0.3, archetype=None)]
-    FILLER = [dict(id='rune_focus', name='Focus', value=20.0, fit=0.3, archetype=None, why='flexible pick'),
-              dict(id='rune_pierce', name='Pierce', value=10.0, fit=0.2, archetype=None)]
 
-    def said(self, rows):
-        e = make_esp()
-        e.gate_reroll = None
-        e.voice_of().begin()
-        gate = dict(left=rows[0]['id'], right=rows[1]['id'], pos=(0.0, 0.0, 5.0))
-        out = e.gate_shapes(frame(), gate, rows, 1000, 800)
-        self.assertTrue(out)                                        # the check mark shows either way
-        return [l.source for l in e.voice_of().lines]
-
-    def test_a_stat_gate_gets_no_words(self):
-        self.assertEqual(self.said(self.GEM), [])
-
-    def test_a_filler_rune_gets_no_words(self):
-        self.assertEqual(self.said(self.FILLER), [])
-
-    def test_a_core_rune_is_named(self):
-        e = make_esp()
-        e.gate_reroll = None
-        e.voice_of().begin()
-        e.gate_shapes(frame(), dict(left='rune_holybash', right='rune_focus', pos=(0.0, 0.0, 5.0)), self.CORE, 1000, 800)
-        (line,) = e.voice_of().lines
-        self.assertIn('Holy Bash', line.bubble)
-        self.assertNotIn('eft', line.bubble)                        # no left / right
-        self.assertNotIn('ight', line.bubble)
-
-    def test_key_rune_rule(self):
-        self.assertTrue(esp.key_rune(self.CORE[0]))
-        self.assertFalse(esp.key_rune(self.FILLER[0]))
-        self.assertFalse(esp.key_rune(self.GEM[0]))
-        self.assertFalse(esp.key_rune(None))
-        top = [dict(id='rune_echo', name='Echo', value=120.0, fit=1.2, archetype=None, top=True, pick=True)]
-        self.assertTrue(esp.key_rune(top[0]))                       # a top rune: worth a word in a fight
+    def test_the_check_mark_shows_for_a_gem_gate_and_a_core_rune_gate(self):
+        for rows in (self.GEM, self.CORE):
+            e = make_esp()
+            e.gate_reroll = None
+            gate = dict(left=rows[0]['id'], right=rows[1]['id'], pos=(0.0, 0.0, 5.0))
+            out = e.gate_shapes(frame(), gate, rows, 1000, 800)
+            self.assertTrue([s for s in out if s[0] == 'badge'], rows[0]['id'])
 
 
 class SpeedBanner(unittest.TestCase):
@@ -1266,22 +1213,13 @@ class RunePick(unittest.TestCase):
         out = e.rune_pick_marks(self.ROWS, {'rune_holybash': (300, 400), 'rune_onde': (700, 400)}, 1000, 800)
         rings = [s for s in out if s[0] == 'circle']
         self.assertTrue(rings and all(s[1:3] == (300, 400) for s in rings))     # around the best rune only
-        self.assertFalse([s for s in out if s[0] == 'plaque'])                 # no plaque mid-screen: the demon says it
+        self.assertFalse([s for s in out if s[0] == 'plaque'])                 # no plaque mid-screen
         self.assertIn('Holy Bash', [s[3] for s in out if s[0] == 'text'])     # named above the ring
-        line = e.voice_of().pick()
-        self.assertEqual((line.source, line.head, line.sub), ('pick', 'Take Holy Bash', 'Holy'))
-        self.assertIn('Holy Bash', line.bubble)
         self.assertFalse(any('Next:' in str(s) for s in out))
-
-    def test_the_demon_says_it_when_the_position_is_unknown(self):
-        e = make_esp()
-        out = e.rune_pick_marks(self.ROWS, {}, 1000, 800)
-        self.assertFalse(any(s[0] == 'circle' for s in out))
-        self.assertEqual(e.voice_of().pick().head, 'Take Holy Bash')
 
     def test_two_builds_about_as_good_are_both_named(self):
         """After floor 1 nothing is chosen: Holy Bullet and Plague both set a direction, a few points apart (the
-        archetypes' evidence, not the run). Both are ringed and the demon names both; the rest get nothing."""
+        archetypes' evidence, not the run). Both are ringed; the rest get nothing."""
         rows = [dict(id='rune_holybullet', name='Holy Bullet', value=76.0, short='Holy', archetype='holy', why='pivot'),
                 dict(id='rune_plague', name='Plague', value=67.0, short='Status', archetype='status', why='pivot'),
                 dict(id='rune_fire', name='Fire', value=67.0, short='Status', archetype='status', why='pivot'),
@@ -1291,16 +1229,13 @@ class RunePick(unittest.TestCase):
         e = make_esp()
         out = e.rune_pick_marks(rows, spots, 1000, 800)
         self.assertEqual({s[1:3] for s in out if s[0] == 'circle'}, {(300, 400), (600, 400)})
-        line = e.voice_of().pick()
-        self.assertEqual((line.head, line.sub), ('Take Holy Bullet or Plague', 'Holy or Status'))
-        self.assertTrue('Holy Bullet' in line.bubble and 'Plague' in line.bubble, line.bubble)
 
-    def test_a_clear_winner_names_one(self):
+    def test_a_clear_winner_is_the_only_ring(self):
         rows = [dict(id='rune_holybullet', name='Holy Bullet', value=97.0, short='Holy', archetype='holy', why='core'),
                 dict(id='rune_plague', name='Plague', value=16.0, short='Status', archetype='status', why='away')]
         e = make_esp()
-        e.rune_pick_marks(rows, {}, 1000, 800)
-        self.assertEqual(e.voice_of().pick().head, 'Take Holy Bullet')
+        out = e.rune_pick_marks(rows, {'rune_holybullet': (300, 400), 'rune_plague': (600, 400)}, 1000, 800)
+        self.assertEqual({s[1:3] for s in out if s[0] == 'circle'}, {(300, 400)})
 
     def test_on_by_default(self):
         self.assertTrue(esp.DEFAULT_OPTS['runepick'])
@@ -1400,7 +1335,7 @@ class RunePickerReady(unittest.TestCase):
 
 
 class EpiphanyShowsOnlyThePanel(unittest.TestCase):
-    """During the altar's Epiphany the panel and its demon stay; every marker on the game world steps aside (danger
+    """During the altar's Epiphany the panel stays; every marker on the game world steps aside (danger
     triangles, hazards, chevrons, the HP ring, gate marks)."""
 
     def test_panel_stays_markers_go(self):

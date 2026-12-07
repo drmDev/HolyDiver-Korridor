@@ -4,8 +4,7 @@ A Windows mod for KORRIDOR that draws an advisor overlay on
 top of the game and lets you set the difficulty and game speed.
 
 * **Overlay:** marks the enemies worth killing and the ones that can kill you, finds catacomb secrets and
-  treasures, and says which gate, rune or shop item to take. A small demon on the info panel speaks up when you
-  have something to act on.
+  treasures, and says which gate, rune or shop item to take.
 * **Difficulty:** three presets for how many Rosaries (revives) a run starts with: 3, 1 or 0 (the base game).
   Starting HP and the gems are always the game's own.
 * **Game speed:** `+` / `-` speed the game up or slow it down, and a boss fight drops back to normal speed on its
@@ -96,16 +95,15 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
   priorities, each with a green up or red down triangle ("▲ Fire Rate ▼ Weight": more fire rate, less weight). The game speed sits big in its own slot on the right (cyan when not 1x, lit
   while a change is announced); the helper's version is the tiny text under it. Shown in the corridor (Epiphany
   included), every catacomb room and the permanent rune pick.
-* **The demon:** a horned paperclip on the panel's edge who says the one thing worth acting on. In a fight that is
-  only a key rune on the gate ahead or a gate worth rerolling. After a boss: which permanent rune to take, both
-  when two builds are about as good ("Holy Bullet or Plague."); the runes get a gold ring. In the catacombs: the
-  shop, the gem handover, treasures and news about your build. Otherwise he stays quiet.
+* **Advice plaques:** in the catacombs a plaque at the top of the screen, where the speed change shows, says what to
+  do in the shop ("Buy Red Mare, Reroll", "Skip", "Done") and, under it, which gems to hand over ("Give 5 Armor
+  Gem"). After a boss the permanent rune to take gets a gold ring, two when two builds are about as good.
 * **Enemies:** the only marks are warnings: small red triangles on enemies that can kill you in one hit, orange
   ones on enemies whose hit costs 75% of your HP or more (once you are below 60% HP); only the 3 nearest. Priests
   and imps get no mark: the game shows them.
 * **Hazards:** fire on the floor, arrows.
 * **Player ring:** below 60% HP, a ring under the hero whose colour and arc show your HP.
-* **During the Epiphany** only the info panel and the demon stay; every marker on the game world (warnings,
+* **During the Epiphany** only the info panel stays; every marker on the game world (warnings,
   hazards, the HP ring, gate marks) is hidden.
 * **Gates:** a check mark over the gate to take, labelled with the build it feeds in one word ("Holy", "Plague"),
   or "Off-build", "Trap", "Lesser evil", as small text beside it; when neither is better, a small "Either" plaque. The full reason is in the log. On a rune gate, if you have reroll dice and a fresh gate is clearly better, a
@@ -211,7 +209,7 @@ game's machine code (`docs/FORMULAS.md`), mapping where the game keeps its data 
 the item, gate and shop rating model, and the overlay's enemy markers and catacomb secret finder.
 
 This fork reworked it into a window-less overlay mod with difficulty presets, game speed control, build-archetype
-rune advice and the demon advisor. See `CHANGELOG.md` for the history.
+rune advice. See `CHANGELOG.md` for the history.
 
 The display font is [Pirata One](https://fonts.google.com/specimen/Pirata+One) by Rodrigo Fuenzalida and Nicolas
 Massi, under the SIL Open Font License (`assets/fonts/OFL-PirataOne.txt`).

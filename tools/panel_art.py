@@ -1,15 +1,14 @@
-"""Procedural placeholder art for the overlay's advisor: a demonic paperclip ("the demon") hanging from the info
-panel's top edge like a metal charm on a gargoyle clamp, giving the most urgent advice in a speech bubble, plus the
-panel's iron plate and small icons. Clean silhouette: horns, the iron clip, eyes and grin, the clamp; no flames.
+"""Procedural art for the overlay's info panel: the panel's iron plate and its small icons (rosary, speed, weight and
+the row icons).
 
 Drawn with Pillow at 4x and scaled down. The overlay window has no real alpha (a colour key makes one colour
 transparent), so every pixel ends up either opaque or fully transparent; every shape has a black outline, so the
 hard outer edge reads as part of the outline.
 
-The art the overlay draws is shipped as PNG files in assets/demon/ (SHIPPED below), exported from this generator at
+The art the overlay draws is shipped as PNG files in assets/panel/ (SHIPPED below), exported from this generator at
 MASTER px per design unit, so the overlay only downscales them. Real art replaces one by overwriting its PNG. A
 missing PNG falls back to the generator. The info panel's plate is not exported: it is sized to the window.
-Run `python tools/demon_art.py [folder]` to re-export the shipped PNGs (default: assets/demon).
+Run `python tools/panel_art.py [folder]` to re-export the shipped PNGs (default: assets/panel).
 """
 import logging
 import math
@@ -23,20 +22,12 @@ import paths  # noqa: E402
 
 log = logging.getLogger('overlay')
 
-ART_DIR = os.path.join(paths.ROOT, 'assets', 'demon')
+ART_DIR = os.path.join(paths.ROOT, 'assets', 'panel')
 SS = 4                                   # supersampling
-DEMON_W, DEMON_H = 118, 162              # design units of the demon (1 unit = 1 px at 1080p)
-DEMON_OX = 21                            # the figure is drawn around x = 80: shifted onto the narrower canvas
-EDGE_Y = 142                             # the panel's top edge in design units (esp.DEMON_GRIP above the bottom)
 INK = (8, 3, 4, 255)
 
 
 # ---------------------------------------------------------------- geometry helpers (design units)
-def arc(cx, cy, r, a0, a1, n=16):
-    return [(cx + r * math.cos(math.radians(a)), cy + r * math.sin(math.radians(a)))
-            for a in [a0 + (a1 - a0) * i / (n - 1) for i in range(n)]]
-
-
 def smooth(pts, n=8):
     """Catmull-Rom through pts: a curve from a few control points."""
     if len(pts) < 3:
@@ -54,32 +45,16 @@ def smooth(pts, n=8):
     return out
 
 
-def taper(pts, r0, r1):
-    """Outline polygon of a curve stroked with a radius going from r0 to r1 (round at the start)."""
-    n = len(pts)
-    left, right = [], []
-    for i, (x, y) in enumerate(pts):
-        a, b = pts[max(0, i - 1)], pts[min(n - 1, i + 1)]
-        dx, dy = b[0] - a[0], b[1] - a[1]
-        ln = math.hypot(dx, dy) or 1.0
-        nx, ny = -dy / ln, dx / ln
-        r = r0 + (r1 - r0) * i / (n - 1)
-        left.append((x + nx * r, y + ny * r))
-        right.append((x - nx * r, y - ny * r))
-    return left + right[::-1]
-
-
 class Pen:
     """ImageDraw on a 4x RGBA canvas, taking design units."""
 
-    def __init__(self, w, h, scale, ox=0.0):
+    def __init__(self, w, h, scale):
         self.k = scale * SS
-        self.ox = ox                                   # design x drawn at the canvas's left edge
         self.img = Image.new('RGBA', (max(1, round(w * self.k)), max(1, round(h * self.k))), (0, 0, 0, 0))
         self.d = ImageDraw.Draw(self.img)
 
     def P(self, pts):
-        return [((x - self.ox) * self.k, y * self.k) for x, y in pts]
+        return [(x * self.k, y * self.k) for x, y in pts]
 
     def line(self, pts, width, fill):
         """A round-jointed polyline (round caps too)."""
@@ -88,16 +63,6 @@ class Pen:
         self.d.line(pp, fill=fill, width=w, joint='curve')
         for x, y in (pp[0], pp[-1]):
             self.d.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill=fill)
-
-    def tube(self, pts, width, colors, outline=3.2):
-        """A shaded metal tube: black outline, then ever thinner and lighter strokes (dark rim to hot highlight),
-        the highlight nudged to the upper left."""
-        self.line(pts, width + outline, INK)
-        n = len(colors)
-        for i, col in enumerate(colors):
-            f = 1 - i / n
-            off = (i / n) * width * 0.18
-            self.line([(x - off, y - off) for x, y in pts], width * f, col)
 
     def poly(self, pts, fill, outline=1.6):
         if outline:                    # a centred stroke around the shape (PIL's polygon outline sits inside it)
@@ -112,30 +77,7 @@ class Pen:
         self.d.ellipse(self._box(cx, cy, rx, ry), fill=fill)
 
     def _box(self, cx, cy, rx, ry):
-        cx -= self.ox
         return ((cx - rx) * self.k, (cy - ry) * self.k, (cx + rx) * self.k, (cy + ry) * self.k)
-
-    def radial(self, cx, cy, rx, ry, stops, outline=1.6):
-        """An ellipse filled with a radial gradient: stops = [(t 0..1 from the centre, rgb)], drawn as rings."""
-        if outline:
-            self.d.ellipse(self._box(cx, cy, rx + outline, ry + outline), fill=INK)
-        steps = 24
-        for i in range(steps):
-            t = 1 - i / steps
-            col = _lerp_stops(stops, t)
-            self.d.ellipse(self._box(cx, cy, rx * t, ry * t), fill=col)
-
-    def gradient_poly(self, pts, top, bottom, y0, y1, outline=1.4):
-        """A polygon with a vertical gradient from `top` (at y0) to `bottom` (at y1)."""
-        if outline:
-            self.poly(pts, INK, outline)
-        mask = Image.new('L', self.img.size, 0)
-        ImageDraw.Draw(mask).polygon(self.P(pts), fill=255)
-        grad = Image.linear_gradient('L').resize((self.img.size[0], max(1, round((y1 - y0) * self.k))))
-        g = Image.new('L', self.img.size, 255)
-        g.paste(grad, (0, round(y0 * self.k)))
-        fill = Image.composite(Image.new('RGBA', self.img.size, bottom), Image.new('RGBA', self.img.size, top), g)
-        self.img.paste(fill, (0, 0), mask)
 
     def done(self, scale_w, scale_h):
         out = self.img.resize((scale_w, scale_h), Image.LANCZOS)
@@ -150,75 +92,6 @@ def _lerp_stops(stops, t):
             f = 0 if t1 == t0 else (t - t0) / (t1 - t0)
             return tuple(round(c0[j] + (c1[j] - c0[j]) * f) for j in range(3)) + (255,)
     return tuple(stops[-1][1]) + (255,)
-
-
-# ---------------------------------------------------------------- the demon
-IRON = [(40, 6, 8), (96, 14, 14), (150, 26, 24), (200, 54, 40), (240, 110, 84), (255, 170, 140)]
-# a squat clip: short legs, so the whole demon is about 4/5 of the first version's height
-CLIP_OUTER = [(58, 120), (58, 54)] + arc(80, 54, 22, 180, 360) + [(102, 54), (102, 118)] + arc(80, 118, 22, 0, 180)
-CLIP_INNER = [(68, 118), (68, 63)] + arc(80, 63, 12, 180, 360) + [(92, 63), (92, 102)]
-CLAMP = [(150, 128, 118), (92, 74, 70), (46, 36, 36)]      # dark iron: lit top to shadowed bottom
-RIVET = (214, 188, 160, 255)
-
-
-def draw_demon(scale=1.0, mood='talk'):
-    """PIL RGBA image of the demon at `scale` (1.0 = DEMON_W x DEMON_H px). mood: 'talk' (grin) or 'warn'
-    (snarl, angrier brows, white-hot eyes). He hangs by a ring from an iron clamp biting over the panel's top
-    edge (EDGE_Y): a charm on the frame, nothing behind him."""
-    W, H = max(1, round(DEMON_W * scale)), max(1, round(DEMON_H * scale))
-    p = Pen(DEMON_W, DEMON_H, scale, ox=DEMON_OX)
-    hot = mood == 'warn'
-
-    # horns: short and curved, blood red at the base fading to bone at the tip, with dark ridges
-    for side in (-1, 1):
-        bx = 80 + side * 15
-        curve = smooth([(bx, 38), (bx + side * 9, 26), (bx + side * 20, 19), (bx + side * 30, 14), (bx + side * 33, 4)])
-        p.gradient_poly(taper(curve, 7, 0.8), (238, 220, 180, 255), (150, 22, 18, 255), 4, 36)
-        for t in (0.3, 0.5, 0.7):
-            i = int(t * (len(curve) - 1))
-            (ax, ay), (cx, cy) = curve[i], curve[i + 1]
-            nx, ny = -(cy - ay), cx - ax
-            ln = math.hypot(nx, ny) or 1
-            r = 7 * (1 - t) + 0.8
-            p.line([(ax - nx / ln * r * 0.8, ay - ny / ln * r * 0.8), (ax + nx / ln * r * 0.8, ay + ny / ln * r * 0.8)],
-                   1.1, (70, 10, 10))
-
-    # the clamp: a jaw folded over the panel edge and a riveted plate on its face, a ring the clip hangs from
-    p.tube(arc(80, 136, 6.5, 0, 360, 24), 3.4, CLAMP)
-    p.gradient_poly([(58, EDGE_Y - 8), (102, EDGE_Y - 8), (107, EDGE_Y), (53, EDGE_Y)],
-                    CLAMP[0] + (255,), CLAMP[1] + (255,), EDGE_Y - 8, EDGE_Y, outline=1.4)
-    p.gradient_poly([(55, EDGE_Y), (105, EDGE_Y), (101, 160), (59, 160)],
-                    CLAMP[1] + (255,), CLAMP[2] + (255,), EDGE_Y, 160, outline=1.4)
-    p.line([(57, EDGE_Y + 1.2), (103, EDGE_Y + 1.2)], 1.0, (178, 52, 34))       # a crimson glint on the edge
-    for rx in (64, 96):
-        p.ellipse(rx, 152, 2.6, 2.6, RIVET, outline=1.0)
-
-    # the paperclip body: dark iron with a hot red sheen
-    p.tube(CLIP_OUTER, 12, IRON)
-    p.tube(CLIP_INNER, 12, IRON)
-
-    # eyes: glowing ovals (yellow core, orange, red rim) with slit pupils and a glint
-    core = (255, 255, 200) if hot else (255, 238, 120)
-    for side in (-1, 1):
-        ex, ey = 80 + side * 13, 72
-        p.radial(ex, ey, 11, 12.5, [(0, core), (0.45, (255, 150, 30)), (0.8, (230, 60, 14)), (1, (150, 10, 6))],
-                 outline=2.2)
-        p.ellipse(ex + side * 1.5, ey + 2, 2.2 if not hot else 1.6, 8, (30, 0, 0, 255), outline=0)
-        p.ellipse(ex - side * 3.5, ey - 5.5, 2.1, 1.9, (255, 255, 240, 255), outline=0)
-    tilt = 9 if hot else 6
-    for side in (-1, 1):
-        bx = 80 + side * 13
-        p.poly([(bx + side * 15, 53 - tilt), (bx - side * 9, 59 + tilt * 0.4), (bx - side * 9, 64 + tilt * 0.4),
-                (bx + side * 15, 59 - tilt)], (24, 4, 6, 255), outline=0.8)
-
-    # grin with fangs (a snarl when warning)
-    mouth = arc(80, 85, 12, 20, 160) if not hot else arc(80, 100, 11, 205, 335)
-    p.line(mouth, 5.5, INK)
-    p.line(mouth, 3.0, (70, 6, 10))
-    fy = 95 if not hot else 91
-    for fx in (73, 87):
-        p.poly([(fx - 3, fy - 1), (fx + 3, fy - 1), (fx, fy + 7)], (250, 244, 226, 255), outline=1.0)
-    return p.done(W, H)
 
 
 def draw_icon(kind, size=24):
@@ -339,16 +212,13 @@ def draw_plate(w, h, k=1.0, socket=None):
     return img
 
 
-GENERATORS = {
-    'demon': lambda h: draw_demon(h / DEMON_H, 'talk'),
-    'demon_warn': lambda h: draw_demon(h / DEMON_H, 'warn'),
-}
+GENERATORS = {}
 ICONS = ('pivot', 'seek', 'risk', 'commit', 'stats', 'speed', 'then', 'rosary', 'weight')
 for _k in ICONS:
     GENERATORS['icon_' + _k] = (lambda kind: lambda h: draw_icon(kind, h))(_k)
 
 
-SHIPPED = ('demon', 'demon_warn', 'icon_rosary', 'icon_speed', 'icon_weight')   # the images the overlay draws (esp.py)
+SHIPPED = ('icon_rosary', 'icon_speed', 'icon_weight')   # the images the overlay draws (esp.py)
 MASTER = 4                                                        # PNG px per design unit: downscaled at runtime
 
 
@@ -357,7 +227,7 @@ def export(out_dir=ART_DIR, names=SHIPPED):
     os.makedirs(out_dir, exist_ok=True)
     paths_out = []
     for name in names:
-        img = GENERATORS[name](DEMON_H * MASTER if name.startswith('demon') else 24 * MASTER)
+        img = GENERATORS[name](24 * MASTER)
         path = os.path.join(out_dir, name + '.png')
         img.save(path, optimize=True)
         paths_out.append((path, img.size))
@@ -365,14 +235,12 @@ def export(out_dir=ART_DIR, names=SHIPPED):
 
 
 def size_of(name, height):
-    """(width, height) in px of the image `name` drawn at `height` (generated art keeps its aspect)."""
-    if name.startswith('demon'):
-        return round(DEMON_W * height / DEMON_H), round(height)
+    """(width, height) in px of the image `name` drawn at `height` px: the icons are square."""
     return round(height), round(height)
 
 
 def load(name, height, art_dir=ART_DIR):
-    """PIL RGBA image `name` at `height` px: assets/demon/<name>.png when that file exists (real art, scaled to the
+    """PIL RGBA image `name` at `height` px: assets/panel/<name>.png when that file exists (real art, scaled to the
     height and hard-edged like the generated art), otherwise generated."""
     path = os.path.join(art_dir, name + '.png')
     if os.path.exists(path):

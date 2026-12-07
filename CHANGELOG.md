@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## Unreleased
+- **The demon is gone.** The panel's mascot, his speech bubble and all his lines are removed, with his art (`assets/demon`, now `assets/panel` with just the panel's icons; `demon_art` is now `panel_art`). The panel itself is unchanged. The shop's "Buy X / Reroll" plaque and the gem handover's "Give N gems" plaque stay at the top of the screen. Without him, the "Take X" voice for gates and rune picks and the treasure pointer are gone: the check marks and gold rings remain.
+
 ## 0.9011
 - **Decision log.** Every gate, permanent rune pick, favor/ban and shop recommendation is now logged as one structured line with its context (run, stage, gold, dice, build, what you own, every option with its value and reason) and, afterwards, what you did. `python tools/run_report.py` turns the log into a short timeline of one run (`--list` for all runs, `--run N`, `--raw`): paste it to question a decision.
 - **Difficulty simplified.** Three levels, and the only thing they change is the Rosaries a run starts with: `easy` 3, `normal` 1, `hard` 0 (the base game). No gem multipliers any more, and starting HP was already untouched, so the mod now writes no gem or HP values at all.

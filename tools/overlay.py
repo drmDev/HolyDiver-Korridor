@@ -5,8 +5,7 @@ Usage from other modules:
 shapes: list of ('path', [x, y, ...], color, width) (a polyline, far cheaper than many lines) | ('rect', x0, y0, x1, y1, color, width) | ('line', x0, y0, x1, y1, color, width)
         | ('text', x, y, str, color, size) | ('circle', x, y, r, color, width)
         | ('plaque', cx, y_top, [(str, color, size, serif), ...]): several centred lines in one framed plaque
-        | ('image', x, y, name, height, anchor): procedural / replaceable art (demon_art.Images)
-        | ('bubble', x0, y0, x1, y1, tail_x, tail_y, [(str, color, size, serif), ...]): the demon's speech bubble
+        | ('image', x, y, name, height, anchor): procedural / replaceable art (panel_art.Images)
         | ('plate', x0, y0, x1, y1, k, (sx0, sy0, sx1, sy1)): the info panel's iron plaque with its speed slot
 """
 import ctypes
@@ -25,8 +24,7 @@ WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE = 0x80000, 
 
 
 # --- house style: hell. Blood-black plates in a crimson rim with a hot ember edge, spiked banner ends with ember
-# chevrons, gold and parchment serif lettering; the demon advisor (demon_art) perches on the info panel and talks
-# in a jagged bubble. The info panel, the hint plaques and the rune pick share it.
+# chevrons, gold and parchment serif lettering. The info panel (panel_art), the hint plaques and the rune pick share it.
 P_PLATE, P_BAND, P_BRONZE, P_HAIR = '#170606', '#2a0a09', '#8e1c12', '#4a130d'
 P_EMBER, P_EMBER_DIM = '#ff5a24', '#b8341a'      # the hot edge of every frame, and its dim echo
 P_GOLD, P_AMBER, P_PARCH, P_LABEL, P_DIM = '#ffc95a', '#ff9a3a', '#f3e4c8', '#d0905e', '#9a8478'
@@ -42,7 +40,7 @@ FONT_FAMILIES = ('Bahnschrift SemiBold Condensed', 'Bahnschrift', 'Segoe UI')
 # its text is baked into texture atlases)
 SERIF_FAMILIES = ('Palatino Linotype', 'Book Antiqua', 'Constantia', 'Georgia')
 # the aggressive display face (assets/fonts, SIL OFL, loaded privately for this process): 'display' for headlines
-# (build name, the demon's punchline, plaque headlines)
+# (build name, plaque headlines)
 FONT_FILES = {'display': ('PirataOne-Regular.ttf', 'Pirata One')}
 PLATE_MIN_SIZE = 14           # smaller text stays plain (it sits on top of other marks)
 _fonts = {}
@@ -57,29 +55,6 @@ def spiked(x0, y0, x1, y1):
     """Banner outline with pointed ends: the plate shape of every plaque."""
     e, m = (y1 - y0) * 0.38, (y0 + y1) / 2
     return [x0 + e, y0, x1 - e, y0, x1, m, x1 - e, y1, x0 + e, y1, x0, m]
-
-
-def jagged(x0, y0, x1, y1, tx, ty, teeth=7):
-    """The speech bubble: a rounded box whose edge zigzags a little (a demon does not speak in smooth bubbles),
-    with a sharp tail to (tx, ty) out of the side nearest to it."""
-    cx, cy, rx, ry = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2
-    pts = []
-    n = teeth * 4
-    tail_a = math.atan2((ty - cy) / ry, (tx - cx) / rx)
-    for i in range(n):
-        a = 2 * math.pi * i / n - math.pi
-        da = (a - tail_a + math.pi) % (2 * math.pi) - math.pi
-        if abs(da) < math.pi / n * 0.75:                 # a slim tail base: a pointer, not a wedge
-            if not any(p == (tx, ty) for p in zip(pts[::2], pts[1::2])):
-                pts += [tx, ty]
-            continue
-        # a squarish superellipse with every other point pushed out: the zigzag edge
-        c, s_ = math.cos(a), math.sin(a)
-        k = 1.0 + (0.07 if i % 2 else -0.02)
-        px = cx + rx * k * math.copysign(abs(c) ** 0.55, c)
-        py = cy + ry * k * math.copysign(abs(s_) ** 0.55, s_)
-        pts += [px, py]
-    return pts
 
 
 def hexagon(x, y, r):
@@ -154,7 +129,7 @@ class Overlay:
         # display falls back to the serif when the bundled font is missing
         self.styles = {'display': loaded.get('display') if loaded.get('display') in fams else self.serif}
         log.info('overlay fonts: sans %s, serif %s, display %s', self.family, self.serif, self.styles['display'])
-        self.images = None                  # demon_art.Images, made on the first 'image' shape
+        self.images = None                  # panel_art.Images, made on the first 'image' shape
 
     def font(self, size, serif=False):
         """serif: False (condensed sans), True (old-style serif), or the style name 'display'."""
@@ -258,35 +233,17 @@ class Overlay:
                 c.create_line(cx + 9, ry, cx + half, ry, fill=P_EMBER_DIM, width=1)
                 c.create_polygon(diamond(cx, ry, 4), fill=P_EMBER, outline='')
 
-    def bubble(self, x0, y0, x1, y1, tx, ty, lines):
-        """The demon's speech bubble: a jagged box with a tail to the demon's mouth, a blood-black fill in a thick
-        black rim with an ember edge; lines centred, [(text, colour, size, serif)]."""
-        c = self.canvas
-        pts = jagged(x0, y0, x1, y1, tx, ty)
-        c.create_polygon([v + 3 for v in pts], fill=INK, outline=INK, width=5)
-        c.create_polygon(pts, fill=P_BAND, outline=INK, width=6)
-        c.create_polygon(pts, fill='', outline=P_EMBER, width=2)
-        lines = [l for l in lines if l[0]]
-        hs = [self.font(size, serif).metrics('linespace') for _, _, size, serif in lines]
-        yy = (y0 + y1) / 2 - sum(hs) / 2
-        cx = (x0 + x1) / 2
-        for (t, col, size, serif), lh in zip(lines, hs):
-            f = self.font(size, serif)
-            c.create_text(cx + 2, yy + lh / 2 + 2, text=t, fill=INK, font=f)
-            c.create_text(cx, yy + lh / 2, text=t, fill=col, font=f)
-            yy += lh
-
     def image(self, x, y, name, height, anchor='nw'):
         if self.images is None:
-            import demon_art
-            self.images = demon_art.Images(self.win)
+            import panel_art
+            self.images = panel_art.Images(self.win)
         self.canvas.create_image(x, y, image=self.images.get(name, height), anchor=anchor)
 
     def plate(self, x0, y0, x1, y1, k, slot=None):
-        """The info panel's iron plaque (demon_art.draw_plate), slot in screen px (the speed slot)."""
+        """The info panel's iron plaque (panel_art.draw_plate), slot in screen px (the speed slot)."""
         if self.images is None:
-            import demon_art
-            self.images = demon_art.Images(self.win)
+            import panel_art
+            self.images = panel_art.Images(self.win)
         rel = (slot[0] - x0, slot[1] - y0, slot[2] - x0, slot[3] - y0) if slot else None
         self.canvas.create_image(x0, y0, image=self.images.plate(x1 - x0, y1 - y0, k, rel), anchor='nw')
 
@@ -353,8 +310,6 @@ class Overlay:
                     if s[3] not in getattr(self, '_bad_art', set()):
                         self.__dict__.setdefault('_bad_art', set()).add(s[3])
                         log.warning('art %s could not be drawn', s[3], exc_info=True)
-            elif kind == 'bubble':                      # ('bubble', x0, y0, x1, y1, tail_x, tail_y, lines)
-                self.bubble(*s[1:])
             elif kind == 'plate':                       # ('plate', x0, y0, x1, y1, k, slot): the panel's plaque
                 try:
                     self.plate(*s[1:])

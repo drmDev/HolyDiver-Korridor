@@ -589,8 +589,8 @@ def selftest():
     step('version', lambda: __import__('version').__version__)
     step('numpy', lambda: __import__('numpy').__version__)
     step('capstone', lambda: __import__('capstone').__version__)
-    step('pillow (demon art)', lambda: '%s, demon %dx%d' % ((__import__('PIL').__version__,)
-         + __import__('demon_art').load('demon', 165).size))
+    step('pillow (panel art)', lambda: '%s, icon %dx%d' % ((__import__('PIL').__version__,)
+         + __import__('panel_art').load('icon_rosary', 24).size))
 
     def data():
         import update_data

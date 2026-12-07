@@ -282,7 +282,7 @@ class Strategy:
         """The gem's place in this build's gems list (0 = best), None when it is not one of them."""
         return self.gems.index(gem) if gem in self.gems else None
 
-    # ---- what the panel and the demon say
+    # ---- what the panel says
 
     def weight_stance(self):
         """'light', 'heavy' or None: whether the build should carry little weight or can carry a lot (the panel's
@@ -534,7 +534,7 @@ def describe(cat, ids, ctx):
       leaning    one archetype ahead but not committed: the core runes that commit it (core_label), then what follows;
       committed  a permanent core rune: what to seek, the main risk, and how deep in it you are (1-3).
     Returns dict(state, name, strength, rows=[(label, text, dim)], seek, stats, weight): rows are short phrases
-    separated by ' · ' (the demon's news and the log); seek (Strategy.seek_runes) and stats (Strategy.stat_items) are
+    separated by ' · ' (the log); seek (Strategy.seek_runes) and stats (Strategy.stat_items) are
     the panel's single words (panel_word); weight is 'light', 'heavy' or None (Strategy.weight_stance). Open leaves
     seek, stats and weight empty: the panel says just 'Open'."""
     b = Build(cat, ids, ctx)
@@ -553,7 +553,7 @@ def describe(cat, ids, ctx):
     general = sorted((r for r in b.cfg['general'] if r in cat.items), key=lambda r: not is_top(b.cfg, r))[:2]
     rows = [('Pivot', ' · '.join(good), False)] if good else []        # builds, not runes: one Holy build
     rows.append(('Until', ' · '.join(cat.name(r) for r in general), False))
-    # the panel says just 'Open' until a build is chosen: no seek words, no stats (the rows are for the demon's line)
+    # the panel says just 'Open' until a build is chosen: no seek words, no stats
     return dict(state='open', name='Open build', strength=0, rows=rows, seek=[], stats=[], weight=None)
 
 
