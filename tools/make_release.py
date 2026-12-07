@@ -2,7 +2,7 @@
   dist/KORRIDOR-Helper-<version>-win64.zip  - the exe build (PyInstaller): nothing to install, for most players
   dist/KORRIDOR-Helper-<version>.zip        - the source build: needs Python, for those who prefer to read the code
 
-Only what a player needs. No recordings, logs, journal, personal settings, developer tools or game data (catalog,
+Only what a player needs. No logs, personal settings or game data (catalog,
 texts and address cache are extracted from the player's own game on first run).
 python tools/make_release.py [--no-exe] [--publish]
 """
@@ -16,18 +16,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 from version import __version__  # noqa: E402
 
-TOOLS = ['build_helper', 'builder', 'runlog', 'esp', 'live', 'memreader', 'unitynative', 'overlay', 'recorder', 'sim',
-         'boss', 'heapscan', 'update_data', 'gamepath', 'selfcheck', 'updater', 'il2cpp_code', 'dump_metadata',
-         'extract_catalog', 'extract_text', 'player_settings', 'unity_assets', 'version', 'paths', 'i18n', 'lang_en']
-DOCS = ['README.md', 'README.ru.md', 'CHANGELOG.md']
-CONFIG = ['config/build_rules.json', 'config/update.json']
-FILES = ['KORRIDOR Helper.bat', 'install.bat', 'requirements.txt'] + DOCS + CONFIG
-EMPTY_DIRS = ['logs', 'runs', 'recordings', 'dump', 'data']
+TOOLS = ['build_helper', 'builder', 'archetypes', 'gamespeed', 'esp', 'live', 'memreader', 'unitynative', 'overlay', 'sim', 'heapscan', 'update_data', 'gamepath', 'selfcheck', 'updater', 'il2cpp_code', 'dump_metadata',
+         'extract_catalog', 'extract_text', 'player_settings', 'unity_assets', 'version', 'paths']
+DOCS = ['README.md', 'CHANGELOG.md']
+CONFIG = ['config/build_rules.json', 'config/archetypes.json', 'config/update.json', 'config/difficulty.ini', 'config/speed.ini']
+FILES = ['kh.bat', 'install.bat', 'requirements.txt'] + DOCS + CONFIG
+EMPTY_DIRS = ['logs', 'dump', 'data']
 EXE_NAME = 'KORRIDOR Helper'
 # imported inside functions or by name: listed so PyInstaller packs them for sure
-HIDDEN = ['esp', 'updater', 'selfcheck', 'update_data', 'dump_metadata', 'extract_catalog', 'player_settings',
-          'extract_text', 'memreader', 'il2cpp_code', 'gamepath', 'heapscan', 'version', 'paths', 'runlog', 'live',
-          'unitynative', 'overlay', 'recorder', 'sim', 'boss', 'unity_assets', 'i18n', 'lang_en', 'numpy', 'PIL.ImageGrab', 'pefile',
+HIDDEN = ['esp', 'gamespeed', 'archetypes', 'updater', 'selfcheck', 'update_data', 'dump_metadata', 'extract_catalog', 'player_settings',
+          'extract_text', 'memreader', 'il2cpp_code', 'gamepath', 'heapscan', 'version', 'paths', 'live',
+          'unitynative', 'overlay', 'sim', 'unity_assets', 'numpy', 'pefile', 'capstone',
           'concurrent.futures.process']
 
 
@@ -57,7 +56,7 @@ def exe_zip():
     index = os.path.join(work, 'selfcheck_index.json')
     os.makedirs(work, exist_ok=True)
     subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'selfcheck.py'), '--index', index], check=True)
-    cmd = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--windowed', '--name', EXE_NAME,
+    cmd = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--console', '--name', EXE_NAME,
            '--paths', os.path.join(ROOT, 'tools'), '--distpath', dist, '--workpath', os.path.join(work, 'tmp'),
            '--specpath', work, '--add-data', index + os.pathsep + '.', '--collect-all', 'capstone',
            '--exclude-module', 'matplotlib', '--exclude-module', 'pytest']
@@ -122,11 +121,11 @@ def publish(zips):
     import json
     repo = json.load(open(os.path.join(ROOT, 'config', 'update.json'), encoding='utf-8')).get('repo')
     if not repo:
-        print('config/update.json: укажите "repo": "owner/name"')
+        print('config/update.json: set "repo": "owner/name"')
         sys.exit(1)
     notes = notes_for(__version__)
     if not notes:
-        print('CHANGELOG.md: нет раздела "## %s"' % __version__)
+        print('CHANGELOG.md: no section "## %s"' % __version__)
         sys.exit(1)
     gh = shutil.which('gh') or r'C:\Program Files\GitHub CLI\gh.exe'
     cmd = [gh, 'release', 'create', 'v' + __version__] + list(zips) + [

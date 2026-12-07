@@ -1,22 +1,22 @@
 {
-  "_comment": "Настройки помощника сборки. Всё можно менять. Веса подобраны вручную (эвристика), а не взяты из кода игры.",
+  "_comment": "Build helper settings. Everything can be changed. The weights are hand-tuned (heuristics), not taken from the game code.",
 
-  "_base": "базовые статы берутся из data/player_settings.json (извлечены из игры), формулы — из кода игры, см. FORMULAS.md",
+  "_base": "base stats come from data/player_settings.json (extracted from the game), formulas from the game code, see FORMULAS.md",
 
   "enemyMix": {"Imp": 0.75, "Grunt": 0.2, "Troll": 0.05},
-  "_enemyMix": "примерная доля врагов в коридоре; их ОЗ на текущем этаже берутся из данных игры. Позже заменится реальными врагами из памяти",
+  "_enemyMix": "rough share of each enemy type in the corridor; their HP on the current floor comes from the game data",
   "approachTime": 4.0,
-  "_approachTime": "сколько секунд враг идёт до вас под огнём: чем дольше вы его убиваете, тем больше ОЗ у него остаётся при столкновении",
+  "_approachTime": "seconds an enemy walks toward you under fire: the longer it takes to kill, the more HP it has left on contact",
   "bloodlustKillsInRange": 0.8,
-  "_bloodlustKillsInRange": "сколько врагов в секунду умирает в радиусе 3.2 от вас (для аптайма кровожадности); уточняется по записям",
+  "_bloodlustKillsInRange": "enemies per second dying within 3.2 of you (for bloodlust uptime)",
   "gemFutureWeight": 0.6,
-  "_gemFutureWeight": "камни остаются до конца забега: доля оценки по следующему этажу",
+  "_gemFutureWeight": "gems last the whole run: share of the rating taken from the next floor",
   "hpBufferShare": 0.5,
-  "_hpBufferShare": "какую долю макс. ОЗ можно тратить на убийства телом (остальное запас)",
+  "_hpBufferShare": "share of max HP that may be spent on body kills (the rest is a buffer)",
   "minContactLoss": 0.01,
-  "_minContactLoss": "минимальная потеря за столкновение (доля ОЗ врага), чтобы броня выше ОЗ врага не давала бесконечность",
+  "_minContactLoss": "minimum loss per contact (share of the enemy HP), so armor above enemy HP does not give infinity",
   "fullHPUptime": 0.5,
-  "_fullHPUptime": "доля времени на полном здоровье, для бонусов 'при полном ОЗ' (предположение)",
+  "_fullHPUptime": "share of time at full health, for 'at full HP' bonuses (an assumption)",
 
   "weights": {
     "offense": 1.0,
@@ -24,12 +24,12 @@
     "mobility": 0.25,
     "special": 0.5,
     "family": 0.01,
-    "_family": "бонус за каждый уже взятый предмет той же ветки (holy, кровь, золото, камни...); броня и реген не нужны: они посчитаны по формулам, максимум 4 предмета"
+    "_family": "bonus per item already taken from the same family (holy, blood, gold, gems...); not for armor and regen, the formulas cover them; at most 4 items"
   },
 
   "pierceValue": 0.35,
   "markGoldValue": 60,
-  "_markGoldValue": "сколько золота считать за 1 метку при сравнении цен (предположение)",
+  "_markGoldValue": "gold counted per mark when comparing prices (an assumption)",
 
   "families": {
     "holy":   ["holy", "divineShield", "widerHolyBash"],
@@ -40,11 +40,11 @@
   },
 
   "familyNames": {
-    "holy": "священная ветка", "blood": "ветка крови", "armor": "броня", "regen": "регенерация",
-    "gold": "золото и метки", "gems": "камни ворот", "reroll": "перебросы"
+    "holy": "holy family", "blood": "blood family", "armor": "armor", "regen": "regen",
+    "gold": "gold and marks", "gems": "gate gems", "reroll": "rerolls"
   },
 
-  "_special": "оценка особых эффектов, которые не сводятся к урону/выживаемости (очки за 1 единицу бонуса, умножаются на amount)",
+  "_special": "value of special effects that do not reduce to damage/survival (points per bonus unit, multiplied by amount)",
   "special": {
     "lightning": 8, "aura": 8, "fire": 1.5, "plague": 2.5, "echoDamage": 0.12, "shadowDamageMultiplier": 0.2,
     "portals": 7, "portalsExtraBullets": 3, "holyLaser": 7, "holyHammer": 0.01, "holyHammerSize": 2,
@@ -67,17 +67,19 @@
     "priestsGive2Gems_Damage": 2.5, "priestsGive2Gems_Reload": 2.5, "priestsGive2Gems_Regen": 2,
     "priestsGive2Gems_Armor": 2, "priestsGive2Gems_Holy": 2,
     "fireRateGemBuff": 0.4, "damageGemBuff": 0.4, "regenGemBuff": 0.3, "armorGemBuff": 0.3, "holyGemBuff": 0.3,
-    "_GemBuff": "GemBuff умножается на число таких камней в сборке (gem_reload, gem_damage, ...)",
+    "_scaleBy": "a bonus worth more with each copy of another: value x (1 + amount of that one); holy cooldown fires every Holy Bash",
+    "_GemBuff": "GemBuff is multiplied by the number of such gems in the build (gem_reload, gem_damage, ...)",
     "gunSpread": -0.02, "bulletNoise": -0.5, "sideCannonsSpread": -0.02
   },
 
+  "scaleBy": {"holyCooldown": "holyBashAmount"},
   "gemBuffTarget": {
     "fireRateGemBuff": "gem_reload", "damageGemBuff": "gem_damage", "regenGemBuff": "gem_regen",
     "armorGemBuff": "gem_armor", "holyGemBuff": "gem_holy"
   },
 
   "needs": {
-    "_comment": "бонус -> какая часть сборки нужна, чтобы он работал (подсказка о синергии)",
+    "_comment": "bonus -> which part of the build it needs to work (synergy hint)",
     "baseDamagePerArmor": "armor", "weightDamage": "weight", "weightDoesntAffectMovement": "weight",
     "armorMultiplier": "armor", "holySideCannonsPairBonus": "sideCannonsPairAmount", "bloodlustSideCannonsPairBonus": "sideCannonsPairAmount",
     "silverBulletPierce": "silverBullet", "megaSilverBullet": "silverBullet",

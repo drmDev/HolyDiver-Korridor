@@ -12,7 +12,6 @@ Hazards (fire on the floor, telegraphed arrows / instant attacks) cost HP while 
 import math
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
-from i18n import T as _T  # noqa: E402
 
 LANE_X = [-2.92, -1.75, -0.58, 0.58, 1.75, 2.92]
 POSITIONS = sorted(LANE_X + [(a + b) / 2 for a, b in zip(LANE_X, LANE_X[1:])])   # 11 spots
@@ -537,119 +536,6 @@ def choose_spot(enemies, hazards, st, P, hp_now, px, pz, gold_weight=0.02):
         if r['score'] > best['score']:
             best = r
     return best, res
-
-
-def explain(best, here):
-    """Short reason why `best` beats the current spot `here`."""
-    why = []
-    if here['lethal'] and not best['lethal']:
-        why.append(_T('здесь смерть'))
-    dl = here.get('net', here['loss']) - best.get('net', best['loss'])
-    if dl > 20:
-        why.append(_T('на %d ОЗ меньше урона') % dl)
-    dv = best['value'] - here['value']
-    if dv > 0.9:
-        why.append(_T('+%.0f к добыче') % dv)
-    dg = best['gold'] - here['gold']
-    if dg >= 3:
-        why.append(_T('+%d золота') % dg)
-    if any(e[0] == 'blast' for e in best['events']) and not any(e[0] == 'blast' for e in here['events']):
-        why.append(_T('взрыв тролля заденет врагов'))
-    gb = sum(1 for e in best['events'] if e[0] == 'gem')
-    gh = sum(1 for e in here['events'] if e[0] == 'gem')
-    if gb > gh:
-        why.append(_T('убить жреца (камень)'))
-    if best.get('urgent_kills', 0) > here.get('urgent_kills', 0):
-        why.append(_T('быстрее убить опасного'))
-    if best.get('heal', 0) - here.get('heal', 0) >= 30:
-        why.append(_T('лечит +%d ОЗ') % (best['heal'] - here.get('heal', 0)))
-    if any(e[0] == 'fire' for e in here['events']) and not any(e[0] == 'fire' for e in best['events']):
-        why.append(_T('уйти из огня'))
-    if best.get('chain'):
-        names = {'GoldenImp': _T('золотой имп'), 'MarkImp': _T('имп метки')}
-        ch = [names.get(n, _T('жрец') if n.startswith('Priest') else n) for n in best['chain']]
-        why.insert(0, (_T('забрать подряд: %s') % ' → '.join(ch)) if len(ch) > 1 else _T('забрать %s и назад') % ch[0])
-    elif best.get('back'):
-        why.insert(0, _T('сбоку телом %d и назад стрелять') % best.get('bodies', 0))
-    return ', '.join(why) or _T('чуть выгоднее')
-
-
-def tank_budget(hp_now, st, plan, hazards, horizon=8.0):
-    """HP you can afford to spend on body kills, as a function of WHEN the contact happens.
-
-    budget(t) = min(max HP, current HP + regen * t) - losses predicted for the chosen spot - reserve,
-    reserve = 30% of max HP + the biggest single hit coming soon (boss / telegraphed strike / worst contact).
-    Returns (budget_fn, budget_now, explanation).
-    """
-    max_hp = max(st['hp'], hp_now, 1.0)           # the game's own HP wins if my formula is lower
-    regen = max(st['regen'], 0.0)
-    spikes = [h['damage'] for h in hazards if h['kind'] == 'strike' and h.get('at', 99) < 4.0]
-    contacts = [ev[1] for ev in plan['events'] if ev[0] == 'body']
-    spike = max(spikes + [max(contacts) if contacts else 0.0])
-    reserve = 0.30 * max_hp + spike
-
-    def budget(t):
-        return min(max_hp, hp_now + regen * max(t, 0.0)) - plan.get('net', plan['loss']) - reserve
-
-    why = _T('ОЗ %d/%d, реген %d/с, ждёт урона %d, запас %d') % (hp_now, max_hp, regen, plan.get('net', plan['loss']), reserve)
-    return budget, budget(0.0), why
-
-
-def tank_options(enemies, st, P, plan, budget, px, pz, lanes_away=1, v_default=6.0):
-    """Enemies that will walk past within one lane: cost of stepping in to take them with the body
-    (HP left - armor) and whether the budget at their arrival time allows it."""
-    out = []
-    armor = st['armor']
-    used = 0.0
-    seen = set(plan['verdict'])
-    cands = []
-    for e in enemies:
-        if e.get('boss') or e['ptr'] in seen or e['pos'][2] <= pz:
-            continue
-        if abs(e['pos'][0] - px) > 1.25 * lanes_away + 0.3:
-            continue
-        v = -e['vz'] if e['vz'] is not None and e['vz'] < -0.2 else v_default
-        t_hit = (e['pos'][2] - pz) / v
-        cands.append((e, max(0.0, e['hp'] - armor), t_hit))
-    cands.sort(key=lambda c: c[2])                       # in the order they arrive
-    for e, cost, t_hit in cands:
-        ok = used + cost <= budget(t_hit)
-        if ok:
-            used += cost
-        out.append(dict(ptr=e['ptr'], cost=cost, ok=ok, t=t_hit))
-    return out
-
-
-def body_group(best, res, budget_fn, hp_now, px, window=3.0, gold_weight=0.02, enemies_by_ptr=None):
-    """Compare taking enemies with the body on each side (simulated spots next to the advised one).
-
-    For every candidate spot: the enemies it takes with the body within `window` seconds, their total value
-    (kills, gold, marks, gems) and total HP cost. A side is allowed only if its cost fits the budget at the time
-    of the last contact. Returns the best group (or None):
-    dict(x, ptrs, n, cost, value, t_last)
-    """
-    groups = []
-    for r in res:
-        if r['lethal'] or abs(r['x'] - best['x']) < 0.3 or abs(r['x'] - px) > 1.9:
-            continue
-        bodies = [(p, v[1], v[2]) for p, v in r['verdict'].items()
-                  if v[0] == 'body' and len(v) > 2 and v[2] <= window]
-        if not bodies:
-            continue
-        cost = sum(b[1] for b in bodies)
-        t_last = max(b[2] for b in bodies)
-        if cost > budget_fn(t_last):
-            continue
-        value = 0.0
-        for p, c, tt in bodies:
-            e = (enemies_by_ptr or {}).get(p, {})
-            value += e.get('value', 0.5) + gold_weight * e.get('money', 0.0)
-        net = value - 12.0 * cost / max(hp_now, 1)
-        if net <= 0:
-            continue
-        groups.append(dict(x=r['x'], ptrs=[b[0] for b in bodies], n=len(bodies), cost=cost, value=value,
-                           t_last=t_last, net=net))
-    return max(groups, key=lambda g: g['net']) if groups else None
 
 
 HOLD_MIN = 2.0          # seconds an advised spot is kept at least

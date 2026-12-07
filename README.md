@@ -1,20 +1,18 @@
 # KORRIDOR Helper
 
-**English** | [Русский](README.ru.md)
-
 
 THIS IN EARLY VERSION of this helper, Im kinda bored with this game atm, and  enhancing this software require a lot of self runs to test and fix thing, and i dont know will I work more on this, maybe if someone will be using it and will say directly wha they want \ what to fix.
 
 Anyway, main function that I want - markers on key enemies is working great, other else is just testing for curiosity
 
 
-A companion for KORRIDOR: a build and shop window plus an overlay on top of the game.
-It marks key enemies, finds catacomb secrets, rates gate and shop choices, suggests where to stand and shows where a boss is about to strike.
-It also keeps a journal of your runs.
+A mod for KORRIDOR: an overlay on top of the game, plus a difficulty setting.
+It marks key enemies, finds catacomb secrets, rates gate and shop choices, and suggests where to stand. It gives no boss advice.
 
-**The helper only reads** the game's memory and files. It never changes anything in the game or in your save.
+There is no helper window: everything happens in the in-game overlay, and what the mod is doing is written to the
+console window it runs in and to `logs\debug.txt`.
 
-The interface is in English by default; Russian is one click away in the Settings tab.
+**This mod writes to the game's memory.** Its advice and overlay only read, but the difficulty, the game speed and the F4 key change the running game (Rosaries, starting HP, gem amounts, Unity's time scale). It never touches your save file.
 
 ## How much to trust it
 
@@ -24,8 +22,8 @@ The interface is in English by default; Russian is one click away in the Setting
 | **Secret search** in the catacombs (hidden spots, treasures, levers, doors) | Works 100% |
 | **Gate choice** | Works 100% |
 | **Lane choice** ("where to stand", the green frame) | A good hint, but not always the optimal one. Use your own judgement |
-| **Rune choice** (permanent rune, rune bans) | Situational: the rating cannot see everything that matters in a run. **Off by default**; turn it on in the Settings tab only if you want a hint |
-| Everything else (boss attacks, shop, catacomb route) | Estimates based on a model of the game: useful, but can be wrong |
+| **Rune choice** (rune gates, permanent rune, rune bans) | Based on build archetypes players reported winning with (see Rune advice below), not verified by the helper. The permanent pick (`runepick`) and favor/ban advice (`runes`) are on; turn either off in `config\overlay.json`) |
+| Everything else (shop) | Estimates based on a model of the game: useful, but can be wrong |
 
 ## Requirements
 
@@ -39,81 +37,135 @@ Nothing else: the exe build carries everything it needs.
 1. Download `KORRIDOR_Helper-<version>-win64.zip` from [Releases](https://github.com/drmDev/Huddidor/releases).
 2. Unpack it into any folder (not inside the game folder).
 
-**Antivirus.** The exe is not code-signed and it reads another program's memory (the game's), which some antiviruses
-dislike. If yours blocks it, add the helper's folder to its exceptions, or use the source build below.
+**Antivirus.** The exe is not code-signed and it reads and writes another program's memory (the game's), which some
+antiviruses dislike. If yours blocks it, add the helper's folder to its exceptions, or use the source build below.
 
 **Source build** (for those who prefer to read the code): download `KORRIDOR-Helper-<version>.zip` (without `-win64`),
 install Python 3.11+ from [python.org](https://www.python.org/downloads/) with "Add python.exe to PATH" ticked, run
-`install.bat` once, then start `KORRIDOR Helper.bat` instead of the exe.
+`install.bat` once, then start `kh.bat` (or `python tools\build_helper.py`) instead of the exe.
 
 ## Run
 
 1. Start the game in **windowed** or **borderless window** mode. Windows does not show other windows on top of an
    exclusive fullscreen game.
-2. Run `KORRIDOR Helper.exe`.
-3. On the first start the helper finds the game and extracts the data it needs (item catalog, texts) from the game
-   files. A small window says so; it takes up to a minute and happens again after each game update.
+2. Run `KORRIDOR Helper.exe` (or `kh.bat`). A console window opens and shows what the mod is doing.
+3. On the first start it finds the game and extracts the data it needs (item catalog, texts) from the game files. The
+   console says so; it takes up to a minute and happens again after each game update.
+4. To stop, press **End** while the game is in focus, or **Ctrl+C** in the console, or close the console. The
+   difficulty's changes are undone on the way out.
 
 If the game runs as administrator, run the helper as administrator too.
 
 ## Updates
 
-* **The helper**: on start it checks GitHub for a newer version. If there is one, a line at the top says "Version X is available". Click it: the helper shows what is new, downloads and verifies the update, and restarts. Your settings, journal and recordings are kept. You can turn the check off in the Settings tab. The helper only contacts GitHub and sends nothing about you.
-* **The game**: after a KORRIDOR update the helper re-extracts its data and checks itself. If the game gained something the helper cannot rate yet (new bonuses, new boss attacks), a warning appears at the top with details in `logs\selfcheck.txt`.
+* **The helper**: on start it checks GitHub for a newer version and writes "version X is available" to the console
+  and the log. Download it from Releases and unpack it over the old folder; your settings
+  are kept. Turn the check off with `"update": false` in `config\overlay.json`. It only contacts GitHub and sends
+  nothing about you.
+* **The game**: after a KORRIDOR update the helper re-extracts its data and checks itself. If the game gained something the helper cannot rate yet (new bonuses), the console shows a warning with details in `logs\selfcheck.txt`.
 
 ## Keys in game
 
 | Key | Action |
 |---|---|
+| End | Quit the mod (only while the game is in focus); stock values are restored first |
+| F5 | Reload the mod from its files (after editing code or settings); stock values are restored, then reapplied |
 | F7 | Hide or show the overlay |
-| F8 | Put a bookmark into the recording ("something is wrong here") so the moment is easy to find later |
+| F4 | +3 Rosaries on top of the difficulty's |
+| `+` (or `=`, numpad `+`) | Game faster by one step (0.25x by default) |
+| `-` (or numpad `-`) | Game slower by one step |
 
-## The helper window
+## Difficulty
 
-* **Top**: build summary (damage, shots per second, HP, regen, armor, weight) and what the build needs most right now.
-* **Choice**: gates and runes with a rating and how your stats would change. The best option is marked ★.
-* **Shop**: the city's items sorted by value per 1000 gold. Holy and blood bonuses are rated zero when your build has no holy or blood effect.
-* **Build** and **Synergies**: what you have and what works with what.
-* **Journal**: all runs. "What works" shows which runes and trinkets got past bosses more often.
-* **Settings**: the interface language (English / Русский) and every overlay feature on or off (see below). Your choice is remembered.
+The helper changes the game to match the difficulty in `config\difficulty.ini` (default **easy**; restart the helper
+after changing it):
+
+| Setting | Name | Rosaries per run | Starting HP | Gems |
+|---|---|---|---|---|
+| `easy` | I'm Too Holy to Die | 3 | +2000 | Regen, Armor and Holy Cooldown gems +50% |
+| `normal` | Hey, Not Too Penitent | 3 | +2000 | unchanged |
+| `hard` | Smite Me Plenty | 1 | unchanged | unchanged |
+| `impossible` | Ultra-Martyrdom | 0 | unchanged | unchanged (the base game) |
+
+The stock values are written back when the helper stops (End in the game, Ctrl+C or closing its console). If it is killed instead
+(Task Manager, a crash), they stay until the game restarts.
+
+## Game speed
+
+Press `+` / `-` while the game is in focus to speed the game up or slow it down. The info panel (top left) always
+shows the current speed in its status line ("×1.5 speed"; cyan when it is not normal).
+
+* The speed applies while you play a level. Pause, choices and menus run at the game's own speed.
+* **Boss auto-slow**: when a boss fight starts the speed drops to 1x (the panel says "boss: slowed, x2.00 after").
+  `+` / `-` still work during the fight, and your speed comes back when the fight is over.
+* Normal speed (1x) is written back when the helper stops, like the difficulty values.
+* Settings in `config\speed.ini`: starting speed (`default`, 1x), step, minimum / maximum, auto-slow on or off
+  and its speed. After editing, press F5 in the game.
+
+## Rune advice
+
+Runes are recommended for the build they lead to, not for the biggest stat gain. The archetypes come from reported winning runs (`config\archetypes.json`):
+
+| Build | Pivot runes | What it wants next |
+|---|---|---|
+| Holy Bash stacking | Holy Bash | more Holy Bash, armor, Holy CDR |
+| Plague propagation | Plague | Pierce, Lightning, Spread |
+| Portal + Shadow | Portal, Shadow | Shadow, Pierce, Plague |
+| Holy cooldown engine | Holy Collapse | Holy CDR, Echo, boss damage |
+| Elemental spread | Aura, Lightning | Lightning, Spread |
+| Heavy weapons | Destroyer | weight artifacts, fire rate |
+| Laser DoT | Holy Laser | Plague, Spread, Echo |
+
+* With no build yet, a pivot rune or a flexible pick (Focus, Pierce, Silver Bullet, one Holy Collapse) is recommended. Once a build is set (a permanent core rune), more of it is, and unrelated runes count against it.
+* Timing and prerequisites count: no Portal on the first floor, Shadow only with Portal, Destroyer only with a weight artifact (Bust of Saint Antonio / Liver of Saint Claire), Holy Laser with Plague or Spread, Aura weaker later. A build heavy on wave clear is pushed toward boss damage, and the other way round.
+* Gate runes are lost after the boss, so the build is read from your permanent runes, gems and trinkets.
+* **Hystery and Passion** (more damage, but -30% max HP) count against any build unless your survivability stays excellent with them; a rune gate offering one is more likely to say reroll (`risky` in `config\archetypes.json`).
+* **Rerolling a rune gate:** while you have reroll dice, the helper compares the better rune on the gate with what a fresh gate would offer (a reroll draws 2 new runes from the same pool). When a reroll is clearly better, a yellow line at the top says so, with the reason and the runes to hope for. The fewer dice you have, the bigger the gain it asks for (`reroll` in `config\archetypes.json`). The check mark stays on the better rune in case you keep your dice.
+* The info panel follows the build through the run: **No build yet** (PIVOT: the pivot runes that make sense now, UNTIL: the flexible picks), **Leaning toward** an archetype (COMMIT: its core rune, THEN: what follows), and **Your build** with its name in gold, depth pips, SEEK and RISK. The check mark on a rune gate and the permanent pick say which build the rune serves. No score is shown.
+* Ranking: 70% build fit, 30% stats (`blend` in `config\archetypes.json`; press F5 after editing). Every decision is in `logs\debug.txt` (lines starting `runes:`). Revenge stacking and endgame elemental scaling are left out until they are proven; Onde belongs to no build.
 
 ## The in-game overlay
 
-Each part can be switched off in the Settings tab:
+Each part is switched in `config\overlay.json` (create it if missing; restart the helper after editing), for example
+`{"targets": true, "runes": false}`. `"overlay": false` turns the whole overlay off.
 
-| Setting | What it shows |
-|---|---|
-| Where to stand | green frame on the floor; "MOVE" when your current lane is deadly |
-| Key targets | frames on priests (with the gem they drop), golden imps and mark imps |
-| Rays to targets | a line from the hero to each key target, with its lane and distance |
-| Lanes | the six lanes on the floor, your lane highlighted, a ring under the hero |
-| Hazards | fire on the floor, arrows, troll blast radius |
-| Gate advice | which gate to take |
-| Epiphany | how long the statue's fire-rate boost still lasts |
-| Detailed mode | everything at once: who you can take with your body, the cost of every lane |
-| Boss attacks | where and when the boss strikes, who comes out of the boss, closing walls |
-| Shop | ratings on the counter, what is under the cups, which gem to give away |
-| Rune choice and bans | permanent rune for the next floor, which rune to ban (off by default) |
-| Catacomb route | where the doors lead, which keys you need, spend here or save for the next shop |
-| Secrets and treasures | hidden spots in the current room and the run's treasures |
-| Record levels | frames and screenshots in `recordings\` for analysing mistakes |
-| Run journal | `runs\journal.json` |
+| Key | Default | What it shows |
+|---|---|---|
+| `panel` | on | Info panel top left, under the gold, styled after the game's own frames. Header: the build state (No build yet / Leaning toward / Your build, with depth pips). Rows: the runes to seek or pivot into, what the stats need, the build's risk. Small status line: Rosaries (red at none, with "F4 +3") and game speed. The keys, small and dim. Shown in the corridor and in the shop |
+| `advice` | on | Where to stand: green frame on the floor; "MOVE" when your current lane is deadly |
+| `danger` | on | Red marks over enemies that can kill you in one hit |
+| `markimp` | on | Green marks over mark imps (worth killing, they heal) |
+| `hitbox` | on | Ring under the hero; its colour and arc show HP |
+| `targets` | on | Markers on priests (with the gem they drop) and golden imps |
+| `hazards` | on | Fire on the floor, arrows, troll blast radius |
+| `gates` | on | Which gate to take |
+| `shop` | on | The best buy (★, build items first; an item that is not a build item needs enough value for its price, so a weak 3200g trinket is never starred), what is under the cups, and "Gems Suggested: 5 <gem>" (the gem worth least to your build; your build's own gems are given last) until the merchant has its gems. With reroll dice: "↻ Reroll the shop" (or "Buy ★ first, then reroll") when a fresh shop is clearly better, when nothing here is worth buying and your gold pays for two or more items, or when your dice give a good chance of an item your build needs, with the items it is looking for and the chance (`shop` in `config\archetypes.json`) |
+| `runepick` | on | After a boss, which permanent rune to take: a check mark on it and a line at the top with the reason |
+| `runes` | on | Rune ban wall and vendor pages: every page says Favor (green), Ban (red) or Leave (grey), with a summary line; shop runes too |
+| `secrets` | on | Hidden spots in the current room and the run's treasures |
+| `update` | on | Check GitHub for a new version on start |
 
 The overlay hides while the game is paused.
 
 ## Files
 
-* `config\overlay.json`: your settings.
+* `config\overlay.json`: which overlay parts are on (see above).
+* `config\difficulty.ini`: the difficulty (see above).
+* `config\speed.ini`: game speed settings (see above).
 * `config\build_rules.json`: the weights used to rate builds; you can tune them.
+* `config\archetypes.json`: the build archetypes behind rune advice (see Rune advice).
 * `config\game_path.txt` (create it if needed): the game folder, the one with `GameAssembly.dll`. Only needed if the helper does not find the game by itself.
-* `runs\journal.json`: the run journal.
-* `recordings\`: level recordings. Safe to delete.
-* `logs\`: what the helper read from the game, and errors. Send this folder if something does not work.
+* `logs\debug.txt`: the log, the same lines the console shows (start-up, settings, game attach, run events, items
+  gained, difficulty changes, errors with tracebacks).
+* `logs\shop_debug.txt`, `logs\overlay_errors.txt`,
+  `logs\helper_crash.txt` (hard crashes): more detail for specific problems. Send the `logs` folder if something does
+  not work.
 
 ## Troubleshooting
 
-* **The window opens but says "no run in progress" while you are in a level**: the game was updated. Close the helper and start it again, it will rebuild its data. Details in `logs\helper_crash.txt`.
-* **No overlay**: the game must be windowed and in focus. Check the "in-game overlay (F7)" box and `logs\overlay_errors.txt`.
+* **Nothing seems to happen**: look at the console window or `logs\debug.txt`. It says whether the game was found,
+  what was loaded and what went wrong.
+* **No overlay**: the game must be windowed and in focus; F7 toggles it. Check `logs\debug.txt` for "overlay" lines.
 * **The game was not found**: put the path to its folder into `config\game_path.txt`.
 * **Something else**: run `KORRIDOR Helper.exe --selftest`. It checks the helper's parts and writes the result to
   `logs\selftest.txt`; send that file together with the `logs` folder.

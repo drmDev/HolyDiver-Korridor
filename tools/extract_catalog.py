@@ -52,75 +52,11 @@ def read_item(r, end):
     return it
 
 
-def catacombs_graph(files, scripts):
-    """Catacomb rooms and doors (scene level3): {'rooms': {name: kind}, 'doors': [{from, to, key}], 'starts': [...]}.
-    A door belongs to the room whose GameObject is among its transform parents; key = CatacombsUniqueObjectName
-    needed when the door is locked (1 Rome->Lyon, 2 Clermont->Paris, 3 Lisbon, 4 Avignon, 5 Malta, 6 Constantinople).
-    starts = CatacombsManager.startingInteractionManagers: the room you enter after floor 1, 2, 3..."""
-    f = next((x for n, x in files.items() if n == 'level3'), None)
-    if f is None:
-        return None
-    objs = {o['pid']: o for o in f.objects}
-
-    def go_info(pid):
-        o = objs.get(pid)
-        if not o or o['cid'] != 1:
-            return None, None
-        r = f.reader(o)
-        comps = [r.pptr()[1] for _ in range(r.u('i'))]
-        r.u('I')
-        name = r.string()
-        return name, next((c for c in comps if objs.get(c, {}).get('cid') in (4, 224)), None)
-
-    def parent_go(tr):
-        r = f.reader(objs[tr])
-        _, go = r.pptr()
-        r.p += 40                                  # rotation, position, scale
-        for _ in range(r.u('i')):
-            r.pptr()
-        fa = r.pptr()[1]
-        if not fa or fa not in objs:
-            return None, None
-        r2 = f.reader(objs[fa])
-        return fa, r2.pptr()[1]
-
-    mbs = {}
-    for _, o, cls, _, r in U.monobehaviours({'level3': f}, scripts):
-        r0 = f.reader(o)
-        mbs[o['pid']] = (cls, r0.pptr()[1], r, o)
-    room_by_go, room_by_pid, rooms = {}, {}, {}
-    for pid, (cls, gpid, r, o) in mbs.items():
-        if cls.startswith('CatacombsInteractionManager'):
-            name, _ = go_info(gpid)
-            room_by_go[gpid] = room_by_pid[pid] = name
-            rooms[name] = {'CatacombsInteractionManager_Shop': 'shop', 'CatacombsInteractionManager_LevelDoor': 'exit',
-                           'CatacombsInteractionManager_BanWall': 'banwall'}.get(cls, 'room')
-    doors, starts = [], []
-    for pid, (cls, gpid, r, o) in mbs.items():
-        if cls == 'CatacombsDoor':
-            _, tr = go_info(gpid)
-            home = None
-            for _ in range(40):
-                if not tr:
-                    break
-                tr, go = parent_go(tr)
-                if go in room_by_go:
-                    home = room_by_go[go]
-                    break
-            dest = room_by_pid.get(r.pptr()[1])
-            locked, key = struct.unpack_from('<ii', r.b, r.p)
-            if home and dest:
-                doors.append({'from': home, 'to': dest, 'key': key if locked & 1 else 0})
-        elif cls == 'CatacombsManager':
-            starts = [room_by_pid.get(r.pptr()[1]) for _ in range(r.u('i'))]
-    return {'rooms': rooms, 'doors': doors, 'starts': starts}
-
-
 def main(data_dir, types_json, out_path):
     E = enums(types_json)
     files = U.load_dir(data_dir)
     scripts = U.script_names(files)
-    items, by_pid, shops, pools, bosses, opponents, enemies = [], {}, [], [], [], {}, {}
+    items, by_pid, shops, pools, enemies = [], {}, [], [], {}
     mbs = list(U.monobehaviours(files, scripts))
     for f, o, cls, name, r in mbs:
         end = o['start'] + o['size']
@@ -135,7 +71,6 @@ def main(data_dir, types_json, out_path):
             by_pid[(f.name, o['pid'])] = it['id']
         elif cls == 'OpponentConfig':
             oname = r.string()
-            opponents[(f.name, o['pid'])] = oname
             r.pptr()
             r.u('i')                                    # poolingAmount
             n = r.u('i')
@@ -152,41 +87,10 @@ def main(data_dir, types_json, out_path):
         elif cls == 'ItemPool':
             pools.append(dict(asset=name, items=[by_pid.get((U.resolve_file(f, fid), pid)) for fid, pid in
                                                  (r.pptr() for _ in range(r.u('i')))]))
-        elif cls == 'BossPatternConfig':
-            bp = dict(asset=name)
-            for key in ('patterns', 'patterns_phase2', 'patterns_phase3'):
-                lst = []
-                for _ in range(r.u('i')):
-                    p = {}
-                    p['spawnsObject'] = bool(r.u('B')); r.align()
-                    r.pptr()
-                    p['playsFX'] = bool(r.u('B')); r.align()
-                    p['fxName'] = r.string()
-                    p['spawnFXName'] = r.string()
-                    ab = r.u('i')
-                    p['bossAbility'] = E['BossAbility'].get(ab, ab)
-                    fid, pid = r.pptr()
-                    p['opponent'] = opponents.get((U.resolve_file(f, fid), pid))
-                    p['slots'] = [r.u('i') for _ in range(r.u('i'))]
-                    p['delayBetweenSlots'] = round(r.u('f'), 3)
-                    p['launchAmount'] = r.u('i')
-                    p['delayBetweenLaunchOnSameSlot'] = round(r.u('f'), 3)
-                    p['zOffset'] = round(r.u('f'), 3)
-                    p['delayBeforeNextWave'] = round(r.u('f'), 3)
-                    p['animate'] = bool(r.u('B')); r.align()
-                    lst.append(p)
-                bp[key] = lst
-            bp['leftover'] = end - r.p
-            bosses.append(bp)
-    try:
-        cata = catacombs_graph(files, scripts)
-    except Exception as ex:  # the map is a bonus: never break the catalog over it
-        print('catacombs graph failed:', ex)
-        cata = None
-    out = dict(items=items, shops=shops, pools=pools, bossPatterns=bosses, enemies=enemies, catacombs=cata,
-               enums={k: E[k] for k in ('BonusType', 'BossAbility', 'ItemType', 'GameState', 'Currency')})
+    out = dict(items=items, shops=shops, pools=pools, enemies=enemies,
+               enums={k: E[k] for k in ('BonusType', 'ItemType', 'GameState', 'Currency')})
     json.dump(out, open(out_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    print('items', len(items), 'shops', len(shops), 'pools', len(pools), 'bossPatterns', len(bosses))
+    print('items', len(items), 'shops', len(shops), 'pools', len(pools), 'enemies', len(enemies))
 
 
 if __name__ == '__main__':

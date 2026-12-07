@@ -13,28 +13,17 @@ from collections import Counter, defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import ROOT  # noqa: E402
-from i18n import T as _T  # noqa: E402
-SAVE_PATH = os.path.join(os.environ.get('USERPROFILE', ''), 'AppData', 'LocalLow', 'TinyToad', 'KORRIDOR',
-                         'SaveFile.data')
-CITIES = ['rome', 'lisbon', 'naples', 'lyon', 'carcassonne', 'constantinople']
-CITY_RU = {'rome': _T('Рим'), 'lisbon': _T('Лиссабон'), 'naples': _T('Неаполь'), 'lyon': _T('Лион'),
-           'carcassonne': _T('Каркассон'), 'constantinople': _T('Константинополь'),
-           'mercs': _T('Наёмники'), 'mephisto': _T('Мефисто')}
-SHOP_ALIAS = {'carcassonne': 'mercs'}   # save calls it Carcassonne, ShopConfig calls it mercs (same items)
+TEXT_COLUMN = 1                    # English column of the game's KORRIDOR Textual Content table
 
 
 class Catalog:
-    def __init__(self, root=ROOT, lang_col=None):
-        if lang_col is None:
-            import i18n
-            lang_col = i18n.TEXT_COLUMN.get(i18n.LANG, 1)
+    def __init__(self, root=ROOT, lang_col=TEXT_COLUMN):
         c = json.load(open(os.path.join(root, 'data', 'catalog.json'), encoding='utf-8'))
         self.items = {}
         for i in c['items']:
             self.items.setdefault(i['id'], i)
         self.shops = {s['shopName']: [x for x in s['offeredItems'] if x] for s in c['shops']}
         self.shop_slots = {s['shopName']: (s.get('tail') or [0, 0, 3])[2] or 3 for s in c['shops']}
-        self.catacombs = c.get('catacombs') or {}
         self.enums = c['enums']
         self.rules = json.load(open(os.path.join(root, 'config', 'build_rules.json'), encoding='utf-8'))
         ps = json.load(open(os.path.join(root, 'data', 'player_settings.json'), encoding='utf-8'))
@@ -60,8 +49,8 @@ class Catalog:
             for k in ('GemName_' + iid.split('_', 1)[1].capitalize(), iid + '_name'):
                 if k in self.text:
                     return self.text[k]
-            return {'gem_armor': _T('Камень брони'), 'gem_damage': _T('Камень урона'), 'gem_regen': _T('Камень регена'),
-                    'gem_reload': _T('Камень скорострельности'), 'gem_holy': _T('Священный камень')}.get(iid, iid)
+            return {'gem_armor': 'Armor gem', 'gem_damage': 'Damage gem', 'gem_regen': 'Regen gem',
+                    'gem_reload': 'Fire rate gem', 'gem_holy': 'Holy gem'}.get(iid, iid)
         if it['typeName'] == 'trinket' and iid in self.text:
             return self.text[iid].strip()
         return it['itemName']
@@ -73,7 +62,7 @@ class Catalog:
         if suf is None:
             return '%s %s' % (b['type'], num)
         if not suf.startswith((' ', '%')):
-            return suf          # a full phrase ("Воскреснуть 1 раз"), the number is not shown in game
+            return suf          # a full phrase ("Revive once"), the number is not shown in game
         return num + suf
 
 
@@ -231,6 +220,8 @@ def stats(cat, ids, ctx):
         if w and t not in dead:
             if t in R['gemBuffTarget']:
                 v *= Counter(ids).get(R['gemBuffTarget'][t], 0)
+            if t in R.get('scaleBy', {}):              # e.g. holy cooldown: worth more with every Holy Bash it fires
+                v *= 1 + max(0.0, S.get(R['scaleBy'][t], 0))
             special += w * v
     return dict(S=S, damage=dmg, mult=mult, rate=rate, shots=shots, cannons=cannons, pierce=pierce,
                 offense=offense, hp=hp, regen=regen, armor=armor, reduction=red, defense=defense,
@@ -245,43 +236,6 @@ def score(cat, ids, ctx):
     sc = (W['offense'] * math.log(st['kills']) + W['defense'] * math.log(st['defense'])
           + W['mobility'] * math.log(max(st['speed'], 0.2)) + W['special'] * st['special'] / 10)
     return sc, st
-
-
-def synergies(cat, ids):
-    """Human-readable synergy lines for the current build."""
-    R = cat.rules
-    owned = Counter(ids)
-    S = totals(cat, ids)
-    out = []
-    runes = [i for i in owned if cat.items.get(i, {}).get('typeName') == 'rune']
-    for iid in owned:
-        it = cat.items.get(iid)
-        if not it:
-            continue
-        ar = it['associatedRune']
-        if ar and ar != iid:
-            if ar in owned:
-                out.append(('good', _T('%s усиливает вашу руну «%s»') % (cat.name(iid), cat.name(ar))))
-            else:
-                out.append(('bad', _T('%s без руны «%s» почти бесполезен') % (cat.name(iid), cat.name(ar))))
-        for b in it['bonuses']:
-            need = R['needs'].get(b['type'])
-            if need and S.get(need, 0) <= 0:
-                out.append(('bad', _T('%s: «%s» не работает без %s') % (cat.name(iid), cat.bonus_text(b),
-                                                                     cat.text.get(need, need).strip())))
-    fams = Counter()
-    for iid, n in owned.items():
-        for f in item_families(cat, iid):
-            fams[f] += n
-    for f, n in fams.most_common():
-        if n >= 2:
-            out.append(('info', _T('Ветка «%s»: %d предм.') % (_T(R['familyNames'].get(f, f)), n)))
-    for r in runes:
-        exts = [i for i, it in cat.items.items() if it['associatedRune'] == r and i != r]
-        miss = [e for e in exts if e not in owned]
-        if miss:
-            out.append(('tip', _T('Для руны «%s» есть камень: %s') % (cat.name(r), ', '.join(cat.name(m) for m in miss))))
-    return out
 
 
 def after_purchase(cat, ctx, iid):
@@ -308,26 +262,26 @@ def rate_offer(cat, ids, ctx, iid, base=None, pay=False):
     if ar and ar != iid:
         if ar in owned:
             delta += 0.6
-            reasons.append(_T('усиливает вашу руну «%s»') % cat.name(ar))
+            reasons.append('boosts your rune "%s"' % cat.name(ar))
         else:
             delta -= 0.4
-            reasons.append(_T('нет руны «%s»') % cat.name(ar))
+            reasons.append('no rune "%s"' % cat.name(ar))
     S = totals(cat, ids)
     dead_after = dead_bonuses(totals(cat, list(ids) + [iid]))
     useless = [b for b in it['bonuses'] if b['type'] in dead_after]
     if useless:
-        kind = _T('священного') if any('holy' in b['type'].lower() for b in useless) else _T('кровавого')
-        reasons.append(_T('не работает без %s эффекта: %s') % (kind, ', '.join(cat.bonus_text(b) for b in useless)))
+        kind = 'holy' if any('holy' in b['type'].lower() for b in useless) else 'blood'
+        reasons.append('does nothing without a %s effect: %s' % (kind, ', '.join(cat.bonus_text(b) for b in useless)))
     if any(b['type'] in R['special'] and b['type'] not in dead_after for b in it['bonuses']):
-        reasons.append(_T('особый эффект: ценность примерная'))
+        reasons.append('special effect: rough value')
     for b in it['bonuses']:
         need = R['needs'].get(b['type'])
         if need:
             if S.get(need, 0) > 0:
-                reasons.append(_T('работает с вашим «%s»') % (cat.text.get(need, need).strip()))
+                reasons.append('works with your "%s"' % (cat.text.get(need, need).strip()))
             else:
                 delta -= 0.15
-                reasons.append(_T('нужно «%s»') % (cat.text.get(need, need).strip()))
+                reasons.append('needs "%s"' % (cat.text.get(need, need).strip()))
     fam_bonus = 0
     S_after = totals(cat, list(ids) + [iid])
     for f in item_families(cat, iid):
@@ -336,7 +290,7 @@ def rate_offer(cat, ids, ctx, iid, base=None, pay=False):
         n = sum(c for i, c in owned.items() if f in item_families(cat, i))
         if n:
             fam_bonus += R['weights']['family'] * min(n, 4)
-            reasons.append(_T('%s (%d в сборке)') % (_T(R['familyNames'].get(f, f)), n))
+            reasons.append('%s (%d in the build)' % (R['familyNames'].get(f, f), n))
     delta += fam_bonus
     price = it['price'] or 0
     gold_eq = price * (R.get('markGoldValue', 60) if it['currencyName'] == 'marks' else 1)
@@ -354,14 +308,15 @@ def choose(cat, ids, ctx, options):
             r = rate_offer(cat, ids, ctx, iid, base)
             r['stats'] = stat_change(cat, ids, ctx, iid)
         else:
-            r = dict(id=iid, name=iid, delta=None, bonuses=[], reasons=[_T('нет в каталоге')], stats='')
+            r = dict(id=iid, name=iid, delta=None, bonuses=[], reasons=['not in the catalog'], stats='')
         rows.append(r)
     rows.sort(key=lambda r: -(r['delta'] if r['delta'] is not None else -1e9))
     return rows
 
 
 def need_text(cat, ids, ctx):
-    """What the build lacks most right now: compare +10% kill speed vs +10% body capacity in score terms."""
+    """What the build lacks most right now, as a short phrase for the panel's STATS row ('Damage & fire rate'):
+    compare +10% kill speed vs +10% body capacity in score terms."""
     W = cat.rules['weights']
     s = stats(cat, ids, ctx)
     off_gain = W['offense'] * math.log(1.1)
@@ -370,13 +325,12 @@ def need_text(cat, ids, ctx):
     off_need = off_gain * max(1.0, 1.0 / max(s['kills'], 0.05))
     def_need = def_gain * max(1.0, 30.0 / max(s['body'], 0.5))
     if s['wdiv'] >= 2:
-        return _T('Сейчас нужнее: снизить вес (скорострельность делится на %.1f)') % s['wdiv']
+        return 'Less weight (fire rate ÷%.1f)' % s['wdiv']
     if off_need > def_need * 1.2:
-        return _T('Сейчас нужнее: урон и скорострельность (врагов убиваете медленно)')
+        return 'Damage & fire rate'
     if def_need > off_need * 1.2:
-        return _T('Сейчас нужнее: реген%s (столкновения дорого стоят)') % (
-            _T(' и броня') if s['armor'] > s['ehp'] * 0.5 else _T('; броня пока мала против ОЗ врагов'))
-    return _T('Баланс атаки и живучести ровный')
+        return 'Regen%s' % (' & armor' if s['armor'] > s['ehp'] * 0.5 else '')
+    return 'Balanced: take the best'
 
 
 def stat_change(cat, ids, ctx, iid, pay=False):
@@ -384,13 +338,13 @@ def stat_change(cat, ids, ctx, iid, pay=False):
     a = stats(cat, ids, ctx)
     b = stats(cat, list(ids) + [iid], after_purchase(cat, ctx, iid) if pay else ctx)
     parts = []
-    for key, label, fmt in (('damage', _T('урон'), '%d'), ('rate', _T('выстр/с'), '%.2f'), ('shots', _T('пуль'), '%d'),
-                            ('cannons', _T('пушки'), '%.0f'), ('hp', _T('ОЗ'), '%.0f'), ('regen', _T('реген'), '%.1f'),
-                            ('armor', _T('броня'), '%d'), ('speed', _T('скорость'), '%.2f'),
-                            ('body', _T('телом/мин'), '%.0f')):
+    for key, label, fmt in (('damage', 'damage', '%d'), ('rate', 'shots/s', '%.2f'), ('shots', 'bullets', '%d'),
+                            ('cannons', 'cannons', '%.0f'), ('hp', 'HP', '%.0f'), ('regen', 'regen', '%.1f'),
+                            ('armor', 'armor', '%d'), ('speed', 'speed', '%.2f'),
+                            ('body', 'body/min', '%.0f')):
         if abs(b[key] - a[key]) > 1e-6:
             parts.append('%s %s→%s' % (label, fmt % a[key], fmt % b[key]))
-    for key, label in (('offense', _T('атака')), ('defense', _T('живучесть'))):
+    for key, label in (('offense', 'offense'), ('defense', 'survival')):
         if a[key] and abs(b[key] / a[key] - 1) > 0.001:
             parts.append('%s %+.1f%%' % (label, (b[key] / a[key] - 1) * 100))
     return ', '.join(parts)
@@ -407,35 +361,96 @@ def rank_shop(cat, ids, ctx, offer_ids):
     return rows
 
 
-def load_save(path=SAVE_PATH):
-    s = json.load(open(path, encoding='utf-8'))
-    g = s.get('currentGameSave') or {}
-    purchased = {}
-    for city in CITIES:
-        for e in s.get('PurchasedIn_' + city.capitalize(), []) or []:
-            if e.get('n'):
-                purchased[e['str']] = city
-    ids = [norm_id(x) for x in (g.get('itemIDs') or []) if isinstance(x, str)]
-    ctx = dict(gold=g.get('gold', 0) or 0, marks=g.get('marks', 0) or 0, level=g.get('currentLevel', 0) or 0,
-               stage=g.get('currentStage', 0) or 0, hp=g.get('hp', 0), rerolls=g.get('rerolls', 0),
-               teeth=s.get('teeth', 0) or 0,
-               started=g.get('started', False), menu=g.get('currentCatacombsMenu', -1),
-               visited=s.get('visitedCatacombRooms', []), banned=g.get('bannedItems', []),
-               favored=g.get('favoredItems', []), raw_ids=g.get('itemIDs'))
-    return ids, ctx, purchased, s
+SHOP_DEFAULTS = {'build_item_bonus': 20, 'reroll_margin': [25, 15, 8], 'build_chance': 0.35, 'min_value_per_1000': 6, 'rich_items': 2}
 
 
-def guess_city(ctx):
-    for room in reversed(ctx.get('visited') or []):
-        low = room.lower()
-        for c in CITIES:
-            if c in low and room.startswith('CatacombScene'):
-                return c
-    return None
+def shop_config():
+    import archetypes as A
+    return dict(SHOP_DEFAULTS, **(A.config().get('shop') or {}))
 
 
-def shop_items(cat, city):
-    return cat.shops.get(SHOP_ALIAS.get(city, city), [])
+def worth_buying(row, cfg=None):
+    """A shop row worth its price: affordable, a positive gain, and a build item or at least min_value_per_1000
+    value per 1000 gold (marks items skip the gold test). A weak item at a high price is never the advice:
+    keeping the gold, or a reroll die, does more."""
+    cfg = cfg or shop_config()
+    if not row['affordable'] or row['value'] <= 0:
+        return False
+    if row['build'] or row['currency'] == 'marks' or row['vper1000'] is None:
+        return True
+    return row['vper1000'] >= cfg['min_value_per_1000']
+
+
+def shop_rows(cat, ids, ctx, offer_ids):
+    """rank_shop rows plus 'build' (the archetype the item brings online, archetypes.build_items, or None) and
+    'value' = stats gain + build_item_bonus for build items; 'vper1000' = value per 1000 gold."""
+    import archetypes as A
+    cfg = shop_config()
+    rows = rank_shop(cat, ids, ctx, offer_ids)
+    build = A.build_items(cat, ids, ctx, [r['id'] for r in rows])
+    for r in rows:
+        r['build'] = build.get(r['id'])
+        r['value'] = r['delta'] + (cfg['build_item_bonus'] if r['build'] else 0)
+        r['vper1000'] = r['value'] * r['per1000'] / r['delta'] if r['per1000'] and r['delta'] else r['per1000']
+        r['worth'] = worth_buying(r, cfg)
+    return rows
+
+
+def shop_reroll(cat, ids, ctx, shelf, pool, k, dice):
+    """Is a fresh shop (k items drawn from `pool`, the shop's offeredItems) better than buying from `shelf`?
+    None without dice or a pool; else a dict: reroll, best (shelf row to buy, or None), expected (average best value
+    of a fresh shop), margin, p_build (chance one fresh shop has an affordable build item), p_hunt (chance within
+    all your dice), hope (names of those items), buy_first (the best item here is worth buying and the gold left
+    still pays for the build items hoped for), why. Reroll when the expected gain beats the margin for the dice
+    left, or when no affordable build item is on the shelf and your dice give build_chance or more of finding one.
+    Items you own already are left out of the pool. A shelf item not worth its price (worth_buying) counts as
+    nothing here: a die costs no gold."""
+    if not dice or dice <= 0 or not pool:
+        return None
+    cfg = shop_config()
+    owned = set(ids)
+    pool = [i for i in dict.fromkeys(pool) if i in cat.items and i not in owned]
+    n, k = len(pool), max(1, int(k or 3))
+    if n < k:
+        return None
+    rows = {r['id']: r for r in shop_rows(cat, ids, ctx, list(dict.fromkeys(pool + list(shelf))))}
+    worth = lambda r: r['value'] if r['worth'] else 0.0
+    here = [rows[i] for i in shelf if i in rows]
+    best = max(here, key=worth, default=None)
+    best_v = worth(best) if best else 0.0
+    vals = sorted((worth(rows[i]) for i in pool), reverse=True)
+    expected = sum(v * math.comb(n - 1 - i, k - 1) for i, v in enumerate(vals)) / math.comb(n, k)
+    margins = cfg['reroll_margin']
+    margin = margins[min(int(dice), len(margins)) - 1]
+    build = [i for i in pool if rows[i]['build'] and rows[i]['affordable']]
+    p_build = 1 - math.comb(n - len(build), k) / math.comb(n, k) if build else 0.0
+    p_hunt = 1 - (1 - p_build) ** int(dice)              # every die is another fresh shop
+    have_build = any(r['build'] and r['affordable'] and r['value'] > 0 for r in here)
+    top_build = sorted(build, key=lambda i: -rows[i]['value'])
+    hope = [rows[i]['name'] for i in top_build[:2]]
+    gold_pool = sorted(rows[i]['price'] for i in pool if rows[i]['currency'] != 'marks')
+    median = gold_pool[len(gold_pool) // 2] if gold_pool else 0
+    rich = bool(median) and (ctx.get('gold', 0) or 0) >= cfg['rich_items'] * median
+    if build and not have_build and p_hunt >= cfg['build_chance']:
+        why = 'Looking for %s gear: %s (%.0f%% chance with %d %s)' % (
+            rows[build[0]]['build'], ', '.join(hope), p_hunt * 100, dice, 'die' if dice == 1 else 'dice')
+        reroll = True
+    elif rich and best_v <= 0 and expected > 0:
+        reroll = True
+        why = 'Nothing here is worth it and your gold buys %d+ items: roll for better' % int(
+            (ctx.get('gold', 0) or 0) // median) + ('; %s gear: %s' % (rows[build[0]]['build'], ', '.join(hope))
+                                                    if build and not have_build else '')
+    else:
+        reroll = expected - best_v >= margin
+        why = 'A new shop is likely better' + ('; %s gear: %s' % (rows[build[0]]['build'], ', '.join(hope))
+                                               if build and not have_build else '')
+    buy = best if best and best_v > 0 else None
+    buy_first = False
+    if reroll and buy and buy['currency'] != 'marks':
+        need = max((rows[i]['price'] for i in top_build[:2] if rows[i]['currency'] != 'marks'), default=0)
+        buy_first = (ctx.get('gold', 0) or 0) - buy['price'] >= need
+    return dict(reroll=reroll, best=buy, expected=expected, best_value=best_v, margin=margin, p_build=p_build,
+                p_hunt=p_hunt, hope=hope, buy_first=buy_first, why=why, dice=int(dice))
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -453,14 +468,24 @@ def gate_choice(cat, ids, ctx, options, segment=0, next_options=None):
     """Rank gate options looking ahead: gems stay for the whole run, floor runes are lost after the boss.
 
     gem value  = (1-f) * delta(this floor) + f * delta(next floor),  f = rules.gemFutureWeight
-    rune value = delta(this floor) * share of the floor still ahead (+ boss fight)
+    rune value = archetype ranking value (archetypes.rank_runes: 70% build fit, 30% stats) * share of the floor
+                 still ahead (+ boss fight); the row's 'why' says which build it serves
     """
+    import archetypes as A
     f = cat.rules.get('gemFutureWeight', 0.6)
+    # one rule with the shop and the vendor: a gem the build's archetype relies on (its "gems", e.g. Holy gems for
+    # Holy Bash stacking) gets the same build_item_bonus as a build item in a shop
+    acfg = A.config()
+    lead = A.build_archetype(cat, ids, ctx, acfg)
+    keep = set(acfg['archetypes'][lead].get('gems', ())) if lead else set()
+    gem_bonus = dict(SHOP_DEFAULTS, **(acfg.get('shop') or {}))['build_item_bonus']
     stage = ctx.get('stage', 0) or 0
     nxt = dict(ctx, stage=stage + 1)
     now_rows = {r['id']: r for r in choose(cat, ids, ctx, options)}
     next_rows = {r['id']: r for r in choose(cat, ids, nxt, options)}
     left = max(0.15, 1 - (segment or 0) / SEGMENTS_PER_FLOOR)
+    runes = [o for o in options if item_kind(cat, o) == 'rune' and o in now_rows]
+    rune_rows = {r['id']: r for r in A.rank_runes(cat, ids, ctx, runes, stats_rows=now_rows)} if runes else {}
     out = []
     for iid in options:
         r = dict(now_rows.get(iid) or dict(id=iid, name=iid, delta=None, bonuses=[], reasons=[], stats=''))
@@ -469,11 +494,16 @@ def gate_choice(cat, ids, ctx, options, segment=0, next_options=None):
             continue
         kind = item_kind(cat, iid)
         if kind == 'rune':
-            r['value'] = r['delta'] * (left + 0.25)            # + boss fight on this floor
-            r['horizon'] = _T('до конца этажа (%.0f%% осталось)') % (left * 100)
+            rr = rune_rows[iid]
+            r['value'] = rr['value'] * (left + 0.25)           # + boss fight on this floor
+            r['why'], r['archetype'], r['fit'] = rr['why'], rr['archetype'], rr['fit']
+            r['horizon'] = 'until the floor ends (%.0f%% left)' % (left * 100)
         else:
             r['value'] = (1 - f) * r['delta'] + f * next_rows[iid]['delta']
-            r['horizon'] = _T('до конца забега (этаж %d: %+.0f)') % (stage + 2, next_rows[iid]['delta'])
+            r['horizon'] = 'for the rest of the run (floor %d: %+.0f)' % (stage + 2, next_rows[iid]['delta'])
+            if iid in keep:
+                r['value'] += gem_bonus
+                r['why'] = 'feeds your %s build' % acfg['archetypes'][lead]['name']
         out.append(r)
     # look one gate ahead (the game shows two gates): an option is worth its own value plus the best
     # follow-up it makes possible on the next gate (e.g. a rune now and its gem on the next gate)
@@ -505,8 +535,15 @@ def gems_to_give(cat, ids, ctx, count):
     return list(picked.items())
 
 
+GEM_TIE = 1.1                      # gem losses within 10% count as equal (gem_to_give)
+
+
 def gem_to_give(cat, ids, ctx, amount=1, candidates=None):
-    """Shop offerings cost gems: which gem type hurts least to give away (judged on the next floor)."""
+    """Shop offerings cost gems: which gem type hurts least to give away (judged on the next floor). Gems the build's
+    archetype relies on (archetypes.build_gems, e.g. Holy gems for Holy Bash stacking) come after all the others,
+    whatever their score: rows carry 'protected'."""
+    import archetypes as A
+    keep = A.build_gems(cat, ids, ctx)
     nxt = dict(ctx, stage=(ctx.get('stage', 0) or 0) + 1)
     base = score(cat, ids, nxt)[0]
     have = Counter(ids)
@@ -521,21 +558,27 @@ def gem_to_give(cat, ids, ctx, amount=1, candidates=None):
         txt = stat_change(cat, rest, nxt, gem)          # "a→b" = without → with; show as losing it
         txt = re.sub(r'(\S+)→(\S+)', lambda m: '%s→%s' % (m.group(2), m.group(1)), txt)
         txt = re.sub(r'([+-])(\d+\.\d+%)', lambda m: ('-' if m.group(1) == '+' else '+') + m.group(2), txt)
-        out.append(dict(id=gem, name=cat.name(gem), have=have[gem], loss=loss, stats=txt))
-    out.sort(key=lambda r: r['loss'])
+        out.append(dict(id=gem, name=cat.name(gem), have=have[gem], loss=loss, stats=txt, protected=gem in keep))
+    out.sort(key=lambda r: (r['protected'], r['loss']))
+    # near tie (within GEM_TIE of the cheapest): give from the bigger pile, keep the small ones
+    if out:
+        tied = [r for r in out if r['protected'] == out[0]['protected'] and r['loss'] <= out[0]['loss'] * GEM_TIE + 0.5]
+        pick = max(tied, key=lambda r: r['have'])
+        out.remove(pick)
+        out.insert(0, pick)
     return out
 
 
 def rune_plan(cat, ids, ctx, pool=None, banned=(), favored=()):
-    """Rank runes for the NEXT floor with the items that persist (gems, trinkets, permanent runes).
+    """Rank runes for the NEXT floor with the items that persist (gems, trinkets, permanent runes), by build
+    archetype (archetypes.rank_runes): rows carry 'value' (ranking) and 'why' (the text shown).
 
     Ban the runes that would hurt or barely help (they would otherwise take gate slots),
     favor the ones that help most.
     """
-    keep = [i for i in ids if item_kind(cat, i) != 'rune' or i in ctx.get('permanent', ())]
-    nxt = dict(ctx, stage=(ctx.get('stage', 0) or 0) + 1)
+    import archetypes as A
     pool = pool or [i for i, it in cat.items.items() if it['typeName'] == 'rune']
-    rows = choose(cat, keep, nxt, pool)
+    rows = A.rank_runes(cat, ids, ctx, pool, next_floor=True)
     for r in rows:
         r['banned'] = r['id'] in banned
         r['favored'] = r['id'] in favored
@@ -566,29 +609,74 @@ def rune_pool(cat, ids, unlocked=(), banned=()):
     return pool
 
 
-def expected_gate_best(values, pool):
-    """E[max(value)] of one rune gate = 2 different runes drawn from the weighted pool."""
+def gate_pairs(pool):
+    """(probability, a, b) of every ordered pair one rune gate can show: 2 different runes from the weighted pool."""
     ids = list(pool)
     tot = sum(pool.values())
-    if len(ids) < 2:
-        return max((values.get(i, 0) for i in ids), default=0)
-    e = 0.0
     for a in ids:
-        pa = pool[a] / tot
         rest = tot - pool[a]
         for b in ids:
-            if b != a:
-                e += pa * pool[b] / rest * max(values.get(a, 0), values.get(b, 0))
-    return e
+            if b != a and rest > 0:
+                yield pool[a] / tot * pool[b] / rest, a, b
+
+
+def expected_gate_best(values, pool):
+    """E[max(value)] of one rune gate = 2 different runes drawn from the weighted pool."""
+    if len(pool) < 2:
+        return max((values.get(i, 0) for i in pool), default=0)
+    return sum(p * max(values.get(a, 0), values.get(b, 0)) for p, a, b in gate_pairs(pool))
+
+
+# Rerolling a rune gate (LevelManager.TryRerollGate -> SegmentGate.SetupRune): the gate is cleared and gets 2 fresh
+# runes from R.RandomItemIDsFromPool, the same draw as a new gate. Costs one reroll die (GameSave.rerolls), which a
+# later gate or shop could use too: the fresh gate has to beat the better rune here by a margin that grows as dice
+# run out (config/archetypes.json "reroll").
+REROLL_DEFAULTS = {'margin': [25, 15, 8]}
+
+
+def gate_reroll(cat, ids, ctx, offered, dice, unlocked=(), banned=()):
+    """Is rerolling this rune gate better than taking the better rune? None unless it is a gate of 2 runes and you
+    have a die; else a dict: reroll (bool), best (row of the better rune here), expected (average best of a fresh
+    gate), margin, p_better (chance a fresh gate beats the best here), hope (names of the best pool runes), why."""
+    import archetypes as A
+    if not dice or dice <= 0 or len(offered) != 2 or any(item_kind(cat, o) != 'rune' for o in offered):
+        return None
+    pool = rune_pool(cat, ids, unlocked, banned)
+    opts = list(dict.fromkeys(list(pool) + list(offered)))
+    rows = {r['id']: r for r in A.rank_runes(cat, ids, ctx, opts)}
+    values = {i: rows[i]['value'] for i in pool if rows.get(i) and rows[i]['value'] is not None}
+    pool = {i: wt for i, wt in pool.items() if i in values}
+    here = [rows[o] for o in offered if rows.get(o) and rows[o]['value'] is not None]
+    if len(here) < 2 or len(pool) < 2:
+        return None
+    best = max(here, key=lambda r: r['value'])
+    expected = expected_gate_best(values, pool)
+    p_better = sum(p for p, a, b in gate_pairs(pool) if max(values[a], values[b]) > best['value'])
+    margins = (A.config().get('reroll') or REROLL_DEFAULTS).get('margin') or REROLL_DEFAULTS['margin']
+    margin = margins[min(int(dice), len(margins)) - 1]
+    risky = A.config().get('risky') or {}
+    bad = [r for r in here if r['id'] in risky.get('runes', ()) and (r['fit'] or 0) < 0]
+    if bad:                                          # a -30% max HP rune on the gate: one real option left
+        margin *= risky.get('reroll_margin_factor', 0.5)
+    hope = [cat.name(i) for i in sorted(pool, key=lambda i: -values[i])[:2]]
+    if all((r['fit'] or 0) < 0 for r in here):
+        why = 'both runes work against your build'
+    elif bad:
+        why = '%s cuts max HP by 30%%, %s is a weak pick' % (bad[0]['name'], best['name'])
+    else:
+        why = 'best here is %s: %s' % (best['name'], best['why'].split('. Next:')[0])
+    return dict(reroll=expected - best['value'] >= margin, best=best, expected=expected, margin=margin,
+                p_better=p_better, hope=hope, why=why, dice=int(dice))
 
 
 def ban_advice(cat, ids, ctx, unlocked=(), banned=(), candidates=None, gates=RUNE_GATES_PER_FLOOR):
-    """For each rune you could ban: how much the expected value of next floor's rune gates rises."""
-    keep = [i for i in ids if item_kind(cat, i) != 'rune']
-    nxt = dict(ctx, stage=(ctx.get('stage', 0) or 0) + 1)
+    """For each rune you could ban: how much the expected value of next floor's rune gates rises (rune values from
+    the archetype ranking, so a rune that dilutes the build or is a trap right now is worth banning)."""
+    import archetypes as A
+    keep = A.persistent(cat, ids, ctx)
     pool = rune_pool(cat, keep, unlocked, banned)
-    rows = {r['id']: r for r in choose(cat, keep, nxt, list(pool))}
-    values = {i: max(0.0, rows[i]['delta'] or 0) for i in pool}
+    rows = {r['id']: r for r in A.rank_runes(cat, ids, ctx, list(pool), next_floor=True)}
+    values = {i: max(0.0, rows[i]['value'] or 0) for i in pool}
     base = expected_gate_best(values, pool)
     out = []
     for c in candidates or list(pool):
@@ -601,127 +689,3 @@ def ban_advice(cat, ids, ctx, unlocked=(), banned=(), candidates=None, gates=RUN
     return out, base
 
 
-# ---------------------------------------------------------------------------------------------------
-# Catacombs: route between floors and "save gold for the next shop"
-# ---------------------------------------------------------------------------------------------------
-ROOM_CITY = {'CatacombScene_Rome': 'rome', 'CatacombScene_Lisbon': 'lisbon', 'CatacombScene_Naples': 'naples',
-             'CatacombScene_Lyon': 'lyon', 'CatacombScene_Constantinople': 'constantinople',
-             'CatacombScene_Carcassonne': 'mercs', 'CatacombScene_Paris': 'mephisto'}
-KEY_RU = {1: _T('ключ Рим → Лион'), 2: _T('ключ Клермон → Париж'), 3: _T('ключ в Лиссабон'), 4: _T('огонь для двери в Авиньон'),
-          5: _T('проход на Мальту'), 6: _T('ключ в Константинополь')}
-
-
-def room_ru(cat, room):
-    if not room:
-        return '?'
-    city = room.split('_', 1)[-1]
-    if room.startswith('LevelDoor_'):
-        return _T('выход ') + {'Cluny': _T('Клюни'), 'Toulouse': _T('Тулуза'), 'Marseille': _T('Марсель'), 'Anagni': _T('Ананьи'),
-                           'Inab': _T('Инаб'), 'Sorbonne': _T('Сорбонна')}.get(city, city)
-    return {'Rome': _T('Рим'), 'Lisbon': _T('Лиссабон'), 'Naples': _T('Неаполь'), 'Lyon': _T('Лион'), 'Constantinople': _T('Константинополь'),
-            'Carcassonne': _T('Каркассон (наёмники)'), 'Paris': _T('Париж (Мефисто)'),
-            'Bologna': _T('Болонья (бан рун)'), 'Clermont': _T('Клермон'), 'Avignon': _T('Авиньон'), 'Malta': _T('Мальта'),
-            'Antioch': _T('Антиохия')}.get(city, city)
-
-
-def catacomb_start(cat, stage):
-    """Room you enter after the boss of floor `stage` (stage = currentStage after the boss, 1-based floor done)."""
-    starts = cat.catacombs.get('starts') or []
-    i = max(0, (stage or 1) - 1)
-    return starts[i] if i < len(starts) else None
-
-
-def current_room(cat, stage, visited):
-    """Current room: the last visited one if it is reachable from this visit's start, else the start."""
-    start = catacomb_start(cat, stage)
-    if not visited:
-        return start
-    reach = {start}
-    frontier = [start]
-    while frontier:
-        r = frontier.pop()
-        for d in cat.catacombs.get('doors', []):
-            if d['from'] == r and d['to'] not in reach:
-                reach.add(d['to'])
-                frontier.append(d['to'])
-    last = visited[-1]
-    return last if last in reach and not last.startswith('LevelDoor') else start
-
-
-def routes(cat, room, keys=()):
-    """All forward paths from `room` to an exit: [{'path': [rooms], 'need': [keys missing]}], open ones first."""
-    doors = cat.catacombs.get('doors', [])
-    out = []
-
-    def walk(r, path, need):
-        if (cat.catacombs.get('rooms') or {}).get(r) == 'exit':
-            out.append(dict(path=path, need=need))
-            return
-        for d in doors:
-            if d['from'] == r and d['to'] not in path:
-                walk(d['to'], path + [d['to']], need + ([d['key']] if d['key'] and d['key'] not in keys else []))
-    if room:
-        walk(room, [room], [])
-    out.sort(key=lambda x: (len(x['need']), len(x['path'])))
-    return out
-
-
-def shop_outlook(cat, ids, ctx, city):
-    """Expected value of a visit to `city`'s shop: the shop shows `slots` random items of its pool; the expected
-    best per-1000 among them (order statistics over the ranked pool). Gold is not limited here (it is a plan)."""
-    pool = shop_items(cat, city)
-    if not pool:
-        return None
-    rows = rank_shop(cat, ids, dict(ctx, gold=1e9, marks=1e9), pool)
-    vals = sorted((((r['per1000'] or 0.0), r) for r in rows), key=lambda x: x[0])
-    n, k = len(vals), min(cat.shop_slots.get(city, 3), len(vals))
-    from math import comb
-    exp = 0.0
-    for i, (v, _) in enumerate(vals):        # P(item i is the best of k drawn) = C(i, k-1) / C(n, k)
-        if i >= k - 1:
-            exp += max(v, 0.0) * comb(i, k - 1) / comb(n, k)
-    top = [r for _, r in sorted(vals, key=lambda x: -x[0])[:3] if (r['delta'] or 0) > 0]
-    return dict(city=city, expected=exp, top=top, slots=k, currency=top[0]['currency'] if top else 'gold')
-
-
-def catacomb_plan(cat, ids, ctx, room, keys=(), here_offers=()):
-    """Route advice for the catacomb panel: open paths with their shops, and whether to spend here or save."""
-    lines = []
-    paths = routes(cat, room, keys)
-    if not paths:
-        return lines, None
-    seen = set()
-    for p in paths[:4]:
-        names = [room_ru(cat, r) + (' $' if ROOM_CITY.get(r) else '') for r in p['path'][1:]]
-        txt = ' → '.join(names)
-        if txt in seen:
-            continue
-        seen.add(txt)
-        if p['need']:
-            txt += _T('  (нужно: %s)') % ', '.join(KEY_RU.get(k, str(k)) for k in p['need'])
-        lines.append((txt, not p['need']))
-    # shops still ahead on OPEN paths
-    ahead = []
-    for p in paths:
-        if p['need']:
-            continue
-        for r in p['path'][1:]:
-            c = ROOM_CITY.get(r)
-            if c and c not in [a['city'] for a in ahead]:
-                o = shop_outlook(cat, ids, ctx, c)
-                if o:
-                    ahead.append(o)
-    verdict = None
-    gold_ahead = [a for a in ahead if a['currency'] == 'gold']
-    if here_offers is not None and gold_ahead:
-        here = [r for r in rank_shop(cat, ids, ctx, list(here_offers)) if r['currency'] == 'gold' and (r['delta'] or 0) > 0]
-        here_best = max((r['per1000'] or 0) for r in here) if here else 0.0
-        best_next = max(gold_ahead, key=lambda a: a['expected'])
-        if best_next['expected'] > 1.25 * here_best + 0.5:
-            verdict = (_T('Копите: дальше магазин %s, там в среднем %+.1f на 1000 против %+.1f здесь') % (
-                CITY_RU.get(best_next['city'], best_next['city']), best_next['expected'], here_best),
-                best_next)
-        elif here:
-            verdict = (_T('Тратьте здесь: дальше по пути не лучше (%s %+.1f на 1000)') % (
-                CITY_RU.get(best_next['city'], best_next['city']), best_next['expected']), None)
-    return lines, verdict

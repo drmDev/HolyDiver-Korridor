@@ -1,0 +1,273 @@
+"""Rune advice from build archetypes (config/archetypes.json) instead of raw stats gain.
+
+A rune is worth what it does for a build direction: a core rune is a pivot into an archetype (more so once the build
+is committed to it), a support rune helps an archetype the build leans toward, a few general-purpose runes keep an
+uncommitted build flexible, and anything else dilutes a committed build. Rules from the archetypes apply on top:
+prerequisites (Shadow wants Portal, Destroyer wants a weight artifact), timing (no Portal on the first floor, Aura
+fades later) and wave clear vs boss damage balance.
+
+Ranking value = blend.archetype x fit x blend.scale + blend.stats x stats delta. blend.scale is fixed (about the stats
+gain of the best runes), so values from different option sets compare (a single page vs the whole pool in the ban
+math). Only the reason text is shown to the player, never the number.
+
+Gate runes are lost after the boss: for the next floor (permanent pick, bans) only what persists counts: gems,
+trinkets and permanent runes (ctx['permanent'], from the '-permanent' id suffix).
+"""
+import json
+import logging
+import os
+import sys
+from collections import Counter
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import ROOT  # noqa: E402
+
+log = logging.getLogger('runes')
+CFG_PATH = os.path.join(ROOT, 'config', 'archetypes.json')
+_cfg = None
+_logged = set()
+
+
+def config(path=None):
+    """config/archetypes.json, read once (F5 reloads the mod, and with it this file)."""
+    global _cfg
+    if path:
+        return json.load(open(path, encoding='utf-8'))
+    if _cfg is None:
+        _cfg = json.load(open(CFG_PATH, encoding='utf-8'))
+        log.info('runes: %d archetypes from %s (%s)', len(_cfg['archetypes']), CFG_PATH,
+                 ', '.join(a['name'] for a in _cfg['archetypes'].values()))
+    return _cfg
+
+
+def persistent(cat, ids, ctx):
+    """What survives the boss: everything but floor runes (permanent runes stay)."""
+    perm = set(ctx.get('permanent') or ())
+    return [i for i in ids if (cat.items.get(i) or {}).get('typeName') != 'rune' or i in perm]
+
+
+def commitment(cat, ids, ctx, cfg=None):
+    """{archetype key: how committed the build is}. Core runes count 1 when permanent, 0.5 when only for this floor;
+    support runes and the archetype's trinkets count less. Returns (scores, leading key or None)."""
+    cfg = cfg or config()
+    c = cfg['commit']
+    perm = Counter(i for i in ids if i in set(ctx.get('permanent') or ()))
+    have = Counter(ids)
+    out = {}
+    for key, a in cfg['archetypes'].items():
+        s = 0.0
+        for r in a['core']:
+            p = min(perm.get(r, 0), have.get(r, 0))
+            s += p * c['permanent_core'] + (have.get(r, 0) - p) * c['floor_core']
+        s += sum(have.get(r, 0) for r in a.get('support', ())) * c['support']
+        s += sum(have.get(t, 0) for t in a.get('trinkets', ())) * c['trinket']
+        out[key] = round(s, 3)
+    lead = max(out, key=out.get) if out else None
+    return out, (lead if lead and out[lead] >= c['threshold'] else None)
+
+
+def _balance(ids, cfg):
+    have = Counter(ids)
+    wave = sum(have.get(r, 0) for r in cfg['wave_clear'])
+    boss = sum(have.get(r, 0) for r in cfg['boss_damage'])
+    return wave, boss
+
+
+def fit(cat, ids, ctx, rune, cfg=None, commit=None):
+    """(fit in about -0.5..1, reason text, archetype key or None) of adding `rune` to the build."""
+    cfg = cfg or config()
+    V = cfg['value']
+    risky = cfg.get('risky') or {}
+    if rune in risky.get('runes', ()):                 # -30% max HP: only with excellent survivability
+        body = _body_with(cat, ids, ctx, rune)
+        if body is None or body < risky.get('min_body', 45):
+            return (risky.get('value', -0.6), 'cuts max HP by 30%%: only with excellent survivability (%s)'
+                    % ('yours: %.0f of %d' % (body, risky.get('min_body', 45)) if body is not None else 'unknown'),
+                    None)
+    scores, lead = commit or commitment(cat, ids, ctx, cfg)
+    stage = ctx.get('stage', 0) or 0
+    have = Counter(ids)
+    cands = []                                         # (value, reason, archetype)
+    for key, a in cfg['archetypes'].items():
+        rule = (a.get('rules') or {}).get(rune, {})
+        if rune in a['core']:
+            v = V['core'] * a['evidence']
+            why = 'pivot into %s (core rune)' % a['name']
+            if rule.get('needs_any') and not any(have.get(x) for x in rule['needs_any']):
+                v *= rule['without']
+                why = rule.get('without_why', why)
+            if rule.get('fade_per_stage'):
+                f = max(rule.get('min', 0.0), 1.0 - rule['fade_per_stage'] * stage)
+                if f < 1.0:
+                    v *= f
+                    why += '; ' + rule.get('fade_why', 'weaker later')
+            if stage < rule.get('not_before_stage', 0):
+                v = rule['early']
+                why = rule.get('early_why', 'too early')
+            elif lead == key:
+                v += V['committed_core']
+                why = 'stacks your %s build (core)' % a['name']
+            elif lead and v > 0:
+                v *= V['pivot_away']
+                why += ', away from your %s build' % cfg['archetypes'][lead]['name']
+            cands.append((v, why + '. Next: ' + a['next'], key))
+        elif rune in a.get('support', ()) and scores.get(key, 0) >= cfg['commit']['lean']:
+            share = min(scores[key], 2.0) / 2.0
+            v = V['support_min'] + (V['support_max'] - V['support_min']) * share
+            cands.append((v, 'supports your %s build' % a['name'], key))
+    g = cfg['general'].get(rune)
+    if g:
+        v = g['value']
+        if g.get('fade_per_stage'):
+            v = max(g.get('min', 0.0), v - g['fade_per_stage'] * stage)
+        if g.get('max_useful') is not None and have.get(rune, 0) >= g['max_useful']:
+            v = 0.05
+        why = 'flexible pick: ' + g['why']
+        if lead:
+            v *= V['committed_general']
+        cands.append((v, why, None))
+    if cands:
+        v, why, key = max(cands, key=lambda x: x[0])
+    elif lead:
+        v, why, key = V['off_build'], 'off-build: dilutes your %s build' % cfg['archetypes'][lead]['name'], None
+    else:
+        v, why, key = 0.0, 'no build direction', None
+    wave, boss = _balance(ids, cfg)                    # wave clear and boss damage are separate problems
+    if rune in cfg['boss_damage'] and wave - boss >= V['balance_gap']:
+        v += V['balance_bonus']
+        why += '; adds the boss damage the build lacks'
+    elif rune in cfg['wave_clear'] and boss - wave >= V['balance_gap']:
+        v += V['balance_bonus']
+        why += '; adds the wave clear the build lacks'
+    if rune == 'rune_holycollapse' and not boss:
+        why += ' (no boss damage yet: it barely hurts bosses)'
+    return v, why, key
+
+
+def _body_with(cat, ids, ctx, rune):
+    """Survivability with `rune` taken: body kills you can afford per minute (builder.stats), None if unknown."""
+    try:
+        import builder as B
+        return B.stats(cat, list(ids) + [rune], ctx)['body']
+    except Exception:
+        log.debug('runes: survivability unknown for %s', rune, exc_info=True)
+        return None
+
+
+def rank_runes(cat, ids, ctx, options, stats_rows=None, next_floor=False):
+    """Rank rune options: rows (best first) with id, name, value (the blended ranking value), fit, delta (stats gain,
+    for logs only), why (the text the player sees) and archetype. next_floor=True: judged on what persists (the
+    permanent pick after the boss, bans for the next floor), one floor later."""
+    import builder as B
+    cfg = config()
+    W = cfg['blend']
+    build = persistent(cat, ids, ctx) if next_floor else list(ids)
+    c = dict(ctx, stage=(ctx.get('stage', 0) or 0) + 1) if next_floor else ctx
+    if stats_rows is None:
+        stats_rows = {r['id']: r for r in B.choose(cat, build, c, [o for o in options if o in cat.items])}
+    commit = commitment(cat, build, c, cfg)
+    scale = W['scale']
+    rows = []
+    for o in options:
+        if o not in stats_rows or stats_rows[o]['delta'] is None:
+            rows.append(dict(id=o, name=cat.name(o) if o in cat.items else o, value=None, fit=None, delta=None,
+                             why='not in the catalog', archetype=None))
+            continue
+        f, why, key = fit(cat, build, c, o, cfg, commit)
+        d = stats_rows[o]['delta']
+        rows.append(dict(id=o, name=stats_rows[o]['name'], value=W['archetype'] * f * scale + W['stats'] * d,
+                         fit=f, delta=d, why=why, archetype=key))
+    rows.sort(key=lambda r: -(r['value'] if r['value'] is not None else -1e9))
+    _log_ranking(commit, rows, next_floor, c.get('stage', 0))
+    return rows
+
+
+def build_archetype(cat, ids, ctx, cfg):
+    """Key of the committed archetype or, while none is, the one the build leans toward; None."""
+    scores, lead = commitment(cat, ids, ctx, cfg)
+    if not lead:
+        lean = max(scores, key=scores.get) if scores else None
+        lead = lean if lean and scores[lean] >= cfg['commit']['lean'] else None
+    return lead
+
+
+def build_items(cat, ids, ctx, item_ids, cfg=None):
+    """{item id: archetype name} for the items among item_ids that bring the build's archetype online: its
+    trinkets, the extension trinket of one of its core runes (associatedRune), or an item with one of its
+    bonuses (config "bonuses", e.g. holy cooldown for Holy Bash stacking)."""
+    cfg = cfg or config()
+    key = build_archetype(cat, ids, ctx, cfg)
+    if not key:
+        return {}
+    a = cfg['archetypes'][key]
+    out = {}
+    for i in item_ids:
+        it = cat.items.get(i) or {}
+        if (i in a.get('trinkets', ()) or it.get('associatedRune') in a['core']
+                or any(b['type'] in a.get('bonuses', ()) and b['amount'] > 0 for b in it.get('bonuses', ()))):
+            out[i] = a['name']
+    return out
+
+
+def build_gems(cat, ids, ctx, cfg=None):
+    """Gem ids the build's archetype relies on (its "gems" in config/archetypes.json), for the committed archetype
+    or, while none is, the one the build leans toward. Vendors get these last (builder.gem_to_give)."""
+    cfg = cfg or config()
+    lead = build_archetype(cat, ids, ctx, cfg)
+    return set(cfg['archetypes'][lead].get('gems', ())) if lead else set()
+
+
+def _cap(text):
+    return text[:1].upper() + text[1:]
+
+
+def describe(cat, ids, ctx):
+    """The build direction for the info panel, as it changes over a run:
+      open       nothing chosen yet: which pivot runes make sense now (ranked by fit, so timing and prerequisites
+                 count) and the flexible picks until one shows up;
+      leaning    one archetype ahead but not committed: the core rune that commits it, then what follows;
+      committed  a permanent core rune: what to seek, the main risk, and how deep in it you are (1-3).
+    Returns dict(state, name, strength, rows=[(label, text, dim)]), short phrases separated by ' · '."""
+    cfg = config()
+    scores, lead = commitment(cat, ids, ctx, cfg)
+    if lead:
+        a = cfg['archetypes'][lead]
+        s = scores[lead]
+        return dict(state='committed', name=a['name'], strength=1 if s < 2 else 2 if s < 3 else 3,
+                    rows=[('Seek', _phrases(a['next']), False), ('Risk', _cap(a['risk']), True)])
+    lean = max(scores, key=scores.get) if scores else None
+    if lean and scores[lean] >= cfg['commit']['lean']:
+        a = cfg['archetypes'][lean]
+        return dict(state='leaning', name=a['name'], strength=0,
+                    rows=[('Commit', ' · '.join(cat.name(r) for r in a['core']), False),
+                          ('Then', _phrases(a['next']), False)])
+    pivots = []
+    for a in cfg['archetypes'].values():
+        for r in a['core']:
+            if r in cat.items and r not in pivots:
+                pivots.append(r)
+    ranked = sorted(pivots, key=lambda r: -fit(cat, ids, ctx, r, cfg, (scores, lead))[0])
+    good = [r for r in ranked if fit(cat, ids, ctx, r, cfg, (scores, lead))[0] > 0][:4]
+    general = [r for r in cfg['general'] if r in cat.items][:2]
+    rows = [('Pivot', ' · '.join(cat.name(r) for r in good), False)] if good else []
+    rows.append(('Until', ' · '.join(cat.name(r) for r in general), False))
+    return dict(state='open', name='Open build', strength=0, rows=rows)
+
+
+def _phrases(text):
+    """'more Holy Bash, armor, Holy CDR' -> 'More Holy Bash · Armor · Holy CDR'."""
+    return ' · '.join(_cap(p.strip()) for p in text.split(',') if p.strip())
+
+
+def _log_ranking(commit, rows, next_floor, stage):
+    scores, lead = commit
+    key = (tuple(r['id'] for r in rows), lead, next_floor, stage)
+    if key in _logged or len(rows) > 6:              # whole-pool rankings (ban math) are not logged one by one
+        return
+    if len(_logged) > 500:
+        _logged.clear()
+    _logged.add(key)
+    log.info('runes: %s, %s floor %d -> %s', ('build %s' % lead) if lead else 'no build committed',
+             'next' if next_floor else 'this', stage + 1,
+             '; '.join('%s: %s (fit %.2f, stats %+.0f)' % (r['name'], r['why'], r['fit'] or 0, r['delta'] or 0)
+                       for r in rows if r['value'] is not None))

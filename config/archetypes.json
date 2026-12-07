@@ -1,0 +1,113 @@
+{
+  "_about": "Build archetypes for rune advice (tools/archetypes.py). From the 'Winning Build Archetypes & Rune Pivot Points' write-up: only archetypes with a reported success; Revenge stacking and endgame elemental scaling are left out as unproven, Onde is unassigned. Rune value = blend.archetype x archetype fit x blend.scale + blend.stats x stats gain (scale: about the stats gain of the best runes, so both parts weigh as set). An archetype's gems list (from its next: Holy CDR = Holy gem, armor = Armor gem) is favoured at gates and in the cups game (shop.build_item_bonus, like build items in shops) and handed to vendors last. Edit and press F5 in the game.",
+  "blend": {"archetype": 0.7, "stats": 0.3, "scale": 100},
+  "risky": {"_about": "Runes that trade max HP for damage (Hystery: +50% fire rate, Passion: +8 damage and +20%, both -30% max HP). They count against any build (value) unless survivability stays excellent with the rune taken: body kills you can afford per minute (builder.stats body; typical builds 7-15, comfortable 30) of at least min_body. A rune gate offering one of them leaves one real option, so its reroll margin is multiplied by reroll_margin_factor.", "runes": ["rune_hystery", "rune_passion"], "value": -0.6, "min_body": 45, "reroll_margin_factor": 0.5},
+  "shop": {"_about": "Shop advice. A build item (the archetype's trinkets, the extension trinket of its core rune, items with its bonuses) gets build_item_bonus on top of its stats gain (same units: about 30-80 for a good item). Reroll when a fresh shop beats the best item here by reroll_margin (index = dice left: 1, 2, 3+), or when no affordable build item is on the shelf and a fresh shop has at least build_chance of one. A non-build gold item is only worth buying (starred, or kept over a reroll) at min_value_per_1000 or more value per 1000 gold: good items give 10-25, a 3200g gem-drop trinket about 3. Rich: when nothing here is worth buying and your gold pays for rich_items or more items at the pool's median price, always reroll while you have dice (gold left unspent does nothing).", "build_item_bonus": 20, "reroll_margin": [25, 15, 8], "build_chance": 0.35, "min_value_per_1000": 6, "rich_items": 2},
+  "reroll": {"_about": "Rune gate reroll advice: reroll when a fresh gate's average best rune beats the better rune here by this margin (same units as the ranking value: 70 = a perfect build fit). Index = dice left: 1, 2, 3 or more. Higher = keep dice for later.", "margin": [25, 15, 8]},
+  "commit": {
+    "threshold": 1.0,
+    "lean": 0.5,
+    "permanent_core": 1.0,
+    "floor_core": 0.5,
+    "support": 0.3,
+    "trinket": 0.5
+  },
+  "value": {
+    "core": 0.6,
+    "committed_core": 0.4,
+    "pivot_away": 0.3,
+    "support_min": 0.25,
+    "support_max": 0.4,
+    "off_build": -0.3,
+    "committed_general": 0.6,
+    "balance_bonus": 0.15,
+    "balance_gap": 2
+  },
+  "general": {
+    "rune_focus": {"value": 0.45, "fade_per_stage": 0.08, "min": 0.2, "why": "reliable early pick"},
+    "rune_pierce": {"value": 0.4, "max_useful": 4, "why": "universal coverage (2-4 is the target)"},
+    "rune_silverbullet": {"value": 0.3, "why": "supporting projectile damage"},
+    "rune_holycollapse": {"value": 0.35, "max_useful": 1, "why": "one copy is wave-clear safety"}
+  },
+  "wave_clear": ["rune_holycollapse", "rune_plague", "rune_sidecannons", "rune_lightning", "rune_aura", "rune_portals"],
+  "boss_damage": ["rune_holybash", "rune_destroyer", "rune_focus", "rune_silverbullet", "rune_pierce", "rune_strength", "rune_holybullet"],
+  "archetypes": {
+    "holy_bash": {
+      "name": "Holy Bash stacking",
+      "evidence": 0.95,
+      "core": ["rune_holybash"],
+      "support": ["rune_focus", "rune_lightning", "rune_shadow", "rune_echo"],
+      "gems": ["gem_holy", "gem_armor"],
+      "bonuses": ["holyBashAmount", "widerHolyBash", "holyCooldown"],
+      "next": "more Holy Bash, armor, Holy CDR",
+      "risk": "off-build runes"
+    },
+    "plague": {
+      "name": "Plague propagation",
+      "evidence": 0.8,
+      "core": ["rune_plague"],
+      "support": ["rune_pierce", "rune_lightning", "rune_sidecannons", "rune_echo", "rune_portals", "rune_shadow"],
+      "next": "Pierce, Lightning, Spread",
+      "risk": "weak boss damage"
+    },
+    "portal": {
+      "name": "Portal + Shadow",
+      "evidence": 0.8,
+      "core": ["rune_portals", "rune_shadow"],
+      "support": ["rune_pierce", "rune_plague"],
+      "next": "Shadow, Pierce, Plague",
+      "risk": "taking Portal too early",
+      "rules": {
+        "rune_portals": {"not_before_stage": 1, "early": -0.5, "early_why": "too early for Portal (can ruin the run)"},
+        "rune_shadow": {"needs_any": ["rune_portals"], "without": 0.1, "without_why": "Shadow is weak without Portal"}
+      }
+    },
+    "holy_cd": {
+      "name": "Holy cooldown engine",
+      "evidence": 0.85,
+      "core": ["rune_holycollapse"],
+      "support": ["rune_echo", "rune_giant"],
+      "gems": ["gem_holy"],
+      "bonuses": ["holyCooldown"],
+      "trinkets": ["trinket_hppermark", "trinket_hppermarksmall", "trinket_holycdmaxhp", "trinket_holycdweight"],
+      "next": "Holy CDR, Echo, boss damage",
+      "risk": "Holy Collapse is weak on bosses"
+    },
+    "elemental": {
+      "name": "Elemental spread",
+      "evidence": 0.9,
+      "core": ["rune_aura", "rune_lightning"],
+      "support": ["rune_sidecannons", "rune_shadow"],
+      "next": "Lightning, Spread",
+      "risk": "Aura falls off late",
+      "rules": {
+        "rune_aura": {"fade_per_stage": 0.15, "min": 0.3, "fade_why": "Aura falls off later"}
+      }
+    },
+    "heavy": {
+      "name": "Heavy weapons",
+      "evidence": 1.0,
+      "core": ["rune_destroyer"],
+      "support": ["rune_aura", "rune_lightning", "rune_sidecannons", "rune_echo"],
+      "trinkets": ["trinket_weightdoesntaffectmovement", "trinket_weightdamage"],
+      "next": "weight artifacts, fire rate",
+      "risk": "no weight artifact",
+      "rules": {
+        "rune_destroyer": {"needs_any": ["trinket_weightdoesntaffectmovement", "trinket_weightdamage"], "without": -0.2,
+                           "without_why": "Destroyer needs a weight artifact (Bust of Saint Antonio / Liver of Saint Claire)"}
+      }
+    },
+    "laser": {
+      "name": "Laser DoT",
+      "evidence": 1.0,
+      "core": ["rune_holylaser"],
+      "support": ["rune_plague", "rune_sidecannons", "rune_echo"],
+      "next": "Plague, Spread, Echo",
+      "risk": "Laser without Plague or Spread",
+      "rules": {
+        "rune_holylaser": {"needs_any": ["rune_plague", "rune_sidecannons"], "without": 0.3,
+                           "without_why": "Holy Laser wants Plague or Spread first"}
+      }
+    }
+  }
+}

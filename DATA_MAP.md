@@ -1,55 +1,58 @@
-# KORRIDOR: где лежат данные (разбор, только чтение)
+# KORRIDOR: where the data lives (analysis, read only)
 
-Игра: Unity 6000.2.14f1, IL2CPP, metadata v31, без шифрования.
-Путь: `D:\SteamLibrary\steamapps\common\KORRIDOR\KORRIDOR\`
+Game: Unity 6000.2.14f1, IL2CPP, metadata v31, no encryption.
+Path (example): `D:\SteamLibrary\steamapps\common\KORRIDOR\KORRIDOR\`
 
-## 1. Статические данные (файлы игры, неизменны во время забега)
+## 1. Static data (game files, unchanged during a run)
 
-Всё лежит в `KORRIDOR_Data\sharedassets0.assets` в виде ScriptableObject-ов.
-Их извлекает `tools\extract_catalog.py`, результат: `data\catalog.json`.
+Everything is in `KORRIDOR_Data\sharedassets0.assets` as ScriptableObjects.
+`tools\extract_catalog.py` extracts them into `data\catalog.json`.
 
-| Класс | Сколько | Что внутри |
+| Class | Count | Contents |
 |---|---|---|
-| `ItemConfig` | 164 (5 gem, 35 rune, 124 trinket) | `id` (например `rune_burst`, `trinket_armordamage`), `bonuses[]` = список (BonusType, amount), `type`, `requirement` (none/holy/blood), `associatedRune`, `associatedLevel`, `price`, `sellPrice`, `currency` (gold/marks), `unlockable`, `rare` |
-| `ShopConfig` | 7 (rome, lisbon, naples, lyon, constantinople, mercs, mephisto) | `offeredItems[]` (ссылки на ItemConfig), валюта, сколько предлагать |
-| `ItemPool` | 2 (Gems, Runes) | пул, из которого выпадают руны и камни на воротах |
-| `BonusTypeConfig` | 117 | как показывать каждый бонус (скрыть значение, знак и т.д.) |
-| `BossPatternConfig` | 8 (Philip, Hugh, Bernard, PhilipAndJoan, SimonAndAmaury, Sloth, Sloth2, Tutorial) | волны по фазам 1/2/3: `bossAbility`, `slots` (дорожки 0..5), задержки, `delayBeforeNextWave` |
-| `OpponentConfig` | 60 | враги: HP по стадиям, золото, размер |
-| `PlayerSettings` | 1 | базовые статы игрока (HP, урон, скорострельность, кулдаун holy и т.д.) |
-| TextAsset `KORRIDOR Textual Content` | 827 строк | локализация, есть русский столбец: имя и описание каждого предмета по его `id` → `data\text_KORRIDOR_Textual_Content.csv` |
+| `ItemConfig` | 164 (5 gem, 35 rune, 124 trinket) | `id` (e.g. `rune_burst`, `trinket_armordamage`), `bonuses[]` = list of (BonusType, amount), `type`, `requirement` (none/holy/blood), `associatedRune`, `associatedLevel`, `price`, `sellPrice`, `currency` (gold/marks), `unlockable`, `rare` |
+| `ShopConfig` | 7 (rome, lisbon, naples, lyon, constantinople, mercs, mephisto) | `offeredItems[]` (ItemConfig references), currency, how many to offer |
+| `ItemPool` | 2 (Gems, Runes) | the pool gate runes and gems are drawn from |
+| `BonusTypeConfig` | 117 | how each bonus is displayed (hide the value, sign, etc.) |
+| `BossPatternConfig` | 8 (Philip, Hugh, Bernard, PhilipAndJoan, SimonAndAmaury, Sloth, Sloth2, Tutorial) | waves per phase 1/2/3: `bossAbility`, `slots` (lanes 0..5), delays, `delayBeforeNextWave` (not extracted: the helper gives no boss advice) |
+| `OpponentConfig` | 60 | enemies: HP per stage, gold, size |
+| `PlayerSettings` | 1 | the player's base stats (HP, damage, fire rate, holy cooldown, etc.) |
+| TextAsset `KORRIDOR Textual Content` | 827 rows | localization: name and description of every item by its `id` -> `data\text_KORRIDOR_Textual_Content.csv` (the helper uses the English column) |
 
-Синергии читаются из данных напрямую:
-* 35 тринкетов-«камней расширения» (`trinket_extension*`) имеют `associatedRune` = руна, которую они усиливают.
-* Предметы с `requirement = holy/blood` работают только при holy/bloodlust сборке.
-* Общие `BonusType` (135 видов: fireRate, baseDamage, damageMultiplier, pierce, burst, armor, regen ...) связывают руны и тринкеты: например `rune_burst` даёт burst+baseDamage, тринкеты на damageMultiplier его усиливают.
+Synergies are read straight from the data:
+* 35 "extension" trinkets (`trinket_extension*`) have `associatedRune` = the rune they strengthen.
+* Items with `requirement = holy/blood` only work in a holy/bloodlust build.
+* Shared `BonusType`s (135 kinds: fireRate, baseDamage, damageMultiplier, pierce, burst, armor, regen ...) link runes
+  and trinkets: e.g. `rune_burst` gives burst+baseDamage, and damageMultiplier trinkets strengthen it.
 
-Опасные атаки боссов (`BossAbility`): philipstrike_left/center/right, simonStrike, simonFire, joanVomit, hughCloseWalls, slothBlackHole. Для каждой в паттерне есть дорожки и тайминг, значит предупреждение можно считать заранее.
+## 2. Save file (disk, plain JSON)
 
-## 2. Сохранение (диск, обычный JSON)
+`%USERPROFILE%\AppData\LocalLow\TinyToad\KORRIDOR\SaveFile.data`: not encrypted, reads as JSON. The helper never
+writes it.
 
-`%USERPROFILE%\AppData\LocalLow\TinyToad\KORRIDOR\SaveFile.data` — не зашифрован, читается как JSON.
+* `currentGameSave`: the current run: `itemIDs` (what was collected), `gold`, `marks`, `hp`, `rerolls`,
+  `currentLevel`, `currentStage`, `bannedItems`, `favoredItems`, `totalDistance`.
+* Totals: `bestGold`, `bestDistanceTraveled`, `totalBossesKilled`, `KilledByEnemyListString`, `Runes`/`Gates`
+  (how often taken), `PurchasedIn_<city>`.
 
-* `currentGameSave` — текущий забег: `itemIDs` (что собрано), `gold`, `marks`, `hp`, `rerolls`, `currentLevel`, `currentStage`, `bannedItems`, `favoredItems`, `totalDistance`.
-* Итоговая статистика: `bestGold`, `bestDistanceTraveled`, `totalBossesKilled`, `KilledByEnemyListString`, `Runes`/`Gates` (сколько раз брали), `PurchasedIn_<город>`.
+## 3. Live data (process memory)
 
-Для журнала забегов: следить за файлом (он перезаписывается между уровнями), фиксировать `itemIDs` и результат при окончании забега. Ничего в игре не меняется.
+Classes from `Assembly-CSharp` (full field list: `dump\types.txt`):
 
-## 3. Живые данные (память процесса, только чтение)
+* `MainManager.I` (singleton): `gameState` (play/boss/pause/defeat/...), `currentBoss`, `bossT`, `phaseCount`,
+  `distanceTraveled`, `currentSegment`.
+* `Data.saveFile.currentGameSave.itemIDs`: the inventory during the run.
+* `Player.bonusTypeAmounts`: the summed bonuses (the build's final stats).
+* `LevelManager.I.currentRolledRunes`: the runes on the current gates. `LevelManager.TryRerollGate` ->
+  `SegmentGate.SetupRune` -> `R.RandomItemIDsFromPool`: a reroll draws 2 fresh runes like a new gate.
+* `CatacombsManager` / `ShopOfferingDisplay.currentItem`: what is on the shop shelves now.
 
-Классы из `Assembly-CSharp` (полный список полей: `dump\types.txt`):
+Field offsets are read from the IL2CPP structures (Il2CppClass -> FieldInfo.offset) of the running game
+(`tools\memreader.py`, cached in `cache\klass_slots.json`).
 
-* `MainManager.I` (singleton): `gameState` (play/boss/pause/defeat/...), `currentBoss`, `bossT`, `phaseCount`, `distanceTraveled`, `currentSegment`.
-* `Data.saveFile.currentGameSave.itemIDs` — инвентарь прямо во время забега.
-* `Player.bonusTypeAmounts` — итоговые суммы всех бонусов (готовые статы сборки).
-* `BossSpawner`: `patternConfig`, `phaseCount`, `patternCount`, `currentDelay`, `t` — какая волна следующая и сколько до неё. Это основа предупреждений.
-* `LevelManager.I.currentRolledRunes` — руны на текущих воротах.
-* `CatacombsManager` / `ShopOfferingDisplay.currentItem` — что сейчас лежит в магазине.
+## Tools
 
-Смещения полей в памяти ещё не сняты: их нужно читать из структур IL2CPP (Il2CppClass → FieldInfo.offset) у запущенной игры.
-
-## Инструменты
-
-* `tools\dump_metadata.py` — читает `global-metadata.dat`, выдаёт все классы, поля, методы, значения enum.
-* `tools\unity_assets.py` — минимальный парсер `.assets` (Unity 6, без type tree).
-* `tools\extract_catalog.py` — собирает `data\catalog.json`.
+* `tools\dump_metadata.py`: reads `global-metadata.dat`, lists all classes, fields, methods, enum values.
+* `tools\il2cpp_code.py`: disassembles a class's methods (`python tools\il2cpp_code.py <Class> [Method ...]`).
+* `tools\unity_assets.py`: minimal `.assets` parser (Unity 6, no type tree).
+* `tools\extract_catalog.py`: builds `data\catalog.json`.

@@ -1,7 +1,7 @@
-"""Where the program's own files live (config, data, logs, runs, recordings).
+"""Where the program's own files live (config, data, logs).
 
-From source: the project folder (parent of tools/). As an exe (PyInstaller): the folder of the exe, so settings,
-journal and extracted game data sit next to it and survive updates. BUNDLE = read-only files packed into the exe.
+From source: the project folder (parent of tools/). As an exe (PyInstaller): the folder of the exe, so settings
+and extracted game data sit next to it and survive updates. BUNDLE = read-only files packed into the exe.
 """
 import os
 import sys

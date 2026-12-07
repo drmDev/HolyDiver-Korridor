@@ -59,22 +59,7 @@ class Live:
             gsv = g.num(mm, 'MainManager', 'gameState')
             st['state'] = GAME_STATES.get(gsv, gsv)
             st['segment'] = g.num(mm, 'MainManager', 'currentSegment')
-            st['distance'] = round(g.num(mm, 'MainManager', 'distanceTraveled', 'f') or 0, 1)
             st['boss'] = bool(g.ptr(mm, 'MainManager', 'currentBoss'))
-        lm = self.singleton('LevelManager')
-        if lm:
-            gates = []
-            for p in g.list_ptrs(g.ptr(lm, 'LevelManager', 'activeSegmentGates')):
-                if not p:
-                    continue
-                g.learn(p)
-                gates.append(dict(left=g.mstr(g.ptr(p, 'SegmentGate', 'leftItemID')),
-                                  right=g.mstr(g.ptr(p, 'SegmentGate', 'rightItemID')),
-                                  type=g.num(p, 'SegmentGate', 'type'),
-                                  entered=bool(g.num(p, 'SegmentGate', 'entered', 'b')),
-                                  segment=g.num(p, 'SegmentGate', 'segment')))
-            st['gates'] = gates
-            st['rolled_runes'] = g.list_str(g.ptr(lm, 'LevelManager', 'currentRolledRunes'))
         rc = self.singleton('PermanentRuneChoiceManager')
         if rc:
             st['rune_choice'] = dict(items=g.list_str(g.ptr(rc, 'PermanentRuneChoiceManager', 'itemIDs')),

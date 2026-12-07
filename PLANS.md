@@ -7,16 +7,15 @@ Ideas that are designed but not started. Nothing here is implemented.
 **Idea:** the player has 3 lives per run. On a death with lives left, the run restarts from the last checkpoint and
 a life is spent. With no lives left the game over is real and normal play resumes.
 
-**Why it is separate:** the helper is read-only toward the game. Respawning needs writes (game memory or the save
-file), so this would live beside `tools/dev/`: opt-in, own launcher, never listed in `TOOLS` in `make_release.py`.
-The game has a Steam leaderboard (`EndGameUI`); runs that used extra lives must be marked as modded in
-`runs/journal.json` and, if possible, kept off the leaderboard.
+**Why it is separate:** respawning needs bigger writes than the difficulty and the F4 key (game memory or the save
+file), so it would be its own opt-in feature in `tools/build_helper.py`, off by default.
+The game has a Steam leaderboard (`EndGameUI`); runs that used extra lives must be marked as modded and, if possible, kept off the leaderboard.
 
 ### Options
 
 | | A. Save-file checkpoint | B. In-memory revive | C. True rewind |
 |---|---|---|---|
-| How | Copy `SaveFile.data` (JSON in `%USERPROFILE%\AppData\LocalLow\TinyToad\KORRIDOR\`) at checkpoints; after a death restore it and the player clicks Continue | At HP 0 write HP back, brief invincibility, clear nearby enemies (like `tools/dev/devtools.py`) | Restore position, segment and spawn state |
+| How | Copy `SaveFile.data` (JSON in `%USERPROFILE%\AppData\LocalLow\TinyToad\KORRIDOR\`) at checkpoints; after a death restore it and the player clicks Continue | At HP 0 write HP back, brief invincibility, clear nearby enemies (like the test keys in `tools/build_helper.py`) | Restore position, segment and spawn state |
 | Writes | A file, while the game is at the menu | Memory | Lots of memory |
 | Risk | Low | Medium (race with the death check) | High (state spread across many objects) |
 | Result | Restart from the last room/shop/stage | A second wind in place | Exact respawn |
@@ -42,5 +41,5 @@ The game has a Steam leaderboard (`EndGameUI`); runs that used extra lives must 
 ### Open decisions
 
 1. A first (with B/C later) or straight to B?
-2. Existing F-key conventions or a separate launcher with its own `.bat`, like `dev_tools.bat`?
+2. Existing F-key conventions or a separate launcher with its own `.bat`, or a new F-key next to F4?
 3. Lives reset only on a new run, or also after a boss kill?
