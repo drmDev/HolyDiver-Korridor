@@ -131,9 +131,9 @@ Keys: `panel`, `danger`, `markimp`, `hitbox`, `targets`, `hazards`, `gates`, `ru
 ## Rune advice
 
 Runes are recommended for the build they lead to. The builds come from reported
-winning runs and live in `config\archetypes.json`:
+winning runs and player guidance and live in `config\archetypes.json`:
 
-| Build | Core runes | Supported by |
+| Build | Core runes | Supported by (best first) |
 |---|---|---|
 | Holy | Holy Bash, Holy Collapse | Holy Bullet, Holy Fervor, Focus, Lightning, Echo |
 | Plague propagation | Plague | Pierce, Lightning, Side Cannons, Echo |
@@ -141,6 +141,7 @@ winning runs and live in `config\archetypes.json`:
 | Elemental spread | Aura, Lightning | Side Cannons, Shadow |
 | Heavy weapons | Destroyer | weight artifacts, Lightning, Aura |
 | Laser DoT | Holy Laser | Plague, Side Cannons, Echo |
+| Flamethrower (Fire) | Fire, Aura | Noise, Radius, Pierce, Haste, Onde; fire rate gear and the Fire rate gem |
 
 * With no build yet, a core rune or a flexible pick (Focus, Pierce, Silver Bullet) is recommended. Once a build is
   set by a permanent core rune, more of it is, and unrelated runes count against it.
