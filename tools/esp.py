@@ -86,6 +86,12 @@ ONE_SHOT_RANGE = 12.0               # a one-shot enemy is flagged this close (fa
 HEAVY_HIT_SHARE = 0.75              # a hit costing this share of your current HP (or more) gets a warning
 HEAVY_HIT_RANGE = 14.0              # ... when such an enemy is this close
 HEAVY_HIT_COLOR = '#ff7a00'
+DEADLY_SIZE = (6.0, 10.0, 0.18)     # one-shot triangle half-size in px: min, max, share of the enemy's height on screen
+HEAVY_SIZE = (5.0, 8.0, 0.14)       # heavy-hit triangle, the same
+MAX_WARNINGS = 3                    # only the nearest threats get a triangle: a crowd of them hid the game
+HEAVY_HP_SHARE = 0.6                # heavy-hit (orange) triangles only below this share of max HP
+ROSARY_NEWS = 8.0                   # seconds a changed Rosary count stays on the fight panel
+RING_SHOW_SHARE = 0.6               # the HP ring only below this share of max HP (the game shows HP big already)
 WARNING_RAISE = 0.25                # the warning triangle floats this much higher above the head (share of its height)
 CHEVRON_LIFT = 26                   # key-target chevrons float this far above the enemy's head
 CHEVRON_SIZE = (3.5, 9.0, 0.15)     # chevron half-width in px: min, max, share of the enemy's height on screen
@@ -93,8 +99,9 @@ GATE_RANGE = 28.0                   # the gate check mark appears when the gate 
 TREASURE_RING, TREASURE_LIFT, TREASURE_PULSE = 22, 64, 1.2   # px ring radius, label height above it, s
 SECRET_LABEL_RANGE = 14.0           # a secret object's text appears when it is this close (metres from the camera)
 GATE_HEIGHT = 1.5                   # height of the gate check mark above the floor, metres (tune in game)
-GATE_TEXT_LIFT = 70                 # gate texts (free choice, pick reason) float this many px above the check mark,
-                                    # clear of the game's own labels on the gate
+GATE_TEXT_LIFT = 40                 # the gate mark and its word float this many px above the gate point, clear of the
+                                    # game's own labels on the gate
+GATE_WORD_SIZE = 12                 # the gate's word: plain text (under overlay.PLATE_MIN_SIZE: no plaque)
 GREEN, RED, YEL, WHITE, DIM, CYAN = '#6dff3a', '#ff3b30', '#ffb000', '#f2efe6', '#8d9199', '#2fd8ff'
 # feature switches: name -> default (overridden by config/overlay.json, edited by hand)
 DEFAULT_OPTS = dict(panel=True, danger=True, hitbox=True, markimp=True, targets=True, hazards=True,
@@ -581,7 +588,7 @@ class Esp:
         gate, gate_rows = self.gate_advice(fr, ids, ctx, st_.get('segment') or 0)
         epi = epi_left > 0                          # Epiphany: only what can kill you (no chevrons, no rings)
         shapes = self.guide_shapes(fr, r[2], r[3], hp_now, st['armor'], boss_fight=st_.get('state') == 'boss',
-                                   epiphany=epi)
+                                   epiphany=epi, hp_max=st['hp'])
         shapes += self.hazard_shapes(fr, r[2], r[3], epiphany=epi)     # markers first, the advice goes on top
         if self.opt('hitbox') and self.ring_wanted(epi_left, hp_now, st['hp']) and self.ring_ready(st_):
             shapes += self.player_shapes(fr, hp_now, st['hp'], r[2], r[3])
@@ -614,7 +621,8 @@ class Esp:
         if not (mod and mod.get('rosary_pending') and not revives):   # hidden while the mod still adds them
             m['status'].append(self.rosary_status(revives, bool(mod)))
         if mod and 'speed' in mod:
-            m['speed'] = self.speed_status(mod)                     # its own row, always shown
+            sp = self.speed_status(mod)                             # its own row, hidden at plain 1x
+            m['speed'] = None if sp == ('1x', P_PARCH) else sp
         off = [label for key, label in PANEL_FEATURES if not self.opt(key) and DEFAULT_OPTS.get(key, True)]
         if off:
             m['off'] = 'Off: ' + ', '.join(off)
@@ -687,12 +695,29 @@ class Esp:
         return [('plaque', w / 2, h * PLAQUE_TOP, [('SPEED', P_LABEL, max(8, int(11 * k)), False),
                                                        ('%gx' % pop[1], P_CYAN, int(30 * k), True)])]
 
+    def fight_panel(self, m, now=None):
+        """The panel in a fight (fr given): the build name and its first row (the runes to seek). The other rows and
+        the 'Off:' line wait for the catacombs; the Rosary line shows only as a warning (amber or red) or for
+        ROSARY_NEWS seconds after the count changed."""
+        now = time.time() if now is None else now
+        m = dict(m)
+        if m.get('build'):
+            m['build'] = dict(m['build'], rows=m['build']['rows'][:1])
+        m['off'] = None
+        status = m.get('status') or []
+        if status != getattr(self, '_rosary_seen', status):
+            self._rosary_news = now
+        self._rosary_seen = status
+        fresh = now - getattr(self, '_rosary_news', -1e9) <= ROSARY_NEWS
+        m['status'] = [s for s in status if fresh or s[1] != P_GREEN]
+        return m
+
     def info_panel_shapes(self, fr, ids, ctx, w, h):
         """The info panel, top left under the gold counter (Info panel setting). Fixed screen position, so the
         game's screen shake does not move it; sizes are points at 1080p, scaled with the window height.
 
         Look: a blood-black plate with cut corners in a crimson frame; the build name is the heading (display face,
-        coloured by state); rows are an icon and a serif phrase; a SPEED row (always); a small Rosaries line at the
+        coloured by state); rows are an icon and a serif phrase; a SPEED row (when not 1x); a small Rosaries line at the
         bottom. Every line is wrapped by its measured width so nothing runs past
         the frame."""
         k = scale(h)
@@ -702,6 +727,8 @@ class Esp:
             log_once('info panel: window too narrow (%dx%d, x0=%.0f x1=%.0f)' % (w, h, x0, x1))
             return []
         m = self.panel_model(ids, ctx)
+        if fr is not None:
+            m = self.fight_panel(m)
         pad = 14 * k                                        # inner margin
         inner = x1 - x0 - 2 * pad
 
@@ -797,7 +824,7 @@ class Esp:
             if kind == 'head':
                 text, col, size = p
                 out.append(('textp', xt, cy, text, col, size, 'display'))
-            elif kind == 'speed':                           # SPEED 1.25x: always there, like a row (the display
+            elif kind == 'speed':                           # SPEED 1.25x: only when not 1x, like a row (the display
                 value, col = p                              # face drew '×1' as 'x]' at this size)
                 out.append(('image', xt, cy, 'icon_speed', max(10, int(17 * k)), 'w'))
                 out.append(('textp', xt + lab, cy, 'Speed', P_LABEL, vs))
@@ -1016,23 +1043,30 @@ class Esp:
         return ('poly', [cx - s_, ty - 1.7 * s_, cx, ty - 0.7 * s_, cx + s_, ty - 1.7 * s_,
                          cx + s_, ty - s_, cx, ty, cx - s_, ty - s_], col, '#0b0d10', 1, '')
 
-    def guide_shapes(self, fr, w, h, hp_now=None, armor=0.0, boss_fight=False, epiphany=False):
+    def guide_shapes(self, fr, w, h, hp_now=None, armor=0.0, boss_fight=False, epiphany=False, hp_max=None):
         """Markers above enemies. Danger: a pulsing red caution triangle (and a ring at its feet) on every enemy that
         can one-shot you, a still orange triangle on one whose hit costs a heavy share of your HP (see `threat`).
         They are warnings, not targets: no pointers, a different shape from the key-target chevrons.
         Mark imps (they heal you) get a green chevron: "good to kill" (Mark imps setting).
         Optional (Key targets setting): a chevron on priests and golden imps too. Neither is shown at the boss.
-        During Epiphany only the triangles stay (no chevrons, no keep-away ring)."""
+        Quiet by design: small triangles, only the MAX_WARNINGS nearest, orange ones only below HEAVY_HP_SHARE of max HP
+        (hp_max unknown: shown). During Epiphany only the triangles stay (no chevrons)."""
         danger, loot = self.opt('danger'), self.opt('targets') and not boss_fight and not epiphany
         good = self.opt('markimp') and not boss_fight and not epiphany
         if not (danger or loot or good):
             return []
         out, P, pz = [], self.projector(fr, w, h), fr['player'][2]
-        for e in fr['enemies']:
+        hurt = not hp_max or hp_now is None or hp_now < HEAVY_HP_SHARE * hp_max
+        near = [e for e in fr['enemies'] if not e.get('boss') and pz - 0.5 <= e['pos'][2] <= pz + 30]
+        levels = {}
+        for i, e in enumerate(near if danger else []):
+            lv = self.threat(e, pz, hp_now, armor)
+            if lv and (lv == 'deadly' or hurt):
+                levels[i] = lv
+        keep = set(sorted(levels, key=lambda i: near[i]['pos'][2])[:MAX_WARNINGS])
+        for i, e in enumerate(near):
             x, y, z = e['pos']
-            if e.get('boss') or z < pz - 0.5 or z > pz + 30:
-                continue
-            level = self.threat(e, pz, hp_now, armor) if danger else None
+            level = levels.get(i) if i in keep else None
             mark = good and e['name'] == 'MarkImp'
             key = mark or (loot and is_key(e))
             base, top = P((x, y, z)), P((x, y + 1.1, z))
@@ -1047,21 +1081,20 @@ class Esp:
                 out.append(self.key_chevron(cx, ty, s_, col))
                 ty -= 2.2 * s_                                   # a warning goes above the key marker
             if level:
-                out += self.warning_shapes(P, e, level, cx, ty, top[1], hh, ring=not epiphany)
+                out += self.warning_shapes(level, cx, ty, top[1], hh)
         return out
 
-    def warning_shapes(self, P, e, level, cx, ty, head_y, hh, ring=True):
-        """The caution triangle for one threatening enemy; deadly ones pulse and get a keep-away ring (`ring`)."""
-        out = []
+    def warning_shapes(self, level, cx, ty, head_y, hh):
+        """The caution triangle for one threatening enemy (no ring on the floor); deadly ones pulse."""
+        lo, hi, share = DEADLY_SIZE if level == 'deadly' else HEAVY_SIZE
+        r = min(hi, max(lo, hh * share))
         if level == 'deadly':
-            col, r = RED, min(20.0, max(12.0, hh * 0.35))
+            col = RED
             r *= 1.0 + 0.12 * math.sin(time.time() * 4 * math.pi)
-            if ring:
-                out += self.circle(P, e['pos'][0], e['pos'][2], 1.0 * max(1.0, e.get('size', 1)), RED, 3)
         else:
-            col, r = HEAVY_HIT_COLOR, min(16.0, max(10.0, hh * 0.28))
+            col = HEAVY_HIT_COLOR
         ty -= WARNING_RAISE * (head_y - (ty - r * 1.1))          # floats WARNING_RAISE higher above the head
-        return out + self.warning_sign(cx, ty - r * 1.1, r, col)
+        return self.warning_sign(cx, ty - r * 1.1, r, col)
 
     def projector(self, fr, w, h):
         cpos, crot = fr['cam']
@@ -1104,8 +1137,11 @@ class Esp:
 
     @staticmethod
     def ring_wanted(epi_left, hp_now, hp_max):
-        """The HP ring: always, except during Epiphany, where it shows only as the low-HP warning."""
-        return not epi_left > 0 or bool(hp_max and hp_now is not None and hp_now / hp_max < LOW_HP_SHARE)
+        """The HP ring only once you are hurt (below RING_SHOW_SHARE; the game shows HP big already); during Epiphany
+        only as the low-HP warning."""
+        if not hp_max or hp_now is None:
+            return False
+        return hp_now / hp_max < (LOW_HP_SHARE if epi_left > 0 else RING_SHOW_SHARE)
 
     def player_shapes(self, fr, hp_now, hp_max, w, h, now=None):
         """The player's hitbox on the floor: a ring (PLAYER_HALF wide) that is also a health gauge - the coloured arc
@@ -1164,12 +1200,13 @@ class Esp:
         if not p:
             return []
         px_, py_ = self.smoothed('gate', (gate['left'], gate['right'], gate.get('seg')), p)
-        out = [('badge', px_, py_, 13, GREEN, '✔')]
+        py_ -= GATE_TEXT_LIFT
+        out = [('badge', px_, py_, 11, GREEN, '✔')]
         label = rows[0].get('short') or rows[0].get('why', '').split('. Next:')[0]     # a few words; why goes to the log
         if label and not self.reroll_on(fr, gate):       # the reroll plaque says it when it shows
             if (rows[0].get('fit') or 0) < 0:                # both halves hurt the build: the lesser evil
                 label = 'Lesser evil'
-            out.append(('text', px_, py_ - GATE_TEXT_LIFT, label[:1].upper() + label[1:], GREEN, 14))   # on a plaque
+            out.append(('textl', px_ + 16, py_, label[:1].upper() + label[1:], GREEN, GATE_WORD_SIZE))
         if key_rune(rows[0]):                    # the demon speaks in combat only for a rune that shapes the build
             name = rows[0].get('name') or rows[0]['id']
             self.voice_of().say('gate', DM.flavor('gate', rows[0]['id'], rune=name), 'Take %s' % name,
@@ -1177,18 +1214,19 @@ class Esp:
         return out
 
     def either_shapes(self, fr, gate, row, P):
-        """A free choice at the gate: 'Either is fine', and '· no reroll needed' while you hold dice, so it never reads
-        as a reroll hint (the reason, row['either'], goes to the log). Nothing while the reroll plaque says to reroll."""
+        """A free choice at the gate: a grey '=' badge and 'Either' ('· no reroll' while you hold dice), so it never
+        reads as a reroll hint (the reason, row['either'], goes to the log). Nothing while the reroll plaque says to reroll."""
         if self.reroll_on(fr, gate):
             return []
         p = P((0.0, GATE_HEIGHT, gate['pos'][2]))
         if not p:
             return []
         px_, py_ = self.smoothed('gate', (gate['left'], gate['right'], gate.get('seg')), p)
-        text = 'Either is fine'
+        py_ -= GATE_TEXT_LIFT
+        text = 'Either'
         if (getattr(self, 'state', None) or {}).get('rerolls'):
-            text += ' · no reroll needed'
-        return [('text', px_, py_ - GATE_TEXT_LIFT, text, P_PARCH, 14)]
+            text += ' · no reroll'
+        return [('badge', px_, py_, 11, P_DIM, '='), ('textl', px_ + 16, py_, text, P_PARCH, GATE_WORD_SIZE)]
 
     @staticmethod
     def warning_sign(cx, cy, r, col):

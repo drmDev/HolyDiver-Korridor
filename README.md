@@ -89,20 +89,23 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
 
 ## The overlay
 
-* **Info panel** (top left): your build's name, the runes to look for and your build's weakness, plus game speed and Rosaries. Shown in the corridor, every catacomb room and the permanent rune pick;
-  it steps aside during the Epiphany.
+* **Info panel** (top left): your build's name, the runes to look for and your build's weakness, plus game speed
+  (when not 1x) and Rosaries. In a fight it shrinks to the build's name and the runes to look for; Rosaries show
+  there only when they run low or change. Full panel in every catacomb room and at the permanent rune pick; it
+  steps aside during the Epiphany.
 * **The demon:** a horned paperclip on the panel's edge who says the one thing worth acting on. In a fight that is
   only a key rune on the gate ahead or a gate worth rerolling. In the catacombs: the shop, the gem handover,
   treasures and news about your build. Otherwise he stays quiet.
-* **Enemies:** red marks on enemies that can kill you in one hit, green marks on mark imps, markers on priests
-  (with the gem they drop) and golden imps.
+* **Enemies:** small red triangles on enemies that can kill you in one hit (only the 3 nearest), orange ones on
+  heavy hitters once you are below 60% HP; green marks on mark imps, markers on priests (with the gem they drop)
+  and golden imps.
 * **Hazards:** fire on the floor, arrows, troll blast radius.
-* **Player ring:** a ring under the hero whose colour and arc show your HP.
+* **Player ring:** below 60% HP, a ring under the hero whose colour and arc show your HP.
 * **During the Epiphany** only what can kill you stays: the red and orange warning triangles, floor hazards and the
-  low-HP warning. Chevrons, the HP ring and the other rings are hidden.
+  low-HP warning. Chevrons, the HP ring and the troll ring are hidden.
 * **Gates:** a check mark over the gate to take, labelled with the build it feeds in one word ("Holy", "Plague"),
-  or "Off-build", "Trap", "Lesser evil"; when neither is better, "Either is fine" (and "no reroll needed" while you hold dice), so a free
-  choice never reads as a reroll hint. The full reason is in the log. On a rune gate, if you have reroll dice and a fresh gate is clearly better, a
+  or "Off-build", "Trap", "Lesser evil", as small text beside it; when neither is better, a grey "=" and "Either"
+  ("Either · no reroll" while you hold dice), so a free choice never reads as a reroll hint. The full reason is in the log. On a rune gate, if you have reroll dice and a fresh gate is clearly better, a
   "Reroll this gate" plaque says why.
 * **Permanent rune:** after a boss, a check mark on the rune to take and the reason.
 * **Rune wall and page seller:** every page says Favor, Ban or Leave. The plan is made once when you arrive (at

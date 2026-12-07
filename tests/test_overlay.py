@@ -59,11 +59,27 @@ class GuideShapes(unittest.TestCase):
         out = make_esp().guide_shapes(frame(enemy(hp=320)), 1000, 800, hp_now=400)      # 80% of your HP
         self.assertEqual((len(badges(out)), len(badges_of(out, esp.HEAVY_HIT_COLOR))), (0, 1))
 
-    def test_deadly_gets_a_ring_at_its_feet_but_a_heavy_hit_does_not(self):
+    def test_no_rings_on_the_floor(self):
+        """The triangle says it; a ring at the feet of every deadly enemy buried the screen in a crowd."""
         deadly = make_esp().guide_shapes(frame(enemy(hp=500)), 1000, 800, hp_now=400)
-        heavy = make_esp().guide_shapes(frame(enemy(hp=320)), 1000, 800, hp_now=400)
-        self.assertTrue([s for s in deadly if s[0] == 'path'])
-        self.assertFalse([s for s in heavy if s[0] == 'path'])
+        self.assertFalse([s for s in deadly if s[0] == 'path'])
+
+    def test_triangles_are_small(self):
+        out = make_esp().guide_shapes(frame(enemy(hp=500, z=1.0)), 1000, 800, hp_now=400)   # close: big on screen
+        tri = [s[1] for s in out if s[0] == 'poly'][0]
+        self.assertLessEqual(max(tri[0::2]) - min(tri[0::2]), 2 * 1.3 * esp.DEADLY_SIZE[1] * 1.13)
+
+    def test_only_the_nearest_threats_are_marked(self):
+        crowd = [enemy(hp=500, z=z) for z in (6.0, 2.0, 5.0, 3.0, 4.0)]
+        out = make_esp().guide_shapes(frame(*crowd), 1000, 800, hp_now=400)
+        self.assertEqual(len(badges(out)), esp.MAX_WARNINGS)
+        self.assertEqual(esp.MAX_WARNINGS, 3)
+
+    def test_heavy_hits_are_marked_only_when_you_are_hurt(self):
+        hurt = make_esp().guide_shapes(frame(enemy(hp=320)), 1000, 800, hp_now=400, hp_max=1000)    # 40% HP
+        fine = make_esp().guide_shapes(frame(enemy(hp=320)), 1000, 800, hp_now=400, hp_max=500)     # 80% HP
+        self.assertEqual(len(badges_of(hurt, esp.HEAVY_HIT_COLOR)), 1)
+        self.assertEqual(fine, [])
 
     def test_warnings_are_triangles_with_no_pointer(self):
         out = make_esp().guide_shapes(frame(enemy(hp=500)), 1000, 800, hp_now=400)
@@ -143,28 +159,25 @@ class GateMark(unittest.TestCase):
         e = make_esp()
         e.state = {'rerolls': 0}
         out = e.gate_shapes(frame(), self.gate(5), self.NO_PICK, 1000, 800)
-        self.assertEqual([s[0] for s in out], ['text'])
-        self.assertEqual(out[0][3], 'Either is fine')
+        self.assertEqual([(s[0], s[5] if s[0] == 'badge' else s[3]) for s in out], [('badge', '='), ('textl', 'Either')])
         self.assertEqual(out[0][1], 500)                                   # centred between the halves
 
-    def test_gate_texts_float_above_the_games_gate_labels(self):
-        """Both gate texts (the free choice and the pick's reason) sit GATE_TEXT_LIFT above the check mark's spot,
-        clear of the game's own '+1 damage' labels on the gate."""
+    def test_gate_word_is_small_plain_text_beside_the_mark(self):
+        """No plaque: the word sits right of the badge, small enough to stay unframed, both lifted over the gate."""
         e = make_esp()
-        e.state = {'rerolls': 0}
-        either = e.gate_shapes(frame(), self.gate(5), self.NO_PICK, 1000, 800)[0]
-        picked = make_esp().gate_shapes(frame(), self.gate(5), [dict(self.ROWS[0], why='feeds Holy'), self.ROWS[1]],
-                                        1000, 800)
-        badge, why = picked[0], picked[1]
-        self.assertGreaterEqual(esp.GATE_TEXT_LIFT, 60)
-        self.assertAlmostEqual(either[2], badge[2] - esp.GATE_TEXT_LIFT, places=3)
-        self.assertAlmostEqual(why[2], badge[2] - esp.GATE_TEXT_LIFT, places=3)
+        e.smoothed = lambda name, ident, p: p
+        badge, word = e.gate_shapes(frame(), self.gate(5), [dict(self.ROWS[0], short='Holy'), self.ROWS[1]], 1000, 800)
+        mark = e.projector(frame(), 1000, 800)((1.75 if self.ROWS[0]['id'] == 'b' else -1.75, esp.GATE_HEIGHT, 5))
+        self.assertAlmostEqual(badge[2], mark[1] - esp.GATE_TEXT_LIFT, places=3)
+        self.assertEqual((word[0], word[2], word[3]), ('textl', badge[2], 'Holy'))
+        self.assertGreater(word[1], badge[1])
+        self.assertLess(word[5], esp.O.PLATE_MIN_SIZE)
 
     def test_with_dice_it_says_no_need_to_reroll(self):
         e = make_esp()
         e.state = {'rerolls': 2}
         out = e.gate_shapes(frame(), self.gate(5), self.NO_PICK, 1000, 800)
-        self.assertEqual(out[0][3], 'Either is fine · no reroll needed')
+        self.assertEqual(out[1][3], 'Either · no reroll')
 
     def test_a_pick_shows_its_short_label_not_the_reason(self):
         rows = [dict(self.ROWS[0], fit=0.9, short='Plague',
@@ -244,13 +257,41 @@ class InfoPanel(unittest.TestCase):
             if key == 'panel_build' else 'Less weight (fire rate ÷2.6)')
         e.build_key = lambda ids, ctx: 0
         for w, h in ((1920, 1080), (1280, 720), (2560, 1440)):
-            out = e.info_panel_shapes(frame(), [], {}, w, h)
+            out = e.info_panel_shapes(None, [], {}, w, h)
             frame_x1 = max(s[1][2] for s in out if s[0] == 'poly' and len(s[1]) == 16)
             for s in out:
                 if s[0] == 'textp' and (len(s) < 8 or s[7] != 'e'):
                     self.assertLessEqual(s[1] + wide(s[3], s[5]), frame_x1, (w, s[3]))
             texts = ' '.join(s[3] for s in out if s[0] == 'textp')
             self.assertIn('Holy CDR', texts)                                # wrapped, not dropped
+
+    def test_in_a_fight_the_panel_is_the_build_and_its_first_row(self):
+        """In combat: the heading and the runes to seek; the risk row, speed at 1x and a healthy Rosary count wait
+        for the catacombs."""
+        e = make_esp()
+        e.mod_info = lambda: dict(speed=1.0)
+        e.memo = lambda key, bk, fn: (dict(state='committed', name='Holy', strength=1, rows=[
+            ('Seek', 'Holy Bash · Holy CDR', False), ('Risk', 'Off-build runes', True)]) if key == 'panel_build' else None)
+        e.build_key = lambda ids, ctx: 0
+        ids = ['trinket_revive'] * 3
+        fight = ' '.join(s[3] for s in e.info_panel_shapes(frame(), ids, {}, 1920, 1080) if s[0] == 'textp')
+        calm = ' '.join(s[3] for s in e.info_panel_shapes(None, ids, {}, 1920, 1080) if s[0] == 'textp')
+        self.assertIn('Holy CDR', fight)
+        self.assertNotIn('Off-build', fight)
+        self.assertNotIn('Rosaries', fight)
+        self.assertNotIn('Speed', fight + calm)                          # 1x: nothing to say
+        self.assertIn('Off-build', calm)
+        self.assertIn('Rosaries', calm)
+
+    def test_in_a_fight_a_rosary_warning_still_shows(self):
+        e = make_esp()
+        e.mod_info = None
+        e.memo = lambda key, bk, fn: (dict(state='committed', name='Holy', strength=1, rows=[('Seek', 'x', False)])
+                                      if key == 'panel_build' else None)
+        e.build_key = lambda ids, ctx: 0
+        fight = ' '.join(s[3] for s in e.info_panel_shapes(frame(), ['trinket_revive'], {}, 1920, 1080)
+                         if s[0] == 'textp')
+        self.assertIn('1 Rosary', fight)
 
     def test_panel_shows_in_the_shop(self):
         e = make_esp()
@@ -1159,6 +1200,5 @@ class EpiphanyKeepsOnlyTheEssentials(unittest.TestCase):
 
     def test_hp_ring_only_when_hp_is_low(self):
         e = make_esp()
-        self.assertTrue(e.ring_wanted(0.0, 100, 100))
-        self.assertFalse(e.ring_wanted(8.0, 100, 100))
+        self.assertFalse(e.ring_wanted(8.0, 50, 100))
         self.assertTrue(e.ring_wanted(8.0, 10, 100))                    # low HP still warns
