@@ -152,7 +152,7 @@ class PanelLine(unittest.TestCase):
 
     def test_boss_auto_slow_and_error(self):
         out = self.esp.Esp.speed_status(dict(speed=1.0, speed_auto_slow=True, speed_after=2.5))
-        self.assertEqual(out[0], '1x boss · 2.5x after')
+        self.assertEqual(out[0], '1x → 2.5x')
         out = self.esp.Esp.speed_status(dict(speed=2.0, speed_error='icall not resolved yet'))
         self.assertEqual(out, ('n/a', self.esp.P_RED))
 

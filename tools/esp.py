@@ -647,11 +647,11 @@ class Esp:
             sp, after = round(mod.get('speed') or 1.0, 2), mod.get('speed_after')
             if auto and after is not None and abs(after - sp) > 1e-3:
                 self._slow_banner = (now, [('AUTO-SLOW', P_LABEL, 11, False),
-                                           ('Boss fight: speed %gx' % sp, P_GOLD, 26, True),
-                                           ('%gx comes back after the fight' % round(after, 2), P_PARCH, 15, True)])
+                                           ('Boss: %gx' % sp, P_GOLD, 26, True),
+                                           ('Then %gx' % round(after, 2), P_PARCH, 15, True)])
             elif not auto and getattr(self, '_slow_banner', None) and self._slow_banner[1][0][0] == 'AUTO-SLOW':
                 self._slow_banner = (now, [('BOSS DOWN', P_LABEL, 11, False),
-                                           ('Speed back to %gx' % sp, P_CYAN, 24, True)])
+                                           ('Speed %gx' % sp, P_CYAN, 24, True)])
             else:
                 self._slow_banner = None
             if self._slow_banner:
@@ -667,7 +667,7 @@ class Esp:
         """('✚ 3 Rosaries', colour): green, amber at the last one, red at none (with the key that adds 3)."""
         if revives:
             return ('✚ %d Rosar%s' % (revives, 'y' if revives == 1 else 'ies'), P_GREEN if revives > 1 else P_AMBER)
-        return ('✚ No Rosaries · F4 +3' if mod else '✚ No Rosaries', P_RED)
+        return ('✚ 0 · F4 +3' if mod else '✚ 0', P_RED)
 
     @staticmethod
     def speed_status(mod):
@@ -677,7 +677,7 @@ class Esp:
             return ('n/a', P_RED)
         sp = round(mod['speed'], 2)
         if mod.get('speed_auto_slow'):
-            return ('%gx boss · %gx after' % (sp, round(mod['speed_after'], 2)), P_CYAN)
+            return ('%gx → %gx' % (sp, round(mod['speed_after'], 2)), P_CYAN)
         return ('%gx' % sp, P_PARCH if abs(sp - 1.0) < 1e-3 else P_CYAN)
 
     def speed_popup(self, mod, w, h, now=None):
@@ -1014,18 +1014,15 @@ class Esp:
         if not self.reroll_on(fr, gate):
             return []
         info = self.gate_reroll
-        self.voice_of().say('reroll', DM.flavor('reroll', '%s|%s' % (gate['left'], gate['right'])), 'Reroll this gate',
+        self.voice_of().say('reroll', DM.flavor('reroll', '%s|%s' % (gate['left'], gate['right'])), 'Reroll',
                             info['why'])
         k = scale(h)
-        dice = '%d %s left' % (info['dice'], 'die' if info['dice'] == 1 else 'dice')
-        lines = [('↻ Reroll this gate', P_GOLD, 22), (info['why'][:1].upper() + info['why'][1:], P_PARCH, 14),
-                 ('Could bring %s  ·  ⚄ %s' % (' or '.join(info['hope']), dice), P_LABEL, 13)]
+        lines = [('↻ Reroll', P_GOLD, 22), ('Hope: %s  ·  ⚄ %d' % (', '.join(info['hope']), info['dice']), P_LABEL, 13)]
         best = (rows or [None])[0]
         if best and not best.get('pick', True):              # a tie: no half is better than the other
-            lines.append(('Keeping your dice? Either is fine', P_DIM, 12))
+            lines.append(('Else: either', P_DIM, 12))
         elif best and best.get('name'):
-            lines.append(('Keeping your dice? %s is the %s' % (
-                best['name'], 'lesser evil' if (best.get('fit') or 0) < 0 else 'better pick'), P_DIM, 12))
+            lines.append(('Else: %s' % best['name'], P_DIM, 12))
         # at the very top, above the gate's own labels (rune names and bonuses sit around 17-28% of the height)
         return [('plaque', w / 2, h * PLAQUE_TOP, [(t, c, max(8, int(s * k)), True) for t, c, s in lines])]
 
@@ -1441,18 +1438,16 @@ class Esp:
         """The recommended permanent rune (rows from archetypes.rank_runes, best first). Which rune matters most:
         a gold sigil ring around it (bronze and gold rings, four diamond studs) with its name on a plaque above,
         and one framed plaque in the open floor between the runes and the player (the runes float in the upper
-        half, the player stands low): a small 'CHOOSE YOUR RUNE', a large gold 'Take <rune>', the reason in
-        parchment. Nothing is drawn over the other runes. The plaque shows even when the rune's position is
+        half, the player stands low): a large gold 'Take <rune>' and the build in a word ('Holy').
+         Nothing is drawn over the other runes. The plaque shows even when the rune's position is
         unknown, so the advice is never lost. Each new recommendation is logged once."""
         best = next((r for r in rows if r.get('value') is not None), None)
         if not best:
             return []
         k = scale(h)
-        why = (best.get('why') or '').split('. Next:')[0]
+        why = best.get('short') or ''                      # one word: the build ('Holy'); the full reason is logged
         out = [('plaque', w / 2, h * RUNE_PICK_LINE - 40 * k,
-                [('CHOOSE YOUR RUNE', P_LABEL, max(8, int(11 * k)), False),
-                 ('Take %s' % best['name'], P_GOLD, int(30 * k), True),
-                 (why[:1].upper() + why[1:], P_PARCH, int(15 * k), True)])]
+                [('Take %s' % best['name'], P_GOLD, int(30 * k), True), (why, P_PARCH, int(15 * k), True)])]
         p = spots.get(best['id'])
         if p:
             r = RUNE_PICK_RING * k
@@ -1481,16 +1476,15 @@ class Esp:
         return gem
 
     def gem_suggest_shapes(self, gem, left, w, h):
-        """One plaque at a fixed spot in the shop: 'HAND OVER / 5 Armor gem / the gems you need least'. Gone when the
+        """One plaque at a fixed spot in the shop: 'GIVE / 5 Armor gem'. Gone when the
         merchant has enough."""
         if not gem:
             return []
         self.voice_of().say('gems', DM.flavor('gems', gem, n=left, gem=self.cat.name(gem).replace(' gem', '')),
-                            'Hand over %d %s' % (left, self.cat.name(gem)), 'the gems you need least')
+                            'Give %d %s' % (left, self.cat.name(gem)), 'least needed')
         k = scale(h)
-        return [('plaque', w / 2, h * PLAQUE_SECOND, [('HAND OVER', P_LABEL, max(8, int(11 * k)), False),
-                                             ('%d %s' % (left, self.cat.name(gem)), P_GREEN, int(24 * k), True),
-                                             ('the gems you need least', P_PARCH, int(14 * k), True)])]
+        return [('plaque', w / 2, h * PLAQUE_SECOND, [('GIVE', P_LABEL, max(8, int(11 * k)), False),
+                                             ('%d %s' % (left, self.cat.name(gem)), P_GREEN, int(24 * k), True)])]
 
     def rune_verdict(self, iid, ids, ctx):
         """(text, colour) for one revealed rune: favor it, ban it, or keep it as it is."""
@@ -1644,15 +1638,15 @@ class Esp:
             txt, col = plan[iid]
             name = self.cat.name(iid)
             if txt.startswith(RUNE_ACTION['leave'][0]):
-                lines.append(('%s: not worth paying for' % name, P_DIM))
+                lines.append(('Skip %s' % name, P_DIM))
             else:                                        # the page is hidden until you pay: say what paying gets
                 act = 'ban' if txt.startswith(RUNE_ACTION['ban'][0]) else 'favor'
-                lines.append(('Pay to %s %s' % (act, name), P_RED if act == 'ban' else P_GREEN))
+                lines.append(('%s %s' % ('Ban' if act == 'ban' else 'Favor', name), P_RED if act == 'ban' else P_GREEN))
         if not lines:
             return []
         k = scale(h)
         return [('plaque', w * PAGE_SELLER_X, h * PAGE_SELLER_Y,
-                 [('PAGE SELLER', P_LABEL, max(8, int(11 * k)), False)]
+                 [('PAGES', P_LABEL, max(8, int(11 * k)), False)]
                  + [(t, c, max(8, int(17 * k)), True) for t, c in lines])]
 
     def shelf_items(self, disp):
@@ -1738,19 +1732,18 @@ class Esp:
         return rr, buys, runes
 
     def shelf_hint(self, items, d, w, h):
-        """' ↘ bottom right' ...: where the display `d` is on screen relative to the other shelf displays."""
+        """'  ↘' ...: where the display `d` is on screen relative to the other shelf displays (the arrow alone)."""
         try:
             pts = [self.obj_screen(o, w, h) for o, _ in items]
             word = shelf_place(pts, [o for o, _ in items].index(d))
         except Exception:
             return ''
-        return '  ' + word if word else ''
+        return '  ' + word.split()[0] if word else ''         # the arrow alone: '↘'
 
     def shop_advice_line(self, rr, todo, w, h, planned=False):
         """The shop's one instruction, on one plaque at the top: the action with the items NAMED and where they
-        are ('Buy Red Mare ↘ bottom right, then reroll', 'Reroll the shop', 'Buy Red Mare ↘ bottom right', 'Nothing
-        worth buying: skip', 'Done here' once the planned buys are made), then why in a few words (the gear hunted
-        for, or that your gold buys more), then the odds with a die: '⚄ 85% in 5 rerolls'.
+        are ('Buy Red Mare ↘, reroll', '↻ Reroll', '★ Buy Red Mare ↘', '✖ Skip', '✔ Done' once the planned buys
+        are made), then the gear hoped for ('Hope: ...') and the dice with the odds: '⚄ 5 · 85%'.
         todo: [(item id, where, build archetype or None)] still to buy from the shelf's plan; planned: the plan
         had buys at all."""
         k = scale(h)
@@ -1758,19 +1751,16 @@ class Esp:
         build = next((b for _, _, b in todo if b), None)
         lines = []
         if rr and rr['reroll']:
-            lines.append(('Buy %s, then reroll' % name if todo else '↻ Reroll the shop', P_GOLD, 24))
+            lines.append(('Buy %s, reroll' % name if todo else '↻ Reroll', P_GOLD, 24))
             if rr.get('hunt') and rr.get('hope'):
-                lines.append(('Hunting %s gear: %s' % (rr['hunt'], ', '.join(rr['hope'])), P_PARCH, 15))
-                lines.append(('⚄ %.0f%% in %d reroll%s' % (rr['p_hunt'] * 100, rr['dice'], '' if rr['dice'] == 1 else 's'),
-                              P_LABEL, 14))
+                lines.append(('Hope: %s' % ', '.join(rr['hope']), P_PARCH, 15))
+                lines.append(('⚄ %d  ·  %.0f%%' % (rr['dice'], rr['p_hunt'] * 100), P_LABEL, 14))
         elif todo:
             lines.append(('★ Buy %s' % name, P_GREEN, 24))
-            if build:
-                lines.append(('Feeds your %s build' % build, P_PARCH, 15))
         elif planned:
-            lines.append(('✔ Done here', P_GREEN, 20))
+            lines.append(('✔ Done', P_GREEN, 20))
         else:
-            lines.append(('✖ No build gear here: skip', P_RED, 20))
+            lines.append(('✖ Skip', P_RED, 20))
         kind = ('shop_buy_reroll' if todo else 'shop_reroll') if rr and rr['reroll'] else             ('shop_buy' if len(todo) == 1 else 'shop_buy_many') if todo else 'shop_done' if planned else 'shop_skip'
         self.voice_of().say('shop', DM.flavor(kind, name), lines[0][0], lines[1][0] if len(lines) > 1 else '',
                             prio=DM.PRIORITY['leave'] if kind in ('shop_done', 'shop_skip') else None)
@@ -1817,11 +1807,11 @@ class Esp:
             return []
         iid = deal['pick']['id']
         k = scale(h)
-        kicker = ('TURKS DEAL', P_LABEL, max(8, int(11 * k)), False)
+        kicker = ('TURKS', P_LABEL, max(8, int(11 * k)), False)
         if deal['ok']:
             return [('plaque', w / 2, h * PLAQUE_SECOND, [kicker, ('★ %s' % self.cat.name(iid), P_GREEN, int(22 * k), True),
-                                                 ('for %d× %s' % (need, self.cat.name(gem)), P_PARCH, int(15 * k), True)])]
-        return [('plaque', w / 2, h * PLAQUE_SECOND, [kicker, ('✖ Not worth the gems', P_RED, int(20 * k), True)])]
+                                                 ('%d× %s' % (need, self.cat.name(gem)), P_PARCH, int(15 * k), True)])]
+        return [('plaque', w / 2, h * PLAQUE_SECOND, [kicker, ('✖ Skip', P_RED, int(20 * k), True)])]
 
     def banwall_shapes(self, cur, ids, ctx, w, h):
         """Ban/favor advice above each uncovered page: favor the best rune for the next floor, ban the weakest."""
@@ -1859,10 +1849,9 @@ class Esp:
         found: [(page object, rune id)]; verdict: {rune id: (action, rune name)} from banwall_verdict."""
         k = scale(h)
         acts = [a for a, _ in verdict.values()]
-        kicker = ('RUNE WALL', P_LABEL, max(8, int(11 * k)), False)
+        kicker = ('WALL', P_LABEL, max(8, int(11 * k)), False)
         if 'favor' not in acts and 'ban' not in acts:
-            return [('plaque', w / 2, h * PLAQUE_TOP, [kicker, ('✔ All set: leave the rest, you can go', P_GREEN,
-                                                          int(20 * k), True)])]
+            return [('plaque', w / 2, h * PLAQUE_TOP, [kicker, ('✔ Done', P_GREEN, int(20 * k), True)])]
         out = []
         for p, iid in found:                             # chips above the pages in the world
             if iid in verdict:
@@ -1874,11 +1863,9 @@ class Esp:
             if names:
                 lines.append(('%s %s' % (RUNE_ACTION[act][0], ', '.join(names)), RUNE_ACTION[act][1], 22))
         if 'ban' not in acts and can_ban:
-            lines.append(('No ban worth making', P_PARCH, 16))
-        leave = acts.count('leave')
-        if leave:
-            lines.append(('Leave the other %d as they are' % leave if leave > 1 else 'Leave the other one as it is',
-                          DIM, 15))
+            lines.append(('No ban', P_PARCH, 16))
+        if acts.count('leave'):
+            lines.append(('Leave rest', DIM, 15))
         out.append(('plaque', w / 2, h * PLAQUE_TOP, [kicker] + [(t, c, int(s * k), True) for t, c, s in lines]))
         return out
 
@@ -2055,19 +2042,19 @@ class Esp:
             req = g.mstr(g.ptr(obj, cls, 'requiredTrivia'))
             note = ''
             if req and req not in self.unlocked_trivia():
-                note = ' — trivia %s first' % req
+                note = ' — trivia %s' % req
             if kind == 5:                                   # TryObtain: holy gem only if you have a holy effect
                 ids = [C.norm_id(i) for i in self.state.get('items') or [] if i]
                 S = C.totals(self.cat, ids)
                 if not any(k.startswith('holy') and v > 0 for k, v in S.items()):
-                    note += ' — needs a holy effect'
+                    note += ' — need holy'
             return 'treasure: %s%s' % (TREASURE_NAMES.get(kind, kind), note)
         if cls == 'CatacombsSecretTrivia':
             tid = g.mstr(g.ptr(obj, cls, 'triviaID')) or '?'
             if tid in self.unlocked_trivia():       # the game hides an unlocked page (CatacombsSecretTrivia.Update:
                 return None                          # parent.SetActive(!unlockedTrivia.Contains(triviaID)))
             items = [self.cat.name(i) for i, it in self.cat.items.items() if it['requiredTrivia'] == tid]
-            return 'trivia %s: %s' % (tid, ('opens ' + ', '.join(items)) if items else 'book page, click it')
+            return 'trivia %s: %s' % (tid, ('opens ' + ', '.join(items)) if items else 'click')
         if cls == 'CatacombsUniqueObject':
             kind = g.num(obj, cls, 'objectName')
             used = self.state_save_ints('usedUniqueObjects') | self.state_save_ints('obtainedUniqueObjects')

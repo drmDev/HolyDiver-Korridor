@@ -195,8 +195,8 @@ class GateMark(unittest.TestCase):
         e.gate_reroll = dict(reroll=True, why='both runes work against your build', hope=['Holy Bash'], dice=2)
         self.assertEqual(e.gate_shapes(frame(), self.gate(5), self.NO_PICK, 1000, 800), [])
         lines = plaque_lines(e.reroll_shapes(frame(), self.gate(5), 1000, 800, self.NO_PICK))
-        self.assertEqual(lines[0], '↻ Reroll this gate')
-        self.assertEqual(lines[-1], 'Keeping your dice? Either is fine')
+        self.assertEqual(lines[0], '↻ Reroll')
+        self.assertEqual(lines[-1], 'Else: either')
 
     def test_far_gate_says_nothing_yet(self):
         e = make_esp()
@@ -349,14 +349,14 @@ class SecretLabels(unittest.TestCase):
         return e
 
     def test_an_unlocked_trivia_page_is_not_labelled(self):
-        """The screenshot: 'trivia S3: book page, click it' over a spot with nothing to click. The game hides the
+        """The screenshot: 'trivia S3: click' over a spot with nothing to click. The game hides the
         page once its trivia is unlocked (CatacombsSecretTrivia.Update: parent.SetActive(!unlockedTrivia.Contains(
         triviaID))), and S3 was unlocked in an earlier run."""
         self.assertIsNone(self.esp_with_trivia(['A1', 'S3']).secret_label('CatacombsSecretTrivia', 0x10))
 
     def test_a_trivia_page_still_to_find_is_labelled(self):
         self.assertEqual(self.esp_with_trivia(['A1']).secret_label('CatacombsSecretTrivia', 0x10),
-                         'trivia S3: book page, click it')
+                         'trivia S3: click')
 
 
 class ShelfPlan(unittest.TestCase):
@@ -480,24 +480,24 @@ class FollowTheAdvice(unittest.TestCase):
             return out and [s for s in out if s[0] == 'plaque'][0][3][0][0]
         self.assertFalse(title([]))                                         # arriving: the shelf settles first
         clock[0] += esp.SHOP_SETTLE + 0.1
-        self.assertEqual(title([]), 'Buy Red Mare, Ochre Paint, then reroll')
-        self.assertEqual(title(['t_mare']), 'Buy Ochre Paint, then reroll')            # bought one: ticked off
-        self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll the shop')           # never 'buy Wooden Die'
+        self.assertEqual(title([]), 'Buy Red Mare, Ochre Paint, reroll')
+        self.assertEqual(title(['t_mare']), 'Buy Ochre Paint, reroll')            # bought one: ticked off
+        self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll')           # never 'buy Wooden Die'
         self.assertEqual(len(calls), 1)
         # reroll: the die goes first, then the displays refill one by one. Until the new shelf is planned the last
         # advice stays word for word (in game the plaque vanished and the demon fell back to the build line, which
         # read as 'nothing to do here' just before 'Buy it')
         e.state['rerolls'] = 4
-        self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll the shop')
+        self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll')
         shelf[:] = [('d1', 't_x')]
         clock[0] += 0.5
-        self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll the shop')
+        self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll')
         shelf[:] = [('d1', 't_x'), ('d2', 't_y'), ('d3', 't_z')]
         clock[0] += 0.5
-        self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll the shop')
+        self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll')
         self.assertIn(e.voice_of().pick(clock[0]).bubble, esp.DM.LINES['shop_reroll'])   # the demon holds too
         clock[0] += esp.SHOP_SETTLE + 0.1
-        self.assertEqual(title(['t_mare', 't_paint']), 'Buy X, Y, then reroll')        # the new shelf's plan
+        self.assertEqual(title(['t_mare', 't_paint']), 'Buy X, Y, reroll')        # the new shelf's plan
         self.assertEqual(len(calls), 2)
 
     def test_stale_shop_advice_is_not_held_forever(self):
@@ -534,9 +534,9 @@ class FollowTheAdvice(unittest.TestCase):
         first = lambda: next(p for p in ['rune_strength', 'rune_onde'] if p not in state['banned'])
         e.rune_verdict = lambda i, ids, ctx: ('✖ Ban ' + i, '#f00') if i == first() else ('Leave ' + i, '#888')
         lines = lambda: [t for t, *_ in e.ban_pages_shapes(7, 'CatacombsDeal_BanPages', [], {}, 1920, 1080)[0][3]]
-        self.assertEqual(lines(), ['PAGE SELLER', 'Pay to ban Strength', 'Onde: not worth paying for'])
+        self.assertEqual(lines(), ['PAGES', 'Ban Strength', 'Skip Onde'])
         state['banned'] = ['rune_strength']
-        self.assertEqual(lines(), ['PAGE SELLER', 'Onde: not worth paying for'])          # Onde never flips to ban
+        self.assertEqual(lines(), ['PAGES', 'Skip Onde'])          # Onde never flips to ban
 
     def test_gem_handover_keeps_one_gem(self):
         e = make_esp()
@@ -639,11 +639,11 @@ class SpeedBanner(unittest.TestCase):
         self.assertEqual(e.speed_banner(play, 1920, 1080, now=0), [])
         out = e.speed_banner(boss, 1920, 1080, now=1)
         lines = [t for t, *_ in out[0][3]]
-        self.assertEqual(lines, ['AUTO-SLOW', 'Boss fight: speed 1x', '2x comes back after the fight'])
+        self.assertEqual(lines, ['AUTO-SLOW', 'Boss: 1x', 'Then 2x'])
         self.assertTrue(e.speed_banner(boss, 1920, 1080, now=3))
         self.assertEqual(e.speed_banner(boss, 1920, 1080, now=1 + esp.SPEED_BANNER + 0.1), [])
         back = e.speed_banner(dict(play), 1920, 1080, now=60)
-        self.assertEqual(back[0][3][1][0], 'Speed back to 2x')
+        self.assertEqual(back[0][3][1][0], 'Speed 2x')
 
     def test_nothing_when_the_speed_does_not_change(self):
         e = make_esp()
@@ -658,13 +658,12 @@ class ShopPlaque(unittest.TestCase):
         e.cat = types.SimpleNamespace(name=lambda i: 'Red Mare')
         rr = dict(reroll=True, buy_first=True, hunt='Holy cooldown engine', hope=['Collapse Gem', 'Wooden Die'],
                   p_hunt=0.85, dice=5)
-        out = e.shop_advice_line(rr, [('t_mare', '  ↘ bottom right', None)], 1920, 1080, planned=True)
+        out = e.shop_advice_line(rr, [('t_mare', '  ↘', None)], 1920, 1080, planned=True)
         self.assertEqual(len(out), 1)
-        self.assertEqual([t for t, *_ in out[0][3]], ['Buy Red Mare  ↘ bottom right, then reroll',
-                                                       'Hunting Holy cooldown engine gear: Collapse Gem, Wooden Die',
-                                                       '⚄ 85% in 5 rerolls'])
+        self.assertEqual([t for t, *_ in out[0][3]], ['Buy Red Mare  ↘, reroll',
+                                                       'Hope: Collapse Gem, Wooden Die', '⚄ 5  ·  85%'])
         skip = e.shop_advice_line(None, [], 1920, 1080)
-        self.assertEqual(skip[0][3][0][0], '✖ No build gear here: skip')
+        self.assertEqual(skip[0][3][0][0], '✖ Skip')
 
 
 class RerollLine(unittest.TestCase):
@@ -681,8 +680,7 @@ class RerollLine(unittest.TestCase):
         out = e.reroll_shapes(frame(), self.gate(5), 1000, 800, rows)
         self.assertEqual(len(out), 1)                                       # one plaque
         self.assertEqual([t for t, *_ in out[0][3]], [
-            '↻ Reroll this gate', 'Both runes work against your build', 'Could bring Holy Bash or Focus  ·  ⚄ 3 dice left',
-            'Keeping your dice? Hystery is the lesser evil'])
+            '↻ Reroll', 'Hope: Holy Bash, Focus  ·  ⚄ 3', 'Else: Hystery'])
         self.assertEqual(e.reroll_shapes(frame(), self.gate(esp.GATE_RANGE + 1), 1000, 800), [])
 
     def test_gate_reason_steps_aside_for_the_reroll_plaque(self):
@@ -807,7 +805,7 @@ class GemList(unittest.TestCase):
 
     def test_one_line_count_and_gem_name(self):
         out = self.esp_with_names().gem_suggest_shapes('gem_armor', 5, 1920, 1017)
-        self.assertEqual(plaque_lines(out), ['HAND OVER', '5 Armor gem', 'the gems you need least'])
+        self.assertEqual(plaque_lines(out), ['GIVE', '5 Armor gem'])
         self.assertEqual(out[0][1], 960.0)                                      # centred
 
     def test_no_gem_draws_nothing(self):
@@ -1056,7 +1054,7 @@ class PlayerMarker(unittest.TestCase):
 
 
 class RunePick(unittest.TestCase):
-    ROWS = [dict(id='rune_holybash', name='Holy Bash', value=60.0, why='pivot into Holy Bash stacking (core rune). '
+    ROWS = [dict(id='rune_holybash', name='Holy Bash', value=60.0, short='Holy', why='pivot into Holy (core rune). '
                  'Next: more Holy Bash'), dict(id='rune_onde', name='Onde', value=-5.0, why='no build direction')]
 
     def test_best_rune_is_ringed_and_named(self):
@@ -1064,15 +1062,14 @@ class RunePick(unittest.TestCase):
         rings = [s for s in out if s[0] == 'circle']
         self.assertTrue(rings and all(s[1:3] == (300, 400) for s in rings))     # around the best rune only
         lines = [t for t, *_ in out[0][3]] if out[0][0] == 'plaque' else []
-        self.assertEqual(lines[1], 'Take Holy Bash')                           # the big line: which rune
-        self.assertIn('Pivot into Holy Bash stacking (core rune)', lines)      # why, smaller
+        self.assertEqual(lines, ['Take Holy Bash', 'Holy'])                   # which rune, then the build in a word
         self.assertIn('Holy Bash', [s[3] for s in out if s[0] == 'text'])     # named above the ring
         self.assertFalse(any('Next:' in str(s) for s in out))
 
     def test_take_line_stays_when_the_position_is_unknown(self):
         out = make_esp().rune_pick_marks(self.ROWS, {}, 1000, 800)
         self.assertEqual(out[0][0], 'plaque')
-        self.assertEqual(out[0][3][1][0], 'Take Holy Bash')
+        self.assertEqual(out[0][3][0][0], 'Take Holy Bash')
         self.assertFalse(any(s[0] == 'circle' for s in out))
 
     def test_on_by_default(self):
@@ -1092,13 +1089,13 @@ class RuneWall(unittest.TestCase):
         out = self.esp().banwall_marks(self.PAGES, v, True, 1000, 800)
         chips = {s[1]: s[3] for s in out if s[2] == 300}
         self.assertEqual(chips, {100: 'Leave', 300: '★ Favor', 500: '✖ Ban'})
-        self.assertEqual(plaque_lines(out), ['RUNE WALL', '★ Favor Focus', '✖ Ban Hystery', 'Leave the other one as it is'])
+        self.assertEqual(plaque_lines(out), ['WALL', '★ Favor Focus', '✖ Ban Hystery', 'Leave rest'])
 
     def test_no_ban_worth_making_is_said(self):
         v = {'rune_echo': ('leave', 'Echo'), 'rune_focus': ('favor', 'Focus'), 'rune_hystery': ('leave', 'Hystery')}
         summary = plaque_lines(self.esp().banwall_marks(self.PAGES, v, True, 1000, 800))
-        self.assertIn('No ban worth making', summary)
-        self.assertIn('Leave the other 2 as they are', summary)
+        self.assertIn('No ban', summary)
+        self.assertIn('Leave rest', summary)
 
     # the wall from the log: value, ban gain
     WALL = {'rune_revenge': (-9, 2.8), 'rune_aura': (36, -7.6), 'rune_onde': (8, 1.1), 'rune_focus': (24, -3.5),
@@ -1144,13 +1141,13 @@ class RuneWall(unittest.TestCase):
         self.assertEqual({k: v for k, v in first.items() if k != 'rune_aura'}, after)   # the rest unchanged
         state['favored'], state['banned'] = ['rune_aura', 'rune_focus'], ['rune_bloodshots']
         done = e.banwall_shapes(7, [], {}, 1000, 800)
-        self.assertEqual(plaque_lines(done), ['RUNE WALL', '✔ All set: leave the rest, you can go'])
+        self.assertEqual(plaque_lines(done), ['WALL', '✔ Done'])
         self.assertEqual(len(calls), 1)                             # planned once for the visit
 
     def test_nothing_to_do(self):
         v = {'rune_echo': ('leave', 'Echo')}
         out = self.esp().banwall_marks(self.PAGES[:1], v, False, 1000, 800)
-        self.assertEqual(plaque_lines(out), ['RUNE WALL', '✔ All set: leave the rest, you can go'])
+        self.assertEqual(plaque_lines(out), ['WALL', '✔ Done'])
 
 
 class RunePickerReady(unittest.TestCase):

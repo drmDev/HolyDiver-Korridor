@@ -33,20 +33,20 @@ Line = namedtuple('Line', 'source prio bubble head sub mood row')
 
 # his voice, by situation; {rune}, {n}, {gem}, {name} are filled in
 LINES = {
-    'gate': ("{rune}. Take it.", "{rune}! Grab it, mortal.", "{rune}. Now we feast."),
-    'reroll': ("Reroll it. Both are trash.", "Roll again. I insist.", "Neither. Burn a die."),
-    'shop_buy': ("Buy it. Now.", "Take it. You need it.", "That one. Pay up."),
-    'shop_buy_many': ("Buy them all.", "Empty that shelf.", "Take them. All of them."),
-    'shop_buy_reroll': ("Buy, then roll again.", "Grab it, then reroll.", "Take it. Then roll."),
-    'shop_reroll': ("Roll for your gear.", "No build gear. Reroll.", "Hunt your build. Roll."),
-    'shop_done': ("Done. Get out.", "That's all. Leave.", "Nothing left. Go."),
-    'shop_skip': ("No gear for your build. Leave.", "Nothing for your build. Go.", "No build gear here. Go."),
-    'treasure': ("Treasure {where}. Take it.", "Loot {where}. Mine. Yours.", "Shiny, {where}. Grab it."),
-    'gems': ("Feed him {n} {gem}.", "Give {n} {gem}. Spare the rest.", "{n} {gem}. He'll live with it."),
-    'news_open': ("No build yet. Hunt a pivot.", "Shapeless. Find a pivot."),
-    'news_leaning': ("I smell {name}...", "{name}? Commit.", "Leaning {name}. Seal it."),
-    'news_committed': ("{name}. Now we burn.", "{name}. Feed it.", "Ahh, {name}. Delicious."),
-    'news_deeper': ("{name} grows. More!", "Deeper into {name}. Good.", "{name} hungers. Feed it."),
+    'gate': ("{rune}. Take.", "{rune}! Grab.", "{rune}. Feast."),
+    'reroll': ("Reroll.", "Roll again.", "Burn a die."),
+    'shop_buy': ("Buy it.", "Take it.", "Pay up."),
+    'shop_buy_many': ("Buy all.", "Empty shelf.", "Take all."),
+    'shop_buy_reroll': ("Buy. Reroll.", "Grab. Roll.", "Take. Roll."),
+    'shop_reroll': ("Roll for gear.", "Reroll. Gear.", "Hunt gear. Roll."),
+    'shop_done': ("Done. Go.", "Leave.", "Go."),
+    'shop_skip': ("No gear. Go.", "No build gear.", "Skip. No gear."),
+    'treasure': ("Treasure {where}.", "Loot {where}.", "Shiny {where}."),
+    'gems': ("Give {n} {gem}.", "Pay {n} {gem}.", "{n} {gem}. Pay."),
+    'news_open': ("No build. Pivot.", "Find pivot."),
+    'news_leaning': ("{name}?", "{name}? Commit.", "Smell {name}."),
+    'news_committed': ("{name}. Burn.", "{name}. Feed.", "{name}. Yes."),
+    'news_deeper': ("More {name}!", "{name} grows.", "Feed {name}."),
 }
 
 
