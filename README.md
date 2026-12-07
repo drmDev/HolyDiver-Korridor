@@ -78,8 +78,7 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
 | `normal` | Hey, Not Too Penitent | 1 |
 | `hard` | Smite Me Plenty | 0 (the base game) |
 
-Rosaries are the only thing a difficulty changes: starting HP and the gems are the game's own. An old
-`level = impossible` is read as `hard`.
+Rosaries are the only thing a difficulty changes: starting HP and the gems are the game's own.
 
 ## Game speed
 

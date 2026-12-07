@@ -24,8 +24,7 @@ class Config(unittest.TestCase):
     def test_levels_and_doom_names_and_fallback(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, 'difficulty.ini')
-            for raw, want in (('hard', 'hard'), ('Impossible ; comment', 'hard'), ('Ultra-Martyrdom', 'hard'),
-                              ('"Hey, Not Too Penitent"', 'normal'), ('nonsense', 'easy')):
+            for raw, want in (('hard', 'hard'), ('Hard ; comment', 'hard'), ('"Hey, Not Too Penitent"', 'normal'), ('nonsense', 'easy')):
                 with open(p, 'w', encoding='utf-8') as f:
                     f.write('[difficulty]\nlevel = %s\n' % raw)
                 self.assertEqual(BH.load_difficulty(p), want, raw)

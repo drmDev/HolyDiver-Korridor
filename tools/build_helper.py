@@ -128,7 +128,6 @@ DIFF_PRESETS = {
     'hard': dict(name='Smite Me Plenty', rosaries=0),
 }
 DIFF_ORDER = ('easy', 'normal', 'hard')
-DIFF_ALIASES = {'impossible': 'hard', 'ultra-martyrdom': 'hard'}      # the old fourth level was the base game: hard now
 DIFF_DEFAULT = 'easy'
 
 
@@ -145,8 +144,6 @@ def describe_difficulty(key):
 def parse_level(text):
     """'easy' / 'Easy' / the Doom-style name -> preset key; None when not recognised."""
     t = (text or '').strip().strip('"\'').lower()
-    if t in DIFF_ALIASES:
-        return DIFF_ALIASES[t]
     for key, p in DIFF_PRESETS.items():
         if t in (key, p['name'].lower()):
             return key

@@ -4,7 +4,7 @@ Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
 ## Unreleased
 - **Decision log.** Every gate, permanent rune pick, favor/ban and shop recommendation is now logged as one structured line with its context (run, stage, gold, dice, build, what you own, every option with its value and reason) and, afterwards, what you did. `python tools/run_report.py` turns the log into a short timeline of one run (`--list` for all runs, `--run N`, `--raw`): paste it to question a decision.
-- **Difficulty simplified.** Three levels, and the only thing they change is the Rosaries a run starts with: `easy` 3, `normal` 1, `hard` 0 (the base game). No gem multipliers any more, and starting HP was already untouched, so the mod now writes no gem or HP values at all. An old `level = impossible` is read as `hard`. Note: `hard` used to give 1 Rosary and `normal` 3.
+- **Difficulty simplified.** Three levels, and the only thing they change is the Rosaries a run starts with: `easy` 3, `normal` 1, `hard` 0 (the base game). No gem multipliers any more, and starting HP was already untouched, so the mod now writes no gem or HP values at all.
 
 ## 0.9010
 - **More builds.** New archetypes from player guidance: Boss damage (Strength, Focus, Echo), Rapid hit (Scar with Haste or Onde) and Blood (Bloodlust with Bloodshots or Bloodbat). Holy covers Holy Shot (Holy Bullet + Focus), Armor/Defense (Holy Bash + Damocles) and Max Health (Holy Collapse + Goliath) in its support order; Status covers Flamethrower (Fire, Aura, Noise).
