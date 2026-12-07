@@ -1214,7 +1214,7 @@ class Esp:
         return out
 
     def either_shapes(self, fr, gate, row, P):
-        """A free choice at the gate: a grey '=' badge and 'Either'; the reason (row['either']) goes to the log.
+        """A free choice at the gate: 'Either' on a small plaque (the panel's plate, ember rim, serif); the reason (row['either']) goes to the log.
         Nothing while the reroll plaque says to reroll (it is the only reroll hint)."""
         if self.reroll_on(fr, gate):
             return []
@@ -1223,7 +1223,7 @@ class Esp:
             return []
         px_, py_ = self.smoothed('gate', (gate['left'], gate['right'], gate.get('seg')), p)
         py_ -= GATE_TEXT_LIFT
-        return [('badge', px_, py_, 11, P_DIM, '='), ('textl', px_ + 16, py_, 'Either', P_PARCH, GATE_WORD_SIZE)]
+        return [('plaque', px_, py_ - 20, [('Either', P_PARCH, GATE_WORD_SIZE, True)])]   # a small house-style tag
 
     @staticmethod
     def warning_sign(cx, cy, r, col):

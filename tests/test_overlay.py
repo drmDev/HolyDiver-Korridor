@@ -159,8 +159,10 @@ class GateMark(unittest.TestCase):
         e = make_esp()
         e.state = {'rerolls': 0}
         out = e.gate_shapes(frame(), self.gate(5), self.NO_PICK, 1000, 800)
-        self.assertEqual([(s[0], s[5] if s[0] == 'badge' else s[3]) for s in out], [('badge', '='), ('textl', 'Either')])
-        self.assertEqual(out[0][1], 500)                                   # centred between the halves
+        self.assertEqual(len(out), 1)                                      # one small plaque in the house style
+        kind, cx, top, lines = out[0]
+        self.assertEqual((kind, cx, [(t, serif) for t, _, _, serif in lines]), ('plaque', 500, [('Either', True)]))
+        self.assertLess(lines[0][2], esp.O.PLATE_MIN_SIZE)                 # small: one word, not a banner
 
     def test_gate_word_is_small_plain_text_beside_the_mark(self):
         """No plaque: the word sits right of the badge, small enough to stay unframed, both lifted over the gate."""
@@ -177,7 +179,7 @@ class GateMark(unittest.TestCase):
         e = make_esp()
         e.state = {'rerolls': 2}
         out = e.gate_shapes(frame(), self.gate(5), self.NO_PICK, 1000, 800)
-        self.assertEqual(out[1][3], 'Either')                              # dice or not: just 'Either'
+        self.assertEqual(out[0][3][0][0], 'Either')                        # dice or not: just 'Either'
 
     def test_a_pick_shows_its_short_label_not_the_reason(self):
         rows = [dict(self.ROWS[0], fit=0.9, short='Plague',

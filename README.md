@@ -104,7 +104,7 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
 * **During the Epiphany** only what can kill you stays: the red and orange warning triangles, floor hazards and the
   low-HP warning. Chevrons, the HP ring and the troll ring are hidden.
 * **Gates:** a check mark over the gate to take, labelled with the build it feeds in one word ("Holy", "Plague"),
-  or "Off-build", "Trap", "Lesser evil", as small text beside it; when neither is better, a grey "=" and "Either". The full reason is in the log. On a rune gate, if you have reroll dice and a fresh gate is clearly better, a
+  or "Off-build", "Trap", "Lesser evil", as small text beside it; when neither is better, a small "Either" plaque. The full reason is in the log. On a rune gate, if you have reroll dice and a fresh gate is clearly better, a
   "Reroll this gate" plaque says why.
 * **Permanent rune:** after a boss, a check mark on the rune to take and the reason.
 * **Rune wall and page seller:** every page says Favor, Ban or Leave. The plan is made once when you arrive (at
