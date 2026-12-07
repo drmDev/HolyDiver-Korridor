@@ -190,6 +190,62 @@ class InfoPanel(unittest.TestCase):
         self.assertIn(('rule', 1, 2, 3, '#8c6a36'), out)
         self.assertIn('★ Candelabra', [s[3] for s in out if s[0] == 'text'])
 
+    def catacombs(self, room, **state):
+        e = make_esp()
+        e.state = dict(state)
+        e.lv = types.SimpleNamespace(singleton=lambda name: 1,
+                                     g=types.SimpleNamespace(ptr=lambda *a: 2, learn=lambda p: room))
+        e.info_panel_shapes = lambda fr, ids, ctx, w, h: [('rule', 1, 2, 3, '#8c6a36')]
+        e.secret_shapes = lambda w, h: []
+        e.banwall_shapes = lambda cur, ids, ctx, w, h: []
+        e.declutter = lambda out: out
+        return e
+
+    def test_panel_shows_in_every_catacomb_room(self):
+        """The screenshot: a treasure room with a 'gold bonus' ring, but no panel, so the demon pointing at it was
+        silent. The panel (and the demon on it) belongs in every room, not only the shop."""
+        for room in (None, 'CatacombsInteractionManager_BanWall', 'CatacombsInteractionManager_Something'):
+            out = self.catacombs(room).catacombs_shapes([], {}, 1920, 1080)
+            self.assertIn(('rule', 1, 2, 3, '#8c6a36'), out, room)
+
+    def test_panel_shows_at_the_permanent_rune_pick(self):
+        e = self.catacombs(None, state='choosePermanentRune')
+        e.rune_pick_status = lambda why, rc: None
+        out = e.catacombs_shapes([], {}, 1920, 1080)          # no runes offered yet: no pick advice, still the panel
+        self.assertIn(('rule', 1, 2, 3, '#8c6a36'), out)
+
+    def test_panel_can_still_be_turned_off_in_the_catacombs(self):
+        e = self.catacombs(None)
+        e.opts['panel'] = False
+        self.assertEqual(e.catacombs_shapes([], {}, 1920, 1080), [])
+
+    def test_no_panel_during_epiphany(self):
+        """The altar's Epiphany is a few seconds of all-out shooting: the panel and the demon step aside."""
+        e = make_esp()
+        self.assertTrue(e.corridor_panel_wanted(0.0))
+        self.assertFalse(e.corridor_panel_wanted(12.5))
+        self.assertFalse(make_esp(panel=False).corridor_panel_wanted(0.0))
+
+
+class SecretLabels(unittest.TestCase):
+    def esp_with_trivia(self, unlocked):
+        e = make_esp()
+        e.cat = types.SimpleNamespace(items={})
+        e.lv = types.SimpleNamespace(g=types.SimpleNamespace(
+            ptr=lambda *a: a[-1], mstr=lambda p: 'S3' if p == 'triviaID' else None,
+            q=lambda p: 1, static=lambda *a: 1, list_str=lambda p: list(unlocked)))
+        return e
+
+    def test_an_unlocked_trivia_page_is_not_labelled(self):
+        """The screenshot: 'trivia S3: book page, click it' over a spot with nothing to click. The game hides the
+        page once its trivia is unlocked (CatacombsSecretTrivia.Update: parent.SetActive(!unlockedTrivia.Contains(
+        triviaID))), and S3 was unlocked in an earlier run."""
+        self.assertIsNone(self.esp_with_trivia(['A1', 'S3']).secret_label('CatacombsSecretTrivia', 0x10))
+
+    def test_a_trivia_page_still_to_find_is_labelled(self):
+        self.assertEqual(self.esp_with_trivia(['A1']).secret_label('CatacombsSecretTrivia', 0x10),
+                         'trivia S3: book page, click it')
+
 
 class ShopPool(unittest.TestCase):
     def test_pool_from_game_files_when_the_live_read_is_empty(self):

@@ -89,7 +89,8 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
 ## The overlay
 
 * **Info panel** (top left): your build's name, the runes to look for, what your stats need and your build's
-  weakness, plus game speed and Rosaries. Shown in the corridor and in the shop.
+  weakness, plus game speed and Rosaries. Shown in the corridor, every catacomb room and the permanent rune pick;
+  it steps aside during the Epiphany.
 * **The demon:** a horned paperclip on the panel's edge who says the one thing worth acting on. In a fight that is
   only a key rune on the gate ahead or a gate worth rerolling. In the catacombs: the shop, the gem handover,
   treasures and news about your build. Otherwise he stays quiet.

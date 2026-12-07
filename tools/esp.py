@@ -580,7 +580,7 @@ class Esp:
         if self.gate_mark_wanted(st_, epi_left, gate):
             shapes += self.gate_shapes(fr, gate, gate_rows, r[2], r[3])
             shapes += self.reroll_shapes(fr, gate, r[2], r[3], gate_rows)
-        if self.opt('panel'):
+        if self.corridor_panel_wanted(epi_left):
             try:
                 shapes += self.info_panel_shapes(fr, ids, ctx, r[2], r[3])
             except Exception:
@@ -865,6 +865,11 @@ class Esp:
             data, n = g.array(sp) if sp else (0, 0)
             self._altars = [g.i32(data + 4 * k) for k in range(n)]
         return self._altars
+
+    def corridor_panel_wanted(self, epi_left):
+        """The info panel (and the demon on it) in the corridor: always, except during Epiphany, the altar's few
+        seconds of all-out shooting, where it only covers the screen."""
+        return bool(self.opt('panel') and not epi_left > 0)
 
     def gate_mark_wanted(self, st_, epi_left, gate):
         """Gate marks are useful only for a real choice ahead: not once the boss fight is on, not during Epiphany and not
@@ -1176,6 +1181,21 @@ class Esp:
 
     # ---------------------------------------------------------------- catacombs
     def catacombs_shapes(self, ids, ctx, w, h):
+        """Off the corridor: the rune pick, or a catacomb room (shop, rune wall, treasure rooms...). The info panel,
+        with the demon on it, shows in all of them, on top of the room's own advice."""
+        out = self.catacomb_room_shapes(ids, ctx, w, h)
+        if out is None:                              # not in the catacombs (menus, win screen): nothing at all
+            return []
+        if self.opt('panel'):                        # the same panel as in the corridor: what the build looks for
+            try:
+                out = out + self.info_panel_shapes(None, ids, ctx, w, h)
+            except Exception:
+                log_once('info panel (catacombs)')
+        return out
+
+    def catacomb_room_shapes(self, ids, ctx, w, h):
+        """The room's own advice (the panel has its own fixed place: never decluttered); None outside the catacombs
+        and the rune pick."""
         g = self.lv.g
         rc = self.state.get('rune_choice') or {}
         if self.state.get('state') == 'choosePermanentRune':
@@ -1194,23 +1214,17 @@ class Esp:
         cm = self.lv.singleton('CatacombsManager')
         if not cm:
             self.secrets, self.secret_scene = [], None
-            return []
+            return None
         cur = g.ptr(cm, 'CatacombsManager', 'currentInteractionManager')
         cls = g.learn(cur) if cur else None
-        out, panel = [], []
+        out = []
         if self.opt('secrets'):                      # before the panel: the demon may point at a treasure
             out += self.secret_shapes(w, h)
-        if cls == 'CatacombsInteractionManager_Shop':
-            if self.opt('shop'):
-                out += self.shop_shapes(cur, ids, ctx, w, h)
-            if self.opt('panel'):                    # the same panel as in the corridor: what the build looks for
-                try:
-                    panel = self.info_panel_shapes(None, ids, ctx, w, h)
-                except Exception:
-                    log_once('info panel (shop)')
+        if cls == 'CatacombsInteractionManager_Shop' and self.opt('shop'):
+            out += self.shop_shapes(cur, ids, ctx, w, h)
         elif cls == 'CatacombsInteractionManager_BanWall' and self.opt('runes'):
             out += self.banwall_shapes(cur, ids, ctx, w, h)
-        return self.declutter(out) + panel           # the panel has its own fixed place: never decluttered
+        return self.declutter(out)
 
     def shop_shapes(self, cur, ids, ctx, w, h):
         """Shop room: marks on the shelves and, while the merchant still wants gems, the list of gems to hand over."""
@@ -1977,6 +1991,12 @@ class Esp:
         need = g.num(door, 'CatacombsDoor', 'requiredObject')
         return need in self.state_save_ints('obtainedUniqueObjects') and need not in self.state_save_ints('usedUniqueObjects')
 
+    def unlocked_trivia(self):
+        """Trivia ids already in the player's book (SaveFile.unlockedTrivia: kept across runs)."""
+        g = self.lv.g
+        sf = g.q(g.static('Data', 'saveFile'))
+        return set(g.list_str(g.ptr(sf, 'SaveFile', 'unlockedTrivia')) or []) if sf else set()
+
     def secret_label(self, cls, obj):
         """What a secret object gives/does; None = hide it (already taken, open door)."""
         g = self.lv.g
@@ -1989,10 +2009,8 @@ class Esp:
             if taken or kind == 0:              # already collected or nothing inside
                 return None
             req = g.mstr(g.ptr(obj, cls, 'requiredTrivia'))
-            sf = g.q(g.static('Data', 'saveFile'))
-            known = set(g.list_str(g.ptr(sf, 'SaveFile', 'unlockedTrivia'))) if sf else set()
             note = ''
-            if req and req not in known:
+            if req and req not in self.unlocked_trivia():
                 note = ' — trivia %s first' % req
             if kind == 5:                                   # TryObtain: holy gem only if you have a holy effect
                 ids = [B.norm_id(i) for i in self.state.get('items') or [] if i]
@@ -2002,6 +2020,8 @@ class Esp:
             return 'treasure: %s%s' % (TREASURE_NAMES.get(kind, kind), note)
         if cls == 'CatacombsSecretTrivia':
             tid = g.mstr(g.ptr(obj, cls, 'triviaID')) or '?'
+            if tid in self.unlocked_trivia():       # the game hides an unlocked page (CatacombsSecretTrivia.Update:
+                return None                          # parent.SetActive(!unlockedTrivia.Contains(triviaID)))
             items = [self.cat.name(i) for i, it in self.cat.items.items() if it['requiredTrivia'] == tid]
             return 'trivia %s: %s' % (tid, ('opens ' + ', '.join(items)) if items else 'book page, click it')
         if cls == 'CatacombsUniqueObject':

@@ -2,6 +2,12 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9004
+- The info panel and the demon show in every catacomb room and at the permanent rune pick, not only in shops. In a treasure room the demon now points at the treasure instead of saying it to nobody.
+- The panel and the demon step aside during the Epiphany.
+- Catacomb secrets: a trivia book page already in your book is no longer labelled "book page, click it" (the game hides those pages).
+- New README describing the mod as it is now, with credits to the original KORRIDOR Helper by linygany1. Developer notes moved to `docs/`.
+
 ## 0.9003
 - The demon is quiet in a fight: he speaks only for a key rune on the gate ahead (a core rune of a build, named: "Holy Bash. Take it.") or a gate worth rerolling. No "Left. Obviously." for stat gates, no low-HP line (the HP ring shows it); build news waits for the catacombs.
 - One **Holy** build instead of Holy Bash stacking and Holy cooldown engine (they want the same gems, bonuses and trinkets): Holy Bash and Holy Collapse are its core runes, Holy Bullet, Holy Fervor, Focus, Lightning and Echo support it. A permanent pick or rune wall with Holy Bash owned now favors Holy Collapse (it favored Holy Bullet, or Pierce and Lightning, before).
