@@ -24,9 +24,10 @@ console window it runs in and to `logs\debug.txt`.
 |---|---|
 | Key enemy markers (priests and the gem they drop, golden imps, mark imps) | Reliable: read straight from the game |
 | Catacomb secrets (hidden spots, treasures, levers, doors) | Reliable |
-| Gate choice | Reliable |
-| Rune advice (rune gates, permanent rune, favor/ban wall) | Based on build archetypes that players reported winning with; not proven |
-| Shop advice | An estimate from a model of the game: useful, but can be wrong |
+| Build advice (gates, rune pick, favor/ban wall, shop, gems) | Based on build archetypes that players reported winning with; not proven |
+
+The advice is about your build only: the runes that make it and the items and gems that work with them. A choice
+with nothing for your build (two gems it does not use, a shop without its gear) gets no advice.
 
 ## Install
 
@@ -88,8 +89,7 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
 
 ## The overlay
 
-* **Info panel** (top left): your build's name, the runes to look for, what your stats need and your build's
-  weakness, plus game speed and Rosaries. Shown in the corridor, every catacomb room and the permanent rune pick;
+* **Info panel** (top left): your build's name, the runes to look for and your build's weakness, plus game speed and Rosaries. Shown in the corridor, every catacomb room and the permanent rune pick;
   it steps aside during the Epiphany.
 * **The demon:** a horned paperclip on the panel's edge who says the one thing worth acting on. In a fight that is
   only a key rune on the gate ahead or a gate worth rerolling. In the catacombs: the shop, the gem handover,
@@ -98,14 +98,14 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
   (with the gem they drop) and golden imps.
 * **Hazards:** fire on the floor, arrows, troll blast radius.
 * **Player ring:** a ring under the hero whose colour and arc show your HP.
-* **Gates:** which gate to take. On a rune gate, if you have reroll dice and a fresh gate is clearly better, a
+* **Gates:** which gate feeds your build (no mark when neither does). On a rune gate, if you have reroll dice and a fresh gate is clearly better, a
   "Reroll this gate" plaque says why.
 * **Permanent rune:** after a boss, a check mark on the rune to take and the reason.
 * **Rune wall and page seller:** every page says Favor, Ban or Leave. The plan is made once when you arrive (at
   most 2 favors and one ban) and does not change as you act on it.
-* **Shop:** one plaque says what to do and where: buy an item, reroll, or skip. It also shows the gear your build
-  is hunting for and your odds of finding it with the dice you have, what is under the cups, and which gems to
-  hand over in shops that want them.
+* **Shop:** one plaque says what to do and where: buy your build's gear, reroll to hunt for it, or skip. With dice
+  it names the gear still in that shop and your odds of finding it. Also: which cup hides one of your build's gems,
+  whether the Turks deal is worth it, and which gems to hand over (never your build's own while others will do).
 * **Secrets:** hidden spots in the current room, and a pulsing gold ring on a treasure you can take (an arrow at
   the screen edge when it is out of view).
 
@@ -124,7 +124,7 @@ Keys: `panel`, `danger`, `markimp`, `hitbox`, `targets`, `hazards`, `gates`, `ru
 
 ## Rune advice
 
-Runes are recommended for the build they lead to, not for the biggest stat gain. The builds come from reported
+Runes are recommended for the build they lead to. The builds come from reported
 winning runs and live in `config\archetypes.json`:
 
 | Build | Core runes | Supported by |
@@ -140,17 +140,15 @@ winning runs and live in `config\archetypes.json`:
   set by a permanent core rune, more of it is, and unrelated runes count against it.
 * Timing counts: no Portal on the first floor, Shadow only with Portal, Destroyer only with a weight artifact.
 * Gate runes are lost after the boss, so your build is read from your permanent runes, gems and trinkets.
-* Hystery and Passion (more damage, -30% max HP) count against any build unless your survivability stays high.
-* The ranking is 70% build fit and 30% stats (`blend` in `config\archetypes.json`). Every decision is logged in
-  `logs\debug.txt` on lines starting with `runes:`.
+* Hystery and Passion (more damage, -30% max HP) always count against your build.
+* Every decision is logged in `logs\debug.txt` (lines starting with `runes:`, `gate:` and `shop:`).
 
 ## Settings and logs
 
 * `config\overlay.json`: which overlay parts are on.
 * `config\difficulty.ini`: the difficulty.
 * `config\speed.ini`: game speed settings.
-* `config\build_rules.json`: the weights used to rate items and builds.
-* `config\archetypes.json`: the builds behind rune and shop advice.
+* `config\archetypes.json`: the builds behind all the advice, with the shop, reroll and rune wall settings.
 * `config\game_path.txt` (create it if needed): the game folder, the one with `GameAssembly.dll`. Only needed if
   the helper does not find the game itself.
 * `logs\debug.txt`: the same lines the console shows.
@@ -164,8 +162,8 @@ Settings are kept when you unpack a new version over the old folder.
 * **The helper** checks GitHub for a newer version on start and writes "version X is available" to the console.
   Nothing is downloaded and nothing about you is sent. Turn the check off with `"update": false` in
   `config\overlay.json`.
-* **The game:** after a KORRIDOR update the helper re-extracts its data. If the game added something the helper
-  cannot rate yet, the console warns you, with details in `logs\selfcheck.txt`.
+* **The game:** after a KORRIDOR update the helper re-extracts its data. If the game added runes no build mentions, or renamed
+  items a build relies on, the console warns you, with details in `logs\selfcheck.txt`.
 
 ## Troubleshooting
 

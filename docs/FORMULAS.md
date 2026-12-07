@@ -1,5 +1,8 @@
 # KORRIDOR formulas (read from GameAssembly.dll)
 
+The mod uses only `MaxHP()` and `Armor()` (`catalog.vitals`, for the danger marks and the HP ring); its advice
+comes from build archetypes, not stats. The rest is kept as a reference to the game's rules.
+
 Source: the machine code of the `Player` class methods (IL2CPP -> x64), disassembler `tools\il2cpp_code.py`.
 `T(x)` = `Player.TotalAmountFromBonusType(x)`, the sum of bonus `x` over all items.
 Base numbers come from `PlayerSettings` (`data\player_settings.json`).
@@ -26,8 +29,7 @@ HolyCooldown()      = baseHolyCooldown 14 / (1 + T(holyCooldown)/100)
                       [/ epiphanyHolyCooldownReductionPerStage[stage] in Epiphany] [* bossBonusHolyCooldownReduction 0.5
                       in a boss fight], never below HolyFervorDuration() when the build has holy fervor
 ```
-The helper counts holy damage at its average: times the fervor uptime, duration / cooldown (at most 1), since the
-cooldown runs while fervor lasts (`builder.holy_uptime`).
+Holy fervor's uptime is duration / cooldown (at most 1), since the cooldown runs while fervor lasts.
 
 ## Fire rate
 ```
@@ -64,11 +66,8 @@ Speed() = 4 * (acceleration) * (1 + T(moveSpeed)/100 ...)
 ```
 Weight barely slows movement (factor 0.085) but cuts fire rate hard.
 
-## What is still an estimate
-* How much HP an enemy has left on contact (`enemyMix`, `hpBufferShare` and `minContactLoss` in `config\build_rules.json`):
-  this sets the value of armor.
-* The value of special effects (lightning, aura, portals, etc.): their logic lives in other classes.
-* The share of time at full health, for "at full HP" bonuses.
+## Not read from the code
+* The effects of lightning, aura, portals and other special runes: their logic lives in other classes.
 
 ## Healing on pickup (Player.GetItem / GainMark)
 
