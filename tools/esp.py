@@ -577,9 +577,11 @@ class Esp:
                                                     # the demon stays quiet in combat except for key runes / rerolls
         # no boss advice (strikes, spawns, walls, "move here"): the overlay does not read the boss pattern
         gate, gate_rows = self.gate_advice(fr, ids, ctx, st_.get('segment') or 0)
-        shapes = self.guide_shapes(fr, r[2], r[3], hp_now, st['armor'], boss_fight=st_.get('state') == 'boss')
-        shapes += self.hazard_shapes(fr, r[2], r[3])     # markers first, the advice goes on top
-        if self.opt('hitbox') and self.ring_ready(st_):
+        epi = epi_left > 0                          # Epiphany: only what can kill you (no chevrons, no rings)
+        shapes = self.guide_shapes(fr, r[2], r[3], hp_now, st['armor'], boss_fight=st_.get('state') == 'boss',
+                                   epiphany=epi)
+        shapes += self.hazard_shapes(fr, r[2], r[3], epiphany=epi)     # markers first, the advice goes on top
+        if self.opt('hitbox') and self.ring_wanted(epi_left, hp_now, st['hp']) and self.ring_ready(st_):
             shapes += self.player_shapes(fr, hp_now, st['hp'], r[2], r[3])
         if self.gate_mark_wanted(st_, epi_left, gate):
             shapes += self.gate_shapes(fr, gate, gate_rows, r[2], r[3])
@@ -895,9 +897,9 @@ class Esp:
         t = g.f32(a) if a else 0.0
         return t if t and 0 < t < 60 else 0.0
 
-    def hazard_shapes(self, fr, w, h):
+    def hazard_shapes(self, fr, w, h, epiphany=False):
         """Floor hazards (outline; telegraphed strikes with their seconds) and the troll blast radius when key
-        targets stand in it (no boss advice)."""
+        targets stand in it (no boss advice; not during Epiphany, when key targets are not marked)."""
         P = self.projector(fr, w, h)
         out = []
         hazards = fr.get('hazards') or []
@@ -911,7 +913,7 @@ class Esp:
                 if hz['kind'] != 'zone':
                     out.append(('text', (a[0] + b[0]) / 2, min(a[1], b[1]) - 8, '%.1f' % hz.get('at', 0), col, 11))
         # troll blast: only if key targets are inside (and key targets are being marked)
-        for e in (fr['enemies'] if self.opt('hazards') and self.opt('targets') else []):
+        for e in (fr['enemies'] if self.opt('hazards') and self.opt('targets') and not epiphany else []):
             if e.get('troll'):
                 x, z = e['pos'][0], e['pos'][2]
                 if any(is_key(o) and (o['pos'][0] - x) ** 2 + (o['pos'][2] - z) ** 2 <= TROLL_RADIUS ** 2
@@ -1010,14 +1012,15 @@ class Esp:
         return ('poly', [cx - s_, ty - 1.7 * s_, cx, ty - 0.7 * s_, cx + s_, ty - 1.7 * s_,
                          cx + s_, ty - s_, cx, ty, cx - s_, ty - s_], col, '#0b0d10', 1, '')
 
-    def guide_shapes(self, fr, w, h, hp_now=None, armor=0.0, boss_fight=False):
+    def guide_shapes(self, fr, w, h, hp_now=None, armor=0.0, boss_fight=False, epiphany=False):
         """Markers above enemies. Danger: a pulsing red caution triangle (and a ring at its feet) on every enemy that
         can one-shot you, a still orange triangle on one whose hit costs a heavy share of your HP (see `threat`).
         They are warnings, not targets: no pointers, a different shape from the key-target chevrons.
         Mark imps (they heal you) get a green chevron: "good to kill" (Mark imps setting).
-        Optional (Key targets setting): a chevron on priests and golden imps too. Neither is shown at the boss."""
-        danger, loot = self.opt('danger'), self.opt('targets') and not boss_fight
-        good = self.opt('markimp') and not boss_fight
+        Optional (Key targets setting): a chevron on priests and golden imps too. Neither is shown at the boss.
+        During Epiphany only the triangles stay (no chevrons, no keep-away ring)."""
+        danger, loot = self.opt('danger'), self.opt('targets') and not boss_fight and not epiphany
+        good = self.opt('markimp') and not boss_fight and not epiphany
         if not (danger or loot or good):
             return []
         out, P, pz = [], self.projector(fr, w, h), fr['player'][2]
@@ -1040,16 +1043,17 @@ class Esp:
                 out.append(self.key_chevron(cx, ty, s_, col))
                 ty -= 2.2 * s_                                   # a warning goes above the key marker
             if level:
-                out += self.warning_shapes(P, e, level, cx, ty, top[1], hh)
+                out += self.warning_shapes(P, e, level, cx, ty, top[1], hh, ring=not epiphany)
         return out
 
-    def warning_shapes(self, P, e, level, cx, ty, head_y, hh):
-        """The caution triangle for one threatening enemy; deadly ones pulse and get a keep-away ring."""
+    def warning_shapes(self, P, e, level, cx, ty, head_y, hh, ring=True):
+        """The caution triangle for one threatening enemy; deadly ones pulse and get a keep-away ring (`ring`)."""
         out = []
         if level == 'deadly':
             col, r = RED, min(20.0, max(12.0, hh * 0.35))
             r *= 1.0 + 0.12 * math.sin(time.time() * 4 * math.pi)
-            out += self.circle(P, e['pos'][0], e['pos'][2], 1.0 * max(1.0, e.get('size', 1)), RED, 3)
+            if ring:
+                out += self.circle(P, e['pos'][0], e['pos'][2], 1.0 * max(1.0, e.get('size', 1)), RED, 3)
         else:
             col, r = HEAVY_HIT_COLOR, min(16.0, max(10.0, hh * 0.28))
         ty -= WARNING_RAISE * (head_y - (ty - r * 1.1))          # floats WARNING_RAISE higher above the head
@@ -1093,6 +1097,11 @@ class Esp:
             since = self._level_since = now
         self._level_key, self._level_seg = key, seg
         return now - since >= RING_DELAY
+
+    @staticmethod
+    def ring_wanted(epi_left, hp_now, hp_max):
+        """The HP ring: always, except during Epiphany, where it shows only as the low-HP warning."""
+        return not epi_left > 0 or bool(hp_max and hp_now is not None and hp_now / hp_max < LOW_HP_SHARE)
 
     def player_shapes(self, fr, hp_now, hp_max, w, h, now=None):
         """The player's hitbox on the floor: a ring (PLAYER_HALF wide) that is also a health gauge - the coloured arc

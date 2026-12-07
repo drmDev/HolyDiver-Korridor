@@ -1112,3 +1112,32 @@ class RunePickerReady(unittest.TestCase):
             self.assertTrue(ready)                                               # fallback after the wait
         finally:
             esp.time.time = real
+
+
+class EpiphanyKeepsOnlyTheEssentials(unittest.TestCase):
+    """During the altar's Epiphany only what can kill you stays: danger triangles, floor hazards, a low-HP warning.
+    No key-target chevrons and no rings (HP ring, deadly keep-away ring, troll blast ring)."""
+
+    def test_no_chevrons_on_key_targets(self):
+        e = make_esp(targets=True)
+        priest, imp = frame(enemy(name='Priest', item='gem_damage')), frame(enemy('MarkImp', hp=5))
+        self.assertEqual(e.guide_shapes(priest, 1000, 800, epiphany=True), [])
+        self.assertEqual(e.guide_shapes(imp, 1000, 800, hp_now=400, epiphany=True), [])
+
+    def test_a_deadly_enemy_keeps_its_triangle_without_the_ring(self):
+        out = make_esp().guide_shapes(frame(enemy(hp=500)), 1000, 800, hp_now=400, epiphany=True)
+        self.assertEqual(len(polys(out, esp.RED)), 1)                    # the caution triangle
+        self.assertFalse([s for s in out if s[0] == 'path'])             # no keep-away ring
+
+    def test_no_troll_blast_ring(self):
+        troll = dict(enemy('Troll', hp=50), troll=True)
+        f = frame(troll, enemy(name='Priest', item='gem_damage', z=5.5))
+        e = make_esp(targets=True)
+        self.assertTrue([s for s in e.hazard_shapes(f, 1000, 800) if s[0] == 'path'])
+        self.assertFalse([s for s in e.hazard_shapes(f, 1000, 800, epiphany=True) if s[0] == 'path'])
+
+    def test_hp_ring_only_when_hp_is_low(self):
+        e = make_esp()
+        self.assertTrue(e.ring_wanted(0.0, 100, 100))
+        self.assertFalse(e.ring_wanted(8.0, 100, 100))
+        self.assertTrue(e.ring_wanted(8.0, 10, 100))                    # low HP still warns

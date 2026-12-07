@@ -98,6 +98,8 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
   (with the gem they drop) and golden imps.
 * **Hazards:** fire on the floor, arrows, troll blast radius.
 * **Player ring:** a ring under the hero whose colour and arc show your HP.
+* **During the Epiphany** only what can kill you stays: the red and orange warning triangles, floor hazards and the
+  low-HP warning. Chevrons, the HP ring and the other rings are hidden.
 * **Gates:** a check mark over the gate that feeds your build; when neither is better, "Either is fine" with why
   (and "no need to reroll" while you hold dice), so a free choice never reads as a reroll hint. On a rune gate, if you have reroll dice and a fresh gate is clearly better, a
   "Reroll this gate" plaque says why.
