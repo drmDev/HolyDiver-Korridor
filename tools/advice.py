@@ -1,0 +1,227 @@
+"""What should the player do? Every decision here comes from one measure, archetypes.build_value (0-100, None = no
+advice): gates, rune gate rerolls, the rune wall and page seller (bans and favors), the shop, the cups, the Turks deal
+and the gems handed to vendors. A choice with nothing for the build gets no advice. Settings: config/archetypes.json
+(`shop`, `reroll`, `risky`, `wall`)."""
+import math
+import os
+import sys
+from collections import Counter
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import archetypes as A  # noqa: E402
+import catalog as C  # noqa: E402
+
+RUNE_GATES_PER_FLOOR = 6           # segments 4, 9, 14, 20, 25, 30 in the logs
+REROLL_MARGIN = [35, 20, 12]       # build value a fresh rune gate must add, by dice left (config "reroll" overrides)
+SHOP_DEFAULTS = {'worth_min': 30, 'build_chance': 0.35}
+
+
+def _rank(rows):
+    """Best value first; rows without a value (no advice) last."""
+    return sorted(rows, key=lambda r: -(r['value'] if r['value'] is not None else -1e9))
+
+
+def gate_choice(cat, ids, ctx, options):
+    """Rank a gate's options by build value, best first. Two options with no value: the first row has value None and
+    the overlay marks nothing."""
+    cfg = A.config()
+    return _rank([A.build_value(cat, ids, ctx, o, cfg=cfg) for o in options])
+
+
+# ---------------------------------------------------------------------------------------------------
+# Rune pool (R.RandomItemIDsFromPool): unlocked (or not unlockable), not banned, requirement met
+# (holy needs a holy effect, blood needs a blood effect), rare runes pass an extra random roll.
+# A rune gate shows 2 different runes from the pool.
+# ---------------------------------------------------------------------------------------------------
+def rune_pool(cat, ids, unlocked=(), banned=()):
+    """{rune id: draw weight} of the runes a gate can show now."""
+    S = C.totals(cat, ids)
+    has_holy = any(k.startswith('holy') and v > 0 for k, v in S.items())
+    has_blood = any(k.startswith(('bloodlust', 'bloodbile', 'bloodbat')) and v > 0 for k, v in S.items())
+    pool = {}
+    for iid, it in cat.items.items():
+        if it['typeName'] != 'rune' or iid in banned:
+            continue
+        if it['unlockable'] and iid not in unlocked:
+            continue
+        if it['requirementName'] == 'holy' and not has_holy or it['requirementName'] == 'blood' and not has_blood:
+            continue
+        pool[iid] = 0.5 if it['rare'] else 1.0
+    return pool
+
+
+def gate_pairs(pool):
+    """(probability, a, b) of every ordered pair one rune gate can show: 2 different runes from the weighted pool."""
+    ids = list(pool)
+    tot = sum(pool.values())
+    for a in ids:
+        rest = tot - pool[a]
+        for b in ids:
+            if b != a and rest > 0:
+                yield pool[a] / tot * pool[b] / rest, a, b
+
+
+def expected_gate_best(values, pool):
+    """E[max(value)] of one rune gate = 2 different runes drawn from the weighted pool."""
+    if len(pool) < 2:
+        return max((values.get(i, 0) for i in pool), default=0)
+    return sum(p * max(values.get(a, 0), values.get(b, 0)) for p, a, b in gate_pairs(pool))
+
+
+def rune_plan(cat, ids, ctx, pool=None, banned=(), favored=()):
+    """Rank runes for the NEXT floor on what persists (gems, trinkets, permanent runes): rows of build_value with
+    'banned' / 'favored' flags."""
+    pool = pool or [i for i, it in cat.items.items() if it['typeName'] == 'rune']
+    rows = A.rank_runes(cat, ids, ctx, pool, next_floor=True)
+    for r in rows:
+        r['banned'] = r['id'] in banned
+        r['favored'] = r['id'] in favored
+    return rows
+
+
+# Rerolling a rune gate (LevelManager.TryRerollGate -> SegmentGate.SetupRune): the gate is cleared and gets 2 fresh
+# runes from R.RandomItemIDsFromPool, the same draw as a new gate. Costs one reroll die (GameSave.rerolls), which a
+# later gate or shop could use too: the fresh gate has to beat the better rune here by a margin that grows as dice
+# run out (config/archetypes.json "reroll").
+def gate_reroll(cat, ids, ctx, offered, dice, unlocked=(), banned=()):
+    """Is rerolling this rune gate better than taking the better rune? None unless it is a gate of 2 runes and you
+    have a die; else a dict: reroll (bool), best (row of the better rune here), expected (average best of a fresh
+    gate), margin, p_better (chance a fresh gate beats the best here), hope (names of the best pool runes), why."""
+    if not dice or dice <= 0 or len(offered) != 2 or any(C.item_kind(cat, o) != 'rune' for o in offered):
+        return None
+    cfg = A.config()
+    pool = rune_pool(cat, ids, unlocked, banned)
+    rows = {r['id']: r for r in A.rank_runes(cat, ids, ctx, list(dict.fromkeys(list(pool) + list(offered))))}
+    values = {i: rows[i]['value'] for i in pool if rows.get(i) and rows[i]['value'] is not None}
+    pool = {i: wt for i, wt in pool.items() if i in values}
+    here = [rows[o] for o in offered if rows.get(o) and rows[o]['value'] is not None]
+    if len(here) < 2 or len(pool) < 2:
+        return None
+    best = max(here, key=lambda r: r['value'])
+    expected = expected_gate_best(values, pool)
+    p_better = sum(p for p, a, b in gate_pairs(pool) if max(values[a], values[b]) > best['value'])
+    margins = (cfg.get('reroll') or {}).get('margin') or REROLL_MARGIN
+    margin = margins[min(int(dice), len(margins)) - 1]
+    risky = cfg.get('risky') or {}
+    bad = [r for r in here if r['id'] in risky.get('runes', ()) and (r['fit'] or 0) < 0]
+    if bad:                                          # a -30% max HP rune on the gate: one real option left
+        margin *= risky.get('reroll_margin_factor', 0.5)
+    hope = [cat.name(i) for i in sorted(pool, key=lambda i: -values[i])[:2]]
+    if all((r['fit'] or 0) < 0 for r in here):
+        why = 'both runes work against your build'
+    elif bad:
+        why = '%s cuts max HP by 30%%, %s is a weak pick' % (bad[0]['name'], best['name'])
+    else:
+        why = 'best here is %s: %s' % (best['name'], best['why'].split('. Next:')[0])
+    return dict(reroll=expected - best['value'] >= margin, best=best, expected=expected, margin=margin,
+                p_better=p_better, hope=hope, why=why, dice=int(dice))
+
+
+def ban_advice(cat, ids, ctx, unlocked=(), banned=(), candidates=None, gates=RUNE_GATES_PER_FLOOR):
+    """For each rune you could ban: how much the expected value of next floor's rune gates rises (a rune that dilutes
+    the build or is a trap right now is worth banning). (rows best ban first, expected gate value now)."""
+    keep = A.persistent(cat, ids, ctx)
+    pool = rune_pool(cat, keep, unlocked, banned)
+    rows = {r['id']: r for r in A.rank_runes(cat, ids, ctx, list(pool), next_floor=True)}
+    values = {i: max(0.0, rows[i]['value'] or 0) for i in pool}
+    base = expected_gate_best(values, pool)
+    out = []
+    for c in candidates or list(pool):
+        if c not in pool:
+            continue
+        p2 = {k: v for k, v in pool.items() if k != c}
+        gain = (expected_gate_best(values, p2) - base) * gates
+        out.append(dict(id=c, name=cat.name(c), value=values.get(c, 0), ban_gain=gain, pool=len(pool)))
+    out.sort(key=lambda r: -r['ban_gain'])
+    return out, base
+
+
+# ---------------------------------------------------------------------------------------------------
+# Shop, cups, Turks deal, gems for vendors
+# ---------------------------------------------------------------------------------------------------
+def shop_config():
+    return dict(SHOP_DEFAULTS, **(A.config().get('shop') or {}))
+
+
+def _offer(cat, ids, ctx, iid, cfg):
+    """build_value row plus price and currency for a shop item."""
+    it = cat.items.get(iid) or {}
+    return dict(A.build_value(cat, ids, ctx, iid, cfg=cfg), price=it.get('price') or 0,
+                currency=it.get('currencyName') or 'gold')
+
+
+def _buy(rows, purse, worth_min):
+    """The rows worth buying (build value >= worth_min), best first, while the purse pays: (bought, purse left)."""
+    purse, out = dict(purse), []
+    for r in _rank([r for r in rows if r['value'] is not None and r['value'] >= worth_min]):
+        cur = 'marks' if r['currency'] == 'marks' else 'gold'
+        if r['price'] <= purse[cur]:
+            purse[cur] -= r['price']
+            out.append(r)
+    return out, purse
+
+
+def shop_plan(cat, ids, ctx, shelf, pool, k, dice):
+    """The plan for one shop shelf: buy every affordable item with a build value of shop.worth_min or more, best
+    first; then, with dice, reroll when build gear the purse still pays for is in the shop's pool (not owned, not on
+    this shelf) and your dice give shop.build_chance or more of seeing it on a fresh shelf of k items.
+    dict(buys=[rows], reroll, hunt (build name), hope (gear names), p_build (per reroll), p_hunt (with all dice),
+    dice, why)."""
+    cfg, acfg = shop_config(), A.config()
+    buys, purse = _buy([_offer(cat, ids, ctx, i, acfg) for i in shelf], dict(gold=ctx.get('gold', 0) or 0,
+                                                                            marks=ctx.get('marks', 0) or 0),
+                       cfg['worth_min'])
+    out = dict(buys=buys, reroll=False, hunt=None, hope=[], p_build=0.0, p_hunt=0.0, dice=int(dice or 0), why='')
+    owned = set(ids) | {r['id'] for r in buys}
+    pool = [i for i in dict.fromkeys(pool or ()) if i in cat.items and i not in owned]
+    n, k = len(pool), max(1, int(k or 3))
+    if not dice or dice <= 0 or n < k:
+        out['why'] = 'buy the build gear here' if buys else 'no build gear here'
+        return out
+    after = dict(ctx, gold=purse['gold'], marks=purse['marks'])
+    gear = _rank([r for r in (_offer(cat, list(ids) + [b['id'] for b in buys], after, i, acfg)
+                              for i in pool if i not in shelf)
+                  if r['value'] is not None and r['value'] >= cfg['worth_min']
+                  and r['price'] <= purse['marks' if r['currency'] == 'marks' else 'gold']])
+    if not gear:
+        out['why'] = 'no build gear left to hunt in this shop'
+        return out
+    p_build = 1 - math.comb(n - len(gear), k) / math.comb(n, k)
+    p_hunt = 1 - (1 - p_build) ** int(dice)          # every die is another fresh shelf
+    out.update(hunt=gear[0]['build'], hope=[r['name'] for r in gear[:2]], p_build=p_build, p_hunt=p_hunt,
+               reroll=p_hunt >= cfg['build_chance'])
+    out['why'] = ('Looking for %s gear: %s (%.0f%% chance with %d %s)' % (
+        out['hunt'], ', '.join(out['hope']), p_hunt * 100, dice, 'die' if dice == 1 else 'dice')
+        if out['reroll'] else 'keep the dice: %.0f%% chance of %s gear' % (p_hunt * 100, out['hunt']))
+    return out
+
+
+def gems_to_hand_over(cat, ids, ctx, count):
+    """The one gem type to hand a vendor that wants `count` gems: one you hold enough of, never the build's own gems
+    while others cover it, then the biggest pile; with only build gems left, the one last in the archetype's gems
+    list. None when you hold no gems."""
+    have = Counter(i for i in ids if C.item_kind(cat, i) == 'gem')
+    if not have:
+        return None
+    lead = A.build_archetype(cat, ids, ctx, A.config())
+    keep = list(A.config()['archetypes'][lead].get('gems', ())) if lead else []
+    return min(have, key=lambda g: (g in keep, have[g] < count, -keep.index(g) if g in keep else -have[g]))
+
+
+def pick_gem(cat, ids, ctx, gems):
+    """The cups game: the build gem worth most among `gems`, None when none of them is a build gem."""
+    rows = [r for r in gate_choice(cat, ids, ctx, sorted(set(gems))) if r['value'] is not None]
+    return rows[0]['id'] if rows else None
+
+
+def turks_deal(cat, ids, ctx, offers, gem, need):
+    """The Turks deal (an item for `need` gems of one kind): dict(pick=best build-gear row, ok=the gems asked are not
+    the build's own), or None when no offer is build gear or you hold too few of the gem."""
+    if not gem or Counter(ids)[gem] < need:
+        return None
+    rows = [r for r in gate_choice(cat, ids, ctx, offers) if r['value'] is not None and C.item_kind(cat, r['id']) != 'gem']
+    if not rows:
+        return None
+    lead = A.build_archetype(cat, ids, ctx, A.config())
+    keep = set(A.config()['archetypes'][lead].get('gems', ())) if lead else set()
+    return dict(pick=rows[0], ok=gem not in keep)

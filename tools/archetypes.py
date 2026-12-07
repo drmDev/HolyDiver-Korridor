@@ -143,29 +143,31 @@ def fit(cat, ids, ctx, rune, cfg=None, commit=None):
 
 
 def build_value(cat, ids, ctx, iid, next_floor=False, cfg=None, commit=None):
-    """What `iid` is worth to the build: dict(id, name, value, why, archetype, fit). value is 0-100, None = nothing to
-    say (not build gear, unknown id). next_floor=True: judged on what persists, one floor later (the permanent pick
+    """What `iid` is worth to the build: dict(id, name, value, why, archetype, build, fit). value is 0-100, None = nothing to
+    say (not build gear, unknown id); build = the name of what it feeds (an archetype, or an owned rune whose extension it
+is). next_floor=True: judged on what persists, one floor later (the permanent pick
     after the boss, bans for the next floor)."""
     cfg = cfg or config()
     build = persistent(cat, ids, ctx) if next_floor else list(ids)
     c = dict(ctx, stage=(ctx.get('stage', 0) or 0) + 1) if next_floor else ctx
     kind = C.item_kind(cat, iid)
-    row = dict(id=iid, name=cat.name(iid) if kind else iid, value=None, why='', archetype=None, fit=None)
+    row = dict(id=iid, name=cat.name(iid) if kind else iid, value=None, why='', archetype=None, build=None, fit=None)
     if kind is None:
         row['why'] = 'not in the catalog'
     elif kind == 'rune':
         f, why, key = fit(cat, build, c, iid, cfg, commit or commitment(cat, build, c, cfg))
-        row.update(value=f * 100, why=why, archetype=key, fit=f)
+        row.update(value=f * 100, why=why, archetype=key, fit=f, build=cfg['archetypes'][key]['name'] if key else None)
     else:
         key = build_archetype(cat, build, c, cfg)
         a = cfg['archetypes'][key] if key else None
         gems = list(a.get('gems', ())) if a else []
         if kind == 'gem' and iid in gems:
-            row.update(value=cfg['gear'] - gems.index(iid), why='feeds your %s build' % a['name'], archetype=key)
+            row.update(value=cfg['gear'] - gems.index(iid), why='feeds your %s build' % a['name'], archetype=key,
+                       build=a['name'])
         else:
             serves = build_items(cat, build, c, [iid], cfg).get(iid)
             if serves:
-                row.update(value=cfg['gear'], why='feeds your %s build' % serves,
+                row.update(value=cfg['gear'], why='feeds your %s build' % serves, build=serves,
                            archetype=key if a and serves == a['name'] else None)
     return row
 

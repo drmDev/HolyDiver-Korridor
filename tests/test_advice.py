@@ -1,0 +1,216 @@
+"""Decisions from build value (tools/advice.py): gates, rune rerolls, bans, the shop, gems. No game data needed."""
+import os
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import advice as AD  # noqa: E402
+from test_archetypes import RUNES, Cat, ctx  # noqa: E402
+
+HOLY = ['rune_holybash']                      # a permanent Holy Bash: the Holy build is committed
+GEAR = ['trinket_hppermark', 'trinket_hppermarksmall', 'trinket_holycdmaxhp', 'trinket_holycdweight']   # Holy trinkets
+
+
+def holy():
+    return ctx(2, permanent=HOLY)
+
+
+class Shop(Cat):
+    """The archetype test catalog plus shop items: (price, currency) per id."""
+    PRICES = {'trinket_hppermark': 1750, 'trinket_hppermarksmall': 1000, 'trinket_holycdmaxhp': 2250,
+              'trinket_holycdweight': 2500, 't_femurs': 1750, 't_scepter': 2250, 't_die': 2000,
+              'rune_holycollapse': 1500}
+
+    def __init__(self, fillers=0):
+        super().__init__()
+        for i in list(self.PRICES) + ['t_filler%d' % n for n in range(fillers)]:
+            it = self.items.setdefault(i, dict(id=i, typeName='trinket', bonuses=[], unlockable=False, rare=False,
+                                               requirementName=None))
+            it.update(price=self.PRICES.get(i, 2000), currencyName='gold')
+
+
+def plan(shelf, pool, dice, gold=7560, cat=None, ids=HOLY, k=3, marks=0):
+    return AD.shop_plan(cat or Shop(), ids, dict(holy(), gold=gold, marks=marks), shelf, pool, k, dice)
+
+
+class Gates(unittest.TestCase):
+    def setUp(self):
+        self.cat = Cat()
+        for g in ('gem_regen',):
+            self.cat.items[g] = dict(id=g, typeName='gem', bonuses=[], unlockable=False, rare=False,
+                                     requirementName=None)
+
+    def test_build_gem_wins_the_gate(self):
+        rows = AD.gate_choice(self.cat, HOLY, holy(), ['gem_regen', 'gem_holy'])
+        self.assertEqual(rows[0]['id'], 'gem_holy')
+        self.assertEqual(rows[0]['why'], 'feeds your Holy build')
+
+    def test_two_off_build_gems_get_no_advice(self):
+        rows = AD.gate_choice(self.cat, HOLY, holy(), ['gem_regen', 'gem_damage'])
+        self.assertIsNone(rows[0]['value'])
+
+    def test_without_a_build_gems_get_no_advice(self):
+        self.assertIsNone(AD.gate_choice(self.cat, [], ctx(0), ['gem_regen', 'gem_holy'])[0]['value'])
+
+    def test_rune_gate_takes_the_core_rune(self):
+        rows = AD.gate_choice(self.cat, HOLY, holy(), ['rune_strength', 'rune_holycollapse'])
+        self.assertEqual(rows[0]['id'], 'rune_holycollapse')
+        self.assertEqual(rows[0]['archetype'], 'holy')
+
+    def test_unknown_id_on_a_gate_has_no_value(self):
+        rows = AD.gate_choice(self.cat, HOLY, holy(), ['gem_from_an_update', 'gem_regen'])
+        self.assertEqual([r['value'] for r in rows], [None, None])
+
+
+class GateReroll(unittest.TestCase):
+    """A reroll draws a fresh pair from the rune pool; advised when that beats the better rune here."""
+    def setUp(self):
+        self.cat = Cat()
+
+    def test_two_off_build_runes_with_dice_say_reroll(self):
+        info = AD.gate_reroll(self.cat, HOLY, holy(), ['rune_strength', 'rune_onde'], 3)
+        self.assertTrue(info['reroll'])
+        self.assertEqual(info['why'], 'both runes work against your build')
+        self.assertIn('Holycollapse', info['hope'])
+
+    def test_a_core_rune_on_the_gate_is_taken(self):
+        self.assertFalse(AD.gate_reroll(self.cat, HOLY, holy(), ['rune_holycollapse', 'rune_onde'], 3)['reroll'])
+
+    def test_fewer_dice_need_a_bigger_gain(self):
+        three = AD.gate_reroll(self.cat, HOLY, holy(), ['rune_strength', 'rune_onde'], 3)
+        one = AD.gate_reroll(self.cat, HOLY, holy(), ['rune_strength', 'rune_onde'], 1)
+        self.assertEqual((one['margin'], three['margin']), (35, 12))
+
+    def test_no_dice_or_no_rune_gate_gives_nothing(self):
+        self.assertIsNone(AD.gate_reroll(self.cat, [], ctx(0), ['rune_strength', 'rune_onde'], 0))
+        self.assertIsNone(AD.gate_reroll(self.cat, [], ctx(0), ['rune_strength', 'gem_armor'], 3))
+
+
+class Bans(unittest.TestCase):
+    def test_ban_targets_a_diluting_rune(self):
+        adv, _ = AD.ban_advice(Cat(), HOLY, ctx(1, permanent=HOLY), candidates=['rune_holybash', 'rune_strength'])
+        gain = {r['id']: r['ban_gain'] for r in adv}
+        self.assertGreater(gain['rune_strength'], gain['rune_holybash'])
+        self.assertLessEqual(gain['rune_holybash'], 0)        # banning your own core never helps
+
+    def test_rune_plan_ranks_the_whole_pool(self):
+        rows = AD.rune_plan(Cat(), HOLY, ctx(1, permanent=HOLY), pool=RUNES)
+        self.assertIn(rows[0]['id'], ('rune_holybash', 'rune_holycollapse'))     # a Holy core rune leads
+        self.assertIn('stacks your Holy build', rows[0]['why'])
+
+
+class ShopPlan(unittest.TestCase):
+    """Buy the build gear on the shelf; with dice, reroll to hunt the gear still in the shop's pool."""
+    POOL = ['t_femurs', 't_scepter', 't_die', 'trinket_hppermark', 'trinket_holycdmaxhp', 'trinket_holycdweight']
+
+    def test_buys_only_build_gear(self):
+        r = plan(['t_femurs', 'trinket_hppermark'], [], 0)
+        self.assertEqual([b['id'] for b in r['buys']], ['trinket_hppermark'])
+        self.assertEqual(r['buys'][0]['build'], 'Holy')
+        self.assertFalse(r['reroll'])
+
+    def test_no_gear_and_no_dice_buys_nothing(self):
+        r = plan(['t_femurs', 't_die'], self.POOL, 0)
+        self.assertEqual((r['buys'], r['reroll']), ([], False))
+
+    def test_hunts_gear_with_dice(self):
+        r = plan(['t_femurs', 't_scepter', 't_die'], self.POOL, 2)
+        self.assertTrue(r['reroll'])
+        self.assertEqual(r['hunt'], 'Holy')
+        self.assertGreaterEqual(r['p_hunt'], 0.35)
+        self.assertEqual(len(r['hope']), 2)
+
+    def test_buys_gear_then_rerolls_for_more(self):
+        r = plan(['trinket_hppermark', 't_femurs'], self.POOL, 2, gold=6000)
+        self.assertEqual([b['id'] for b in r['buys']], ['trinket_hppermark'])
+        self.assertTrue(r['reroll'])
+
+    def test_no_reroll_when_the_gear_is_unaffordable_after_buying(self):
+        r = plan(['trinket_hppermark', 't_femurs'], self.POOL, 2, gold=2000)
+        self.assertEqual([b['id'] for b in r['buys']], ['trinket_hppermark'])
+        self.assertFalse(r['reroll'])
+
+    def test_low_odds_keep_the_die(self):
+        pool = ['t_filler%d' % n for n in range(20)] + ['trinket_holycdmaxhp']
+        r = plan(['t_femurs'], pool, 1, cat=Shop(fillers=20))
+        self.assertFalse(r['reroll'])
+        self.assertLess(r['p_hunt'], 0.35)
+
+    def test_unaffordable_gear_is_not_bought(self):
+        self.assertEqual(plan(['trinket_holycdweight'], [], 0, gold=1000)['buys'], [])
+
+    def test_a_core_rune_on_the_shelf_is_bought(self):
+        r = plan(['rune_holycollapse', 't_die'], [], 0)
+        self.assertEqual([b['id'] for b in r['buys']], ['rune_holycollapse'])
+
+    def test_best_value_first_while_the_purse_pays(self):
+        r = plan(['trinket_hppermark', 'rune_holycollapse'], [], 0, gold=2000)
+        self.assertEqual([b['id'] for b in r['buys']], ['rune_holycollapse'])     # 97 beats gear 50; 1500 of 2000
+
+    def test_owned_gear_in_the_pool_is_not_hunted(self):
+        ids = HOLY + ['trinket_holycdmaxhp', 'trinket_holycdweight', 'trinket_hppermark']
+        r = plan(['t_femurs', 't_scepter', 't_die'], self.POOL, 2, ids=ids)
+        self.assertFalse(r['reroll'])
+
+    def test_an_unknown_shelf_item_is_left_alone(self):
+        r = plan(['trinket_from_an_update', 'trinket_hppermark'], [], 0)
+        self.assertEqual([b['id'] for b in r['buys']], ['trinket_hppermark'])
+
+    def test_no_build_buys_nothing(self):
+        r = plan(['trinket_hppermark', 't_die'], self.POOL, 2, ids=[])
+        self.assertEqual((r['buys'], r['reroll']), ([], False))
+
+
+class Gems(unittest.TestCase):
+    """Gems handed to a vendor: never the build's own while others cover it, then the biggest pile."""
+    def setUp(self):
+        self.cat = Cat()
+        for g in ('gem_regen', 'gem_reload'):
+            self.cat.items[g] = dict(id=g, typeName='gem', bonuses=[], unlockable=False, rare=False,
+                                     requirementName=None)
+
+    def test_holy_build_keeps_its_holy_gems(self):
+        ids = HOLY + ['gem_holy'] * 20 + ['gem_regen'] * 6 + ['gem_reload'] * 5
+        self.assertEqual(AD.gems_to_hand_over(self.cat, ids, holy(), 5), 'gem_regen')
+
+    def test_biggest_pile_that_covers_the_count(self):
+        ids = HOLY + ['gem_regen'] * 4 + ['gem_reload'] * 5
+        self.assertEqual(AD.gems_to_hand_over(self.cat, ids, holy(), 5), 'gem_reload')
+
+    def test_only_build_gems_left_gives_the_last_in_the_list(self):
+        ids = HOLY + ['gem_holy'] * 9 + ['gem_armor'] * 6
+        self.assertEqual(AD.gems_to_hand_over(self.cat, ids, holy(), 5), 'gem_armor')
+
+    def test_no_gems_no_advice(self):
+        self.assertIsNone(AD.gems_to_hand_over(self.cat, HOLY, holy(), 5))
+
+    def test_without_a_build_any_gem_goes(self):
+        self.assertEqual(AD.gems_to_hand_over(self.cat, ['gem_holy'] * 13 + ['gem_regen'] * 6, ctx(0), 5),
+                         'gem_holy')
+
+    def test_cups_star_only_a_build_gem(self):
+        self.assertEqual(AD.pick_gem(self.cat, HOLY, holy(), ['gem_regen', 'gem_armor', 'gem_holy']), 'gem_holy')
+        self.assertIsNone(AD.pick_gem(self.cat, HOLY, holy(), ['gem_regen', 'gem_reload']))
+
+
+class Turks(unittest.TestCase):
+    """The Turks deal: build gear for gems you can spare."""
+    def setUp(self):
+        self.cat = Shop()
+        self.cat.items['gem_regen'] = dict(id='gem_regen', typeName='gem', bonuses=[], unlockable=False, rare=False,
+                                           requirementName=None)
+
+    def test_gear_for_spare_gems_is_a_deal(self):
+        d = AD.turks_deal(self.cat, HOLY + ['gem_regen'] * 5, holy(), ['t_die', 'trinket_hppermark'], 'gem_regen', 5)
+        self.assertEqual((d['pick']['id'], d['ok']), ('trinket_hppermark', True))
+
+    def test_build_gems_are_not_worth_paying(self):
+        d = AD.turks_deal(self.cat, HOLY + ['gem_holy'] * 5, holy(), ['trinket_hppermark'], 'gem_holy', 5)
+        self.assertFalse(d['ok'])
+
+    def test_no_gear_or_too_few_gems_says_nothing(self):
+        self.assertIsNone(AD.turks_deal(self.cat, HOLY + ['gem_regen'] * 5, holy(), ['t_die'], 'gem_regen', 5))
+        self.assertIsNone(AD.turks_deal(self.cat, HOLY + ['gem_regen'] * 2, holy(), ['trinket_hppermark'],
+                                        'gem_regen', 5))
