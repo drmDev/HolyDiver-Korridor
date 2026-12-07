@@ -207,6 +207,47 @@ class SpeedKeys(threading.Thread):
         self.stop_event.set()
 
 
+class TapKey(threading.Thread):
+    """One key that fires once per press, on its own thread (like SpeedKeys): the F4 key used to be polled in the
+    mod's 100 ms tick after a full game-state read, so a quick tap between two polls was lost and a press waited for
+    the tick. A press in another window (or with a `blocked` key held, Alt for Alt+F4) is ignored until the key is
+    released. tap() runs on this thread: keep it short. keystate(vk) and step() are separate for tests."""
+
+    def __init__(self, vk, focused, tap, blocked=(), keystate=_key_down, name='tap-key'):
+        super().__init__(name=name, daemon=True)
+        self.vk, self.focused, self.tap, self.blocked, self.keystate = vk, focused, tap, tuple(blocked), keystate
+        self.was_down = False
+        self.stop_event = threading.Event()
+
+    def step(self):
+        """Poll once. True when this poll fired the tap."""
+        down = self.keystate(self.vk)
+        if not down:
+            self.was_down = False
+            return False
+        if self.was_down:
+            return False
+        self.was_down = True                       # a new press: fire once, however long it is held
+        if any(self.keystate(b) for b in self.blocked) or not self.focused():
+            return False
+        try:
+            self.tap()
+        except Exception:
+            log.exception('%s: tap failed', self.name)
+        return True
+
+    def run(self):
+        while not self.stop_event.wait(KEY_POLL):
+            try:
+                self.step()
+            except Exception:
+                log.exception('%s: key poll failed', self.name)
+                self.stop_event.wait(1.0)
+
+    def stop(self):
+        self.stop_event.set()
+
+
 def _rip_target(ins):
     m = RIP.search(ins.op_str)
     return ins.address + ins.size + int(m.group(2), 16) * (1 if m.group(1) == '+' else -1) if m else None

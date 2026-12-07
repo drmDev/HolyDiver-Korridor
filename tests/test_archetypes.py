@@ -254,11 +254,22 @@ class ShortLabel(unittest.TestCase):
     def short(self, ids, iid, stage=1):
         return A.build_value(self.cat, ids, ctx(stage, permanent=ids), iid)['short']
 
-    def test_a_build_item_is_labelled_with_the_build_alone(self):
-        self.assertEqual(self.short([], 'rune_holybash', stage=0), 'Holy')        # a pivot
-        self.assertEqual(self.short(self.HOLY, 'rune_holycollapse'), 'Holy')      # stacking the build
-        self.assertEqual(self.short(self.HOLY, 'gem_holy'), 'Holy')               # gear
-        self.assertEqual(self.short(self.HOLY, 'trinket_hppermark'), 'Holy')
+    def test_the_label_says_why_not_which_build(self):
+        self.assertEqual(self.short([], 'rune_holybash', stage=0), 'Direction')   # the first core rune of a run
+        self.assertEqual(self.short(self.HOLY, 'rune_holycollapse'), 'Core')      # stacking the build
+        self.assertEqual(self.short(self.HOLY, 'gem_holy'), 'Synergy')            # gear that feeds it
+        self.assertEqual(self.short(self.HOLY, 'trinket_hppermark'), 'Synergy')
+
+    def test_a_core_rune_of_another_build_is_a_pivot(self):
+        self.assertEqual(self.short(self.HOLY, 'rune_plague'), 'Pivot')
+
+    def test_gems_are_labelled_by_what_they_add(self):
+        for gem, bonus, word in (('gem_damage', 'baseDamage', 'Damage'), ('gem_reload', 'fireRate', 'DPS'),
+                                 ('gem_regen', 'regen', 'Survival'), ('gem_armor', 'armor', 'Survival'),
+                                 ('gem_holy', 'holyCooldown', 'Synergy')):
+            self.cat.items[gem] = dict(id=gem, typeName='gem', bonuses=[dict(type=bonus, amount=1.0)],
+                                       unlockable=False, rare=False, requirementName=None)
+            self.assertEqual(A.gem_label(self.cat, gem), word, gem)
 
     def test_long_build_names_use_their_short_name(self):
         cfg = A.config()
@@ -317,7 +328,8 @@ class StatusBuild(unittest.TestCase):
     def test_with_fire_plague_and_aura_are_core_and_spread_leads_the_support(self):
         rows = {r: self.value(r) for r in ('rune_plague', 'rune_aura', 'rune_sidecannons', 'rune_lightning',
                                            'rune_noise', 'rune_pierce', 'rune_strength')}
-        self.assertTrue(all(rows[r]['short'] == 'Status' for r in rows if r not in ('rune_strength', 'rune_pierce')))
+        self.assertTrue(all(rows[r]['short'] == 'Core' for r in ('rune_plague', 'rune_aura')))
+        self.assertTrue(all(rows[r]['short'] == 'Synergy' for r in ('rune_sidecannons', 'rune_lightning', 'rune_noise')))
         self.assertGreater(rows['rune_plague']['value'], rows['rune_sidecannons']['value'])
         self.assertGreater(rows['rune_aura']['value'], rows['rune_sidecannons']['value'])
         self.assertGreater(rows['rune_sidecannons']['value'], rows['rune_lightning']['value'])
@@ -330,10 +342,11 @@ class StatusBuild(unittest.TestCase):
         status = self.value('rune_pierce')
         open_ = A.build_value(self.cat, [], ctx(1), 'rune_pierce')
         self.assertNotEqual(status['short'], 'Status')
-        self.assertIn('fire rate ÷1.8', status['why'])
+        self.assertIn('of your fire rate', status['why'])
         self.assertNotIn('weight', open_['why'])
         general = A.config()['general']['rune_pierce']['value'] * A.config()['value']['committed_general']
-        self.assertAlmostEqual(status['value'], (general - A.config()['value']['weight_cost'] * 0.8) * 100)
+        loss = 1 - 100.0 / 180.0                                         # +80 weight on none: 44% of the fire rate
+        self.assertAlmostEqual(status['value'], (general - A.config()['value']['weight_loss'] * loss) * 100)
 
     def test_the_build_s_own_heavy_runes_are_not_charged(self):
         """Aura, Spread and Lightning carry weight too; it is the price of the build (their place on the list)."""
@@ -343,7 +356,7 @@ class StatusBuild(unittest.TestCase):
         self.assertNotIn('weight', self.value('rune_sidecannons')['why'])
 
     def test_minus_weight_is_status_gear_and_plus_weight_is_not(self):
-        self.assertEqual(self.value('trinket_minusweight')['short'], 'Status')
+        self.assertEqual(self.value('trinket_minusweight')['short'], 'Synergy')
         self.assertIsNone(self.value('trinket_heavy')['value'])
 
     def test_minus_weight_that_costs_max_hp_is_not_gear(self):
@@ -396,12 +409,12 @@ class StatusBuild(unittest.TestCase):
         self.assertEqual(A.panel_word(cat, 'rune_holybash'), 'Holy Bash')        # an open build: the full name
 
     def test_fire_rate_gear_and_gem(self):
-        self.assertEqual(self.value('gem_reload')['short'], 'Status')
-        self.assertEqual(self.value('trinket_firerate')['short'], 'Status')
+        self.assertEqual(self.value('gem_reload')['short'], 'DPS')
+        self.assertEqual(self.value('trinket_firerate')['short'], 'Synergy')
 
     def test_an_open_build_can_pivot_into_status(self):
         row = A.build_value(self.cat, [], ctx(1), 'rune_fire')
-        self.assertEqual((row['short'], row['archetype']), ('Status', 'status'))
+        self.assertEqual((row['short'], row['archetype']), ('Direction', 'status'))
         self.assertGreater(row['value'], 0)
 
 
@@ -503,14 +516,24 @@ class EchoAnyBuild(unittest.TestCase):
                       'rune_fire'):
             self.assertEqual(self.best([], ctx(0), ['rune_echo', other]), 'rune_echo', other)
 
-    def test_committed_builds_take_echo_over_their_core(self):
-        builds = {'holy': ['rune_holybash', 'rune_holycollapse'], 'heavy': ['rune_destroyer'],
-                  'status': ['rune_fire', 'rune_plague']}
+    def test_committed_builds_take_their_core_over_echo_but_echo_over_the_rest(self):
+        builds = {'holy': ['rune_holybash', 'rune_holycollapse'], 'status': ['rune_fire', 'rune_plague']}
         for key, build in builds.items():
             c = ctx(3, permanent=build)
-            for other in A.config()['archetypes'][key]['core'] + ['rune_giant', 'rune_focus', 'rune_lightning']:
-                if other in self.cat.items and other != 'rune_echo':
+            for core in A.config()['archetypes'][key]['core']:
+                if core in self.cat.items:
+                    self.assertEqual(self.best(build, c, ['rune_echo', core]), core, (key, core))
+            for other in ('rune_focus', 'rune_lightning'):
+                if other in self.cat.items:
                     self.assertEqual(self.best(build, c, ['rune_echo', other]), 'rune_echo', (key, other))
+
+    def test_a_second_echo_is_worth_half(self):
+        build = ['rune_holybash', 'rune_echo']
+        c = ctx(3, permanent=build)
+        first = A.build_value(self.cat, ['rune_holybash'], ctx(3, permanent=['rune_holybash']), 'rune_echo')['value']
+        second = A.build_value(self.cat, build, c, 'rune_echo')['value']
+        self.assertLess(second, first)
+        self.assertIn('copy 2', A.build_value(self.cat, build, c, 'rune_echo')['why'])
 
     def test_balance_bonus_does_not_lift_a_core_rune_over_echo(self):
         build = ['rune_fire', 'rune_plague', 'rune_aura']           # all wave clear: boss damage gets the bonus
@@ -538,11 +561,15 @@ class ShadowAnyBuild(unittest.TestCase):
     def best(self, ids, c, options):
         return A.rank_runes(self.cat, ids, c, list(options))[0]['id']
 
-    def test_shadow_over_core_runes_open_or_committed(self):
-        for build in ([], ['rune_holybash', 'rune_holycollapse'], ['rune_destroyer'], ['rune_fire', 'rune_plague']):
-            c = ctx(3, permanent=build)
-            for other in ('rune_holybash', 'rune_destroyer', 'rune_plague', 'rune_giant', 'rune_portals'):
-                self.assertEqual(self.best(build, c, ['rune_shadow', other]), 'rune_shadow', (build, other))
+    def test_shadow_over_core_runes_in_an_open_run_only(self):
+        for other in ('rune_holybash', 'rune_destroyer', 'rune_plague', 'rune_giant', 'rune_portals'):
+            self.assertEqual(self.best([], ctx(3), ['rune_shadow', other]), 'rune_shadow', other)
+
+    def test_a_committed_build_takes_its_own_runes_over_shadow(self):
+        build = ['rune_holybash', 'rune_holycollapse']
+        c = ctx(3, permanent=build)
+        self.assertEqual(self.best(build, c, ['rune_shadow', 'rune_holybash']), 'rune_holybash')
+        self.assertEqual(self.best(build, c, ['rune_shadow', 'rune_pierce']), 'rune_shadow')   # still over the rest
 
     def test_shadow_needs_no_portal(self):
         row = A.build_value(self.cat, [], ctx(0), 'rune_shadow')
@@ -606,6 +633,278 @@ class SecondCopy(unittest.TestCase):
             self.cat, ids, ctx(3, permanent=self.PERM), ['rune_giant'])}['rune_giant']
         one, two = v(self.PERM + ['rune_giant']), v(self.PERM + ['rune_giant'] * 2)
         self.assertLess(two, one)
+
+
+class DamageOrFireRate(unittest.TestCase):
+    """One more Damage gem adds 1/(base damage) to damage per second, one more Fire Rate gem 5/(100 + fire rate
+    pool), x the build's hit_weight: the better one is taken, the other falls up to offense.swing points."""
+    PERM = ['rune_bloodshots', 'rune_echo']
+
+    def setUp(self):
+        self.cat = Cat()
+        for r in ('rune_bloodshots', 'rune_echo'):
+            self.cat.items.setdefault(r, dict(id=r, typeName='rune', bonuses=[], unlockable=False, rare=False,
+                                              requirementName=None))
+        for g, t, a in (('gem_damage', 'baseDamage', 1.0), ('gem_reload', 'fireRate', 5.0), ('gem_regen', 'regen', 6.0)):
+            self.cat.items[g] = dict(id=g, typeName='gem', bonuses=[dict(type=t, amount=a)], unlockable=False,
+                                     rare=False, requirementName=None)
+
+    def rows(self, damage_gems=0, rate_gems=0):
+        ids = self.PERM + ['gem_damage'] * damage_gems + ['gem_reload'] * rate_gems
+        return {r['id']: r for r in A.rank_runes(self.cat, ids, ctx(3, permanent=self.PERM),
+                                                 ['gem_damage', 'gem_reload', 'gem_regen'])}
+
+    def test_the_gains_are_each_gems_share_of_what_you_have(self):
+        d, r = A.C.offense_gains(self.cat, ['gem_damage'] * 3 + ['gem_reload'] * 6)
+        self.assertAlmostEqual(d, 1 / 9)                  # base 6 + 3
+        self.assertAlmostEqual(r, 5 / 130)                # pool 100 + 6 x 5
+
+    def test_early_a_damage_gem_beats_a_fire_rate_gem(self):
+        rows = self.rows(damage_gems=3, rate_gems=6)
+        self.assertGreater(rows['gem_damage']['value'], rows['gem_reload']['value'])
+        self.assertIn('damage per second', rows['gem_damage']['why'])
+
+    def test_a_big_damage_stack_swings_back_to_fire_rate(self):
+        rows = self.rows(damage_gems=40, rate_gems=0)
+        self.assertGreater(rows['gem_reload']['value'], rows['gem_damage']['value'])
+
+    def test_the_swing_is_capped(self):
+        rows = self.rows(damage_gems=0, rate_gems=0)
+        self.assertGreaterEqual(rows['gem_reload']['value'], rows['gem_damage']['value'] - 12.0 - 1e-9)
+        self.assertGreaterEqual(rows['gem_damage']['value'] - rows['gem_reload']['value'], 0)
+
+    def test_the_survival_gem_stays_first(self):
+        for dmg in (0, 3, 40):
+            rows = self.rows(damage_gems=dmg)
+            self.assertEqual(max(rows, key=lambda g: rows[g]['value']), 'gem_regen', dmg)
+
+    def boss_rows(self, damage_gems, rate_gems):
+        perm = ['rune_strength', 'rune_focus']
+        for r in perm:
+            self.cat.items.setdefault(r, dict(id=r, typeName='rune', bonuses=[], unlockable=False, rare=False,
+                                              requirementName=None))
+        ids = perm + ['gem_damage'] * damage_gems + ['gem_reload'] * rate_gems
+        return {r['id']: r for r in A.rank_runes(self.cat, ids, ctx(3, permanent=perm), ['gem_damage', 'gem_reload'])}
+
+    def test_a_build_whose_gem_is_damage_balances_fire_rate_against_it(self):
+        early = self.boss_rows(0, 0)
+        self.assertEqual(early['gem_damage']['value'], 50)             # its own gem, first
+        self.assertGreater(early['gem_reload']['value'], 0)            # fire rate is no longer "nothing"
+        late = self.boss_rows(40, 0)
+        self.assertGreater(late['gem_reload']['value'], late['gem_damage']['value'])
+
+    def test_a_build_with_both_gems_listed_is_left_alone(self):
+        b = A.Build(self.cat, self.PERM, ctx(3, permanent=self.PERM))
+        b.strategy.gems[:] = ['gem_damage', 'gem_reload']
+        try:
+            self.assertIsNone(A.offense_split(b))
+        finally:
+            b.strategy.gems[:] = ['gem_regen', 'gem_reload']
+
+    def test_no_build_no_split(self):
+        self.assertIsNone(A.offense_split(A.Build(self.cat, ['gem_damage'], ctx(3))))
+
+
+class WeightCostsFireRate(unittest.TestCase):
+    """Weight divides fire rate, so a heavy rune off the list costs any build whose gear is fire rate (Blood), not
+    only the ones that cut weight (Status): the screenshot favoured Pierce (+80 weight) in a Blood run."""
+    PERM = ['rune_bloodshots', 'rune_echo']
+
+    def setUp(self):
+        self.cat = Cat()
+        for r, w in (('rune_bloodshots', 20.0), ('rune_echo', 0.0), ('rune_pierce', 80.0)):
+            self.cat.items[r] = dict(id=r, typeName='rune', bonuses=[{'type': 'weight', 'amount': w}],
+                                     unlockable=False, rare=False, requirementName=None)
+
+    def value(self, rune, ids=None):
+        rows = A.rank_runes(self.cat, ids or self.PERM, ctx(3, permanent=self.PERM), [rune])
+        return rows[0]
+
+    def test_a_heavy_rune_costs_a_blood_build(self):
+        row = self.value('rune_pierce')
+        self.assertIn('+80 weight', row['why'])
+        self.assertLess(row['value'], A.config()['wall']['favor_min'])
+
+    def test_the_builds_own_heavy_rune_is_free(self):
+        self.assertNotIn('weight', self.value('rune_bloodshots')['why'])
+
+    def test_a_heavy_weapons_build_does_not_pay_for_weight(self):
+        s = A.strategies()['heavy']
+        self.assertIsNone(s.weight_cost(self.cat, 'rune_pierce'))
+
+
+class BloodGear(unittest.TestCase):
+    """Blood gear is not all worth the same: the build's own mechanic (bloodlust duration) beats plain stats, and
+    once you regenerate a lot of your max HP a survival-only item is worth less (the screenshot: Historia Orientalis
+    against the Heart of Saint Hildegarde with 52 regen gems)."""
+    PERM = ['rune_bloodlust', 'rune_echo']
+
+    def setUp(self):
+        self.cat = Cat()
+        self.cat.settings = dict(baseHP=600, baseHPPerMark=10)
+        for r in self.PERM:
+            self.cat.items.setdefault(r, dict(id=r, typeName='rune', bonuses=[], unlockable=False, rare=False,
+                                              requirementName=None))
+        self.cat.items['gem_regen'] = dict(id='gem_regen', typeName='gem', bonuses=[dict(type='regen', amount=6.0)],
+                                           unlockable=False, rare=False, requirementName=None)
+        for t, bonuses in (('t_duration', [('bloodlustDuration', 15.0), ('armor', 60.0)]),
+                           ('t_regenmult', [('regenMultiplier', 50.0)])):
+            self.cat.items[t] = dict(id=t, typeName='trinket', unlockable=False, rare=False, requirementName=None,
+                                     bonuses=[dict(type=k, amount=a) for k, a in bonuses])
+
+    def value(self, item, regen_gems):
+        ids = self.PERM + ['gem_regen'] * regen_gems
+        return A.build_value(self.cat, ids, ctx(4, permanent=self.PERM), item)
+
+    def test_the_mechanic_beats_plain_stats_even_with_little_regen(self):
+        self.assertGreater(self.value('t_duration', 5)['value'], self.value('t_regenmult', 5)['value'])
+
+    def test_a_survival_only_item_loses_value_when_regen_is_already_high(self):
+        low, high = self.value('t_regenmult', 5), self.value('t_regenmult', 60)
+        self.assertEqual(low['value'], A.config()['gear'])
+        self.assertLess(high['value'], low['value'])
+        self.assertIn('regenerate', high['why'])
+
+    def test_the_mechanic_item_is_not_cut_by_the_survival_rule(self):
+        self.assertEqual(self.value('t_duration', 5)['value'], self.value('t_duration', 60)['value'])
+
+
+class BloodMechanicOverTopRunes(unittest.TestCase):
+    """The screenshot: a Blood run with Bloodlust, Echo and Shadow offered Shadow again over Bloodbile (slows enemies
+    next to you, +3 pool duration): the build's own mechanic comes before the runes that are good everywhere."""
+    def setUp(self):
+        self.cat = Cat()
+        for r in ('rune_bloodlust', 'rune_bloodbile', 'rune_echo', 'rune_shadow'):
+            self.cat.items.setdefault(r, dict(id=r, typeName='rune', bonuses=[], unlockable=False, rare=False,
+                                              requirementName=None))
+
+    def best(self, perm, options):
+        return A.rank_runes(self.cat, perm, ctx(4, permanent=perm), options)[0]['id']
+
+    def test_bloodbile_beats_a_first_shadow(self):
+        self.assertEqual(self.best(['rune_bloodlust'], ['rune_shadow', 'rune_bloodbile']), 'rune_bloodbile')
+
+    def test_bloodbile_beats_a_second_shadow_by_a_lot(self):
+        perm = ['rune_bloodlust', 'rune_echo', 'rune_shadow']
+        rows = {r['id']: r['value'] for r in A.rank_runes(self.cat, perm, ctx(4, permanent=perm),
+                                                          ['rune_shadow', 'rune_bloodbile'])}
+        self.assertGreater(rows['rune_bloodbile'] - rows['rune_shadow'], 20)
+
+    def test_shadow_still_beats_a_plain_support_rune(self):
+        self.assertEqual(self.best(['rune_bloodlust'], ['rune_shadow', 'rune_sidecannons']), 'rune_shadow')
+
+    def test_the_mechanic_rune_is_blood_only(self):
+        self.assertIn('rune_bloodbile', A.config()['archetypes']['blood']['focus'])
+
+
+class ArmorOrRegen(unittest.TestCase):
+    """One more Armor gem against one more Regen gem: each side's need is how far you are below enough of it (regen
+    as a share of max HP, armor against a typical enemy's HP on this stage); a build's own gem leans a little."""
+    PERM = ['rune_bloodlust', 'rune_echo']
+
+    def setUp(self):
+        self.cat = Cat()
+        self.cat.settings = dict(baseHP=600, baseHPPerMark=10)
+        self.cat.enemies = {'imp': [100, 400, 900, 1800, 2000, 2500], 'grunt': [400, 900, 1800, 3000, 4000, 5000]}
+        for r in self.PERM:
+            self.cat.items.setdefault(r, dict(id=r, typeName='rune', bonuses=[], unlockable=False, rare=False,
+                                              requirementName=None))
+        for g, t, a in (('gem_regen', 'regen', 6.0), ('gem_armor', 'armor', 10.0), ('gem_reload', 'fireRate', 5.0)):
+            self.cat.items[g] = dict(id=g, typeName='gem', bonuses=[dict(type=t, amount=a)], unlockable=False,
+                                     rare=False, requirementName=None)
+
+    def rows(self, regen, armor, stage=3):
+        ids = self.PERM + ['gem_regen'] * regen + ['gem_armor'] * armor
+        return {r['id']: r for r in A.rank_runes(self.cat, ids, ctx(stage, permanent=self.PERM),
+                                                 ['gem_regen', 'gem_armor'])}
+
+    def test_a_typical_enemy_is_the_middle_one_on_the_stage(self):
+        self.assertEqual(A.C.typical_enemy_hp(self.cat, 3), 3000)
+
+    def test_with_nothing_the_builds_own_gem_is_not_behind(self):
+        rows = self.rows(0, 0)
+        self.assertGreaterEqual(rows['gem_regen']['value'], rows['gem_armor']['value'])
+
+    def test_lots_of_regen_and_no_armor_swings_to_armor(self):
+        rows = self.rows(60, 0)
+        self.assertGreater(rows['gem_armor']['value'], rows['gem_regen']['value'])
+
+    def test_lots_of_armor_and_no_regen_goes_back_to_regen(self):
+        rows = self.rows(0, 60)
+        self.assertGreater(rows['gem_regen']['value'], rows['gem_armor']['value'])
+
+    def test_the_other_gem_is_never_worth_nothing(self):
+        for regen, armor in ((0, 0), (60, 0), (0, 60)):
+            rows = self.rows(regen, armor)
+            self.assertGreater(min(r['value'] for r in rows.values()), 30)
+
+    def test_the_swing_is_capped(self):
+        rows = self.rows(0, 400)
+        self.assertLessEqual(rows['gem_regen']['value'] - rows['gem_armor']['value'], 12.0 + 1e-9)
+
+
+class StatusRunesWithHighFireRate(unittest.TestCase):
+    """Burn and plague scale with hits, so a high fire rate is what powers Status: in a Blood run with a big fire rate
+    pool Fire and Plague are real picks, not a pivot away (the screenshot banned Plague)."""
+    PERM = ['rune_bloodlust', 'rune_echo']
+
+    def setUp(self):
+        self.cat = Cat()
+        for r in ('rune_bloodlust', 'rune_plague', 'rune_fire', 'rune_echo'):
+            self.cat.items.setdefault(r, dict(id=r, typeName='rune', bonuses=[], unlockable=False, rare=False,
+                                              requirementName=None))
+        self.cat.items['gem_reload'] = dict(id='gem_reload', typeName='gem', bonuses=[dict(type='fireRate', amount=5.0)],
+                                            unlockable=False, rare=False, requirementName=None)
+
+    def value(self, rune, fire_gems):
+        ids = self.PERM + ['gem_reload'] * fire_gems
+        return A.build_value(self.cat, ids, ctx(4, permanent=self.PERM), rune)
+
+    def test_plague_is_a_real_pick_with_a_big_fire_rate(self):
+        row = self.value('rune_plague', 60)
+        self.assertGreaterEqual(row['value'], A.config()['wall']['favor_min'])
+        self.assertIn('fire rate powers Status', row['why'])
+        self.assertNotIn('away from', row['why'])
+
+    def test_with_little_fire_rate_it_is_still_a_pivot_away(self):
+        row = self.value('rune_plague', 3)
+        self.assertIn('away from your Blood build', row['why'])
+        self.assertLess(row['value'], A.config()['wall']['favor_min'])
+
+    def test_more_fire_rate_is_worth_more_up_to_a_cap(self):
+        v = [self.value('rune_plague', n)['value'] for n in (21, 40, 60, 200)]
+        self.assertLess(v[0], v[1])
+        self.assertLessEqual(v[2], v[3] + 1e-9)
+        self.assertAlmostEqual(v[3], A.config()['value']['synergy_max'] * 100)
+
+    def test_the_builds_own_runes_are_not_touched(self):
+        row = A.build_value(self.cat, self.PERM, ctx(4, permanent=self.PERM), 'rune_bloodlust')
+        self.assertNotIn('powers', row['why'])
+
+
+class WeightScalesWithFireRateLost(unittest.TestCase):
+    """The cost of a heavy rune is the share of your fire rate it takes, from the weight you carry now."""
+    PERM = ['rune_bloodshots', 'rune_echo']
+
+    def setUp(self):
+        self.cat = Cat()
+        for r, w in (('rune_bloodshots', 20.0), ('rune_echo', 0.0), ('rune_pierce', 80.0), ('rune_destroyer', 160.0)):
+            self.cat.items[r] = dict(id=r, typeName='rune', bonuses=[dict(type='weight', amount=w)], unlockable=False,
+                                     rare=False, requirementName=None)
+
+    def cost(self, rune, ids):
+        s = A.strategies()['blood']
+        return s.weight_cost(self.cat, rune, ids)[0]
+
+    def test_destroyer_costs_more_than_pierce(self):
+        self.assertGreater(self.cost('rune_destroyer', self.PERM), self.cost('rune_pierce', self.PERM))
+
+    def test_the_same_rune_costs_less_on_top_of_a_lot_of_weight(self):
+        heavy = self.PERM + ['rune_destroyer']
+        self.assertLess(self.cost('rune_pierce', heavy), self.cost('rune_pierce', self.PERM))
+
+    def test_the_reason_names_the_share_of_fire_rate(self):
+        self.assertIn('57% of your fire rate', A.strategies()['blood'].weight_cost(self.cat, 'rune_destroyer', self.PERM)[1])
 
 
 class PanelWordsOnce(unittest.TestCase):

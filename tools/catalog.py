@@ -127,6 +127,49 @@ def gem_of_bonus(cat, btype):
     return None
 
 
+def offense_gains(cat, ids, dmg_gem='gem_damage', rate_gem='gem_reload', bloodlust_stacks=0):
+    """(damage gain, fire rate gain): how much one more Damage gem and one more Fire Rate gem raise damage per second,
+    each as a share of what you have (docs/FORMULAS.md). DPS = Damage() x ReloadSpeed():
+    Damage() = (baseDamage + T(baseDamage)) x multiplier, so +a base damage adds a / (baseDamage + T(baseDamage));
+    ReloadSpeed() = (1 + (T(fireRate) + bloodlust stacks x T(bloodlust)) / 100) x ..., so +b fire rate adds
+    b / (100 + that sum). The multipliers cancel. Each gem's amount comes from its own bonus (1 and 5 in the game)."""
+    S = totals(cat, ids)
+
+    def amount(gem, bonus, default):
+        return next((b['amount'] for b in (cat.items.get(gem) or {}).get('bonuses', ()) if b['type'] == bonus), default)
+    base = (getattr(cat, 'settings', None) or {}).get('baseDamage', 6) + S['baseDamage']
+    pool = 100 + S['fireRate'] + bloodlust_stacks * S['bloodlustReloadSpeedMultiplier']
+    return amount(dmg_gem, 'baseDamage', 1.0) / max(1.0, base), amount(rate_gem, 'fireRate', 5.0) / max(1.0, pool)
+
+
+def typical_enemy_hp(cat, stage):
+    """The middle enemy's base HP on this stage (bosses and unset/endless values left out), from the game's own
+    OpponentConfig.baseHpPerStage. A hit from an enemy that reaches you is its remaining HP minus Armor() (docs/
+    FORMULAS.md), so this is the size armor is measured against. None when the catalog has no enemy data."""
+    hps = []
+    for hp in getattr(cat, 'enemies', {}).values():
+        if not hp or hp[0] >= 10000 or len(hp) < 2:
+            continue
+        v = hp[min(max(int(stage or 0), 0), len(hp) - 1)]
+        if 1 < v < 1e9:
+            hps.append(v)
+    hps.sort()
+    return hps[len(hps) // 2] if hps else None
+
+
+def survival_needs(cat, ids, ctx, regen_target, armor_share):
+    """(regen need, armor need, regen share, armor share), each need 0..1 = how far you are below the target:
+    regen as a share of max HP per second against regen_target, armor against armor_share of a typical enemy's HP
+    on this stage (so armor that absorbs a tenth of a hit is 'enough'). Without enemy data armor's need is 0.5."""
+    S = totals(cat, ids)
+    v = vitals(cat, ids, ctx)
+    regen = max(0.0, 12 + S['regen']) * (1 + S['regenMultiplier'] / 100.0) / max(1.0, v['hp'])
+    enemy = typical_enemy_hp(cat, ctx.get('stage', 0))
+    armor = v['armor'] / enemy if enemy else None
+    need = lambda have, target: max(0.0, min(1.0, 1 - have / target))       # noqa: E731
+    return (need(regen, regen_target), need(armor, armor_share) if armor is not None else 0.5, regen, armor)
+
+
 def vitals(cat, ids, ctx):
     """Max HP and armor from the game's formulas (docs/FORMULAS.md), for the danger marks and the HP ring:
     MaxHP() = (baseHP + maxHPPerLevel*(stage+1) + HPPerMark*marks + teeth*10) * max(1e-5, 1 + healthMultiplier/100)

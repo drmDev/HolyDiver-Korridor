@@ -166,5 +166,50 @@ class PanelLine(unittest.TestCase):
         self.assertEqual(at(1.5, 1 + self.esp.SPEED_POPUP + 0.1), [])        # ...then goes
         self.assertEqual(at(1.0, 10, auto=True), [])                          # boss auto-slow: the banner says it
 
+class TapKeyTests(unittest.TestCase):
+    """F4 fires once per press on its own thread (not in the 100 ms tick, where a quick tap could be lost)."""
+
+    def key(self, focused=True, blocked=()):
+        self.down, self.taps = set(), []
+        return GS.TapKey(0x73, lambda: focused, lambda: self.taps.append(1), blocked=blocked,
+                         keystate=lambda vk: vk in self.down)
+
+    def test_a_press_fires_once_however_long_it_is_held(self):
+        k = self.key()
+        self.down.add(0x73)
+        self.assertTrue(k.step())
+        for _ in range(50):
+            self.assertFalse(k.step())
+        self.assertEqual(len(self.taps), 1)
+
+    def test_a_second_press_fires_again(self):
+        k = self.key()
+        for _ in range(3):
+            self.down.add(0x73)
+            k.step()
+            self.down.discard(0x73)
+            k.step()
+        self.assertEqual(len(self.taps), 3)
+
+    def test_a_press_in_another_window_is_ignored_until_released(self):
+        k = self.key(focused=False)
+        self.down.add(0x73)
+        self.assertFalse(k.step())
+        self.down.discard(0x73)
+        k.step()
+        self.assertEqual(self.taps, [])
+
+    def test_alt_f4_does_nothing(self):
+        k = self.key(blocked=(0x12,))
+        self.down.update({0x12, 0x73})
+        self.assertFalse(k.step())
+        self.assertEqual(self.taps, [])
+
+    def test_a_failing_tap_does_not_kill_the_poll(self):
+        k = GS.TapKey(0x73, lambda: True, lambda: 1 / 0, keystate=lambda vk: True)
+        with self.assertLogs('mod', 'ERROR'):
+            self.assertTrue(k.step())
+
+
 if __name__ == '__main__':
     unittest.main()

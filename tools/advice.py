@@ -261,6 +261,21 @@ def shop_plan(cat, ids, ctx, shelf, pool, k, dice, only_one=False):
     return out
 
 
+def kept_gems(cat, ids, ctx):
+    """The gems the build wants, best first: its own list, then the damage or fire rate gem that gives more damage
+    per second now (archetypes.offense_split) when the list names only one of them, and the armor or regen gem you
+    lack more (survival_split)."""
+    b = A.Build(cat, ids, ctx)
+    keep = list(b.strategy.gems) if b.strategy else []
+    split = A.offense_split(b)
+    if split and split['better'] not in keep:
+        keep.append(split['better'])
+    split = A.survival_split(b)
+    if split and split['better'] not in keep:
+        keep.append(split['better'])
+    return keep
+
+
 def gems_to_hand_over(cat, ids, ctx, count):
     """The one gem type to hand a vendor that wants `count` gems: one you hold enough of first (the plan is kept for
     the whole visit, so it must be payable), never the build's own gems while others cover it, then the gems listed in config spare_gems (Armor), then the biggest pile; with only build gems left, the one last in the archetype's gems
@@ -268,8 +283,7 @@ def gems_to_hand_over(cat, ids, ctx, count):
     have = Counter(i for i in ids if C.item_kind(cat, i) == 'gem')
     if not have:
         return None
-    s = A.build_strategy(cat, ids, ctx)
-    keep = s.gems if s else []
+    keep = kept_gems(cat, ids, ctx)
     spare = A.config().get('spare_gems') or []          # least useful first: given away before a bigger pile
 
     def rank(g):
@@ -308,6 +322,4 @@ def turks_deal(cat, ids, ctx, offers, gem, need):
             if r['value'] is not None and r['value'] >= worth and C.item_kind(cat, r['id']) != 'gem']
     if not rows:
         return None
-    s = A.build_strategy(cat, ids, ctx)
-    keep = set(s.gems) if s else set()
-    return dict(pick=rows[0], ok=gem not in keep)
+    return dict(pick=rows[0], ok=gem not in set(kept_gems(cat, ids, ctx)))

@@ -230,11 +230,13 @@ def append_ptr(g, list_obj, ptr, n=1):
 class Rosary:
     """Finds the Rosary's id string once (background heap scan), then tops the run up to `total`."""
 
-    def __init__(self, game_getter, log=lambda s: None, total=ROSARY_TOTAL):
+    def __init__(self, game_getter, log=lambda s: None, total=ROSARY_TOTAL, report=lambda big, small: None):
+        self.report = report                                      # (big, small): what the overlay's plaque says
         self.total = total
         self.game = game_getter
         self.log = log
         self.ptr = 0
+        self.ptr_game = None                                      # the game the pointer belongs to
         self.scan = None
         self.granted = False
         self.note = ''
@@ -252,7 +254,8 @@ class Rosary:
         for obj in HS.find_instances(g, [k]).get(k, []):
             p = g.ptr(obj, 'ItemConfig', 'ItemId')
             if p and g.mstr(p) == ROSARY_ITEM:
-                self.ptr = p
+                self.ptr, self.ptr_game = p, g
+                self.log('rosary: item located at %#x' % p)
                 return
 
     def request(self, n=3):
@@ -261,6 +264,9 @@ class Rosary:
 
     def locate(self):
         """None once the Rosary's id string is known, otherwise a status line (a scan runs in the background)."""
+        if self.ptr and self.ptr_game is not None and self.ptr_game is not self.game():          # the game restarted: the old address is meaningless
+            self.log('rosary: game reattached, locating the item again')
+            self.ptr, self.ptr_game, self.scan = 0, None, None
         if self.ptr:
             return None
         if self.scan is None:
@@ -281,6 +287,7 @@ class Rosary:
         auto = wanted(st.get('items'), self.granted, st.get('started'), st.get('state'), self.total)
         if not auto and not self.extra:
             self.granted = self.granted or owned(st.get('items')) >= self.total
+            self.locate()                                         # find the item now, so F4 later is instant
             return self.note
         status = self.locate()
         if status:
@@ -295,6 +302,11 @@ class Rosary:
         added = append_ptr(g, lst, self.ptr, need)
         self.log('rosary: needed %d (%d auto + %d hotkey), added %d' % (need, auto, self.extra, added))
         self.granted = self.granted or (auto > 0 and added >= auto)
+        hot = min(self.extra, max(0, added - auto))               # of the added ones, the F4 ones
+        if hot:
+            self.report('+%d' % hot, 'added' + (' · the counter catches up next wave' if st.get('state') == 'play' else ''))
+        elif self.extra and not added:
+            self.report('+0', 'no room in the item list')
         self.extra = max(0, self.extra - max(0, added - auto))
         if added == need:
             self.note = 'Rosary: +%d' % added + (' (takes effect when the next level loads)' if st.get('state') == 'play' else '')
@@ -315,6 +327,7 @@ class Rosary:
 
 
 VK_F4 = 0x73                       # +3 Rosaries
+VK_MENU = 0x12                     # Alt: Alt+F4 closes the game, it must not add Rosaries
 VK_FASTER = (0xBB, 0x6B)           # + : the =/+ key (with or without Shift) and numpad +
 VK_SLOWER = (0xBD, 0x6D)           # - : the -/_ key and numpad -
 SPEED_CFG = os.path.join(C.ROOT, 'config', 'speed.ini')
@@ -332,10 +345,11 @@ class TestKeys:
     def __init__(self, root, live=None):
         self.root = root
         self.lv = live or L.Live()       # shared with the overlay (Mod)
-        self.keys = {}
+        self.f4_hits = 0                  # F4 presses seen by the key thread, taken by the tick
+        self.rosary_event = (0, '', '')   # (counter, big word, small word): the overlay shows a plaque when it changes
         self.msg = 'waiting for the game…'
         key = load_difficulty(log=self.log)
-        self.rosary = Rosary(lambda: self.g, self.log, total=DIFF_PRESETS[key]['rosaries'])
+        self.rosary = Rosary(lambda: self.g, self.log, total=DIFF_PRESETS[key]['rosaries'], report=self.tell)
         self.log('difficulty: %s (config/difficulty.ini)' % describe_difficulty(key))
         self.speed = GS.SpeedControl(GS.load_speed(SPEED_CFG))
         self.ts, self.ts_at, self.ts_err, self.ts_written = None, 0.0, None, False
@@ -347,6 +361,8 @@ class TestKeys:
         self.speed_keys = GS.SpeedKeys(self.speed, VK_FASTER, VK_SLOWER, O.game_is_foreground, self.write_speed_now,
                                        self.speed_changed)
         self.speed_keys.start()
+        self.f4_key = GS.TapKey(VK_F4, O.game_is_foreground, self.f4_pressed, blocked=(VK_MENU,), name='f4-key')
+        self.f4_key.start()
         self.tick()
 
     # ------------------------------------------------------------------ game access
@@ -356,12 +372,6 @@ class TestKeys:
 
     def read(self):
         return self.lv.state(max_age=0.1)
-
-    def pressed(self, vk):
-        down = bool(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000)
-        hit = down and not self.keys.get(vk)
-        self.keys[vk] = down
-        return hit
 
     def log(self, text):
         logging.getLogger('mod').info(text)
@@ -413,6 +423,16 @@ class TestKeys:
             self.ts_written = True
 
     # ------------------------------------------------------------------ actions
+    def f4_pressed(self):
+        """Key thread: F4 was pressed in the game. Logged and shown at once (the plaque), the tick does the work."""
+        self.f4_hits += 1
+        self.tell('+3', 'asking the game…' if self.rosary.ptr else 'searching the game…')
+        logging.getLogger('mod').info('F4 pressed (Rosary item %s)', 'known' if self.rosary.ptr else 'not located yet')
+
+    def tell(self, big, small):
+        """A line for the overlay's Rosary plaque (esp.rosary_popup)."""
+        self.rosary_event = (self.rosary_event[0] + 1, big, small)
+
     def add_rosaries(self):
         st = self.read()
         if st.get('started'):
@@ -420,6 +440,7 @@ class TestKeys:
             self.msg = 'F4: +3 Rosaries requested'
         else:
             self.msg = 'F4: only during a run'
+            self.tell('F4', 'only during a run')
 
     def overlay_info(self):
         """What the in-game info panel shows from the mod."""
@@ -429,7 +450,7 @@ class TestKeys:
         pending = bool(r.total > 0 and not r.granted)
         sp = self.speed
         return dict(rosary_pending=pending, speed=sp.speed, speed_auto_slow=sp.auto_slow, speed_after=sp.saved,
-                    speed_error=self.ts_err)
+                    speed_error=self.ts_err, rosary_event=self.rosary_event)
 
     def shutdown(self):
         """Game speed back to stock (on exit). Runs once."""
@@ -437,6 +458,8 @@ class TestKeys:
             return
         self.done = True
         self.speed_keys.stop()
+        if getattr(self, 'f4_key', None):
+            self.f4_key.stop()
         self.speed_live = False
         try:
             if self.lv.g is not None:
@@ -463,7 +486,8 @@ class TestKeys:
 
     def step(self):
         st = self.read()
-        if self.pressed(VK_F4):
+        while self.f4_hits > 0:                           # presses the key thread saw since the last tick
+            self.f4_hits -= 1
             self.add_rosaries()
         try:
             self.step_speed(st)

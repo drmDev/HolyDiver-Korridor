@@ -132,6 +132,7 @@ PANEL_TEXT_W = 220                  # px at 1080p: the panel's text width, the s
 PANEL_ROW_MAX = 3                  # the panel's one row names at most this many runes (best first: one line)
 PANEL_TOP = 0.37                   # panel's top edge, share of the height: under the gold counter, so the middle of the
                                    # left wall stays free
+ROSARY_POPUP = 2.5                 # seconds the 'ROSARIES +3' plaque stays after F4
 SPEED_POPUP = 1.4                  # seconds the 'SPEED 1.5x' popup stays after + / - changed the game speed
 P_HAIR_TEXT = '#6e5a4e'             # the version tag: there, but not read by accident
 PANEL_MAX_RIGHT = 0.26             # the panel never reaches past this share of the width (the track is beyond)
@@ -628,7 +629,7 @@ class Esp:
         """The boss auto-slow banner, else the popup after + / - (both at the same spot)."""
         banner = self.speed_banner(mod, w, h, now)
         popup = self.speed_popup(mod, w, h, now)
-        return banner or popup
+        return banner or popup or self.rosary_popup(mod, w, h, now)
 
     def speed_banner(self, mod, w, h, now=None):
         """A plaque for SPEED_BANNER seconds when the boss auto-slow starts ('Boss fight: speed x1', with the speed
@@ -675,6 +676,24 @@ class Esp:
         if mod.get('speed_auto_slow'):
             return ('%gx → %gx' % (sp, round(mod['speed_after'], 2)), P_CYAN)
         return ('%gx' % sp, P_PARCH if abs(sp - 1.0) < 1e-3 else P_CYAN)
+
+    def rosary_popup(self, mod, w, h, now=None):
+        """A small 'ROSARIES / +3' plaque for ROSARY_POPUP seconds after F4 (and again when they are added): the press
+        is answered at once, even while the game's own counter lags (it catches up on the next wave). Nothing on the
+        first look (an event from before the overlay started)."""
+        now = time.time() if now is None else now
+        ev = (mod or {}).get('rosary_event')
+        prev = getattr(self, '_rosary_seen', None)
+        self._rosary_seen = ev[0] if ev else None
+        if ev and prev is not None and ev[0] != prev:
+            self._rosary_pop = (now, ev[1], ev[2])
+        pop = getattr(self, '_rosary_pop', None)
+        if not pop or now - pop[0] > ROSARY_POPUP:
+            return []
+        k = scale(h)
+        return [('plaque', w / 2, h * PLAQUE_TOP, [('ROSARIES', P_LABEL, max(8, int(11 * k)), False),
+                                                       (pop[1], P_GOLD, int(30 * k), True),
+                                                       (pop[2], P_PARCH, max(8, int(13 * k)), False)])]
 
     def speed_popup(self, mod, w, h, now=None):
         """A small 'SPEED / 1.5x' plaque for SPEED_POPUP seconds after the speed changed (+ / -). Not for the boss

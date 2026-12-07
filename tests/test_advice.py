@@ -89,7 +89,7 @@ class Gates(unittest.TestCase):
         """In game (0.9005): Lightning vs Holy Bullet for a Holy build said 'Either is fine' (both 40). Holy Bullet
         only works in a Holy build and comes first in its support list, so it is the pick."""
         rows = AD.gate_choice(self.cat, HOLY, holy(), ['rune_lightning', 'rune_holybullet'])
-        self.assertEqual((rows[0]['id'], rows[0]['pick'], rows[0]['short']), ('rune_holybullet', True, 'Holy'))
+        self.assertEqual((rows[0]['id'], rows[0]['pick'], rows[0]['short']), ('rune_holybullet', True, 'Core'))
 
     def test_a_clear_winner_is_a_pick(self):
         self.assertTrue(AD.gate_choice(self.cat, HOLY, holy(), ['gem_regen', 'gem_holy'])[0]['pick'])
@@ -108,7 +108,7 @@ class GateReroll(unittest.TestCase):
         info = AD.gate_reroll(self.cat, HOLY, holy(), ['rune_burst', 'rune_onde'], 3)
         self.assertTrue(info['reroll'])
         self.assertEqual(info['why'], 'both runes work against your build')
-        self.assertEqual(info['hope'][:2], ['Echo', 'Shadow'])        # the top runes: more damage in any build
+        self.assertEqual(info['hope'][:2], ['Holybash', 'Holycollapse'])   # a fresh gate: the build's core runes first
 
     def test_a_core_rune_on_the_gate_is_taken(self):
         self.assertFalse(AD.gate_reroll(self.cat, HOLY, holy(), ['rune_holycollapse', 'rune_onde'], 3)['reroll'])
@@ -160,9 +160,10 @@ class Bans(unittest.TestCase):
 
     def test_rune_plan_ranks_the_whole_pool(self):
         rows = AD.rune_plan(Cat(), HOLY, ctx(1, permanent=HOLY), pool=RUNES)
-        self.assertEqual([r['id'] for r in rows[:2]], ['rune_echo', 'rune_shadow'])   # the top runes lead
-        self.assertIn(rows[2]['id'], ('rune_holybash', 'rune_holycollapse'))     # then a Holy core rune
-        self.assertIn('stacks your Holy build', rows[2]['why'])
+        self.assertIn(rows[0]['id'], ('rune_holybash', 'rune_holycollapse'))     # a committed build: its core runes lead
+        self.assertIn('stacks your Holy build', rows[0]['why'])
+        ids = [r['id'] for r in rows]
+        self.assertLess(ids.index('rune_echo'), ids.index('rune_pierce'))        # then the top runes, over the rest
 
 
 class ShopPlan(unittest.TestCase):
