@@ -2,6 +2,19 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9006
+- **A quieter overlay, in fewer words.** Every plaque and demon line is cut to a few words ("Take Plague", "↻ Reroll", "★ Buy X", "Skip").
+- Enemy marks are warnings only: a red triangle on an enemy that can kill you in one hit, orange on one whose hit costs 75% of your HP or more, only the 3 nearest. Priest chevrons and troll blast rings are gone (the game marks priests itself); so are the Key targets and Mark imps switches.
+- Gates: one word beside the check mark, the build it feeds ("Holy", "Status", "Survival"), or a small "Either" plaque when the choice is free.
+- Info panel: smaller and higher, clear of the rune wall. One line with the build name, your Rosary count (number and rosary icon) and the game speed, then at most three runes to look for.
+- During the Epiphany the panel and the demon stay; every marker on the game world hides.
+- One **Status** build for Fire and Plague (with Aura as core): Spread and Lightning lead its support, then Noise, Radius, Pierce, Echo, Haste and Onde; fire rate gear and the Fire rate gem. One Holy build in every text.
+- **Goliath** (+600 max HP per level) is a survival pick for every build: it beats flexible picks, support runes and a switch to another build, and is never rerolled away. Only a core rune of the build you have or lean toward beats it.
+- Support runes break ties by their list order (Holy Bullet over Lightning for Holy).
+- Page seller and shop shelf runes favor any rune your build wants, like the rune wall (it said "Skip" to Noise and Onde for a Status build).
+- The rune wall's summary is one small line at the top edge.
+- No overlay for what is not there: the gem handover no longer flashes at a vendor that takes no gems, and a holy gem treasure is hidden when you have no holy effect to take it with.
+
 ## 0.9005
 - **Build advice only.** The stat model (damage, fire rate, kills per second, value per gold) is gone. Every piece of advice comes from what an item is worth to your build: its runes, and the trinkets, bonuses and gems that go with them. A choice with nothing for your build gets no star or check mark.
 - Gates always say something: a check mark over the half that feeds your build, or "Either is fine" with the reason (and "no need to reroll" while you hold dice) when neither is better, so a free choice never reads as a reroll hint. A neutral half beats a rune that works against your build ("avoid Hystery: ..."). The gate texts float higher, clear of the game's own gate labels.
