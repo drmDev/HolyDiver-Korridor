@@ -353,7 +353,8 @@ def _cuts_hp(it):
 
 class Build:
     """A run's build as the strategies see it. scores: {key: commitment}; lead: the committed strategy's key (its
-    score reaches commit.threshold) or None; focus: lead, else the strategy the build leans toward (commit.lean),
+    score reaches commit.threshold AND is at least commit.margin ahead of the runner-up: a run split between two
+    builds is leaning, not committed, so neither's pivot penalty nor committed bonus applies) or None; focus: lead, else the strategy the build leans toward (commit.lean),
     else None. next_floor=True judges what persists one floor later (the permanent pick, bans)."""
 
     def __init__(self, cat, ids, ctx, cfg=None, next_floor=False):
@@ -369,7 +370,9 @@ class Build:
         self.scores = {key: s.commitment(self.have, perm) for key, s in self.strategies.items()}
         top = max(self.scores, key=self.scores.get) if self.scores else None
         c = self.cfg['commit']
-        self.lead = top if top and self.scores[top] >= c['threshold'] else None
+        rest = [v for k, v in self.scores.items() if k != top]
+        clear = not rest or self.scores[top] - max(rest) >= c.get('margin', 0.0)     # a contested run commits to none
+        self.lead = top if top and self.scores[top] >= c['threshold'] and clear else None
         self.focus = self.lead or (top if top and self.scores[top] >= c['lean'] else None)
 
     @property
@@ -430,6 +433,10 @@ def rune_fit(rune, b):
         v, why, key, short = V['off_build'], 'off-build: dilutes your %s build' % b.lead_strategy.name, None, 'Off-build'
     else:
         v, why, key, short = 0.0, 'no build direction', None, 'No build'
+    repeat = (cfg['general'].get(rune) or {}).get('repeat_factor')
+    if repeat and b.have.get(rune, 0) and v > 0:         # each copy you hold already: the next one is worth less,
+        v *= repeat ** b.have[rune]                      # whichever route (general pick, a build's support) valued it
+        why += '; copy %d: worth less' % (b.have[rune] + 1)
     wave, boss = b.balance()
     if rune in cfg['boss_damage'] and wave - boss >= V['balance_gap']:
         v += V['balance_bonus']

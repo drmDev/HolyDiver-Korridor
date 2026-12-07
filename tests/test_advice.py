@@ -330,6 +330,10 @@ class Gems(unittest.TestCase):
         ids = HOLY + ['gem_holy'] * 9 + ['gem_armor'] * 6
         self.assertEqual(AD.gems_to_hand_over(self.cat, ids, holy(), 5), 'gem_armor')
 
+    def test_armor_goes_before_a_bigger_pile_of_other_spares(self):
+        ids = ['gem_armor'] * 5 + ['gem_damage'] * 12 + ['gem_holy'] * 9      # no build runes: Holy keeps Armor, this does not
+        self.assertEqual(AD.gems_to_hand_over(self.cat, ids, ctx(0), 5), 'gem_armor')
+
     def test_no_gems_no_advice(self):
         self.assertIsNone(AD.gems_to_hand_over(self.cat, HOLY, holy(), 5))
 

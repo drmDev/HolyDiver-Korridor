@@ -12,7 +12,7 @@ The log is the developer interface: there is no debug window. When something goe
 see what happened without attaching a debugger.
 
 **Where it goes.** `build_helper.setup_logging()` (called once in `main()`) sends every record to the console window
-and to `logs/debug.txt` (rotated at 1 MB, one backup). Format: `time LEVEL area message`. Do not add other ad-hoc log
+and to `logs/debug.txt` (rotated at 1 MB, one backup). Format: `time LEVEL area message`. Verbose (DEBUG) output is off by default; turn it on with `kh.bat --debug` or `KH_DEBUG=1` (it survives F5 reloads). Put detail that is only useful when investigating at `log.debug`. Do not add other ad-hoc log
 files; the existing ones (`shop_debug.txt`, `overlay_errors.txt`,
 `helper_crash.txt` for native crashes, `selftest.txt`) stay for their specific consumers.
 

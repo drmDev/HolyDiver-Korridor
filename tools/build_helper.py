@@ -56,15 +56,23 @@ LOG_FILE = os.path.join(C.ROOT, 'logs', 'debug.txt')
 LOG_FORMAT = '%(asctime)s %(levelname)-7s %(name)-7s %(message)s'         # time LEVEL area message (AGENTS.md)
 
 
-def setup_logging(level=logging.INFO):
+def debug_wanted(argv=None, env=None):
+    """Verbose logging is on with `--debug` on the command line (kh.bat --debug) or KH_DEBUG=1 in the environment.
+    Both survive an F5 reload (the supervisor hands its arguments and environment to the mod process)."""
+    argv = sys.argv[1:] if argv is None else argv
+    env = os.environ if env is None else env
+    return '--debug' in argv or str(env.get('KH_DEBUG', '')).strip().lower() in ('1', 'true', 'yes', 'on')
+
+
+def setup_logging(level=None):
     """One log for the whole mod: the console window and logs/debug.txt (rotated at 1 MB, one backup).
     Any module logs with logging.getLogger(<area>); see AGENTS.md for what to log and how."""
     root = logging.getLogger()
     if getattr(root, '_korridor', False):
         return
     root._korridor = True
-    root.setLevel(level)
-    for name in ('urllib3',):
+    root.setLevel(level if level is not None else logging.DEBUG if debug_wanted() else logging.INFO)
+    for name in ('urllib3', 'pymem'):
         logging.getLogger(name).setLevel(logging.WARNING)
     try:
         sys.stderr.reconfigure(errors='replace')      # item names the console code page cannot show
@@ -505,6 +513,7 @@ class Mod:
         on = [k for k in E_DEFAULTS if self.opt(k)]
         off = [k for k in E_DEFAULTS if not self.opt(k)]
         log.info('KORRIDOR Helper %s, overlay %s (F7 toggles in game)', ver, 'on' if self.esp else 'off')
+        log.info('log level: %s (--debug or KH_DEBUG=1 for verbose)', logging.getLevelName(logging.getLogger().level))
         log.info('overlay parts on: %s', ', '.join(on) or '-')
         log.info('overlay parts off: %s (config/overlay.json)', ', '.join(off) or '-')
 
@@ -513,7 +522,11 @@ class Mod:
             import updater
             info = updater.check()
         except Exception as ex:
-            log.info('update check skipped: %s', ex)
+            if getattr(ex, 'code', None) == 404:
+                log.info('update check skipped: no release found for the repo in config/update.json (404: no '
+                         'release published yet, or the repo is private)')
+            else:
+                log.info('update check skipped: %s', ex, exc_info=log.isEnabledFor(logging.DEBUG))
             return
         if info:
             log.warning('version %s is available: download it from the GitHub releases page (%s)', info['version'],

@@ -521,7 +521,7 @@ class EchoAnyBuild(unittest.TestCase):
     def test_echo_row_is_a_top_pick(self):
         row = A.build_value(self.cat, [], ctx(0), 'rune_echo')
         self.assertTrue(row['top'])
-        self.assertEqual(row['short'], 'Must take')
+        self.assertEqual(row['short'], 'Overpowered')
         self.assertFalse(A.build_value(self.cat, [], ctx(0), 'rune_focus')['top'])
 
 
@@ -564,6 +564,48 @@ class ShadowAnyBuild(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ContestedRun(unittest.TestCase):
+    """A run split between two builds commits to neither: the lead needs commit.margin over the runner-up."""
+    cat = Cat()
+
+    def lead(self, ids):
+        return A.commitment(self.cat, ids, ctx(2, permanent=ids))[1]
+
+    def test_one_clear_build_leads(self):
+        self.assertEqual(self.lead(['rune_bloodlust', 'rune_bloodshots']), 'blood')
+
+    def test_two_builds_level_commit_to_none(self):
+        self.assertIsNone(self.lead(['rune_bloodlust', 'rune_fire']))
+
+
+class SecondCopy(unittest.TestCase):
+    """The second Goliath is worth less than the first, so a Blood build prefers Fire (its support rune: burn scales
+    with the hits Bloodlust gives) over it; the first Goliath still beats Fire."""
+    PERM = ['rune_bloodshots', 'rune_echo']
+
+    def setUp(self):
+        self.cat = Cat()
+        for r in ('rune_giant', 'rune_fire', 'rune_bloodshots', 'rune_echo'):
+            self.cat.items.setdefault(r, dict(id=r, typeName='rune', bonuses=[], unlockable=False, rare=False,
+                                              requirementName=None))
+
+    def rank(self, ids):
+        rows = A.rank_runes(self.cat, ids, ctx(3, permanent=self.PERM), ['rune_giant', 'rune_fire'])
+        return [r['id'] for r in rows]
+
+    def test_the_first_goliath_beats_fire(self):
+        self.assertEqual(self.rank(self.PERM)[0], 'rune_giant')
+
+    def test_the_second_goliath_loses_to_fire(self):
+        self.assertEqual(self.rank(self.PERM + ['rune_giant'])[0], 'rune_fire')
+
+    def test_a_third_is_worth_less_still(self):
+        v = lambda ids: {r['id']: r['value'] for r in A.rank_runes(
+            self.cat, ids, ctx(3, permanent=self.PERM), ['rune_giant'])}['rune_giant']
+        one, two = v(self.PERM + ['rune_giant']), v(self.PERM + ['rune_giant'] * 2)
+        self.assertLess(two, one)
 
 
 class PanelWordsOnce(unittest.TestCase):

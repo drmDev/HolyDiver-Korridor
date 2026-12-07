@@ -472,32 +472,6 @@ class SecretLabels(unittest.TestCase):
                          'Trivia S3: click')
 
 
-class HolyGemTreasure(unittest.TestCase):
-    """A holy gem spot gives something only with a holy effect (CatacombsTreasureSpot.TryObtain calls
-    Player.HasHoly). The screenshot: 'holy gem' ringed in a Status run holding holy gems, and nothing to take."""
-
-    def esp(self, bonuses):
-        e = make_esp()
-        e.cat = types.SimpleNamespace(items={'x': {'typeName': 'trinket', 'bonuses': [
-            {'type': t, 'amount': 1} for t in bonuses]}})
-        e.state = {'items': ['x']}
-        e.treasure_data = lambda: {'spot': (5, False)}
-        e.unlocked_trivia = lambda: set()
-        e.lv = types.SimpleNamespace(g=types.SimpleNamespace(ptr=lambda *a: 0, mstr=lambda p: None))
-        hs = sys.modules['heapscan']
-        self.addCleanup(setattr, hs, 'go_name', hs.go_name)
-        hs.go_name = lambda g, obj: 'spot'
-        return e
-
-    def test_hidden_without_a_holy_effect(self):
-        # holy cooldown from holy gems is a 'holy...' bonus, but not a holy effect
-        self.assertIsNone(self.esp(['holyCooldown']).secret_label('CatacombsTreasureSpot', 1))
-
-    def test_shown_with_a_holy_effect(self):
-        self.assertEqual(self.esp(['holyBashAmount']).secret_label('CatacombsTreasureSpot', 1),
-                         'Treasure: Holy Gem')
-
-
 class ShelfPlan(unittest.TestCase):
     def test_an_item_the_catalog_does_not_know_does_not_break_the_plan(self):
         """A game update can put a new item on the shelf before the data is rebuilt: the rest still gets advice."""
@@ -736,25 +710,6 @@ class FollowTheAdvice(unittest.TestCase):
         self.assertEqual(seen, ['5 gem_armor', '4 gem_armor', '3 gem_armor', '2 gem_armor', '1 gem_armor'])
 
 
-class Treasure(unittest.TestCase):
-    """A treasure you can take: a ring around the spot with the label lifted clear of the game's gem, an edge arrow
-    when it is out of view."""
-
-    def test_ring_around_the_spot_and_label_above(self):
-        e = make_esp()
-        out = e.treasure_marker((500, 400), 'Treasure: damage gem', 0.0)
-        rings = [s for s in out if s[0] == 'circle']
-        self.assertTrue(rings and all(s[1:3] == (500, 400) for s in rings))
-        (lab,) = [s for s in out if s[0] == 'text']
-        self.assertEqual(lab[3], '◆ damage gem')
-        self.assertLess(lab[2], 400 - max(s[3] for s in rings))      # above the ring, not on the gem
-
-    def test_out_of_view_arrow_points_the_way(self):
-        right = esp.Esp.treasure_edge_arrow((3.0, 0.0, 1.0), 1000, 800)
-        left = esp.Esp.treasure_edge_arrow((-3.0, 0.0, -1.0), 1000, 800)
-        self.assertGreater(right[0][1][0], 900)
-        self.assertLess(left[0][1][0], 100)
-
 class GateCheckMark(unittest.TestCase):
     """In the corridor a gate within range gets its check mark whatever the rune is: the panel and the markers on the
     game world are all there is, no spoken advice."""
@@ -985,14 +940,14 @@ class SecretMarkers(unittest.TestCase):
 
     def test_no_marker_is_a_ring(self):
         e = self.esp_with_key(False)
-        for cls in ('CatacombsDoor', 'CatacombsTreasureSpot', 'CatacombsSecretTrivia'):
+        for cls in ('CatacombsDoor', 'CatacombsSecretTrivia'):
             for near in (True, False):
                 out = e.secret_marker(cls, None, 'text', (100, 100), '#ff9cf0', near)
                 self.assertNotIn('circle', [s[0] for s in out])
 
     def test_text_only_up_close(self):
         e = self.esp_with_key(False)
-        for cls in ('CatacombsTreasureSpot', 'CatacombsDoor'):
+        for cls in ('CatacombsSecretTrivia', 'CatacombsDoor'):
             far = e.secret_marker(cls, None, 'locked', (100, 100), '#fff', False)
             near = e.secret_marker(cls, None, 'locked', (100, 100), '#fff', True)
             self.assertFalse([s for s in far if s[0] == 'text'], cls)
@@ -1006,36 +961,6 @@ class SecretMarkers(unittest.TestCase):
     def test_a_door_you_cannot_open_is_dim(self):
         out = self.esp_with_key(False).secret_marker('CatacombsDoor', None, 'locked', (100, 100), '#fff', False)
         self.assertTrue(all(s[5] == esp.DIM for s in out if s[0] == 'line'))
-
-
-class TreasurePickup(unittest.TestCase):
-    def test_label_goes_on_the_frame_the_treasure_is_taken(self):
-        e = make_esp()
-        save = {'spot1': (3, False)}                                       # a regen gem, not taken yet
-        reads = []
-
-        def lst(p):
-            reads.append(1)
-            return ['spot1']
-        e.lv = types.SimpleNamespace(g=types.SimpleNamespace(
-            q=lambda a: 1, static=lambda *a: 1, ptr=lambda *a: 1, list_ptrs=lst, learn=lambda p: 'TreasureSpotData',
-            mstr=lambda p: 'spot1',
-            num=lambda p, c, f, kind='i': save['spot1'][0] if f == 'treasure' else int(save['spot1'][1]),
-            list_str=lambda p: []))
-        e.state = {'items': ['gem_regen'] * 3, 'gold': 100}
-        clock = [100.0]
-        real = esp.time.time
-        esp.time.time = lambda: clock[0]
-        self.addCleanup(setattr, esp.time, 'time', real)
-        self.assertEqual(e.treasure_data()['spot1'], (3, False))
-        save['spot1'] = (3, True)                                          # picked up...
-        e.state = {'items': ['gem_regen'] * 4, 'gold': 100}                # ...so the run state changed
-        clock[0] += 0.1                                                    # well inside the 2 s refresh
-        self.assertEqual(e.treasure_data()['spot1'], (3, True))
-        self.assertEqual(len(reads), 2)
-        clock[0] += 0.1
-        e.treasure_data()
-        self.assertEqual(len(reads), 2)                                    # nothing changed: still cached
 
 
 class ShelfPlace(unittest.TestCase):
@@ -1436,6 +1361,21 @@ class DecisionRecords(unittest.TestCase):
         rec = self.records(cm)
         self.assertEqual([(r['kind'], r['id']) for r in rec], [('favor', 'rune_a'), ('ban', 'rune_b')])
         self.assertEqual(rec[0]['verdict'], {'A': 'favor', 'B': 'ban', 'C': 'leave'})
+
+    def test_a_rune_the_build_wants_is_never_banned(self):
+        """Avenge / Revenge / Noise / Portals feed a Blood build (value 32 >= favor_min): the ban skips them even
+        though each sits below the gate average, and falls on the rune that is not wanted."""
+        e = make_esp()
+        e.cat = types.SimpleNamespace(name=lambda i: i[5:].title(), items={})
+        e.decision_context = lambda ids, ctx: {}
+        self.patch(esp.AD, 'wall_config', lambda: dict(favor_min=20, max_favor=1))
+        self.patch(esp.AD, 'ban_advice', lambda cat, ids, ctx, unlocked, banned, candidates: (
+            [dict(id='rune_w', ban_gain=24.0), dict(id='rune_x', ban_gain=5.0), dict(id='rune_a', ban_gain=-80.0)], 68.0))
+        self.patch(esp.AD, 'rune_plan', lambda cat, ids, ctx, pool: [
+            dict(id='rune_a', name='A', value=120.0, why='top'), dict(id='rune_w', name='W', value=32.5, why='wanted'),
+            dict(id='rune_x', name='X', value=0.0, why='none')])
+        v = e.banwall_verdict([], {}, ['rune_a', 'rune_w', 'rune_x'], [], [])
+        self.assertEqual({k: a for k, (a, n) in v.items()}, {'rune_a': 'favor', 'rune_w': 'leave', 'rune_x': 'ban'})
 
     def test_verdict_for_a_page_seller_rune_logs_favor(self):
         e = make_esp()

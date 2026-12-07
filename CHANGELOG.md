@@ -2,7 +2,14 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
-## Unreleased
+## 0.9012
+- **A second Goliath is worth half the first** (config `repeat_factor`; a third a quarter), and **Fire is a Blood support rune**: its burn scales with hits and Bloodlust makes the build fire fast. The first Goliath still beats Fire; the second no longer does.
+- **Echo and Shadow are labelled "Overpowered"** instead of "Must take": they are good in every build, which is why they are taken.
+- **A split run is not committed.** A build now needs to lead the runner-up by `commit.margin` (0.5, one floor core rune) to be the committed lead. With two builds level (Blood and Status, say) the run is leaning, so neither gets the committed bonus and neither's runes are marked as pivoting away. It stops the lead flipping on every pick.
+- **Blood counts fire rate and regen multipliers as its own.** Avenge, Revenge, Noise and Portals (fire rate, regen multiplier) were worth nothing to a Blood build, so the rune wall asked to ban Avenge. They are now Blood support runes. The wall also never bans a rune the build wants (worth the favor minimum or more).
+- **Gem handover gives Armor first** (config `spare_gems`), before a bigger pile of other spare gems.
+- **Verbose log:** `kh.bat --debug` or `KH_DEBUG=1`; gem rows with no build value print `no value`, not `nan`; a 404 on the update check says what it means.
+- **Treasure pointing is gone.** No gold ring, label or screen-edge arrow for treasure spots any more, and they are no longer scanned for: the game's own display is all there is. Other secrets (trivia pages, levers, doors, items) are unchanged.
 - **The demon is gone.** The panel's mascot, his speech bubble and all his lines are removed, with his art (`assets/demon`, now `assets/panel` with just the panel's icons; `demon_art` is now `panel_art`). The panel itself is unchanged. The shop's "Buy X / Reroll" plaque and the gem handover's "Give N gems" plaque stay at the top of the screen. Without him, the "Take X" voice for gates and rune picks and the treasure pointer are gone: the check marks and gold rings remain.
 
 ## 0.9011

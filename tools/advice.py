@@ -263,14 +263,18 @@ def shop_plan(cat, ids, ctx, shelf, pool, k, dice, only_one=False):
 
 def gems_to_hand_over(cat, ids, ctx, count):
     """The one gem type to hand a vendor that wants `count` gems: one you hold enough of first (the plan is kept for
-    the whole visit, so it must be payable), never the build's own gems while others cover it, then the biggest pile; with only build gems left, the one last in the archetype's gems
+    the whole visit, so it must be payable), never the build's own gems while others cover it, then the gems listed in config spare_gems (Armor), then the biggest pile; with only build gems left, the one last in the archetype's gems
     list. None when you hold no gems."""
     have = Counter(i for i in ids if C.item_kind(cat, i) == 'gem')
     if not have:
         return None
     s = A.build_strategy(cat, ids, ctx)
     keep = s.gems if s else []
-    return min(have, key=lambda g: (have[g] < count, g in keep, -keep.index(g) if g in keep else -have[g]))
+    spare = A.config().get('spare_gems') or []          # least useful first: given away before a bigger pile
+
+    def rank(g):
+        return -keep.index(g) if g in keep else spare.index(g) if g in spare else len(spare)
+    return min(have, key=lambda g: (have[g] < count, g in keep, rank(g), -have[g]))
 
 
 def pick_alternative(rows):

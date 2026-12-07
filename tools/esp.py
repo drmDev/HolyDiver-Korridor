@@ -89,7 +89,6 @@ RING_SHOW_SHARE = 0.6               # the HP ring only below this share of max H
 WARNING_LIFT = 26                   # the warning triangle floats this far above the enemy's head, px
 WARNING_RAISE = 0.25                # the warning triangle floats this much higher above the head (share of its height)
 GATE_RANGE = 28.0                   # the gate check mark appears when the gate is this close
-TREASURE_RING, TREASURE_LIFT, TREASURE_PULSE = 22, 64, 1.2   # px ring radius, label height above it, s
 SECRET_LABEL_RANGE = 14.0           # a secret object's text appears when it is this close (metres from the camera)
 GATE_HEIGHT = 1.5                   # height of the gate check mark above the floor, metres (tune in game)
 GATE_TEXT_LIFT = 40                 # the gate mark and its word float this many px above the gate point, clear of the
@@ -141,10 +140,8 @@ PANEL_FEATURES = (('danger', 'danger marks'),
                   ('runes', 'rune favor/ban'))
 CUP_NAMES = {0: 'Damage', 1: 'Fire Rate', 2: 'Regen', 3: 'Armor', 4: 'Holy'}
 SECRET_CLASSES = {'CatacombsSecretTrivia': ('trivia', '#ff9cf0'), 'CatacombsUniqueObject': ('item', '#ffd84a'),
-                  'CatacombsTreasureSpot': ('treasure', '#6dff3a'), 'CatacombsPathUnlocker': ('lever', '#2fd8ff'),
+                  'CatacombsPathUnlocker': ('lever', '#2fd8ff'),
                   'CatacombsDoor': ('door', '#ff7a00')}
-TREASURE_NAMES = {0: 'Empty', 1: 'Damage Gem', 2: 'Fire Rate Gem', 3: 'Regen Gem', 4: 'Armor Gem',
-               5: 'Holy Gem', 6: 'Mark (+10 HP)', 7: '+1 Reroll', 8: 'Lore Page', 9: 'Gold Bonus'}
 UNIQUE_NAMES = {1: 'Key: door Rome → Lyon', 2: 'Key: door Clermont → Paris', 3: 'Key: door to Lisbon',
              4: 'Fire: burns the door to Avignon', 5: 'Key: passage to Malta', 6: 'Key: door to Constantinople',
              7: 'Eye', 8: 'Cup: +1 reroll at the start', 9: 'Cup: +1 reroll at the start',
@@ -943,8 +940,8 @@ class Esp:
         if key not in self.gate_cache:
             rows = AD.gate_choice(self.cat, ids, ctx, [gate['left'], gate['right']])
             self.gate_cache = {key: rows}
-            log.info('gate: %s', '; '.join('%s %.1f%s' % (
-                r.get('name') or r['id'], r['value'] if r.get('value') is not None else float('nan'),
+            log.info('gate: %s', '; '.join('%s %s%s' % (
+                r.get('name') or r['id'], ('%.1f' % r['value']) if r.get('value') is not None else 'no value',
                 ' (%s)' % r['why'] if r.get('why') else '') for r in rows)
                      + ('; either is fine: %s' % rows[0]['either'] if rows and rows[0].get('either') else ''))
         rows = self.gate_cache[key]
@@ -1875,7 +1872,7 @@ class Esp:
     def banwall_verdict(self, ids, ctx, pool, unlocked, banned):
         """The whole plan for a wall visit, {rune id: (action, name)} for EVERY page, decided up front: 'favor' up
         to max_favor runes worth at least favor_min (config "wall"), 'ban' the ONE rune whose removal raises the
-        expected gate value most (ties: the weakest rune; never a favored one, only if banning gains anything),
+        expected gate value most (ties: the weakest rune; never a favored one or one the build wants (worth favor_min or more), only if banning gains anything),
         'leave' the rest. Logged with the numbers behind it."""
         if not pool:
             return {}
@@ -1885,7 +1882,8 @@ class Esp:
         rows = {r['id']: r for r in AD.rune_plan(self.cat, ids, ctx, pool=pool)}
         val = lambda i: rows[i]['value'] or 0
         favs = [i for i in sorted(pool, key=val, reverse=True) if val(i) >= cfg['favor_min']][:cfg['max_favor']]
-        ban = max((i for i in pool if i in adv and i not in favs), key=lambda i: (adv[i]['ban_gain'], -val(i)),
+        ban = max((i for i in pool if i in adv and i not in favs and val(i) < cfg['favor_min']),
+                  key=lambda i: (adv[i]['ban_gain'], -val(i)),
                   default=None)
         ban = ban if ban and adv[ban]['ban_gain'] > 0 else None
         verdict = {i: ('favor' if i in favs else 'ban' if i == ban else 'leave', rows[i]['name']) for i in pool}
@@ -1951,37 +1949,10 @@ class Esp:
             if not pos:
                 continue
             p = U.project(cw[0], cw[1], fov, w, h, pos)
-            on_screen = bool(p and 0 <= p[0] <= w and 0 <= p[1] <= h)
-            if cls == 'CatacombsTreasureSpot':
-                v = U.qrot((-cw[1][0], -cw[1][1], -cw[1][2], cw[1][3]),
-                           (pos[0] - cw[0][0], pos[1] - cw[0][1], pos[2] - cw[0][2]))   # camera space
-                out += (self.treasure_marker(p, label, time.time()) if on_screen
-                        else self.treasure_edge_arrow(v, w, h))
-            elif on_screen:
+            if p and 0 <= p[0] <= w and 0 <= p[1] <= h:
                 near = math.dist(cw[0], pos) <= SECRET_LABEL_RANGE
                 out += self.secret_marker(cls, obj, label, p, col, near)
         return out
-
-    def treasure_marker(self, p, label, now):
-        """A treasure you can still take: a pulsing gold ring AROUND the spot (the game's own gem stays visible
-        inside it), the label lifted well above with a thin stem. The old small diamond and label sat right on the
-        gem, so a treasure at the edge of the room went unnoticed."""
-        x, y = p
-        k = TREASURE_RING * (1 + 0.18 * math.sin(now * 2 * math.pi / TREASURE_PULSE))
-        out = [('circle', x, y, k + 3, '#0b0d10', 4), ('circle', x, y, k, P_GOLD, 2.5),
-               ('line', x, y - k, x, y - TREASURE_LIFT + 9, P_GOLD, 1.5)]
-        out.append(('text', x, y - TREASURE_LIFT, label.replace('Treasure: ', '◆ '), P_GOLD, 13))
-        return out
-
-    @staticmethod
-    def treasure_edge_arrow(v, w, h):
-        """A treasure of this room out of view (or behind you): a gold arrow at the screen's left or right edge,
-        pointing the way to turn."""
-        right = v[0] >= 0
-        x, y, s = (w - 34 if right else 34), h * 0.55, 16
-        d = 1 if right else -1
-        return [('poly', [x + d * s, y, x - d * s * 0.6, y - s, x - d * s * 0.6, y + s], P_GOLD, '#0b0d10', 2, ''),
-                ('text', x - d * 18, y + s + 14, 'Treasure', P_GOLD, 12)]
 
     def secret_marker(self, cls, obj, label, p, col, near):
         """A quiet icon for a secret object, its text only when you are close (progressive disclosure). A locked door
@@ -2025,23 +1996,6 @@ class Esp:
     def secret_label(self, cls, obj):
         """What a secret object gives/does; None = hide it (already taken, open door)."""
         g = self.lv.g
-        if cls == 'CatacombsTreasureSpot':
-            name = HS.go_name(g, obj) or ''
-            data = self.treasure_data().get(name)
-            if data is None:
-                return 'Treasure: ?'
-            kind, taken = data
-            if taken or kind == 0:              # already collected or nothing inside
-                return None
-            req = g.mstr(g.ptr(obj, cls, 'requiredTrivia'))
-            note = ''
-            if req and req not in self.unlocked_trivia():
-                note = ' — trivia %s' % req
-            if kind == 5:               # TryObtain calls Player.HasHoly: no holy effect, nothing to take: hide it
-                ids = [C.norm_id(i) for i in self.state.get('items') or [] if i]
-                if not C.has_holy(C.totals(self.cat, ids)):    # holy gems' cooldown alone is not a holy effect
-                    return None
-            return 'Treasure: %s%s' % (TREASURE_NAMES.get(kind, kind), note)
         if cls == 'CatacombsSecretTrivia':
             tid = g.mstr(g.ptr(obj, cls, 'triviaID')) or '?'
             if tid in self.unlocked_trivia():       # the game hides an unlocked page (CatacombsSecretTrivia.Update:
@@ -2064,25 +2018,9 @@ class Esp:
 
     def pickup_sig(self):
         """What a pickup changes, from the run state read every frame (items, gold, marks, rerolls, teeth): the
-        secret caches refresh the moment it changes, so a taken treasure's label goes at once."""
+        secret caches refresh the moment it changes."""
         st = self.state or {}
         return (len(st.get('items') or ()), st.get('gold'), st.get('marks'), st.get('rerolls'), st.get('teeth'))
-
-    def treasure_data(self):
-        """GameSave.treasureSpotData: spot GameObject name -> (treasure kind, obtained). Re-read when a pickup
-        changed the run state (pickup_sig), else every 2 s (a pickup that changes none of it, like a lore page)."""
-        now, sig = time.time(), self.pickup_sig()
-        if now - getattr(self, '_td_t', 0) > 2 or sig != getattr(self, '_td_sig', None):
-            self._td_sig = sig
-            g = self.lv.g
-            sf = self.save_file()
-            gs = g.ptr(sf, 'SaveFile', 'currentGameSave') if sf else 0
-            out = {}
-            for p in g.list_ptrs(g.ptr(gs, 'GameSave', 'treasureSpotData')) if gs else []:
-                c = g.learn(p)
-                out[g.mstr(g.ptr(p, c, 'uniqueID'))] = (g.num(p, c, 'treasure'), bool(g.num(p, c, 'obtained', 'b')))
-            self._td, self._td_t = out, now
-        return self._td
 
     def state_save_ints(self, field):
         """A list of ints from the save file (cached for a second, or until a pickup changes the run state: every

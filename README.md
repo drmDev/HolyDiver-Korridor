@@ -3,8 +3,7 @@
 A Windows mod for KORRIDOR that draws an advisor overlay on
 top of the game and lets you set the difficulty and game speed.
 
-* **Overlay:** marks the enemies worth killing and the ones that can kill you, finds catacomb secrets and
-  treasures, and says which gate, rune or shop item to take.
+* **Overlay:** marks the enemies worth killing and the ones that can kill you, finds catacomb secrets, and says which gate, rune or shop item to take.
 * **Difficulty:** three presets for how many Rosaries (revives) a run starts with: 3, 1 or 0 (the base game).
   Starting HP and the gems are always the game's own.
 * **Game speed:** `+` / `-` speed the game up or slow it down, and a boss fight drops back to normal speed on its
@@ -117,8 +116,7 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
   it names the gear still in that shop and your odds of finding it. With 2000 gold or more left after buying, even
   one die says reroll, whatever the odds (unless the shop holds no gear for your build at all). Also: which cup hides one of your build's gems,
   whether the Turks deal is worth it, and which gems to hand over (never your build's own while others will do).
-* **Secrets:** hidden spots in the current room, and a pulsing gold ring on a treasure you can take (an arrow at
-  the screen edge when it is out of view).
+* **Secrets:** hidden spots in the current room (trivia pages, levers, doors, items). Treasures are left to the game.
 
 The overlay hides while the game is paused.
 
