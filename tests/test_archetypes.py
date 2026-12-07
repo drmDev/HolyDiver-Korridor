@@ -220,5 +220,33 @@ class BuildValue(unittest.TestCase):
         self.assertEqual(row['name'], 'trinket_from_a_game_update')
 
 
+class ShortLabel(unittest.TestCase):
+    """The gate shows a few words, not the reason sentence: row['short'] (the long 'why' stays for the log)."""
+    HOLY = ['rune_holybash']
+
+    def setUp(self):
+        self.cat = Cat()
+        self.cat.items['rune_hystery'] = dict(id='rune_hystery', typeName='rune', bonuses=[], unlockable=False,
+                                              rare=False, requirementName=None)
+
+    def short(self, ids, iid, stage=1):
+        return A.build_value(self.cat, ids, ctx(stage, permanent=ids), iid)['short']
+
+    def test_labels(self):
+        self.assertEqual(self.short([], 'rune_holybash', stage=0), 'Pivot: Holy')
+        self.assertEqual(self.short(self.HOLY, 'rune_holycollapse'), 'Holy core')
+        self.assertEqual(self.short(self.HOLY, 'rune_strength'), 'Off-build')
+        self.assertEqual(self.short(self.HOLY, 'rune_hystery'), 'Trap: -30% max HP')
+        self.assertEqual(self.short(self.HOLY, 'gem_holy'), 'Holy gear')
+        self.assertEqual(self.short([], 'rune_onde', stage=0), 'No build yet')
+        self.assertEqual(self.short(self.HOLY, 'gem_damage'), '')
+
+    def test_every_rune_label_is_short(self):
+        for iid, it in self.cat.items.items():
+            if it['typeName'] == 'rune':
+                for ids in ([], self.HOLY):
+                    self.assertLessEqual(len(self.short(ids, iid)), 28, iid)
+
+
 if __name__ == '__main__':
     unittest.main()

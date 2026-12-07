@@ -100,8 +100,9 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
 * **Player ring:** a ring under the hero whose colour and arc show your HP.
 * **During the Epiphany** only what can kill you stays: the red and orange warning triangles, floor hazards and the
   low-HP warning. Chevrons, the HP ring and the other rings are hidden.
-* **Gates:** a check mark over the gate that feeds your build; when neither is better, "Either is fine" with why
-  (and "no need to reroll" while you hold dice), so a free choice never reads as a reroll hint. On a rune gate, if you have reroll dice and a fresh gate is clearly better, a
+* **Gates:** a check mark over the gate that feeds your build with a few words why ("Holy core", "Pivot: Plague",
+  "Holy gear"); when neither is better, "Either is fine" (and "no reroll needed" while you hold dice), so a free
+  choice never reads as a reroll hint. The full reason is in the log. On a rune gate, if you have reroll dice and a fresh gate is clearly better, a
   "Reroll this gate" plaque says why.
 * **Permanent rune:** after a boss, a check mark on the rune to take and the reason.
 * **Rune wall and page seller:** every page says Favor, Ban or Leave. The plan is made once when you arrive (at

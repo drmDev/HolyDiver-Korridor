@@ -34,6 +34,7 @@ def gate_choice(cat, ids, ctx, options):
     clear = second is None or eff(top) > eff(second)
     if clear and top['value'] is None and second is not None:       # the other one hurts the build
         top['why'] = 'avoid %s: %s' % (second['name'], second['why'].split('. Next:')[0])
+        top['short'] = 'Avoid %s' % second['name']
     top['pick'] = clear and (top['value'] is not None or second is not None)
     if not top['pick']:
         t = eff(top)

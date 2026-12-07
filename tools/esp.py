@@ -936,7 +936,9 @@ class Esp:
             self.gate_cache = {key: AD.gate_choice(self.cat, ids, ctx, [gate['left'], gate['right']])}
             log.info('gate: %s', '; '.join('%s %.1f%s' % (
                 r.get('name') or r['id'], r['value'] if r.get('value') is not None else float('nan'),
-                ' (%s)' % r['why'] if r.get('why') else '') for r in self.gate_cache[key]))
+                ' (%s)' % r['why'] if r.get('why') else '') for r in self.gate_cache[key])
+                     + ('; either is fine: %s' % self.gate_cache[key][0]['either']
+                        if self.gate_cache[key] and self.gate_cache[key][0].get('either') else ''))
         rows = self.gate_cache[key]
         self.gate_reroll = self.reroll_advice(gate, ids, ctx, key)
         return gate, rows
@@ -1163,12 +1165,11 @@ class Esp:
             return []
         px_, py_ = self.smoothed('gate', (gate['left'], gate['right'], gate.get('seg')), p)
         out = [('badge', px_, py_, 13, GREEN, '✔')]
-        if rows[0].get('why') and not self.reroll_on(fr, gate):   # rune gates: which build the rune serves (the
-                                                                  # reroll plaque says it when it shows)
-            why = rows[0]['why'].split('. Next:')[0]
+        label = rows[0].get('short') or rows[0].get('why', '').split('. Next:')[0]     # a few words; why goes to the log
+        if label and not self.reroll_on(fr, gate):       # the reroll plaque says it when it shows
             if (rows[0].get('fit') or 0) < 0:                # both halves hurt the build: say it is the lesser evil
-                why = 'Lesser evil: ' + why
-            out.append(('text', px_, py_ - GATE_TEXT_LIFT, why[:1].upper() + why[1:], GREEN, 14))   # 14: on a plaque
+                label = 'Lesser evil: ' + label
+            out.append(('text', px_, py_ - GATE_TEXT_LIFT, label[:1].upper() + label[1:], GREEN, 14))   # on a plaque
         if key_rune(rows[0]):                    # the demon speaks in combat only for a rune that shapes the build
             name = rows[0].get('name') or rows[0]['id']
             self.voice_of().say('gate', DM.flavor('gate', rows[0]['id'], rune=name), 'Take %s' % name,
@@ -1176,17 +1177,17 @@ class Esp:
         return out
 
     def either_shapes(self, fr, gate, row, P):
-        """A free choice at the gate: 'Either is fine: <why>', and '· no need to reroll' while you hold dice, so it
-        never reads as a reroll hint. Nothing while the reroll plaque says to reroll."""
+        """A free choice at the gate: 'Either is fine', and '· no reroll needed' while you hold dice, so it never reads
+        as a reroll hint (the reason, row['either'], goes to the log). Nothing while the reroll plaque says to reroll."""
         if self.reroll_on(fr, gate):
             return []
         p = P((0.0, GATE_HEIGHT, gate['pos'][2]))
         if not p:
             return []
         px_, py_ = self.smoothed('gate', (gate['left'], gate['right'], gate.get('seg')), p)
-        text = 'Either is fine: %s' % (row.get('either') or 'neither changes your build')
+        text = 'Either is fine'
         if (getattr(self, 'state', None) or {}).get('rerolls'):
-            text += ' · no need to reroll'
+            text += ' · no reroll needed'
         return [('text', px_, py_ - GATE_TEXT_LIFT, text, P_PARCH, 14)]
 
     @staticmethod

@@ -80,6 +80,7 @@ class Gates(unittest.TestCase):
         rows = AD.gate_choice(self.cat, HOLY, holy(), ['rune_hystery', 'gem_regen'])
         self.assertEqual((rows[0]['id'], rows[0]['pick']), ('gem_regen', True))
         self.assertTrue(rows[0]['why'].startswith('avoid Hystery: cuts max HP'), rows[0]['why'])
+        self.assertEqual(rows[0]['short'], 'Avoid Hystery')
 
     def test_a_clear_winner_is_a_pick(self):
         self.assertTrue(AD.gate_choice(self.cat, HOLY, holy(), ['gem_regen', 'gem_holy'])[0]['pick'])
