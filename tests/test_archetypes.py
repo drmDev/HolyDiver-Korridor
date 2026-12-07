@@ -2,6 +2,7 @@
 needed."""
 import os
 import sys
+import types
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -42,12 +43,22 @@ class Ranking(unittest.TestCase):
         rows = self.rank([], ctx(0), {'rune_holybash': 40, 'rune_destroyer': 150})
         self.assertEqual(rows[0]['id'], 'rune_holybash')
         self.assertIn('pivot into Holy', rows[0]['why'])
-        self.assertIn('weight artifact', rows[1]['why'])
+        self.assertIn('Liver of Saint Claire', rows[1]['why'])
 
     def test_destroyer_with_a_weight_artifact_is_a_real_pivot(self):
         rows = self.rank(['trinket_weightdamage'], ctx(0), {'rune_holybash': 40, 'rune_destroyer': 150})
         self.assertEqual(rows[0]['id'], 'rune_destroyer')
         self.assertIn('Heavy weapons', rows[0]['why'])
+
+    def test_the_bust_alone_does_not_unlock_destroyer(self):
+        """Bust of Saint Antonio: weight no longer slows movement (it barely did: x0.085), fire rate still divided.
+        Only the Liver (+1 damage per 10 weight) pays Destroyer's +160 weight back."""
+        self.cat.items['trinket_weightdoesntaffectmovement'] = dict(
+            id='trinket_weightdoesntaffectmovement', typeName='trinket', bonuses=[], unlockable=False, rare=False,
+            requirementName=None)
+        rows = self.rank(['trinket_weightdoesntaffectmovement'], ctx(0), {'rune_holybash': 40, 'rune_destroyer': 150})
+        self.assertEqual(rows[0]['id'], 'rune_holybash')
+        self.assertIn('Liver of Saint Claire', rows[1]['why'])
 
     def test_committed_build_stacks_its_core(self):
         build = ['rune_holybash', 'gem_armor']
@@ -265,7 +276,8 @@ class ShortLabel(unittest.TestCase):
 class StatusBuild(unittest.TestCase):
     """One Status build (Fire and Plague, like one Holy build): both are damage over time that wants many hits on many
     enemies. Game code: Lightning's hits add fire and plague and chain on; side cannons fire real bullets, which carry
-    fire. So Spread and Lightning lead its support, then Noise, Radius, Pierce (player guidance)."""
+    fire. So Spread and Lightning lead its support, then Noise and Radius (player guidance). Weight divides fire rate,
+    so Pierce (+80 weight, pierce Aura already gives) is not its own and minus-weight items are its gear."""
 
     def setUp(self):
         self.cat = Cat()
@@ -277,6 +289,15 @@ class StatusBuild(unittest.TestCase):
         self.cat.items['trinket_firerate'] = dict(id='trinket_firerate', typeName='trinket', unlockable=False,
                                                   rare=False, requirementName=None,
                                                   bonuses=[{'type': 'fireRate', 'amount': 35.0}])
+        for r, w in (('rune_pierce', 80.0), ('rune_strength', 20.0), ('rune_holybash', 80.0)):
+            self.cat.items.setdefault(r, dict(id=r, typeName='rune', bonuses=[], unlockable=False, rare=False,
+                                              requirementName=None))
+            self.cat.items[r] = dict(self.cat.items[r], bonuses=[{'type': 'weight', 'amount': w}])
+        self.cat.items['trinket_minusweight'] = dict(id='trinket_minusweight', typeName='trinket', unlockable=False,
+                                                     rare=False, requirementName=None,
+                                                     bonuses=[{'type': 'weight', 'amount': -20.0}])
+        self.cat.items['trinket_heavy'] = dict(id='trinket_heavy', typeName='trinket', unlockable=False, rare=False,
+                                               requirementName=None, bonuses=[{'type': 'weight', 'amount': 50.0}])
         self.FIRE = ['rune_fire']
 
     def value(self, iid):
@@ -290,13 +311,62 @@ class StatusBuild(unittest.TestCase):
     def test_with_fire_plague_and_aura_are_core_and_spread_leads_the_support(self):
         rows = {r: self.value(r) for r in ('rune_plague', 'rune_aura', 'rune_sidecannons', 'rune_lightning',
                                            'rune_noise', 'rune_pierce', 'rune_strength')}
-        self.assertTrue(all(rows[r]['short'] == 'Status' for r in rows if r != 'rune_strength'))
+        self.assertTrue(all(rows[r]['short'] == 'Status' for r in rows if r not in ('rune_strength', 'rune_pierce')))
         self.assertGreater(rows['rune_plague']['value'], rows['rune_sidecannons']['value'])
         self.assertGreater(rows['rune_aura']['value'], rows['rune_sidecannons']['value'])
         self.assertGreater(rows['rune_sidecannons']['value'], rows['rune_lightning']['value'])
         self.assertGreater(rows['rune_lightning']['value'], rows['rune_noise']['value'])
         self.assertGreater(rows['rune_noise']['value'], rows['rune_pierce']['value'])
-        self.assertGreater(rows['rune_pierce']['value'], rows['rune_strength']['value'])
+
+    def test_weight_divides_fire_rate_so_a_heavy_rune_off_the_list_costs(self):
+        """Pierce: +80 weight, fire rate /1.8, for pierce Aura already gives. Worth less to Status than to an open
+        build, and the reason says why."""
+        status = self.value('rune_pierce')
+        open_ = A.build_value(self.cat, [], ctx(1), 'rune_pierce')
+        self.assertNotEqual(status['short'], 'Status')
+        self.assertIn('fire rate ÷1.8', status['why'])
+        self.assertNotIn('weight', open_['why'])
+        general = A.config()['general']['rune_pierce']['value'] * A.config()['value']['committed_general']
+        self.assertAlmostEqual(status['value'], (general - A.config()['value']['weight_cost'] * 0.8) * 100)
+
+    def test_the_build_s_own_heavy_runes_are_not_charged(self):
+        """Aura, Spread and Lightning carry weight too; it is the price of the build (their place on the list)."""
+        self.cat.items['rune_sidecannons'] = dict(self.cat.items.get('rune_sidecannons') or dict(
+            id='rune_sidecannons', typeName='rune', unlockable=False, rare=False, requirementName=None),
+            bonuses=[{'type': 'weight', 'amount': 25.0}])
+        self.assertNotIn('weight', self.value('rune_sidecannons')['why'])
+
+    def test_minus_weight_is_status_gear_and_plus_weight_is_not(self):
+        self.assertEqual(self.value('trinket_minusweight')['short'], 'Status')
+        self.assertIsNone(self.value('trinket_heavy')['value'])
+
+    def test_minus_weight_that_costs_max_hp_is_not_gear(self):
+        """Glass Nail: -50 weight for -20% max HP, a trade like Hystery, not gear."""
+        self.cat.items['trinket_glass'] = dict(id='trinket_glass', typeName='trinket', unlockable=False, rare=False,
+                                               requirementName=None,
+                                               bonuses=[{'type': 'weight', 'amount': -50.0},
+                                                        {'type': 'healthMultiplier', 'amount': -20.0}])
+        self.assertIsNone(self.value('trinket_glass')['value'])
+
+    def test_a_holy_build_pays_nothing_for_weight(self):
+        holy = ['rune_holybash']
+        row = A.build_value(self.cat, holy, ctx(1, permanent=holy), 'rune_pierce')
+        self.assertNotIn('weight', row['why'])
+        self.assertIsNone(A.build_value(self.cat, holy, ctx(1, permanent=holy), 'trinket_minusweight')['value'])
+
+    def test_the_panel_icons_of_status(self):
+        d = A.describe(self.cat, self.FIRE, ctx(1, permanent=self.FIRE))
+        self.assertEqual(d['seek'][:3], [self.cat.name(r) for r in ('rune_fire', 'rune_plague', 'rune_aura')])
+        self.assertEqual(d['stats'], [A.panel_word(self.cat, 'gem_reload'), '−Weight'])
+
+    def test_panel_words(self):
+        cat = types.SimpleNamespace(name=lambda i: {'rune_holybash': 'Holy Bash', 'gem_reload': 'Fire rate gem',
+                                                    'rune_fire': 'Fire'}[i],
+                                    items={'gem_reload': dict(typeName='gem'), 'rune_holybash': dict(typeName='rune'),
+                                           'rune_fire': dict(typeName='rune')})
+        self.assertEqual([A.panel_word(cat, i, 'Holy') for i in ('rune_holybash', 'gem_reload', 'rune_fire', 'less_weight')],
+                         ['Bash', 'Fire rate', 'Fire', '−Weight'])
+        self.assertEqual(A.panel_word(cat, 'rune_holybash'), 'Holy Bash')        # an open build: the full name
 
     def test_fire_rate_gear_and_gem(self):
         self.assertEqual(self.value('gem_reload')['short'], 'Status')

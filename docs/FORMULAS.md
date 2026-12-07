@@ -43,7 +43,9 @@ ReloadSpeed() = 1 * ReloadSpeedMultiplier() * (1 + T(fireRateMultiplier)/100) / 
                 * [tutorial 1.3] * [boss fight 3.5]
 ReloadTime()  = 0.2 / ReloadSpeed()         (shots per second = 1 / ReloadTime)
 ```
-**Weight divides fire rate**: +100% weight = you fire half as often.
+**Weight divides fire rate**: +100% weight = you fire half as often. The advice uses it for the Status build
+(`config/archetypes.json`: `cuts: [weight]`, `value.weight_cost`): minus-weight items are its gear, a heavy rune
+outside its own list costs value.
 
 ## Survival
 ```

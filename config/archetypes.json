@@ -1,9 +1,9 @@
 {
-  "_about": "Build archetypes (tools/archetypes.py): every piece of advice decides from build value, 0-100. From the 'Winning Build Archetypes & Rune Pivot Points' write-up: only archetypes with a reported success; Revenge stacking and endgame elemental scaling are left out as unproven, Onde is unassigned. A rune is worth its archetype fit x 100. A trinket or gem that is build gear (the archetype's trinkets, bonuses, gems and gem multipliers, the extension trinket of a core or owned rune) is worth gear; a gem one less per place it comes later in the archetype's gems list, and a support rune likewise in its support list (best first). Anything else gets no advice. An archetype's short is the one word the gate and panel show (Elemental for Elemental spread); core_label names its core runes as one group on the panel (Holy runes). Edit and press F5 in the game.",
+  "_about": "Build archetypes (tools/archetypes.py): every piece of advice decides from build value, 0-100. From the 'Winning Build Archetypes & Rune Pivot Points' write-up: only archetypes with a reported success; Revenge stacking and endgame elemental scaling are left out as unproven, Onde is unassigned. A rune is worth its archetype fit x 100. A trinket or gem that is build gear (the archetype's trinkets, bonuses, gems and gem multipliers, the extension trinket of a core or owned rune) is worth gear; a gem one less per place it comes later in the archetype's gems list, and a support rune likewise in its support list (best first). An archetype that lists cuts: [weight] counts minus-weight items as gear and takes value.weight_cost off a heavy rune that is not its own, per +100 weight (weight divides fire rate). Anything else gets no advice. An archetype's short is the one word the gate and panel show (Elemental for Elemental spread); core_label names its core runes as one group on the panel (Holy runes). Edit and press F5 in the game.",
   "gear": 50,
   "risky": {"_about": "Runes that trade max HP for damage (Hystery: +50% fire rate, Passion: +8 damage and +20%, both -30% max HP). They count against any build (value, as a fit). A rune gate offering one of them leaves one real option, so its reroll margin is multiplied by reroll_margin_factor.", "runes": ["rune_hystery", "rune_passion"], "value": -0.6, "reroll_margin_factor": 0.5},
   "wall": {"_about": "Rune ban wall: the whole plan is made once when you arrive and kept until you leave (it never changes as you act). Favor at most max_favor runes, each worth at least favor_min (build value: a core rune is 57 or more, a support rune 25-40); favoring more only dilutes the ones that matter. Ban the one rune whose removal helps most, ties going to the weakest rune.", "max_favor": 2, "favor_min": 20},
-  "shop": {"_about": "Shop advice. Buy every affordable shelf item with a build value of worth_min or more, best first, while the purse pays. With reroll dice: reroll when build gear you can still afford is in the shop's pool (not owned, not on the shelf) and your dice give build_chance or more of seeing it. Nothing else is bought: a shelf without build gear says skip.", "worth_min": 30, "build_chance": 0.35},
+  "shop": {"_about": "Shop advice. Buy every affordable shelf item with a build value of worth_min or more, best first, while the purse pays. With reroll dice: reroll when build gear you can still afford is in the shop's pool (not owned, not on the shelf) and your dice give build_chance or more of seeing it, or, with rich_gold or more left after buying, with even one die whatever the odds (unless the pool holds no build gear at all). Nothing else is bought: a shelf without build gear says skip.", "worth_min": 30, "build_chance": 0.35, "rich_gold": 2000},
   "reroll": {"_about": "Rune gate reroll advice: reroll when a fresh gate's average best rune beats the better rune here by this margin (build value: 100 = a perfect fit). Index = dice left: 1, 2, 3 or more. Higher = keep dice for later.", "margin": [35, 20, 12]},
   "commit": {
     "threshold": 1.0,
@@ -23,7 +23,8 @@
     "off_build": -0.3,
     "committed_general": 0.6,
     "balance_bonus": 0.15,
-    "balance_gap": 2
+    "balance_gap": 2,
+    "weight_cost": 0.25
   },
   "general": {
     "_about": "Runes good for any build. A committed build values them x committed_general, except keep_committed ones (Goliath: survival matters to every build; above any support rune and any pivot, below a core rune of the build you have or lean toward: lean_core). short is the gate word (default Flexible).",
@@ -82,11 +83,11 @@
       "core": ["rune_destroyer"],
       "support": ["rune_aura", "rune_lightning", "rune_sidecannons", "rune_echo"],
       "trinkets": ["trinket_weightdoesntaffectmovement", "trinket_weightdamage"],
-      "next": "weight artifacts, fire rate",
-      "risk": "no weight artifact",
+      "next": "Aura, Lightning, Spread",
+      "risk": "no Liver of Saint Claire",
       "rules": {
-        "rune_destroyer": {"needs_any": ["trinket_weightdoesntaffectmovement", "trinket_weightdamage"], "without": -0.2,
-                           "without_why": "Destroyer needs a weight artifact (Bust of Saint Antonio / Liver of Saint Claire)"}
+        "rune_destroyer": {"needs_any": ["trinket_weightdamage"], "without": -0.2,
+                           "without_why": "Destroyer needs the Liver of Saint Claire (+1 damage per 10 weight); the Bust of Saint Antonio only gives back movement, never fire rate"}
       }
     },
     "laser": {
@@ -107,11 +108,12 @@
       "short": "Status",
       "core_label": "Fire · Plague · Aura",
       "evidence": 0.8,
-      "_about": "One build for damage over time, like one Holy build: Fire (stacking burn) and Plague (propagation) want the same thing, many hits on many enemies. Game code: Lightning's hits add fire and plague and chain to more enemies; side cannons (Spread) fire real bullets, which carry fire; one bullet can carry both. Aura widens the spread and pierces (player guidance: the core pairing with Fire). Noise and Radius widen coverage, Pierce adds lane coverage; burn scales with hit frequency, so fire rate is the gear. Focus is left out: it narrows the spread. Replaces 'Plague propagation' (write-up) and 'Flamethrower' (player guidance).",
+      "_about": "One build for damage over time, like one Holy build: Fire (stacking burn) and Plague (propagation) want the same thing, many hits on many enemies. Game code: Lightning's hits add fire and plague and chain to more enemies; side cannons (Spread) fire real bullets, which carry fire; one bullet can carry both. Aura widens the spread and pierces (player guidance: the core pairing with Fire). Noise and Radius widen coverage; burn scales with hit frequency, so fire rate is the gear. Weight divides fire rate (ReloadSpeed / (1 + weight/100), docs/FORMULAS.md) and the build's own runes are heavy (Aura +30, Spread +25, Lightning +25: the three together fire 1.8x slower), so minus-weight items are its gear (cuts) and a heavy rune that is not its own costs value.weight_cost per +100 weight. Pierce is left out: +80 weight (fire rate /1.8) for pierce that Aura already gives (3). Focus is left out: it narrows the spread. Replaces 'Plague propagation' (write-up) and 'Flamethrower' (player guidance).",
       "core": ["rune_fire", "rune_plague", "rune_aura"],
-      "support": ["rune_sidecannons", "rune_lightning", "rune_noise", "rune_radius", "rune_pierce", "rune_echo", "rune_reload", "rune_onde"],
+      "support": ["rune_sidecannons", "rune_lightning", "rune_noise", "rune_radius", "rune_echo", "rune_reload", "rune_onde"],
       "gems": ["gem_reload"],
       "bonuses": ["fireRate", "fireRateMultiplier", "goldToFireRate"],
+      "cuts": ["weight"],
       "next": "Fire, Plague, Aura, Spread, Lightning",
       "risk": "weak boss damage"
     }

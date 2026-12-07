@@ -89,9 +89,12 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
 
 ## The overlay
 
-* **Info panel** (top left): one line with your build's name, your Rosary count (a number and a rosary icon:
-  green, amber at the last one, red at none) and the game speed, then the runes to look for. Shown
-  in the corridor (Epiphany included), every catacomb room and the permanent rune pick.
+* **Info panel** (top left), an iron plaque read at a glance: your build's name ("Status", "Status?" while only
+  leaning, "Open" with none) and your Rosary count (green, amber at the last one, red at none with the F4 key);
+  under it the runes to look for, one word each ("Fire · Plague · Aura"), and in amber the build's stat
+  priorities ("Fire rate · −Weight"). The game speed sits big in its own slot on the right (cyan when not 1x, lit
+  while a change is announced); the helper's version is the tiny text under it. Shown in the corridor (Epiphany
+  included), every catacomb room and the permanent rune pick.
 * **The demon:** a horned paperclip on the panel's edge who says the one thing worth acting on. In a fight that is
   only a key rune on the gate ahead or a gate worth rerolling. In the catacombs: the shop, the gem handover,
   treasures and news about your build. Otherwise he stays quiet.
@@ -109,7 +112,8 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
 * **Rune wall and page seller:** every page says Favor, Ban or Leave. The plan is made once when you arrive (at
   most 2 favors and one ban) and does not change as you act on it.
 * **Shop:** one plaque says what to do and where: buy your build's gear, reroll to hunt for it, or skip. With dice
-  it names the gear still in that shop and your odds of finding it. Also: which cup hides one of your build's gems,
+  it names the gear still in that shop and your odds of finding it. With 2000 gold or more left after buying, even
+  one die says reroll, whatever the odds (unless the shop holds no gear for your build at all). Also: which cup hides one of your build's gems,
   whether the Turks deal is worth it, and which gems to hand over (never your build's own while others will do).
 * **Secrets:** hidden spots in the current room, and a pulsing gold ring on a treasure you can take (an arrow at
   the screen edge when it is out of view).
@@ -135,10 +139,10 @@ winning runs and player guidance and live in `config\archetypes.json`:
 | Build | Core runes | Supported by (best first) |
 |---|---|---|
 | Holy | Holy Bash, Holy Collapse | Holy Bullet, Holy Fervor, Focus, Lightning, Echo |
-| Status | Fire, Plague, Aura | Spread, Lightning, Noise, Radius, Pierce, Echo, Haste, Onde; fire rate gear and the Fire rate gem |
+| Status | Fire, Plague, Aura | Spread, Lightning, Noise, Radius, Echo, Haste, Onde; fire rate gear, minus-weight items and the Fire rate gem |
 | Portal + Shadow | Portal, Shadow | Pierce, Plague |
 | Elemental spread | Aura, Lightning | Side Cannons, Shadow |
-| Heavy weapons | Destroyer | weight artifacts, Lightning, Aura |
+| Heavy weapons | Destroyer | Liver of Saint Claire (Bust of Saint Antonio is gear too), Lightning, Aura |
 | Laser DoT | Holy Laser | Plague, Side Cannons, Echo |
 
 * With no build yet, a core rune or a flexible pick (Focus, Pierce, Silver Bullet) is recommended. Once a build is
@@ -146,9 +150,15 @@ winning runs and player guidance and live in `config\archetypes.json`:
 * Goliath (+600 max HP per level) is a survival pick for every build: it beats flexible picks, support runes and
   a switch to another build, and is never rerolled away. Only a core rune of the build you have or lean toward
   (Holy with Holy runes, Plague or Aura with Fire) beats it.
-* Timing counts: no Portal on the first floor, Shadow only with Portal, Destroyer only with a weight artifact.
+* Timing counts: no Portal on the first floor, Shadow only with Portal, Destroyer only with the Liver of Saint Claire (+1 damage per 10 weight). The Bust of Saint Antonio
+  (weight no longer slows movement) is not enough: weight barely slows you anyway and still divides fire rate.
 * Gate runes are lost after the boss, so your build is read from your permanent runes, gems and trinkets.
 * Hystery and Passion (more damage, -30% max HP) always count against your build.
+* **Weight divides fire rate**: you fire 1 / (1 + weight/100) as often (+80 weight: 1.8x slower). It barely slows
+  you down. The Status build lives on fire rate (burn and plague scale with hits), so minus-weight items are its
+  gear, and a heavy rune it did not ask for (Pierce +80, Burst +80, Silver Bullet +40, Destroyer +160) is worth
+  less to it; the reason says how much slower you would fire. Its own runes are heavy too (Aura +30, Spread +25,
+  Lightning +25), which is why Pierce, whose pierce Aura already gives, is no longer on its list.
 * Every decision is logged in `logs\debug.txt` (lines starting with `runes:`, `gate:` and `shop:`).
 
 ## Settings and logs

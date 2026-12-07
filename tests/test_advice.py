@@ -193,10 +193,32 @@ class ShopPlan(unittest.TestCase):
         self.assertFalse(r['reroll'])
 
     def test_low_odds_keep_the_die(self):
-        pool = ['t_filler%d' % n for n in range(20)] + ['trinket_holycdmaxhp']
-        r = plan(['t_femurs'], pool, 1, cat=Shop(fillers=20))
+        pool = ['t_filler%d' % n for n in range(20)] + ['trinket_hppermarksmall']
+        r = plan(['t_femurs'], pool, 1, cat=Shop(fillers=20), gold=1500)
         self.assertFalse(r['reroll'])
         self.assertLess(r['p_hunt'], 0.35)
+
+    def test_a_rich_purse_rolls_one_die_whatever_the_odds(self):
+        """The screenshot: 7860 gold, one die, 'Leave.' With 2000 gold or more banked, roll."""
+        pool = ['t_filler%d' % n for n in range(20)] + ['trinket_holycdmaxhp']
+        r = plan(['t_femurs'], pool, 1, cat=Shop(fillers=20), gold=7860)
+        self.assertLess(r['p_hunt'], 0.35)
+        self.assertTrue(r['reroll'])
+        self.assertIn('7860 gold banked', r['why'])
+
+    def test_rich_counts_the_gold_left_after_buying(self):
+        pool = ['t_filler%d' % n for n in range(20)] + ['trinket_hppermarksmall']
+        r = plan(['trinket_hppermark'], pool, 1, cat=Shop(fillers=20), gold=3000)     # 1750 spent: 1250 left
+        self.assertFalse(r['reroll'])
+
+    def test_rich_with_an_unread_pool_rolls_blind(self):
+        r = plan(['t_femurs'], [], 1, gold=5000)
+        self.assertTrue(r['reroll'])
+        self.assertFalse(plan(['t_femurs'], [], 0, gold=5000)['reroll'])          # no die, no roll
+
+    def test_rich_but_no_build_gear_in_the_pool_keeps_the_die(self):
+        r = plan(['t_femurs'], ['t_scepter', 't_die', 't_filler0'], 1, cat=Shop(fillers=1), gold=9000)
+        self.assertFalse(r['reroll'])
 
     def test_unaffordable_gear_is_not_bought(self):
         self.assertEqual(plan(['trinket_holycdweight'], [], 0, gold=1000)['buys'], [])

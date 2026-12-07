@@ -13,7 +13,7 @@ import catalog as C  # noqa: E402
 
 RUNE_GATES_PER_FLOOR = 6           # segments 4, 9, 14, 20, 25, 30 in the logs
 REROLL_MARGIN = [35, 20, 12]       # build value a fresh rune gate must add, by dice left (config "reroll" overrides)
-SHOP_DEFAULTS = {'worth_min': 30, 'build_chance': 0.35}
+SHOP_DEFAULTS = {'worth_min': 30, 'build_chance': 0.35, 'rich_gold': 2000}
 
 
 def _rank(rows):
@@ -179,7 +179,9 @@ def _buy(rows, purse, worth_min):
 def shop_plan(cat, ids, ctx, shelf, pool, k, dice):
     """The plan for one shop shelf: buy every affordable item with a build value of shop.worth_min or more, best
     first; then, with dice, reroll when build gear the purse still pays for is in the shop's pool (not owned, not on
-    this shelf) and your dice give shop.build_chance or more of seeing it on a fresh shelf of k items.
+    this shelf) and your dice give shop.build_chance or more of seeing it on a fresh shelf of k items. A rich purse
+    (shop.rich_gold or more left after buying) rolls whatever the odds: one die is enough, unless the pool is known
+    and holds no build gear at all (or, with the pool unread, rolls blind).
     dict(buys=[rows], reroll, hunt (build name), hope (gear names), p_build (per reroll), p_hunt (with all dice),
     dice, why)."""
     cfg, acfg = shop_config(), A.config()
@@ -190,6 +192,10 @@ def shop_plan(cat, ids, ctx, shelf, pool, k, dice):
     owned = set(ids) | {r['id'] for r in buys}
     pool = [i for i in dict.fromkeys(pool or ()) if i in cat.items and i not in owned]
     n, k = len(pool), max(1, int(k or 3))
+    rich = purse['gold'] >= cfg['rich_gold']
+    if dice and dice > 0 and n < k and rich:           # the pool is unread: with that much gold, roll anyway
+        out.update(reroll=True, why='%d gold banked: roll for build gear' % purse['gold'])
+        return out
     if not dice or dice <= 0 or n < k:
         out['why'] = 'buy the build gear here' if buys else 'no build gear here'
         return out
@@ -204,9 +210,10 @@ def shop_plan(cat, ids, ctx, shelf, pool, k, dice):
     p_build = 1 - math.comb(n - len(gear), k) / math.comb(n, k)
     p_hunt = 1 - (1 - p_build) ** int(dice)          # every die is another fresh shelf
     out.update(hunt=gear[0]['build'], hope=[r['name'] for r in gear[:2]], p_build=p_build, p_hunt=p_hunt,
-               reroll=p_hunt >= cfg['build_chance'])
-    out['why'] = ('Looking for %s gear: %s (%.0f%% chance with %d %s)' % (
-        out['hunt'], ', '.join(out['hope']), p_hunt * 100, dice, 'die' if dice == 1 else 'dice')
+               reroll=rich or p_hunt >= cfg['build_chance'])
+    out['why'] = ('Looking for %s gear: %s (%.0f%% chance with %d %s%s)' % (
+        out['hunt'], ', '.join(out['hope']), p_hunt * 100, dice, 'die' if dice == 1 else 'dice',
+        ', %d gold banked' % purse['gold'] if rich and p_hunt < cfg['build_chance'] else '')
         if out['reroll'] else 'keep the dice: %.0f%% chance of %s gear' % (p_hunt * 100, out['hunt']))
     return out
 

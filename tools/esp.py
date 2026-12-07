@@ -24,6 +24,7 @@ import heapscan as HS  # noqa: E402
 import live as L  # noqa: E402
 import overlay as O  # noqa: E402
 import unitynative as U  # noqa: E402
+from version import __version__ as VERSION  # noqa: E402
 
 log = logging.getLogger('overlay')
 _logged = set()
@@ -122,9 +123,7 @@ RING_LIFT = 0.28                   # the player ring floats this high (25% of th
 LOW_HP_SHARE = 0.3                 # below this share of max HP the player marker pulses and the screen edge warns
 HP_STOPS = ((0.0, (255, 59, 48)), (0.35, (255, 122, 0)), (0.6, (255, 176, 0)), (1.0, (109, 255, 58)))   # red..green
 HOTKEY_VK = 0x76                    # F7: show / hide the overlay in game
-# Info panel left of the track: only what changes a decision (difficulty, revives left, what the
-# build needs, features switched off). Everything at its normal value stays hidden.
-PANEL_W = 360                      # px at 1080p (scaled with the window height)
+# Info panel left of the track: the build, Rosaries and game speed as single words and numbers (info_panel_shapes).
 # panel look: the game's dungeon palette (warm black stone, bronze frames, gold and parchment lettering), shared
 # with the hint plaques and the rune pick (overlay.py)
 P_PLATE, P_BAND, P_BRONZE, P_HAIR = O.P_PLATE, O.P_BAND, O.P_BRONZE, O.P_HAIR
@@ -137,12 +136,7 @@ PANEL_TOP = 0.37                   # panel's top edge, share of the height: unde
 DEMON_HEIGHT = 130                 # px at 1080p: the demon advisor on the panel (demon_art)
 DEMON_GRIP = 16                    # px at 1080p: how far his clamp reaches down over the panel's top edge
 SPEED_POPUP = 1.4                  # seconds the 'SPEED 1.5x' popup stays after + / - changed the game speed
-# row chips: icon (demon_art icon_<name>) and label colour by row label (archetypes.describe rows)
-ROW_ICON = {'Pivot': 'pivot', 'Seek': 'seek', 'Risk': 'risk', 'Commit': 'commit',
-            'Then': 'then', 'Until': 'then'}
-ROW_TONE = {'Pivot': O.P_GREEN, 'Seek': O.P_GOLD, 'Risk': O.P_RED, 'Commit': O.P_AMBER}
-# row text colour: what to take reads bright, the weakness in a muted red
-ROW_TEXT = {'Risk': '#d9776a'}
+P_HAIR_TEXT = '#6e5a4e'             # the version tag: there, but not read by accident
 PANEL_MAX_RIGHT = 0.26             # the panel never reaches past this share of the width (the track is beyond)
 PANEL_FEATURES = (('danger', 'danger marks'),
                   ('hazards', 'hazards'), ('gates', 'gate advice'), ('runepick', 'rune pick'),
@@ -686,66 +680,55 @@ class Esp:
                                                        ('%gx' % pop[1], P_CYAN, int(30 * k), True)])]
 
     def compact_panel(self, m, now=None):
-        """The panel everywhere (fight and catacomb rooms): the build name and its first row (the runes to seek, at most
-        PANEL_ROW_MAX). The other rows and the 'Off:' line are left out (in a room they covered the runes on the wall;
-        the log lists what is off). The Rosary count always shows (number and icon)."""
+        """The panel everywhere (fight and catacomb rooms): the build name, the runes it seeks (at most PANEL_ROW_MAX)
+        and its stat priorities, one word each. The other rows and the 'Off:' line are left out (in a room
+        they covered the runes on the wall; the log lists what is off). The Rosary count always shows."""
         m = dict(m)
         if m.get('build'):
-            rows = [(lbl, ' · '.join(txt.split(' · ')[:PANEL_ROW_MAX]), dim) for lbl, txt, dim in m['build']['rows'][:1]]
-            m['build'] = dict(m['build'], rows=rows)
+            b = m['build']
+            rows = [(lbl, ' · '.join(txt.split(' · ')[:PANEL_ROW_MAX]), dim) for lbl, txt, dim in b['rows'][:1]]
+            m['build'] = dict(b, rows=rows, seek=list(b.get('seek') or ())[:PANEL_ROW_MAX],
+                              stats=list(b.get('stats') or ())[:2])
         m['off'] = None
         return m
 
-    def info_panel_shapes(self, fr, ids, ctx, w, h, now=None):
-        """The info panel, top left under the gold counter (Info panel setting). Fixed screen position, so the
-        game's screen shake does not move it; sizes are points at 1080p, scaled with the window height.
+    def speed_flash(self, now=None):
+        """True while a speed change is being announced (the + / - popup or the boss auto-slow banner): the panel's
+        speed slot lights up with it, so the eye learns where the speed lives."""
+        now = time.time() if now is None else now
+        pop, ban = getattr(self, '_speed_pop', None), getattr(self, '_slow_banner', None)
+        return bool(pop and now - pop[0] <= SPEED_POPUP or ban and now - ban[0] <= SPEED_BANNER)
 
-        Look: a blood-black plate with cut corners in a crimson frame; the build name is the heading (display face,
-        coloured by state) with the Rosary count and the speed at its right end; rows are an icon and a
-        serif phrase. Every line is wrapped by its measured width so nothing runs past
-        the frame."""
+    def info_panel_shapes(self, fr, ids, ctx, w, h, now=None):
+        """The info panel, left of the track under the gold counter (Info panel setting). Fixed screen position, so
+        the game's screen shake does not move it; sizes are points at 1080p, scaled with the window height.
+
+        Unga bunga: an iron plaque you read at a glance. The build name is the heading (display face; gold
+        committed, amber leaning with a '?', parchment open) with the Rosary count at its right end; under it the
+        runes the build seeks, one word each ('Fire · Plague · Aura'), and on the next line in amber its stat
+        priorities ('Fire rate · −Weight'). Icons were tried: the game's rune and gem pictures did not say what they
+        were. The game speed sits big in its own slot at the right end, lit while a change is announced. The
+        version, tiny, under the slot. The demon perches on the top edge and talks in his bubble; the plaque itself
+        has no sentences."""
         k = scale(h)
+        now = time.time() if now is None else now
         x0 = round(w * PANEL_LEFT)
-        x1 = round(min(x0 + PANEL_W * k, w * PANEL_MAX_RIGHT))
-        if x1 - x0 < 170 * k:
-            log_once('info panel: window too narrow (%dx%d, x0=%.0f x1=%.0f)' % (w, h, x0, x1))
+        right = w * PANEL_MAX_RIGHT
+        if right - x0 < 170 * k:
+            log_once('info panel: window too narrow (%dx%d, x0=%.0f)' % (w, h, x0))
             return []
         m = self.compact_panel(self.panel_model(ids, ctx), now)
-        pad = 14 * k                                        # inner margin
-        inner = x1 - x0 - 2 * pad
-
         ov = getattr(self, 'ov', None)
 
         def text_w(text, size, style):
-            """Width in px as drawn: measured with the overlay's real font (style True = the bold serif, or
-            'display'); a generous estimate when there is no overlay (tests)."""
+            """Width in px as drawn: measured with the overlay's real font (style True = the bold serif, False the
+            bold sans, or 'display'); a generous estimate when there is no overlay (tests)."""
             if ov is not None:
                 try:
                     return ov.measure(text, size, style)
                 except Exception:
                     log_once('info panel: text measure')
             return len(text) * size * {'display': 0.5, True: 0.68}.get(style, 0.6)   # Pirata One is condensed
-
-        def greedy(tokens, sep, size, width, style):
-            lines, cur = [], ''
-            for tok in tokens:
-                nxt = cur + sep + tok if cur else tok
-                if cur and text_w(nxt, size, style) > width:
-                    lines.append(cur)
-                    nxt = tok
-                cur = nxt
-            return lines + [cur]
-
-        def wrap(text, size, width, style):
-            """Lines of `text` that fit `width` px when drawn. ' · ' lists break between phrases (no line starts
-            with a dot); a phrase still too wide breaks between words."""
-            if not text:
-                return ['']
-            lines = greedy(text.split(' · '), ' · ', size, width, style) if ' · ' in text else [text]
-            out = []
-            for ln in lines:
-                out += greedy(ln.split(' '), ' ', size, width, style) if text_w(ln, size, style) > width else [ln]
-            return out
 
         # ---- the demon's line: the most urgent advice of this frame (features said theirs earlier in the frame),
         # or news about the build when it just changed; nothing otherwise (he sits on the panel, silent)
@@ -757,100 +740,88 @@ class Esp:
                 voice.say('news', news['bubble'], news['head'], row=news['row'])
         line = voice.pick()
 
-        # ---- layout: (kind, height, payload). The build name is the heading, coloured by how far the build is
-        # (parchment open, amber leaning, gold committed); rows are an icon and a phrase, no labels or boxes
-        items = []
-        hs = int(21 * k)
-        vs = int(14 * k)
-        ico = max(10, int(17 * k))
-        # the heading line's right end: the Rosary count, then the speed, as icons and numbers
-        tags = []
-        if m['status']:
-            text, col = m['status'][0]
-            num, rest = (text.split(' · ', 1) + [''])[:2]
-            tw = text_w(num, vs, True) + 4 * k + ico + (6 * k + text_w(rest, int(12 * k), False) if rest else 0)
-            tags.append(('rosary', tw, (num, rest, col)))
-        if m['speed']:
-            value, col = m['speed']
-            tags.append(('speed', ico + 4 * k + text_w(value, vs, True), (value, col)))
-        tag_gap = 12 * k
-        tags_w = sum(tw for _, tw, _ in tags) + tag_gap * len(tags)
+        # ---- sizes (1080p points x k)
+        pad = 12 * k
+        top = DEMON_GRIP * k + 4 * k                        # the demon's clamp bites the top edge
+        hs = int(24 * k)                                    # heading
+        head_h = hs * 1.3
+        ws = int(15 * k)                                    # the word lines
+        line_h = ws * 1.5
+        slot_w = 62 * k                                     # the speed slot
+        num = int(17 * k)                                   # the Rosary count
+        ricon = int(22 * k)
+        foot = 13 * k                                       # under the row: the version line
+
+        name = ''
+        col = P_PARCH
         if b:
+            name = 'Open' if b['state'] == 'open' else b['name'] + ('?' if b['state'] == 'leaning' else '')
             col = {'committed': P_GOLD, 'leaning': P_AMBER}.get(b['state'], P_PARCH)
-            for part in wrap(b['name'], hs, inner - tags_w, 'display'):
-                items.append(('head', hs * 1.45, (part, col, hs)))
-            rows = [(lbl, txt, dim) for lbl, txt, dim in b['rows']]
-        else:
-            rows = []
-        if tags and not items:
-            items.append(('head', hs * 1.45, ('', P_PARCH, hs)))
-        if rows:
-            items.append(('rule', 10 * k, None))
-        lab = 28 * k                                        # icon column
-        for lbl, txt, dim in rows:
-            parts = wrap(txt, vs, inner - lab - 6 * k, True)
-            lit = bool(line and line.row == lbl)
-            items.append(('row', vs * 1.5 * len(parts) + 6 * k, (lbl, parts, dim, vs, lit)))
-        if m['off']:
-            items.append(('gap', 6 * k, None))
-            items.append(('small', 11 * k * 1.6, (m['off'], P_DIM, int(11 * k))))
+        seek = list(b.get('seek') or ()) if b else []
+        stats = list(b.get('stats') or ()) if b else []
+        rosary = None
+        if m['status']:
+            text, rcol = m['status'][0]
+            count, rest = (text.split(' · ', 1) + [''])[:2]      # '0 · F4 +3': the key that adds 3
+            rest = rest.split(' ')[0]                            # 'F4'
+            rosary = (count, rest, rcol, text_w(count, num, False) + 3 * k + ricon
+                      + (4 * k + text_w(rest, int(11 * k), False) if rest else 0))
 
-        top = DEMON_GRIP * k + 6 * k                        # the demon's clamp sits over the top edge
-        total = sum(hh for _, hh, _ in items) + top + pad * 0.8
+        room = right - x0 - 2 * pad - slot_w - 12 * k        # the widest the left part may get
+
+        def fit(words):
+            """The words joined with ' · ', dropping from the end until they fit the room."""
+            while len(words) > 1 and text_w(' · '.join(words), ws, True) > room:
+                words = words[:-1]
+            return ' · '.join(words)
+        lines = [(t, c) for t, c in ((fit(seek), P_PARCH), (fit(stats), P_AMBER)) if t]
+        head_w = text_w(name, hs, 'display') + (14 * k + rosary[3] if rosary else 0)
+        left_w = min(room, max([head_w, 150 * k] + [text_w(t, ws, True) for t, _ in lines]))
+        x1 = round(x0 + pad + left_w + 12 * k + slot_w + pad)
         y0 = round(h * PANEL_TOP)
-        c = 10 * k                                          # cut corners
+        y1 = round(y0 + top + head_h + 2 * k + line_h * len(lines) + foot)
+        slot = (x1 - pad - slot_w, y0 + pad, x1 - pad, y1 - foot)
+        out = [('plate', x0, y0, x1, y1, round(k, 3), slot)]
 
-        def plate(ax0, ay0, ax1, ay1, cc):
-            return [ax0 + cc, ay0, ax1 - cc, ay0, ax1, ay0 + cc, ax1, ay1 - cc, ax1 - cc, ay1, ax0 + cc, ay1,
-                    ax0, ay1 - cc, ax0, ay0 + cc]
-
-        y1 = y0 + total
-        out = [('poly', plate(x0, y0, x1, y1, c), P_PLATE, O.INK, max(3, int(6 * k)), ''),
-               ('poly', plate(x0, y0, x1, y1, c), '', P_BRONZE, max(1, int(2 * k)), ''),
-               ('poly', plate(x0 + 2 * k, y0 + 2 * k, x1 - 2 * k, y1 - 2 * k, c), '', O.P_EMBER_DIM, 1, '')]
-
-        y = y0 + top
         xt = x0 + pad
-        first_head = True
-        for kind, hh, p in items:
-            cy = y + hh / 2
-            if kind == 'head':
-                text, col, size = p
-                if text:
-                    out.append(('textp', xt, cy, text, col, size, 'display'))
-                if first_head:                              # the tags at the right end of the first heading line
-                    first_head = False
-                    tx = x1 - pad - tags_w + tag_gap
-                    for tag, tw, tp in tags:
-                        if tag == 'rosary':                 # '3' then the rosary icon ('0 · F4 +3': and the key)
-                            num, rest, tcol = tp
-                            out.append(('textp', tx, cy, num, tcol, vs, 'serif'))
-                            ix = tx + text_w(num, vs, True) + 4 * k
-                            out.append(('image', ix, cy, 'icon_rosary', ico, 'w'))
-                            if rest:
-                                out.append(('textp', ix + ico + 6 * k, cy, rest, tcol, int(12 * k)))
-                        else:                               # the speed icon and '2x' (the display face drew '×1'
-                            value, tcol = tp                # as 'x]' at this size: serif)
-                            out.append(('image', tx, cy, 'icon_speed', ico, 'w'))
-                            out.append(('textp', tx + ico + 4 * k, cy, value, tcol, vs, 'serif'))
-                        tx += tw + tag_gap
-            elif kind == 'row':
-                lbl, parts, dim, size, lit = p
-                tone = ROW_TONE.get(lbl, P_PARCH)
-                if lit:                                     # the row the demon is talking about: an accent bar
-                    out.append(('poly', [x0 + 4 * k, y + 2 * k, x0 + 8 * k, y + 2 * k, x0 + 8 * k, y + hh - 4 * k,
-                                         x0 + 4 * k, y + hh - 4 * k], P_GREEN, '', 0, ''))
-                ly = y + size * 0.85
-                out.append(('image', xt, ly, 'icon_' + ROW_ICON.get(lbl, 'then'), max(10, int(17 * k)), 'w'))
-                col = P_GREEN if lit else ROW_TEXT.get(lbl) or (P_DIM if dim else P_PARCH)
-                for n, part in enumerate(parts):
-                    out.append(('textp', xt + lab, ly + n * size * 1.5, part, col, size, 'serif'))
-            elif kind == 'rule':
-                out.append(('rule', xt, cy, x1 - pad, P_HAIR))
-            elif kind == 'small':
-                text, col, size = p
-                out.append(('textp', xt, cy, text, col, size))
-            y += hh
+        cy = y0 + top + head_h / 2
+        if name:
+            out.append(('textp', xt, cy, name, col, hs, 'display'))
+        if rosary:                                          # '3' then the rosary, at the heading's right end
+            count, rest, rcol, rw = rosary
+            rx = slot[0] - 10 * k - rw
+            out.append(('textp', rx, cy, count, rcol, num))
+            ix = rx + text_w(count, num, False) + 3 * k
+            out.append(('image', ix, cy, 'icon_rosary', ricon, 'w'))    # gold: the game's brown one vanishes on iron
+            if rest:
+                out.append(('textp', ix + ricon + 4 * k, cy, rest, rcol, int(11 * k)))
+
+        y = y0 + top + head_h + 2 * k                       # the runes to seek, then the stat priorities
+        for n, (text, tcol) in enumerate(lines):
+            ly = y + line_h / 2
+            out.append(('textp', xt, ly, text, tcol, ws, 'serif'))
+            if n == 0 and seek and line and b and b['rows'] and line.row == b['rows'][0][0]:
+                tw = text_w(text, ws, True)                 # the line the demon is talking about: underlined
+                out.append(('poly', [xt, ly + ws * 0.7, xt + tw, ly + ws * 0.7, xt + tw, ly + ws * 0.7 + 2 * k,
+                                     xt, ly + ws * 0.7 + 2 * k], P_GREEN, '', 0, ''))
+            y += line_h
+
+        # ---- the speed slot: the number big, lit (cyan) when it is not 1x; its chevrons on top
+        if m['speed']:
+            value, scol = m['speed']
+            cur, after = (value.split(' → ') + [''])[:2]
+            sx = (slot[0] + slot[2]) / 2
+            out.append(('image', sx, slot[1] + 9 * k, 'icon_speed', int(14 * k), 'center'))
+            big = int((26 if len(cur) <= 3 else 20 if len(cur) <= 4 else 16) * k)
+            mid = (slot[1] + slot[3]) / 2 + (4 if not after else 1) * k
+            out.append(('textp', sx, mid, cur, scol if scol != P_PARCH else P_DIM, big, None, 'center'))
+            if after:                                       # the boss auto-slow: the speed that comes back
+                out.append(('textp', sx, slot[3] - 8 * k, '→' + after, P_PARCH, int(11 * k), None, 'center'))
+            if self.speed_flash(now):
+                out.append(('poly', [slot[0], slot[1], slot[2], slot[1], slot[2], slot[3], slot[0], slot[3]], '',
+                            P_CYAN, max(1, int(2 * k)), ''))
+        out.append(('textp', x1 - pad, y1 - foot / 2 - 1 * k, 'v' + VERSION, P_HAIR_TEXT, max(7, int(8 * k)), None,
+                    'e'))
         out += self.demon_shapes(line, x0, x1, y0, k)      # over the panel: his clamp bites its top edge
         return out
 

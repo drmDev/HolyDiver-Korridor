@@ -2,6 +2,12 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## Unreleased
+- **Unga bunga info panel.** A blackened iron plaque: the build name and your Rosaries, then the runes to look for one word each ("Fire · Plague · Aura") and, in amber, the build's stat priorities ("Fire rate · −Weight"). The game speed is big in its own slot (cyan when not 1x, lit while a change is announced). The version sits tiny under it. Sentences stay in the demon's bubble.
+- **Weight divides fire rate** (you fire 1 / (1 + weight/100) as often), and the advice now knows it. For a Status build, minus-weight items are gear (not the Glass Nail: it costs 20% max HP), and a heavy rune it did not ask for is worth less, with the slowdown in the reason ("+80 weight: fire rate ÷1.8"). Pierce leaves Status's list: +80 weight for pierce Aura already gives.
+- **Destroyer wants the Liver of Saint Claire** (+1 damage per 10 weight: about +16 with Destroyer's +160). The Bust of Saint Antonio no longer unlocks it: it only lifts weight's small hit on movement (about 12% at +160), never the fire rate. It is still Heavy gear.
+- **Shop rerolls are more aggressive:** with 2000 gold or more left after buying, one die says reroll whatever the odds, unless the shop holds no gear for your build.
+
 ## 0.9006
 - **A quieter overlay, in fewer words.** Every plaque and demon line is cut to a few words ("Take Plague", "↻ Reroll", "★ Buy X", "Skip").
 - Enemy marks are warnings only: a red triangle on an enemy that can kill you in one hit, orange on one whose hit costs 75% of your HP or more, only the 3 nearest. Priest chevrons and troll blast rings are gone (the game marks priests itself); so are the Key targets and Mark imps switches.

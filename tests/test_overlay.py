@@ -198,134 +198,121 @@ class GateMark(unittest.TestCase):
         self.assertLess(left[1], right[1])
 
 
+def panel_esp(build, mod=None):
+    e = make_esp()
+    e.mod_info = (lambda: mod) if mod is not None else None
+    e.memo = lambda key, bk, fn: build if key == 'panel_build' else None
+    e.build_key = lambda ids, ctx: 0
+    return e
+
+
+STATUS = dict(state='committed', name='Status', strength=1, rows=[('Seek', 'Fire · Plague · Aura · Spread', False)],
+              seek=['Fire', 'Plague', 'Aura', 'Spread'], stats=['Fire rate', '−Weight'])
+
+
+def plate_of(shapes):
+    return next(s for s in shapes if s[0] == 'plate')
+
+
 class InfoPanel(unittest.TestCase):
+    """Unga bunga: an iron plaque read at a glance. Name, Rosaries, the runes to seek and the stat priorities one
+    word each, the speed big in its own slot, the version tiny. No sentences on the plaque."""
+
     def test_camera_shake_does_not_move_the_panel(self):
-        e = make_esp()
-        e.mod_info = None
-        e.memo = lambda key, bk, fn: (dict(state='open', name='Open build', strength=0,
-                                           rows=[('Until', 'Focus · Pierce', False)]) if key == 'panel_build' else None)
-        e.build_key = lambda ids, ctx: 0
+        e = panel_esp(dict(state='open', name='Open build', strength=0, rows=[('Until', 'Focus · Pierce', False)],
+                           seek=['Focus'], stats=[]))
         still = e.info_panel_shapes(frame(), [], {}, 1920, 1080)
         e.projector = lambda fr, w, h: (lambda p: (p[0] * 100 + 537, 790 - p[2] * 12))     # the camera shook
         self.assertEqual(e.info_panel_shapes(frame(), [], {}, 1920, 1080), still)
         self.assertTrue(still)
 
-    def test_one_heading_no_pips_and_a_speed_row(self):
-        e = make_esp()
-        e.mod_info = lambda: dict(speed=1.25)
-        e.memo = lambda key, bk, fn: (dict(state='committed', name='Holy cooldown engine', strength=1,
-                                           rows=[('Seek', 'Holy CDR', False)]) if key == 'panel_build' else None)
-        e.build_key = lambda ids, ctx: 0
-        out = e.info_panel_shapes(None, [], {}, 1920, 1080)
-        texts = [s[3] for s in out if s[0] == 'textp']
-        self.assertIn('Holy cooldown', texts)                              # the name is the heading (wrapped
-        self.assertIn('engine', texts)                                     # beside the Rosaries and speed)...
-        self.assertFalse([t for t in texts if 'BUILD' in t])                # ...no 'BUILD' / 'YOUR BUILD' labels
-        self.assertFalse([s for s in out if s[0] == 'poly' and s[2] == esp.O.P_EMBER])   # no depth diamonds
-        self.assertIn('1.25x', texts)
+    def test_the_build_name_is_the_heading_and_open_says_open(self):
+        for b, word in ((STATUS, 'Status'), (dict(STATUS, state='leaning'), 'Status?'),
+                        (dict(state='open', name='Open build', strength=0, rows=[], seek=[], stats=[]), 'Open')):
+            texts = [s[3] for s in panel_esp(b).info_panel_shapes(None, [], {}, 1920, 1080) if s[0] == 'textp']
+            self.assertEqual(texts[0], word)
 
-    def test_rosaries_and_speed_share_the_heading_line(self):
-        """The screenshot: a whole row for '3' and a rosary under a short name. One line now: name, Rosaries,
-        speed, left to right, and the panel is a row shorter."""
-        e = make_esp()
-        e.memo = lambda key, bk, fn: (dict(state='committed', name='Status', strength=1,
-                                           rows=[('Seek', 'Fire · Plague · Aura', False)]) if key == 'panel_build' else None)
-        e.build_key = lambda ids, ctx: 0
-        ids = ['trinket_revive'] * 3
-        e.mod_info = lambda: dict(speed=1.0)
-        plain = e.info_panel_shapes(None, ids, {}, 1920, 1080)
-        e.mod_info = lambda: dict(speed=2.0)
-        out = e.info_panel_shapes(None, ids, {}, 1920, 1080)
-        at = {s[3]: s for s in out if s[0] in ('textp', 'image')}
-        name, num, icon, speed = at['Status'], at['3'], at['icon_rosary'], at['2x']
-        self.assertEqual({name[2], num[2], icon[2], speed[2]}, {name[2]})      # one line
-        self.assertLess(name[1], num[1])
-        self.assertLess(num[1], icon[1])
-        self.assertLess(icon[1], speed[1])
-        self.assertNotIn('Speed', at)                                          # the icon says it
-        height = lambda shapes: max(s[1][9] for s in shapes if s[0] == 'poly' and len(s[1]) == 16)
-        self.assertEqual(height(out), height(plain))                           # speed adds no row either
+    def test_runes_then_stats_one_word_each(self):
+        """The screenshot: five icons nobody could read. Now words: the runes to seek (at most three), and under
+        them in amber the stat priorities."""
+        out = panel_esp(STATUS).info_panel_shapes(None, [], {}, 1920, 1080)
+        lines = [s for s in out if s[0] == 'textp' and s[3] in ('Fire · Plague · Aura', 'Fire rate · −Weight')]
+        self.assertEqual([s[3] for s in lines], ['Fire · Plague · Aura', 'Fire rate · −Weight'])
+        self.assertLess(lines[0][2], lines[1][2])
+        self.assertEqual((lines[0][4], lines[1][4]), (esp.P_PARCH, esp.P_AMBER))
+        self.assertFalse([s for s in out if s[0] == 'image' and s[3].startswith('item_')])
 
-    def test_speed_shows_at_1x_too(self):
-        """It costs no row on the heading line, so it is always there: '1x' in parchment (the screenshot: no speed)."""
-        e = make_esp()
-        e.memo = lambda key, bk, fn: (dict(state='committed', name='Status', strength=1,
-                                           rows=[('Seek', 'Fire', False)]) if key == 'panel_build' else None)
-        e.build_key = lambda ids, ctx: 0
-        e.mod_info = lambda: dict(speed=1.0)
-        out = e.info_panel_shapes(None, ['trinket_revive'] * 3, {}, 1920, 1080)
-        one = [s for s in out if s[0] == 'textp' and s[3] == '1x']
-        self.assertEqual(len(one), 1)
-        self.assertEqual(one[0][4], esp.P_PARCH)
-        self.assertIn('icon_speed', [s[3] for s in out if s[0] == 'image'])
-
-    def test_no_stats_row(self):
-        """The stat model is gone: the panel shows the build only (no 'Damage & fire rate' / 'Less weight' row)."""
-        e = make_esp()
-        e.mod_info = None
-        e.memo = lambda key, bk, fn: (dict(state='committed', name='Holy', strength=1, rows=[('Seek', 'Holy CDR', False)])
-                                      if key == 'panel_build' else 'Less weight (fire rate ÷2.6)')
-        e.build_key = lambda ids, ctx: 0
-        texts = ' '.join(s[3] for s in e.info_panel_shapes(None, [], {}, 1920, 1080) if s[0] == 'textp')
-        self.assertNotIn('weight', texts)
-        self.assertIn('Holy CDR', texts)
-
-    def test_no_line_runs_past_the_frame(self):
-        """Rows are wrapped by their measured width (the screenshot: 'More Holy Bash · Armor · Holy CDR' ran out)."""
-        e = make_esp()
-        e.mod_info = None
-        wide = lambda text, size, style=True: len(text) * size * 0.72     # a wide bold serif
+    def test_words_that_do_not_fit_are_dropped_from_the_end(self):
+        wide = lambda text, size, style=True: len(text) * size * 0.72
+        e = panel_esp(dict(STATUS, seek=['Supercalifragilistic', 'Expialidocious', 'Antidisestablishment']))
         e.ov = types.SimpleNamespace(measure=wide)
-        e.memo = lambda key, bk, fn: (dict(state='committed', name='Holy Bash stacking', strength=0, rows=[
-            ('Then', 'More Holy Bash · Armor · Holy CDR', False), ('Commit', 'Holy Bash', False),
-            ('Seek', 'Supercalifragilistic expialidocious holy cooldown reduction gear', False)])
-            if key == 'panel_build' else 'Less weight (fire rate ÷2.6)')
-        e.build_key = lambda ids, ctx: 0
-        for w, h in ((1920, 1080), (1280, 720), (2560, 1440)):
+        texts = [s[3] for s in e.info_panel_shapes(None, [], {}, 1280, 720) if s[0] == 'textp']
+        self.assertIn('Supercalifragilistic', texts)
+        self.assertNotIn('Antidisestablishment', ' '.join(texts))
+
+    def test_speed_has_its_own_slot_big_and_lit_when_not_1x(self):
+        for sp, col in ((1.0, esp.P_DIM), (2.0, esp.P_CYAN)):
+            out = panel_esp(STATUS, dict(speed=sp)).info_panel_shapes(None, [], {}, 1920, 1080)
+            slot = plate_of(out)[6]
+            num = next(s for s in out if s[0] == 'textp' and s[3] == '%gx' % sp)
+            self.assertEqual(num[4], col)
+            self.assertTrue(slot[0] < num[1] < slot[2] and slot[1] < num[2] < slot[3])
+            name = next(s for s in out if s[0] == 'textp' and s[3] == 'Status')
+            self.assertGreater(num[5], name[5])                         # bigger than the heading
+
+    def test_the_slot_lights_while_a_speed_change_is_announced(self):
+        e = panel_esp(STATUS, dict(speed=2.0))
+        lit = lambda out: [s for s in out if s[0] == 'poly' and s[3] == esp.P_CYAN]
+        self.assertFalse(lit(e.info_panel_shapes(None, [], {}, 1920, 1080, now=100.0)))
+        e._speed_pop = (100.0, 2.0)
+        self.assertTrue(lit(e.info_panel_shapes(None, [], {}, 1920, 1080, now=100.5)))
+        self.assertFalse(lit(e.info_panel_shapes(None, [], {}, 1920, 1080, now=100 + esp.SPEED_POPUP + 1)))
+
+    def test_boss_auto_slow_shows_the_speed_that_comes_back(self):
+        out = panel_esp(STATUS, dict(speed=1.0, speed_auto_slow=True, speed_after=2.5)).info_panel_shapes(
+            None, [], {}, 1920, 1080)
+        texts = [s[3] for s in out if s[0] == 'textp']
+        self.assertIn('1x', texts)
+        self.assertIn('→2.5x', texts)
+
+    def test_the_version_is_there_small(self):
+        out = panel_esp(STATUS).info_panel_shapes(None, [], {}, 1920, 1080)
+        v = [s for s in out if s[0] == 'textp' and s[3] == 'v' + esp.VERSION]
+        self.assertEqual(len(v), 1)
+        self.assertLessEqual(v[0][5], 9)
+        p = plate_of(out)
+        self.assertTrue(p[1] < v[0][1] <= p[3] and p[2] < v[0][2] < p[4])
+
+    def test_the_lit_row_when_the_demon_talks_about_it(self):
+        e = panel_esp(STATUS)
+        e.voice_of().say('news', 'Status. Burn.', row='Seek')
+        out = e.info_panel_shapes(frame(), [], {}, 1920, 1080)
+        self.assertTrue([s for s in out if s[0] == 'poly' and s[2] == esp.P_GREEN])
+
+    def test_nothing_runs_past_the_plate(self):
+        wide = lambda text, size, style=True: len(text) * size * 0.72
+        b = dict(STATUS, name='Supercalifragilistic', seek=['Lightning', 'Collapse', 'Destroyer'])
+        for w, h in ((1920, 1080), (1280, 720), (2560, 1440), (1280, 1024)):
+            e = panel_esp(b, dict(speed=1.25))
+            e.ov = types.SimpleNamespace(measure=wide)
             out = e.info_panel_shapes(None, [], {}, w, h)
-            frame_x1 = max(s[1][2] for s in out if s[0] == 'poly' and len(s[1]) == 16)
+            p = plate_of(out)
+            self.assertLessEqual(p[3], w * esp.PANEL_MAX_RIGHT + 1, (w, h))
             for s in out:
-                if s[0] == 'textp' and (len(s) < 8 or s[7] != 'e'):
-                    self.assertLessEqual(s[1] + wide(s[3], s[5]), frame_x1, (w, s[3]))
-            texts = ' '.join(s[3] for s in out if s[0] == 'textp')
-            self.assertIn('Holy CDR', texts)                                # wrapped, not dropped
+                if s[0] == 'textp' and s[5] == int(15 * esp.scale(h)):
+                    self.assertLessEqual(s[1] + wide(s[3], s[5]), p[6][0], (w, s[3]))   # left of the slot
 
-    def test_the_panel_is_the_build_and_its_first_row_everywhere(self):
-        """Fight or catacomb room: the heading and the runes to seek. The risk row and the old SPEED label are left out (in a room they covered the runes on the wall)."""
-        e = make_esp()
-        e.mod_info = lambda: dict(speed=1.0)
-        e.memo = lambda key, bk, fn: (dict(state='committed', name='Holy', strength=1, rows=[
-            ('Seek', 'Holy Bash · Holy CDR', False), ('Risk', 'Off-build runes', True)]) if key == 'panel_build' else None)
-        e.build_key = lambda ids, ctx: 0
-        ids = ['trinket_revive'] * 3
-        for fr in (frame(), None):
-            e.info_panel_shapes(fr, ids, {}, 1920, 1080)             # first look: the Rosary count is not news
-            text = ' '.join(s[3] for s in e.info_panel_shapes(fr, ids, {}, 1920, 1080, now=1e9) if s[0] == 'textp')
-            self.assertIn('Holy CDR', text)
-            for gone in ('Off-build', 'Speed'):
-                self.assertNotIn(gone, text, fr)
-
-    def test_the_row_names_at_most_three_things(self):
-        """'Fire · Plague · Aura · Spread · Lightning' wrapped to two lines: the panel keeps the first three."""
-        e = make_esp()
-        e.mod_info = None
-        e.memo = lambda key, bk, fn: (dict(state='committed', name='Status', strength=1, rows=[
-            ('Seek', 'Fire · Plague · Aura · Spread · Lightning', False)]) if key == 'panel_build' else None)
-        e.build_key = lambda ids, ctx: 0
-        texts = [s[3] for s in e.info_panel_shapes(frame(), [], {}, 1920, 1080) if s[0] == 'textp']
-        self.assertIn('Fire · Plague · Aura', texts)                     # one line
-        self.assertNotIn('Spread', ' '.join(texts))
-        self.assertEqual(esp.PANEL_ROW_MAX, 3)
+    def test_the_panel_is_small(self):
+        out = panel_esp(STATUS, dict(speed=1.0)).info_panel_shapes(None, ['trinket_revive'] * 3, {}, 1920, 1080)
+        p = plate_of(out)
+        self.assertLessEqual(p[4] - p[2], 120)
+        self.assertLessEqual(p[3] - p[1], 330)
 
     def test_panel_sits_high_enough(self):
         self.assertLessEqual(esp.PANEL_TOP, 0.37)
 
     def test_rosaries_always_show_as_a_number_and_an_icon(self):
-        e = make_esp()
-        e.mod_info = None
-        e.memo = lambda key, bk, fn: (dict(state='committed', name='Holy', strength=1, rows=[('Seek', 'x', False)])
-                                      if key == 'panel_build' else None)
-        e.build_key = lambda ids, ctx: 0
+        e = panel_esp(STATUS)
         for fr in (frame(), None):
             for n, col in ((3, esp.P_GREEN), (1, esp.P_AMBER)):
                 e.info_panel_shapes(fr, ['trinket_revive'] * n, {}, 1920, 1080)
@@ -338,6 +325,8 @@ class InfoPanel(unittest.TestCase):
     def test_no_rosaries_says_the_key(self):
         self.assertEqual(esp.Esp.rosary_status(0, True), ('0 · F4 +3', esp.P_RED))
         self.assertEqual(esp.Esp.rosary_status(0, False), ('0', esp.P_RED))
+        out = panel_esp(STATUS, dict(speed=1.0)).info_panel_shapes(None, [], {}, 1920, 1080)
+        self.assertIn('F4', [s[3] for s in out if s[0] == 'textp'])
 
     def test_the_rosary_icon_is_drawn(self):
         import demon_art

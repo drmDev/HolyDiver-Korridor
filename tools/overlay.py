@@ -7,6 +7,7 @@ shapes: list of ('path', [x, y, ...], color, width) (a polyline, far cheaper tha
         | ('plaque', cx, y_top, [(str, color, size, serif), ...]): several centred lines in one framed plaque
         | ('image', x, y, name, height, anchor): procedural / replaceable art (demon_art.Images)
         | ('bubble', x0, y0, x1, y1, tail_x, tail_y, [(str, color, size, serif), ...]): the demon's speech bubble
+        | ('plate', x0, y0, x1, y1, k, (sx0, sy0, sx1, sy1)): the info panel's iron plaque with its speed slot
 """
 import ctypes
 import ctypes.wintypes as wt
@@ -286,6 +287,14 @@ class Overlay:
             self.images = demon_art.Images(self.win)
         self.canvas.create_image(x, y, image=self.images.get(name, height), anchor=anchor)
 
+    def plate(self, x0, y0, x1, y1, k, slot=None):
+        """The info panel's iron plaque (demon_art.draw_plate), slot in screen px (the speed slot)."""
+        if self.images is None:
+            import demon_art
+            self.images = demon_art.Images(self.win)
+        rel = (slot[0] - x0, slot[1] - y0, slot[2] - x0, slot[3] - y0) if slot else None
+        self.canvas.create_image(x0, y0, image=self.images.plate(x1 - x0, y1 - y0, k, rel), anchor='nw')
+
     def follow_game(self):
         r = game_rect()
         if r and r[2] > 0 and r != self.rect:
@@ -351,6 +360,14 @@ class Overlay:
                         log.warning('art %s could not be drawn', s[3], exc_info=True)
             elif kind == 'bubble':                      # ('bubble', x0, y0, x1, y1, tail_x, tail_y, lines)
                 self.bubble(*s[1:])
+            elif kind == 'plate':                       # ('plate', x0, y0, x1, y1, k, slot): the panel's plaque
+                try:
+                    self.plate(*s[1:])
+                except Exception:
+                    if not getattr(self, '_bad_plate', False):
+                        self._bad_plate = True
+                        log.warning('panel plate could not be drawn', exc_info=True)
+                    c.create_rectangle(s[1], s[2], s[3], s[4], fill=P_PLATE, outline=INK, width=3)
 
 
 if __name__ == '__main__':

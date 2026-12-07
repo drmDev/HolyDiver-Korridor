@@ -4,7 +4,7 @@ decides from build_value.
 A rune is worth what it does for a build direction: a core rune is a pivot into an archetype (more so once the build
 is committed to it), a support rune helps an archetype the build leans toward, a few general-purpose runes keep an
 uncommitted build flexible, and anything else dilutes a committed build. Rules from the archetypes apply on top:
-prerequisites (Shadow wants Portal, Destroyer wants a weight artifact), timing (no Portal on the first floor, Aura
+prerequisites (Shadow wants Portal, Destroyer wants the Liver of Saint Claire), timing (no Portal on the first floor, Aura
 fades later) and wave clear vs boss damage balance.
 
 Build value, on one 0-100 scale: a rune is fit x 100 (negative = against the build); a trinket or gem that is build
@@ -154,7 +154,28 @@ def _fit(cat, ids, ctx, rune, cfg=None, commit=None):
         why += '; adds the wave clear the build lacks'
     if rune == 'rune_holycollapse' and not boss:
         why += ' (no boss damage yet: it barely hurts bosses)'
+    v, why = _weight_cost(cat, rune, cfg, scores, lead, v, why)
     return v, why, key, short
+
+
+def _weight_cost(cat, rune, cfg, scores, lead, v, why):
+    """Weight divides fire rate (docs/FORMULAS.md: ReloadSpeed / (1 + weight/100)), so a build whose archetype
+    "cuts" weight (Status: burn and plague scale with hits) pays for a heavy rune it did not ask for: value minus
+    weight_cost per +100 weight. Its own core and support runes are exempt (their weight is the price of the build,
+    already weighed in their place on the list). Applies to the committed archetype, or the one the build leans
+    toward."""
+    key = lead
+    if not key and scores:
+        lean = max(scores, key=scores.get)
+        key = lean if scores[lean] >= cfg['commit']['lean'] else None
+    a = cfg['archetypes'].get(key) if key else None
+    if not a or 'weight' not in a.get('cuts', ()) or rune in a['core'] or rune in a.get('support', ()):
+        return v, why
+    weight = sum(b['amount'] for b in (cat.items.get(rune) or {}).get('bonuses', ()) if b['type'] == 'weight')
+    if weight <= 0:
+        return v, why
+    v -= cfg['value'].get('weight_cost', 0.0) * weight / 100.0
+    return v, why + '; +%g weight: fire rate ÷%.2g' % (weight, 1 + weight / 100.0)
 
 
 def build_value(cat, ids, ctx, iid, next_floor=False, cfg=None, commit=None):
@@ -232,11 +253,17 @@ def build_items(cat, ids, ctx, item_ids, cfg=None):
         if a and (i in a.get('trinkets', ()) or rune in a['core']
                   or any(b['amount'] > 0 and (b['type'] in a.get('bonuses', ())
                                               or C.gem_of_bonus(cat, b['type']) in a.get('gems', ()))
+                         or b['amount'] < 0 and b['type'] in a.get('cuts', ()) and not _cuts_hp(it)
                          for b in it.get('bonuses', ()))):
             out[i] = a['name']
         elif rune and rune != i and rune in owned:
             out[i] = cat.name(rune)
     return out
+
+
+def _cuts_hp(it):
+    """The item costs max HP (Glass Nail: -50 weight, -20% max HP): a trade like the risky runes, not gear."""
+    return any(b['type'] == 'healthMultiplier' and b['amount'] < 0 for b in it.get('bonuses', ()))
 
 
 def build_gems(cat, ids, ctx, cfg=None):
@@ -257,31 +284,76 @@ def describe(cat, ids, ctx):
                  core rune's fit (so timing and prerequisites count), and the flexible picks until one shows up;
       leaning    one archetype ahead but not committed: the core runes that commit it (core_label), then what follows;
       committed  a permanent core rune: what to seek, the main risk, and how deep in it you are (1-3).
-    Returns dict(state, name, strength, rows=[(label, text, dim)]), short phrases separated by ' · '."""
+    Returns dict(state, name, strength, rows=[(label, text, dim)], seek, stats): rows are short phrases separated
+    by ' · ' (the demon's news and the log); seek (runes, seek_runes) and stats (stat_items) are the panel's
+    single words (panel_word): open, the door rune into each build that makes sense."""
     cfg = config()
     scores, lead = commitment(cat, ids, ctx, cfg)
     if lead:
         a = cfg['archetypes'][lead]
         s = scores[lead]
         return dict(state='committed', name=short_name(a), strength=1 if s < 2 else 2 if s < 3 else 3,
-                    rows=[('Seek', _phrases(a['next']), False), ('Risk', _cap(a['risk']), True)])
+                    rows=[('Seek', _phrases(a['next']), False), ('Risk', _cap(a['risk']), True)],
+                    seek=_words(cat, seek_runes(cat, a), a), stats=_words(cat, stat_items(cat, a), a))
     lean = max(scores, key=scores.get) if scores else None
     if lean and scores[lean] >= cfg['commit']['lean']:
         a = cfg['archetypes'][lean]
+        have = set(ids)
         return dict(state='leaning', name=short_name(a), strength=0,
                     rows=[('Commit', a.get('core_label') or ' · '.join(cat.name(r) for r in a['core']), False),
-                          ('Then', _phrases(a['next']), False)])
-    best = {}                                          # build -> its best core rune's fit now (timing counts)
-    for a in cfg['archetypes'].values():
+                          ('Then', _phrases(a['next']), False)],
+                    seek=_words(cat, [r for r in a['core'] if r in cat.items and r not in have] or seek_runes(cat, a), a),
+                    stats=_words(cat, stat_items(cat, a), a))
+    best, door = {}, {}                                # build -> its best core rune's fit now (timing counts), and
+    for a in cfg['archetypes'].values():               # that rune: the door into it
         for r in a['core']:
             if r in cat.items:
                 f = fit(cat, ids, ctx, r, cfg, (scores, lead))[0]
-                best[short_name(a)] = max(best.get(short_name(a), f), f)
+                if f > best.get(short_name(a), -1e9):
+                    best[short_name(a)], door[short_name(a)] = f, r
     good = [b for b in sorted(best, key=lambda b: -best[b]) if best[b] > 0][:4]
     general = [r for r in cfg['general'] if r in cat.items][:2]
     rows = [('Pivot', ' · '.join(good), False)] if good else []        # builds, not runes: one Holy build
     rows.append(('Until', ' · '.join(cat.name(r) for r in general), False))
-    return dict(state='open', name='Open build', strength=0, rows=rows)
+    return dict(state='open', name='Open build', strength=0, rows=rows,
+                seek=_words(cat, [door[b] for b in good] or general), stats=[])
+
+
+def seek_runes(cat, a):
+    """Rune ids the panel shows for an archetype, best first: the runes its "next" names (matched by their game
+    name, 'more Holy Bash' -> Holy Bash), else its core runes ('Holy runes' names none)."""
+    by_name = {cat.name(i).lower(): i for i, it in cat.items.items() if it.get('typeName') == 'rune'}
+    out = []
+    for p in a['next'].split(','):
+        p = p.strip().lower()
+        p = p[5:] if p.startswith('more ') else p
+        if p in by_name and by_name[p] not in out:
+            out.append(by_name[p])
+    return out or [r for r in a['core'] if r in cat.items]
+
+
+def stat_items(cat, a):
+    """What the panel shows as the archetype's stat priorities, best first: its gems, then 'less_weight' when it
+    cuts weight. At most two."""
+    out = [g for g in a.get('gems', ()) if g in cat.items]
+    if 'weight' in a.get('cuts', ()):
+        out.append('less_weight')
+    return out[:2]
+
+
+def panel_word(cat, iid, heading=''):
+    """The word the panel uses for an item: a rune's game name, without 'Holy ' under the Holy heading ('Bash'),
+    a gem's stat ('Fire rate'), '−Weight' for less weight."""
+    if iid == 'less_weight':
+        return '−Weight'
+    name = cat.name(iid)
+    if C.item_kind(cat, iid) == 'gem':
+        return name[:-4] if name.lower().endswith(' gem') else name
+    return name[5:] if heading == 'Holy' and name.startswith('Holy ') and len(name) > 5 else name
+
+
+def _words(cat, iids, a=None):
+    return [panel_word(cat, i, short_name(a) if a else '') for i in iids]
 
 
 def _phrases(text):

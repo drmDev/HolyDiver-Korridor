@@ -1,6 +1,6 @@
 """Procedural placeholder art for the overlay's advisor: a demonic paperclip ("the demon") hanging from the info
 panel's top edge like a metal charm on a gargoyle clamp, giving the most urgent advice in a speech bubble, plus the
-panel's row icons. Clean silhouette: horns, the iron clip, eyes and grin, the clamp; no flames.
+panel's iron plate and small icons. Clean silhouette: horns, the iron clip, eyes and grin, the clamp; no flames.
 
 Drawn with Pillow at 4x and scaled down. The overlay window has no real alpha (a colour key makes one colour
 transparent), so every pixel ends up either opaque or fully transparent; every shape has a black outline, so the
@@ -274,6 +274,64 @@ def draw_icon(kind, size=24):
     return p.done(size, size)
 
 
+def draw_plate(w, h, k=1.0, socket=None):
+    """The info panel's plaque, w x h px: a blackened iron plate with beveled (cut) corners. A black rim, a beveled
+    iron band (lit from the top left), a pitted face with a faint ember hairline, a rivet in each corner, and
+    `socket` (x0, y0, x1, y1 in px, or None): a recessed slot for the game speed. Hard outer edge (the overlay's
+    colour key), soft inside."""
+    import numpy as np
+    w, h = max(8, int(w)), max(8, int(h))
+    c = max(4, round(9 * k))                                  # the cut corners
+    img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+
+    def octagon(i, cc):
+        return [(i + cc, i), (w - 1 - i - cc, i), (w - 1 - i, i + cc), (w - 1 - i, h - 1 - i - cc),
+                (w - 1 - i - cc, h - 1 - i), (i + cc, h - 1 - i), (i, h - 1 - i - cc), (i, i + cc)]
+    d.polygon(octagon(0, c), fill=INK)                        # the rim
+    band = max(2, round(2 * k))
+    face = band + max(3, round(4 * k))
+    # the band: light on the top and left edges, dark on the bottom and right (a bevel), drawn as two halves
+    d.polygon(octagon(band, c), fill=(36, 32, 30, 255))
+    d.polygon([(band + c, band), (w - 1 - band - c, band), (w - 1 - band, band + c), (band, h - 1 - band - c),
+               (band, band + c)], fill=(84, 76, 70, 255))
+    d.polygon(octagon(face, max(2, c - face // 2)), fill=INK)
+    # the face: blackened iron, a slight vertical falloff and pitting (fixed seed: the same plate every frame)
+    fx0, fy0 = face + 1, face + 1
+    fw, fh = w - 2 * face - 2, h - 2 * face - 2
+    if fw > 0 and fh > 0:
+        rng = np.random.default_rng(7)
+        base = np.linspace(30, 18, fh)[:, None] + np.zeros((1, fw))
+        noise = rng.normal(0, 3.2, (fh, fw)) + np.repeat(np.repeat(rng.normal(0, 2.5, (fh // 3 + 1, fw // 3 + 1)),
+                                                                   3, 0), 3, 1)[:fh, :fw]
+        v = np.clip(base + noise, 8, 60)
+        rgb = np.stack([v * 1.08, v * 0.9, v * 0.82], -1).clip(0, 255).astype('uint8')
+        tex = Image.fromarray(rgb, 'RGB').convert('RGBA')
+        mask = Image.new('L', (w, h), 0)
+        ImageDraw.Draw(mask).polygon(octagon(fx0, max(2, c - face // 2)), fill=255)
+        full = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+        full.paste(tex, (fx0, fy0))
+        img.paste(full, (0, 0), mask)
+    d = ImageDraw.Draw(img)
+    d.polygon(octagon(face + 1, max(2, c - face // 2)), outline=(92, 28, 16, 255))     # the ember hairline
+    r = max(1.5, 2.4 * k)
+    for x, y in ((face + 2 + c * 0.6, face + 2 + c * 0.6), (w - face - 3 - c * 0.6, face + 2 + c * 0.6),
+                 (face + 2 + c * 0.6, h - face - 3 - c * 0.6), (w - face - 3 - c * 0.6, h - face - 3 - c * 0.6)):
+        d.ellipse((x - r - 1, y - r - 1, x + r + 1, y + r + 1), fill=INK)
+        d.ellipse((x - r, y - r, x + r, y + r), fill=(96, 88, 80, 255))
+        d.ellipse((x - r * 0.9, y - r * 0.9, x + r * 0.1, y + r * 0.1), fill=(170, 158, 144, 255))
+    if socket:
+        x0, y0, x1, y1 = (round(v) for v in socket)
+        sc = max(2, round(5 * k))
+        pts = [(x0 + sc, y0), (x1 - sc, y0), (x1, y0 + sc), (x1, y1 - sc), (x1 - sc, y1), (x0 + sc, y1),
+               (x0, y1 - sc), (x0, y0 + sc)]
+        d.polygon(pts, fill=(9, 7, 7, 255), outline=INK)
+        d.line([(x0 + sc, y1), (x1 - sc, y1), (x1, y1 - sc), (x1, y0 + sc)], fill=(70, 62, 56, 255), width=1)  # lit lip
+        d.line([(x0 + 1, y1 - sc), (x0 + 1, y0 + sc), (x0 + sc, y0 + 1), (x1 - sc, y0 + 1)], fill=(0, 0, 0, 255),
+               width=max(1, round(2 * k)))                                                   # inner shadow
+    return img
+
+
 GENERATORS = {
     'demon': lambda h: draw_demon(h / DEMON_H, 'talk'),
     'demon_warn': lambda h: draw_demon(h / DEMON_H, 'warn'),
@@ -328,6 +386,19 @@ class Images:
             img = self.cache[key] = ImageTk.PhotoImage(load(name, int(height), self.art_dir), master=self.master)
         return img
 
+    def plate(self, w, h, k, socket):
+        """The panel plaque (draw_plate) as a PhotoImage, made once per size."""
+        key = ('plate', int(w), int(h), round(k, 3), tuple(int(v) for v in socket) if socket else None)
+        img = self.cache.get(key)
+        if img is None:
+            from PIL import ImageTk
+            if sum(1 for c in self.cache if c[0] == 'plate') > 12:          # a resized window: drop old plates
+                for c in [c for c in self.cache if c[0] == 'plate']:
+                    del self.cache[c]
+            img = self.cache[key] = ImageTk.PhotoImage(draw_plate(w, h, k, socket), master=self.master)
+            log.info('art: panel plate %dx%d', w, h)
+        return img
+
 
 def flatten(img, key=(1, 1, 1)):
     """The image on the overlay's transparent key colour (what the overlay window shows): for tests and previews."""
@@ -340,4 +411,5 @@ if __name__ == '__main__':
     os.makedirs(out, exist_ok=True)
     for name, gen in GENERATORS.items():
         gen(DEMON_H * 2 if name.startswith('demon') else 48).save(os.path.join(out, name + '.png'))
+    draw_plate(300, 100, 1.0, (230, 22, 288, 88)).save(os.path.join(out, 'plate.png'))
     print('wrote', len(GENERATORS), 'images to', out)
