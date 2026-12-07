@@ -177,7 +177,7 @@ class GateMark(unittest.TestCase):
         e = make_esp()
         e.state = {'rerolls': 2}
         out = e.gate_shapes(frame(), self.gate(5), self.NO_PICK, 1000, 800)
-        self.assertEqual(out[1][3], 'Either · no reroll')
+        self.assertEqual(out[1][3], 'Either')                              # dice or not: just 'Either'
 
     def test_a_pick_shows_its_short_label_not_the_reason(self):
         rows = [dict(self.ROWS[0], fit=0.9, short='Plague',

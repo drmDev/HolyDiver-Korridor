@@ -1214,8 +1214,8 @@ class Esp:
         return out
 
     def either_shapes(self, fr, gate, row, P):
-        """A free choice at the gate: a grey '=' badge and 'Either' ('· no reroll' while you hold dice), so it never
-        reads as a reroll hint (the reason, row['either'], goes to the log). Nothing while the reroll plaque says to reroll."""
+        """A free choice at the gate: a grey '=' badge and 'Either'; the reason (row['either']) goes to the log.
+        Nothing while the reroll plaque says to reroll (it is the only reroll hint)."""
         if self.reroll_on(fr, gate):
             return []
         p = P((0.0, GATE_HEIGHT, gate['pos'][2]))
@@ -1223,10 +1223,7 @@ class Esp:
             return []
         px_, py_ = self.smoothed('gate', (gate['left'], gate['right'], gate.get('seg')), p)
         py_ -= GATE_TEXT_LIFT
-        text = 'Either'
-        if (getattr(self, 'state', None) or {}).get('rerolls'):
-            text += ' · no reroll'
-        return [('badge', px_, py_, 11, P_DIM, '='), ('textl', px_ + 16, py_, text, P_PARCH, GATE_WORD_SIZE)]
+        return [('badge', px_, py_, 11, P_DIM, '='), ('textl', px_ + 16, py_, 'Either', P_PARCH, GATE_WORD_SIZE)]
 
     @staticmethod
     def warning_sign(cx, cy, r, col):
