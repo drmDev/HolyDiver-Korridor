@@ -250,14 +250,20 @@ def draw_icon(kind, size=24):
         for i, hgt in enumerate((8, 13, 18)):
             x = 4 + i * 7
             p.poly([(x, 22), (x + 5, 22), (x + 5, 22 - hgt), (x, 22 - hgt)], (230, 170, 90, 255), outline=1.0)
-    elif kind == 'rosary':
+    elif kind == 'rosary':                                    # drawn upright, then turned 45 degrees about the
+        c, d = math.cos(math.radians(-45)), math.sin(math.radians(-45))   # centre: beads top left, cross bottom right
+
+        def turn(x, y):
+            return (12 + (x - 12) * c - (y - 12) * d, 12 + (x - 12) * d + (y - 12) * c)
         for i in range(10):                                   # the loop of beads
             a = math.radians(90 + 36 * i)
-            p.ellipse(12 + 7.2 * math.cos(a), 8.5 - 6.2 * math.sin(a), 2.1, 2.1, (226, 196, 124, 255), outline=0.9)
-        p.line([(12, 15), (12, 23)], 4.4, INK)                # the cross hanging below
-        p.line([(8.2, 18.6), (15.8, 18.6)], 4.4, INK)
-        p.line([(12, 15), (12, 23)], 2.4, (244, 204, 112))
-        p.line([(8.2, 18.6), (15.8, 18.6)], 2.4, (244, 204, 112))
+            bx, by = turn(12 + 7.2 * math.cos(a), 8.5 - 6.2 * math.sin(a))
+            p.ellipse(bx, by, 2.1, 2.1, (226, 196, 124, 255), outline=0.9)
+        cx, cy = turn(12, 18.6)                               # the cross hangs off it, upright (turned, an X)
+        stem, bar = [(cx, cy - 4.2), (cx, cy + 4.6)], [(cx - 3.6, cy - 0.8), (cx + 3.6, cy - 0.8)]
+        for wid, col in ((4.4, INK), (2.4, (244, 204, 112))):
+            p.line(stem, wid, col)
+            p.line(bar, wid, col)
     elif kind == 'speed':
         for x in (3, 11):
             p.line([(x, 5), (x + 8, 12), (x, 19)], 5.2, INK)

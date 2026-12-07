@@ -357,6 +357,15 @@ class InfoPanel(unittest.TestCase):
         self.assertIn('icon_rosary', demon_art.GENERATORS)
         self.assertEqual(demon_art.GENERATORS['icon_rosary'](24).size, (24, 24))
 
+    def test_the_rosary_hangs_diagonally(self):
+        """Turned 45 degrees: the loop of beads at the top left, the cross (upright) at the bottom right."""
+        import demon_art
+        a = demon_art.GENERATORS['icon_rosary'](48).getchannel('A')
+        ink = lambda box: sum(a.crop(box).tobytes())
+        tl, tr, bl, br = ink((0, 0, 24, 24)), ink((24, 0, 48, 24)), ink((0, 24, 24, 48)), ink((24, 24, 48, 48))
+        self.assertGreater(tl, tr * 1.2)
+        self.assertGreater(br, bl * 1.2)
+
     def test_panel_shows_in_the_shop(self):
         e = make_esp()
         e.state = {}
