@@ -1,7 +1,6 @@
 """KORRIDOR in-game overlay (read-only).
 
-Level: danger marks on enemies that can one-shot you, a lane marker on the floor (where the loot is) and a gem-coloured
-chevron on priests, floor hazards, troll blasts near key targets, the player's HP ring, the gate check mark and the rune gate reroll plaque.
+Level: danger marks on enemies that can one-shot you and a gem-coloured chevron on priests, floor hazards, troll blasts near key targets, the player's HP ring, the gate check mark and the rune gate reroll plaque.
 No boss advice.
 Catacombs: shop advice (what to buy, which gem to give), ban wall advice, secret objects.
 Everything is a list of shape tuples drawn by overlay.Overlay.draw (the shape kinds are listed in overlay.py).
@@ -76,11 +75,6 @@ CAM_FOV_OFF = 0x170                 # native Camera fieldOfView (Unity 6000.2, c
 # the game's gem colours (its gem bar: red damage, orange fire rate, green regen, white armor, yellow holy)
 GEM_COLOUR = {'gem_damage': '#ff4a3a', 'gem_reload': '#ff9a3a', 'gem_regen': '#6dff3a', 'gem_armor': '#f2efe6',
               'gem_holy': '#ffd84a'}
-LANES = (-1.75, 0.0, 1.75)          # lane centres across the corridor, metres (the gate halves sit at +-1.75)
-LANE_AHEAD = 5.0                    # the lane marker sits on the floor this far in front of the player, metres
-LANE_RANGE = 25.0                   # loot counted up to this far ahead, metres
-LANE_LEAD = 1.3                     # the best lane must beat the next by this factor, else no marker
-LOOT_VALUE = {'priest': 4.0, 'GoldenImp': 2.0, 'MarkImp': 1.0}   # what a target is worth to the lane choice
 KILL_VALUE = {'Priest': 2.0, 'Priest_Monk': 2.0, 'Priest_Preacher': 2.0, 'Priest_Teleport': 2.0}
 TROLL_RADIUS = 3.0                  # TrollExplosion.range is 2.0-4.5 depending on the troll (approximate)
 PLAYER_HALF = 0.4                   # the player's half width on the floor, metres (the HP ring's radius)
@@ -110,7 +104,7 @@ GATE_TEXT_LIFT = 40                 # the gate mark and its word float this many
 GATE_WORD_SIZE = 12                 # the gate's word: plain text (under overlay.PLATE_MIN_SIZE: no plaque)
 GREEN, RED, YEL, WHITE, DIM, CYAN = '#6dff3a', '#ff3b30', '#ffb000', '#f2efe6', '#8d9199', '#2fd8ff'
 # feature switches: name -> default (overridden by config/overlay.json, edited by hand)
-DEFAULT_OPTS = dict(panel=True, danger=True, hitbox=True, markimp=True, targets=True, hazards=True,
+DEFAULT_OPTS = dict(panel=True, danger=True, hitbox=True, targets=True, hazards=True,
                     gates=True, runepick=True, runes=True, shop=True, secrets=True, update=True)
 # rune favor / ban / leave: one word per action, always the same colour and symbol (never colour alone); 'leave'
 # is small and dim so the two actions stand out: (chip text, colour, size at 1080p)
@@ -603,7 +597,6 @@ class Esp:
         if self.markers_wanted(epi_left):           # Epiphany: the panel alone, no markers on the game world
             shapes += self.guide_shapes(fr, r[2], r[3], hp_now, st['armor'], boss_fight=st_.get('state') == 'boss',
                                         hp_max=st['hp'])
-            shapes += self.lane_shapes(fr, r[2], r[3], boss_fight=st_.get('state') == 'boss')
             shapes += self.hazard_shapes(fr, r[2], r[3])     # markers first, the advice goes on top
             if self.opt('hitbox') and self.ring_wanted(hp_now, st['hp']) and self.ring_ready(st_):
                 shapes += self.player_shapes(fr, hp_now, st['hp'], r[2], r[3])
@@ -1073,8 +1066,8 @@ class Esp:
         """Markers above enemies. Danger: a pulsing red caution triangle on every enemy that can one-shot you, a still
         orange triangle on one whose hit costs a heavy share of your HP (see `threat`). They are warnings, not
         targets: no pointers, a different shape from the priest chevron.
-        Priests (Key targets setting) get a chevron in the colour of the gem they drop; imps get none (they count
-        toward the lane marker, lane_shapes). Not at the boss.
+        Priests (Key targets setting) get a chevron in the colour of the gem they drop; imps get none. Not at the
+        boss.
         Quiet by design: small triangles, only the MAX_WARNINGS nearest, orange ones only below HEAVY_HP_SHARE of max HP
         (hp_max unknown: shown). None during Epiphany (markers_wanted)."""
         danger, loot = self.opt('danger'), self.opt('targets') and not boss_fight
@@ -1092,7 +1085,7 @@ class Esp:
         for i, e in enumerate(near):
             x, y, z = e['pos']
             level = levels.get(i) if i in keep else None
-            key = loot and is_priest(e)                  # imps count toward the lane marker (lane_shapes) only
+            key = loot and is_priest(e)                  # imps: no mark
             base, top = P((x, y, z)), P((x, y + 1.1, z))
             if not (level or key) or not base or not top:
                 continue
@@ -1107,43 +1100,6 @@ class Esp:
             if level:
                 out += self.warning_shapes(level, cx, ty, top[1], hh)
         return out
-
-    def lane_shapes(self, fr, w, h, boss_fight=False):
-        """Where to stand: one gold diamond on the floor LANE_AHEAD in front of you, in the lane (LANES) with the most
-        loot ahead (LOOT_VALUE, nearer counts more): priests and golden imps (Key targets setting), mark imps (Mark imps
-        setting). Nothing when no lane beats the next by LANE_LEAD, and not at the boss."""
-        if boss_fight:
-            return []
-        pz = fr['player'][2]
-        score = [0.0] * len(LANES)
-        for e in fr['enemies']:
-            dz = e['pos'][2] - pz
-            if e.get('boss') or not 0 <= dz <= LANE_RANGE:
-                continue
-            if is_priest(e) or e['name'] == 'GoldenImp':
-                v = LOOT_VALUE['priest' if is_priest(e) else 'GoldenImp'] if self.opt('targets') else 0.0
-            elif e['name'] == 'MarkImp':
-                v = LOOT_VALUE['MarkImp'] if self.opt('markimp') else 0.0
-            else:
-                continue
-            lane = min(range(len(LANES)), key=lambda i: abs(LANES[i] - e['pos'][0]))
-            score[lane] += v / (1 + dz / 10)
-        order = sorted(range(len(LANES)), key=lambda i: -score[i])
-        best, second = score[order[0]], score[order[1]]
-        if best <= 0 or best < LANE_LEAD * second:
-            return []
-        P = self.projector(fr, w, h)
-        lx, z = LANES[order[0]], pz + LANE_AHEAD
-        pts = [P((lx, 0.0, z + 0.6)), P((lx + 0.4, 0.0, z)), P((lx, 0.0, z - 0.6)), P((lx - 0.4, 0.0, z))]
-        if not all(pts):
-            return []
-        if getattr(self, '_lane_logged', None) != order[0]:
-            self._lane_logged = order[0]
-            log.debug('lane marker: lane %d (scores %s)', order[0], ', '.join('%.1f' % v for v in score))
-        c = self.smoothed('lane', 0, (sum(p[0] for p in pts) / 4, sum(p[1] for p in pts) / 4))
-        dx, dy = c[0] - sum(p[0] for p in pts) / 4, c[1] - sum(p[1] for p in pts) / 4
-        flat = [v for p in pts for v in (p[0] + dx, p[1] + dy)]
-        return [('poly', flat, P_GOLD, O.INK, 2, '')]
 
     def warning_shapes(self, level, cx, ty, head_y, hh):
         """The caution triangle for one threatening enemy (no ring on the floor); deadly ones pulse."""

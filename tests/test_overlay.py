@@ -1010,36 +1010,14 @@ class ShelfPlace(unittest.TestCase):
         self.assertEqual(esp.shelf_place([(0, 1)], 0), '')
 
 
-class LaneMark(unittest.TestCase):
-    """One gold diamond on the floor ahead, in the lane with the most loot (priests, golden imps, mark imps), instead
-    of a chevron on every one of them. Only priests keep their own mark (gem colour)."""
+class NoLaneMark(unittest.TestCase):
+    """The floor lane marker was more noise than help: gone, and its Mark imps switch with it (nothing else used it).
+    Only priests keep a mark (gem colour)."""
 
-    def enemy_at(self, name, x, z=8.0, item=None):
-        return dict(enemy(name, hp=5, z=z, item=item), pos=(x, 0.0, z))
-
-    def centre(self, out):
-        pts = [s for s in out if s[0] == 'poly'][0][1]
-        return sum(pts[0::2]) / 4, sum(pts[1::2]) / 4
-
-    def test_marks_the_lane_with_the_loot(self):
-        e = make_esp()
-        e.smoothed = lambda name, ident, p: p
-        out = e.lane_shapes(frame(self.enemy_at('Priest_Monk', 1.75, item='gem_damage'), self.enemy_at('Imp', -1.75)),
-                            1000, 800)
-        want = e.projector(frame(), 1000, 800)((esp.LANES[2], 0.0, esp.LANE_AHEAD))
-        self.assertAlmostEqual(self.centre(out)[0], want[0], places=3)
-
-    def test_nothing_when_no_lane_is_clearly_better(self):
-        e = make_esp()
-        tie = frame(self.enemy_at('GoldenImp', -1.75), self.enemy_at('GoldenImp', 1.75))
-        self.assertEqual(e.lane_shapes(tie, 1000, 800), [])
-        self.assertEqual(e.lane_shapes(frame(self.enemy_at('Imp', 0.0)), 1000, 800), [])
-
-    def test_not_at_the_boss_and_follows_the_switches(self):
-        imp = frame(self.enemy_at('MarkImp', 1.75))
-        self.assertEqual(make_esp().lane_shapes(imp, 1000, 800, boss_fight=True), [])
-        self.assertEqual(make_esp(markimp=False).lane_shapes(imp, 1000, 800), [])
-        self.assertTrue(make_esp(targets=False).lane_shapes(imp, 1000, 800))      # mark imps have their own switch
+    def test_no_lane_marker(self):
+        self.assertFalse(hasattr(esp.Esp, 'lane_shapes'))
+        self.assertFalse(hasattr(esp, 'LANES'))
+        self.assertNotIn('markimp', esp.DEFAULT_OPTS)
 
     def test_imps_get_no_chevron_of_their_own(self):
         out = make_esp(danger=False).guide_shapes(frame(enemy('MarkImp', hp=5), enemy('GoldenImp', hp=5)),

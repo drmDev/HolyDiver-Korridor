@@ -22,7 +22,7 @@ console window it runs in and to `logs\debug.txt`.
 
 | Feature | Reliability |
 |---|---|
-| Key enemy markers (priests and the gem they drop, golden imps, mark imps) | Reliable: read straight from the game |
+| Key enemy markers (priests and the gem they drop) | Reliable: read straight from the game |
 | Catacomb secrets (hidden spots, treasures, levers, doors) | Reliable |
 | Build advice (gates, rune pick, favor/ban wall, shop, gems) | Based on build archetypes that players reported winning with; not proven |
 
@@ -97,8 +97,6 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
   treasures and news about your build. Otherwise he stays quiet.
 * **Enemies:** small red triangles on enemies that can kill you in one hit (only the 3 nearest), orange ones on
   heavy hitters once you are below 60% HP; a small mark on priests in the colour of the gem they drop.
-* **Lane marker:** one gold diamond on the floor ahead of you, in the lane with the most loot (priests, golden imps,
-  mark imps). None when no lane is clearly better.
 * **Hazards:** fire on the floor, arrows, troll blast radius.
 * **Player ring:** below 60% HP, a ring under the hero whose colour and arc show your HP.
 * **During the Epiphany** only the info panel and the demon stay; every marker on the game world (warnings,
@@ -125,7 +123,7 @@ Every part is on by default. To turn one off, create `config\overlay.json` and p
 {"secrets": false, "runes": false}
 ```
 
-Keys: `panel`, `danger`, `markimp`, `hitbox`, `targets`, `hazards`, `gates`, `runepick`, `runes`, `shop`,
+Keys: `panel`, `danger`, `hitbox`, `targets`, `hazards`, `gates`, `runepick`, `runes`, `shop`,
 `secrets`, `update`. `"overlay": false` turns the whole overlay off.
 
 ## Rune advice
