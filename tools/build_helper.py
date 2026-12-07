@@ -46,13 +46,13 @@ def _add_user_site():
 
 
 _add_user_site()
-import builder as B  # noqa: E402
+import catalog as C  # noqa: E402
 import gamespeed as GS  # noqa: E402
 import logging  # noqa: E402
 import logging.handlers  # noqa: E402
 
 log = logging.getLogger('helper')
-LOG_FILE = os.path.join(B.ROOT, 'logs', 'debug.txt')
+LOG_FILE = os.path.join(C.ROOT, 'logs', 'debug.txt')
 
 
 def setup_logging(level=logging.INFO):
@@ -87,7 +87,7 @@ try:
 except Exception:  # pragma: no cover
     L = None
 
-CFG_PATH = os.path.join(B.ROOT, 'config', 'overlay.json')
+CFG_PATH = os.path.join(C.ROOT, 'config', 'overlay.json')
 try:
     from esp import DEFAULT_OPTS as E_DEFAULTS
 except Exception:  # pragma: no cover
@@ -117,7 +117,7 @@ def load_overlay_cfg(path=None):
 #   (config/difficulty.ini): Rosaries per run, starting HP, gem multipliers. Stock values come back on close.
 # ============================================================================================================
 
-DIFFICULTY_CFG = os.path.join(B.ROOT, 'config', 'difficulty.ini')
+DIFFICULTY_CFG = os.path.join(C.ROOT, 'config', 'difficulty.ini')
 
 # key -> (Doom-style name, rosaries per run, starting HP bonus, {gem id: multiplier})
 GEMS_PLUS_50 = {'gem_regen': 1.5, 'gem_armor': 1.5, 'gem_holy': 1.5}
@@ -444,7 +444,7 @@ class Rosary:
 VK_F4 = 0x73                       # +3 Rosaries
 VK_FASTER = (0xBB, 0x6B)           # + : the =/+ key (with or without Shift) and numpad +
 VK_SLOWER = (0xBD, 0x6D)           # - : the -/_ key and numpad -
-SPEED_CFG = os.path.join(B.ROOT, 'config', 'speed.ini')
+SPEED_CFG = os.path.join(C.ROOT, 'config', 'speed.ini')
 TS_RETRY = 5.0                     # seconds between attempts to locate Time.timeScale
 VK_END = 0x23                      # quit the mod (only while KORRIDOR has focus, so typing elsewhere is safe)
 VK_F5 = 0x74                       # hot reload: restart the mod from the files on disk (also only while KORRIDOR has focus)
@@ -624,7 +624,7 @@ class Mod:
 
     def __init__(self, root):
         self.root = root
-        self.cat = B.Catalog()
+        self.cat = C.Catalog()
         self.cfg = load_overlay_cfg()
         self.lv = L.Live()               # the one game reader, shared with the overlay and the memory writers
         self.live_retry, self.attach_err = 0.0, None
@@ -707,7 +707,7 @@ class Mod:
             log.info('run: in_level=%s started=%s state=%s stage=%s gold=%s marks=%s hp=%.0f',
                      run[0], run[1], run[2], (run[3] or 0) + 1 if run[1] else '-', st.get('gold'), st.get('marks'),
                      st.get('hp') or 0)
-        items = Counter(B.norm_id(i) for i in (st.get('items') or []) if i)
+        items = Counter(C.norm_id(i) for i in (st.get('items') or []) if i)
         if self.items_last is not None and items != self.items_last:
             got, lost = items - self.items_last, self.items_last - items
             if got:
@@ -742,9 +742,9 @@ def selftest():
     step('game data', data)
 
     step('display font', lambda: '%s present' % __import__('overlay').FONT_FILES['display'][0] if os.path.exists(
-        os.path.join(B.ROOT, 'assets', 'fonts', __import__('overlay').FONT_FILES['display'][0])) else 1 / 0)
+        os.path.join(C.ROOT, 'assets', 'fonts', __import__('overlay').FONT_FILES['display'][0])) else 1 / 0)
     step('game folder', lambda: __import__('gamepath').find())
-    d = os.path.join(B.ROOT, 'logs')
+    d = os.path.join(C.ROOT, 'logs')
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, 'selftest.txt'), 'w', encoding='utf-8') as f:
         f.write(time.strftime('%Y-%m-%d %H:%M:%S\n') + '\n'.join(out) + '\n')
@@ -754,7 +754,7 @@ def main():
     import faulthandler
     import traceback
     setup_logging()
-    d = os.path.join(B.ROOT, 'logs')
+    d = os.path.join(C.ROOT, 'logs')
     os.makedirs(d, exist_ok=True)
     faulthandler.enable(open(os.path.join(d, 'helper_crash.txt'), 'a', encoding='utf-8'))   # native crashes only
     sys.excepthook = lambda *a: log.critical('crash', exc_info=a)
@@ -784,7 +784,7 @@ def main():
                 log.exception('selfcheck failed')
     except Exception:
         log.exception('game data check failed')
-    if not os.path.exists(os.path.join(B.ROOT, 'data', 'catalog.json')):
+    if not os.path.exists(os.path.join(C.ROOT, 'data', 'catalog.json')):
         log.error('KORRIDOR not found and no game data: start the game and run again, or put the game folder (the '
                   'one with GameAssembly.dll) into config\\game_path.txt')
         return 1

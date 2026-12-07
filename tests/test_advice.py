@@ -83,6 +83,14 @@ class GateReroll(unittest.TestCase):
         one = AD.gate_reroll(self.cat, HOLY, holy(), ['rune_strength', 'rune_onde'], 1)
         self.assertEqual((one['margin'], three['margin']), (35, 12))
 
+    def test_hope_names_only_runes_that_help(self):
+        """Off-build runes all tie at the same negative value: none of them is something to hope for."""
+        for r in list(self.cat.items):
+            if r.startswith('rune_') and r not in ('rune_holycollapse', 'rune_strength', 'rune_onde', 'rune_destroyer'):
+                del self.cat.items[r]
+        info = AD.gate_reroll(self.cat, HOLY, holy(), ['rune_strength', 'rune_onde'], 3)
+        self.assertEqual(info['hope'], ['Holycollapse'])
+
     def test_no_dice_or_no_rune_gate_gives_nothing(self):
         self.assertIsNone(AD.gate_reroll(self.cat, [], ctx(0), ['rune_strength', 'rune_onde'], 0))
         self.assertIsNone(AD.gate_reroll(self.cat, [], ctx(0), ['rune_strength', 'gem_armor'], 3))

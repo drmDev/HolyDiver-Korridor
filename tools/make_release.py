@@ -16,10 +16,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 from version import __version__  # noqa: E402
 
-TOOLS = ['build_helper', 'builder', 'catalog', 'advice', 'archetypes', 'gamespeed', 'demon', 'demon_art', 'esp', 'live', 'memreader', 'unitynative', 'overlay', 'heapscan', 'update_data', 'gamepath', 'selfcheck', 'updater', 'il2cpp_code', 'dump_metadata',
+TOOLS = ['build_helper', 'catalog', 'advice', 'archetypes', 'gamespeed', 'demon', 'demon_art', 'esp', 'live', 'memreader', 'unitynative', 'overlay', 'heapscan', 'update_data', 'gamepath', 'selfcheck', 'updater', 'il2cpp_code', 'dump_metadata',
          'extract_catalog', 'extract_text', 'player_settings', 'unity_assets', 'version', 'paths']
 DOCS = ['README.md', 'CHANGELOG.md']
-CONFIG = ['config/build_rules.json', 'config/archetypes.json', 'config/update.json', 'config/difficulty.ini', 'config/speed.ini']
+CONFIG = ['config/archetypes.json', 'config/update.json', 'config/difficulty.ini', 'config/speed.ini']
 ASSETS = ['assets/fonts/PirataOne-Regular.ttf', 'assets/fonts/OFL-PirataOne.txt']   # overlay display font (SIL OFL,
                                                                                     # licence shipped alongside)
 FILES = ['kh.bat', 'install.bat', 'requirements.txt'] + DOCS + CONFIG + ASSETS

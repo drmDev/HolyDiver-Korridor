@@ -123,6 +123,11 @@ class GateMark(unittest.TestCase):
         far = e.gate_shapes(frame(), self.gate(esp.GATE_RANGE + 1), self.ROWS, 1000, 800)
         self.assertEqual((len(near), far), (1, []))
 
+    def test_gate_without_build_value_draws_nothing(self):
+        """Two gems the build does not use: no check mark, no reason, no demon line (the mod says nothing)."""
+        rows = [dict(id='a', value=None), dict(id='b', value=None)]
+        self.assertEqual(make_esp().gate_shapes(frame(), self.gate(5), rows, 1000, 800), [])
+
     def test_mark_sits_on_the_recommended_half(self):
         e = make_esp()
         left = e.gate_shapes(frame(), self.gate(5), self.ROWS, 1000, 800)[0]
@@ -155,6 +160,17 @@ class InfoPanel(unittest.TestCase):
         self.assertFalse([s for s in out if s[0] == 'poly' and s[2] == esp.O.P_EMBER])   # no depth diamonds
         self.assertIn('Speed', texts)
         self.assertIn('1.25x', texts)
+
+    def test_no_stats_row(self):
+        """The stat model is gone: the panel shows the build only (no 'Damage & fire rate' / 'Less weight' row)."""
+        e = make_esp()
+        e.mod_info = None
+        e.memo = lambda key, bk, fn: (dict(state='committed', name='Holy', strength=1, rows=[('Seek', 'Holy CDR', False)])
+                                      if key == 'panel_build' else 'Less weight (fire rate ÷2.6)')
+        e.build_key = lambda ids, ctx: 0
+        texts = ' '.join(s[3] for s in e.info_panel_shapes(None, [], {}, 1920, 1080) if s[0] == 'textp')
+        self.assertNotIn('weight', texts)
+        self.assertIn('Holy CDR', texts)
 
     def test_no_line_runs_past_the_frame(self):
         """Rows are wrapped by their measured width (the screenshot: 'More Holy Bash · Armor · Holy CDR' ran out)."""
@@ -310,7 +326,7 @@ class FollowTheAdvice(unittest.TestCase):
             calls.append(tuple(shelf_ids))
             return dict(reroll=True, buys=[dict(id=i, build=None) for i in shelf_ids[:2]], hunt=None, hope=[],
                         rich=False, dice=e.state['rerolls'])
-        e.shop_reroll_advice = advice
+        e.shop_plan = advice
 
         def title(ids):
             e.voice_of().begin()                                            # a new overlay frame
@@ -348,7 +364,7 @@ class FollowTheAdvice(unittest.TestCase):
         e.shelf_hint = lambda items, d, w, h: ''
         shelf = [('d1', 't_a')]
         e.shelf_items = lambda disp: list(shelf)
-        e.shop_reroll_advice = lambda cur, ids, ctx, s, seen=(): dict(reroll=True, buys=[], hunt=None, hope=[],
+        e.shop_plan = lambda cur, ids, ctx, s, seen=(): dict(reroll=True, buys=[], hunt=None, hope=[],
                                                                       rich=False, dice=3)
         e.shelf_shapes(1, [], {}, 1920, 1080)
         clock[0] += esp.SHOP_SETTLE + 0.1
@@ -502,7 +518,7 @@ class ShopPlaque(unittest.TestCase):
                                                        'Hunting Holy cooldown engine gear: Collapse Gem, Wooden Die',
                                                        '⚄ 85% in 5 rerolls'])
         skip = e.shop_advice_line(None, [], 1920, 1080)
-        self.assertEqual(skip[0][3][0][0], '✖ Nothing worth buying: skip')
+        self.assertEqual(skip[0][3][0][0], '✖ No build gear here: skip')
 
 
 class RerollLine(unittest.TestCase):
@@ -568,7 +584,7 @@ class GemsNeeded(unittest.TestCase):
     last one is given."""
 
     def setUp(self):
-        import builder as B
+        import catalog as B
         self.e = make_esp()
         self.e.cat = type('Cat', (), {'items': {}})()
         self._kind, B.item_kind = B.item_kind, lambda cat, i: 'gem' if i.startswith('gem_') else 'trinket'
@@ -651,40 +667,13 @@ class GemList(unittest.TestCase):
     def test_no_gem_draws_nothing(self):
         self.assertEqual(self.esp_with_names().gem_suggest_shapes(None, 5, 1920, 1017), [])
 
-    def test_cheapest_gem_held_in_full_else_cheapest_held(self):
-        import builder
-        loss = {'gem_a': 1.0, 'gem_b': 2.0}
-
-        def fake(cat, ids, ctx, amount=1, candidates=None):
-            have = {g: ids.count(g) for g in set(ids)}
-            return sorted((dict(id=g, loss=loss[g]) for g, n in have.items() if n >= amount), key=lambda r: r['loss'])
-        e, real = self.esp_with_names(), builder.gem_to_give
-        builder.gem_to_give = fake
-        try:
-            self.assertEqual(e.cheapest_gem(['gem_a'] * 5 + ['gem_b'] * 5, {}, 5), 'gem_a')
-            self.assertEqual(e.cheapest_gem(['gem_a'] * 2 + ['gem_b'] * 5, {}, 5), 'gem_b')   # not enough gem_a
-            self.assertEqual(e.cheapest_gem(['gem_a'] * 2 + ['gem_b'] * 3, {}, 5), 'gem_a')   # nobody has 5
-            self.assertIsNone(e.cheapest_gem([], {}, 5))
-        finally:
-            builder.gem_to_give = real
-
-
-class GemsToGive(unittest.TestCase):
-    def test_mixes_types_and_never_gives_more_than_held(self):
-        import builder
-        loss = {'gem_a': 1.0, 'gem_b': 2.0}
-
-        def fake(cat, ids, ctx, amount=1, candidates=None):
-            held = [g for g in loss if g in ids]
-            return sorted(({'id': g, 'loss': loss[g] * (1 + ids.count(g) * -0.1)} for g in held), key=lambda r: r['loss'])
-        real, builder.gem_to_give = builder.gem_to_give, fake
-        try:
-            got = builder.gems_to_give(None, ['gem_a'] * 2 + ['gem_b'] * 3, {}, 4)
-            self.assertEqual(sum(n for _, n in got), 4)
-            self.assertLessEqual(dict(got).get('gem_a', 0), 2)
-            self.assertEqual(sum(n for _, n in builder.gems_to_give(None, ['gem_a'], {}, 5)), 1)
-        finally:
-            builder.gem_to_give = real
+    def test_cheapest_gem_is_the_biggest_pile_that_covers_the_count(self):
+        e = self.esp_with_names()
+        e.cat.items = {g: dict(id=g, typeName='gem', bonuses=[]) for g in ('gem_a', 'gem_b')}
+        self.assertEqual(e.cheapest_gem(['gem_a'] * 5 + ['gem_b'] * 6, {}, 5), 'gem_b')
+        self.assertEqual(e.cheapest_gem(['gem_a'] * 2 + ['gem_b'] * 5, {}, 5), 'gem_b')   # not enough gem_a
+        self.assertEqual(e.cheapest_gem(['gem_a'] * 3 + ['gem_b'] * 2, {}, 5), 'gem_a')   # nobody has 5
+        self.assertIsNone(e.cheapest_gem([], {}, 5))
 
 
 class SecretMarkers(unittest.TestCase):
@@ -980,14 +969,14 @@ class RuneWall(unittest.TestCase):
         e.rune_pool_state = lambda: ([], state['banned'], state['favored'])
         e.build_key = lambda ids, ctx: 0
         calls = []
-        real_ban, real_plan = esp.B.ban_advice, esp.B.rune_plan
+        real_ban, real_plan = esp.AD.ban_advice, esp.AD.rune_plan
         def ban_advice(cat, ids, ctx, unlocked, banned, candidates):
             calls.append(tuple(candidates))
             return [dict(id=i, ban_gain=self.WALL[i][1]) for i in candidates], 0
-        esp.B.ban_advice = ban_advice
-        esp.B.rune_plan = lambda cat, ids, ctx, pool: [dict(id=i, name=names[i], value=self.WALL[i][0]) for i in pool]
-        self.addCleanup(setattr, esp.B, 'ban_advice', real_ban)
-        self.addCleanup(setattr, esp.B, 'rune_plan', real_plan)
+        esp.AD.ban_advice = ban_advice
+        esp.AD.rune_plan = lambda cat, ids, ctx, pool: [dict(id=i, name=names[i], value=self.WALL[i][0]) for i in pool]
+        self.addCleanup(setattr, esp.AD, 'ban_advice', real_ban)
+        self.addCleanup(setattr, esp.AD, 'rune_plan', real_plan)
         g = e.lv.g
         g.ptr = lambda obj, cls, field: obj if field in ('currentConfig', 'ItemId') else 1
         return e, calls

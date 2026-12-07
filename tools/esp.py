@@ -18,7 +18,8 @@ from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import archetypes as A  # noqa: E402
-import builder as B  # noqa: E402
+import advice as AD  # noqa: E402
+import catalog as C  # noqa: E402
 import demon as DM  # noqa: E402
 import heapscan as HS  # noqa: E402
 import live as L  # noqa: E402
@@ -130,12 +131,12 @@ PANEL_TOP = 0.385                  # panel's top edge, share of the height: unde
 DEMON_HEIGHT = 130                 # px at 1080p: the demon advisor on the panel (demon_art)
 DEMON_GRIP = 16                    # px at 1080p: how far his clamp reaches down over the panel's top edge
 SPEED_POPUP = 1.4                  # seconds the 'SPEED 1.5x' popup stays after + / - changed the game speed
-# row chips: icon (demon_art icon_<name>) and label colour by row label (archetypes.describe rows, Stats)
-ROW_ICON = {'Pivot': 'pivot', 'Seek': 'seek', 'Risk': 'risk', 'Commit': 'commit', 'Stats': 'stats',
+# row chips: icon (demon_art icon_<name>) and label colour by row label (archetypes.describe rows)
+ROW_ICON = {'Pivot': 'pivot', 'Seek': 'seek', 'Risk': 'risk', 'Commit': 'commit',
             'Then': 'then', 'Until': 'then'}
 ROW_TONE = {'Pivot': O.P_GREEN, 'Seek': O.P_GOLD, 'Risk': O.P_RED, 'Commit': O.P_AMBER}
-# row text colour: what to take reads bright, the stats need in the label tone, the weakness in a muted red
-ROW_TEXT = {'Stats': O.P_LABEL, 'Risk': '#d9776a'}
+# row text colour: what to take reads bright, the weakness in a muted red
+ROW_TEXT = {'Risk': '#d9776a'}
 PANEL_MAX_RIGHT = 0.26             # the panel never reaches past this share of the width (the track is beyond)
 PANEL_FEATURES = (('danger', 'danger marks'), ('targets', 'key targets'),
                   ('hazards', 'hazards'), ('gates', 'gate advice'), ('runepick', 'rune pick'),
@@ -356,7 +357,7 @@ class Scene:
             if cls.startswith('OpponentBehavior_Priest') or name.startswith('Priest'):   # drops a gem
                 if 'OpponentBehavior_Priest' not in g.klasses and cls == 'OpponentBehavior_Priest':
                     g.learn(p)
-                item = B.norm_id(g.mstr(g.ptr(p, 'OpponentBehavior_Priest', 'itemID'))) or 'gem_damage'
+                item = C.norm_id(g.mstr(g.ptr(p, 'OpponentBehavior_Priest', 'itemID'))) or 'gem_damage'
             enemies.append(dict(ptr=p, name=name, pos=pos, hp=hp, maxhp=hv['maxHp'] or hp,
                                 slot=v['slotID'], vz=vz, boss=name in self.boss_names,
                                 cls=cls, money=money if 0 <= money < 1e4 else 0.0,
@@ -376,8 +377,8 @@ class Scene:
                 if g.num(p, 'SegmentGate', 'entered', 'b'):
                     continue
                 gp = nat.position(p)
-                gates.append(dict(left=B.norm_id(g.mstr(g.ptr(p, 'SegmentGate', 'leftItemID'))),
-                                  right=B.norm_id(g.mstr(g.ptr(p, 'SegmentGate', 'rightItemID'))),
+                gates.append(dict(left=C.norm_id(g.mstr(g.ptr(p, 'SegmentGate', 'leftItemID'))),
+                                  right=C.norm_id(g.mstr(g.ptr(p, 'SegmentGate', 'rightItemID'))),
                                   seg=g.num(p, 'SegmentGate', 'segment'), pos=gp))
         hazards = self.read_hazards(pz=ppos[2] if ppos else 0)
         bl = g.q(g.static('Player', 'activeBloodlusts'))
@@ -450,7 +451,7 @@ Scene.read_hazards = _scene_read_hazards
 class Esp:
     def __init__(self, root, cat=None, live=None):
         self.root = root
-        self.cat = cat or B.Catalog()
+        self.cat = cat or C.Catalog()
         self.ov = O.Overlay(root)
         self.lv = live or L.Live()          # shared with the mod (build_helper.Mod)
         self.scene = None
@@ -458,7 +459,7 @@ class Esp:
         self.state = {}
         self.boss_names = {n for n, hp in self.cat.enemies.items() if hp and hp[0] >= 10000} | {'Bernard Cross'}
         self.gate_cache = {}
-        self.gate_reroll = None              # B.gate_reroll for the rune gate ahead (reroll_advice)
+        self.gate_reroll = None              # advice.gate_reroll for the rune gate ahead (reroll_advice)
         self.secrets = []              # [(label, color, obj)] found by a background heap scan
         self.secret_scan = None        # thread
         self.secret_scene = None
@@ -508,7 +509,7 @@ class Esp:
                 tb = traceback.format_exc()
                 if tb != getattr(self, '_last_tb', None):
                     self._last_tb = tb
-                    with open(os.path.join(B.ROOT, 'logs', 'overlay_errors.txt'), 'a', encoding='utf-8') as f:
+                    with open(os.path.join(C.ROOT, 'logs', 'overlay_errors.txt'), 'a', encoding='utf-8') as f:
                         f.write(time.strftime('%Y-%m-%d %H:%M:%S ') + tb + '\n')
             except OSError:
                 log_once('writing logs/overlay_errors.txt')
@@ -537,11 +538,11 @@ class Esp:
         self.state = self.lv.state(max_age=0.25)
         st_ = self.state
         playing = st_.get('in_level') and st_.get('started') and st_.get('state') in ('play', 'boss', 'pause')
-        ids = [B.norm_id(i) for i in st_.get('items') or [] if i]
+        ids = [C.norm_id(i) for i in st_.get('items') or [] if i]
         ctx = dict(gold=st_.get('gold', 0), marks=st_.get('marks', 0) or 0, stage=st_.get('stage', 0) or 0,
                    teeth=st_.get('teeth', 0) or 0,
                    # runes kept past the boss ('rune_x-permanent'): the build archetype lives in these
-                   permanent=frozenset(B.norm_id(i) for i in st_.get('items') or [] if i and i.endswith('-permanent')))
+                   permanent=frozenset(C.norm_id(i) for i in st_.get('items') or [] if i and i.endswith('-permanent')))
         if st_.get('state') == 'pause' and st_.get('in_level'):
             self.ov.show(False)                    # the pause menu sits on top of the corridor: keep it clean
             return
@@ -563,7 +564,7 @@ class Esp:
             return
         self.ov.show(True)
         self.scene.stage = ctx['stage']
-        st = self.memo('stats', self.build_key(ids, ctx), lambda: B.stats(self.cat, ids, ctx))   # max HP, armor
+        st = self.memo('vitals', self.build_key(ids, ctx), lambda: C.vitals(self.cat, ids, ctx))   # max HP, armor
         try:
             epi_left = self.epiphany_left()
         except Exception:
@@ -594,18 +595,14 @@ class Esp:
 
     def panel_model(self, ids, ctx):
         """What the info panel says, by importance: the build (archetypes.describe: state, name, rows of runes to
-        seek and risks), what the stats need, then a small status line (Rosaries, game speed) and the keys. No
+        seek and risks), then a small status line (Rosaries, game speed) and the keys. No
         difficulty: it does not change a decision during a run."""
         mod = self.mod_info() if callable(getattr(self, 'mod_info', None)) else None
-        m = dict(build=None, stats=None, status=[], speed=None, off=None)       # keys: README (F7 / F5 / End)
+        m = dict(build=None, status=[], speed=None, off=None)       # keys: README (F7 / F5 / End)
         try:
             m['build'] = self.memo('panel_build', self.build_key(ids, ctx), lambda: A.describe(self.cat, ids, ctx))
         except Exception:
             log_once('info panel: build archetype')
-        try:
-            m['stats'] = self.memo('panel_need', self.build_key(ids, ctx), lambda: B.need_text(self.cat, ids, ctx))
-        except Exception:
-            log_once('info panel: stats need')
         revives = sum(1 for i in ids if i.split('-')[0] == 'trinket_revive')
         if not (mod and mod.get('rosary_pending') and not revives):   # hidden while the mod still adds them
             m['status'].append(self.rosary_status(revives, bool(mod)))
@@ -755,8 +752,6 @@ class Esp:
             rows = [(lbl, txt, dim) for lbl, txt, dim in b['rows']]
         else:
             rows = []
-        if m['stats']:
-            rows.insert(1 if rows else 0, ('Stats', m['stats'], False))
         if rows:
             items.append(('rule', 10 * k, None))
         vs = int(14 * k)
@@ -929,12 +924,9 @@ class Esp:
             return None, None
         ahead.sort(key=lambda x: x['pos'][2])
         gate = ahead[0]
-        nxt = [ahead[1]['left'], ahead[1]['right']] if len(ahead) > 1 else None
-        key = (gate['left'], gate['right'], tuple(nxt or ()), tuple(sorted(Counter(ids).items())), ctx['stage'],
-               ctx.get('permanent'))
+        key = (gate['left'], gate['right'], tuple(sorted(Counter(ids).items())), ctx['stage'], ctx.get('permanent'))
         if key not in self.gate_cache:
-            self.gate_cache = {key: B.gate_choice(self.cat, ids, ctx, [gate['left'], gate['right']], segment=seg,
-                                                  next_options=nxt)}
+            self.gate_cache = {key: AD.gate_choice(self.cat, ids, ctx, [gate['left'], gate['right']])}
             log.info('gate: %s', '; '.join('%s %.1f%s' % (
                 r.get('name') or r['id'], r['value'] if r.get('value') is not None else float('nan'),
                 ' (%s)' % r['why'] if r.get('why') else '') for r in self.gate_cache[key]))
@@ -943,17 +935,17 @@ class Esp:
         return gate, rows
 
     def reroll_advice(self, gate, ids, ctx, key):
-        """B.gate_reroll for a rune gate while you have reroll dice, computed once per gate, build and dice count
+        """advice.gate_reroll for a rune gate while you have reroll dice, computed once per gate, build and dice count
         (the whole rune pool is ranked). Every new decision is logged ('runes: reroll ...')."""
         dice = self.state.get('rerolls') or 0
-        if dice <= 0 or B.item_kind(self.cat, gate['left']) != 'rune' or B.item_kind(self.cat, gate['right']) != 'rune':
+        if dice <= 0 or C.item_kind(self.cat, gate['left']) != 'rune' or C.item_kind(self.cat, gate['right']) != 'rune':
             return None
         rkey = (key, dice)
         cache = self.__dict__.setdefault('_reroll_cache', {})
         if rkey not in cache:
             try:
                 unlocked, banned, _ = self.rune_pool_state()
-                info = B.gate_reroll(self.cat, ids, ctx, [gate['left'], gate['right']], dice, unlocked, banned)
+                info = AD.gate_reroll(self.cat, ids, ctx, [gate['left'], gate['right']], dice, unlocked, banned)
             except Exception:
                 log_once('gate reroll advice')
                 info = None
@@ -969,7 +961,7 @@ class Esp:
         return cache[rkey]
 
     def reroll_on(self, fr, gate):
-        """The gate ahead is within range and rerolling it beats taking either rune (B.gate_reroll)."""
+        """The gate ahead is within range and rerolling it beats taking either rune (advice.gate_reroll)."""
         info = getattr(self, 'gate_reroll', None)
         return bool(info and info['reroll'] and gate and gate['pos'][2] - fr['player'][2] <= GATE_RANGE)
 
@@ -1207,7 +1199,7 @@ class Esp:
             self.rune_pick_status(why, rc)
             if why:
                 return []
-            opts = [B.norm_id(i) for i in rc['items'] if i]
+            opts = [C.norm_id(i) for i in rc['items'] if i]
             rows = self.memo('rune_pick', (self.build_key(ids, ctx), tuple(opts)), lambda: A.rank_runes(
                 self.cat, ids, ctx, opts, next_floor=True))      # it is for the NEXT floor and stays: by build
             return self.rune_picker_labels(rows, w, h)
@@ -1243,7 +1235,7 @@ class Esp:
         g = self.lv.g
         try:
             ptr = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'currentGems')
-            got = [B.norm_id(x) for x in g.list_str(ptr)] if ptr else None
+            got = [C.norm_id(x) for x in g.list_str(ptr)] if ptr else None
         except Exception:
             return None
         return got if got is not None and all(isinstance(x, str) and x.startswith('gem_') for x in got) else None
@@ -1263,7 +1255,7 @@ class Esp:
         wants = g.num(cfg, 'ShopConfig', 'requireGemsToMakeOffers', 'b') if cfg else None
         total = 0 if wants == 0 else GEMS_REQUIRED
         progress = g.num(cur, 'CatacombsInteractionManager_Shop', 'requirementCount') or 0
-        have = sum(1 for i in ids if B.item_kind(self.cat, i) == 'gem')
+        have = sum(1 for i in ids if C.item_kind(self.cat, i) == 'gem')
         base = getattr(self, '_gem_base', None)
         if not base or base['cur'] != cur or have > base['total']:
             base = dict(cur=cur, total=have)                  # first look at this shop visit
@@ -1359,7 +1351,7 @@ class Esp:
         cam = g.ptr(cm, 'CameraMovement', 'camera') if cm else 0
         spots = {}
         if rc and cam:
-            ids_ = [B.norm_id(i) for i in g.list_str(g.ptr(rc, 'PermanentRuneChoiceManager', 'itemIDs'))]
+            ids_ = [C.norm_id(i) for i in g.list_str(g.ptr(rc, 'PermanentRuneChoiceManager', 'itemIDs'))]
             pickers = self.obj_array(g.ptr(rc, 'PermanentRuneChoiceManager', 'pickerDisplays'))
             for iid, obj in zip(ids_, pickers):
                 if obj:
@@ -1406,13 +1398,12 @@ class Esp:
         return out
 
     def cheapest_gem(self, ids, ctx, left):
-        """The gem type worth least to the build (builder.gem_to_give ranks by the score lost on the next floor):
-        one you hold at least `left` of, else the cheapest one you hold at all. None when you hold no gems."""
-        rows = B.gem_to_give(self.cat, ids, ctx, amount=left) or B.gem_to_give(self.cat, ids, ctx, amount=1)
-        gem = rows[0]['id'] if rows else None
-        log.info('shop: gems suggested %d x %s (ranking: %s)', left, gem,
-                 ', '.join('%s %.1f%s' % (r['id'], r['loss'], ' (build gem, kept)' if r.get('protected') else '')
-                           for r in rows[:5]) or 'no gems held')
+        """The gem type to hand over (advice.gems_to_hand_over: never the build's own gems while others cover it,
+        then the biggest pile). None when you hold no gems."""
+        gem = AD.gems_to_hand_over(self.cat, ids, ctx, left)
+        log.info('shop: gems suggested %d x %s (held: %s)', left, gem, ', '.join(
+            '%s %d' % (g, n) for g, n in Counter(i for i in ids if C.item_kind(self.cat, i) == 'gem').most_common())
+            or 'no gems')
         return gem
 
     def gem_suggest_shapes(self, gem, left, w, h):
@@ -1432,8 +1423,8 @@ class Esp:
         name = self.cat.name(iid)
         try:
             unlocked, banned, _ = self.rune_pool_state()
-            adv, base = B.ban_advice(self.cat, ids, ctx, unlocked, banned, candidates=[iid])
-            delta = (B.rune_plan(self.cat, ids, ctx, pool=[iid])[0]['value'] or 0)
+            adv, base = AD.ban_advice(self.cat, ids, ctx, unlocked, banned, candidates=[iid])
+            delta = (AD.rune_plan(self.cat, ids, ctx, pool=[iid])[0]['value'] or 0)
             gain = adv[0]['ban_gain'] if adv else 0.0
             if delta >= base:
                 return '%s %s' % (RUNE_ACTION['favor'][0], name), GREEN
@@ -1455,7 +1446,7 @@ class Esp:
         gs = g.ptr(sf, 'SaveFile', 'currentGameSave') if sf else 0
 
         def ids_of(field):
-            return [B.norm_id(x) for x in g.list_str(g.ptr(gs, 'GameSave', field))] if gs else []
+            return [C.norm_id(x) for x in g.list_str(g.ptr(gs, 'GameSave', field))] if gs else []
         return unlocked, ids_of('bannedItems'), ids_of('favoredItems')
 
     def shop_debug(self, cur, ids):
@@ -1472,10 +1463,10 @@ class Esp:
                 if d:
                     dcls = g.learn(d) or 'ShopOfferingDisplay'
                     cfg = g.ptr(d, dcls, 'currentItem')
-                    iid = B.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId'))) if cfg else None
+                    iid = C.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId'))) if cfg else None
                     rows.append((iid, self.cat.items.get(iid, {}).get('typeName'), iid in ids))
             base = getattr(self, '_gem_base', None) or {}
-            gems_total = sum(1 for i in ids if B.item_kind(self.cat, i) == 'gem')
+            gems_total = sum(1 for i in ids if C.item_kind(self.cat, i) == 'gem')
             cfg = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopConfig')
             line = 'shown=%s displays=%s given=%s wants_gems=%s listed=%s gems=%d(start %s)' % (
                 self._shop_offers_shown, rows, g.num(cur, 'CatacombsInteractionManager_Shop', 'requirementCount'),
@@ -1484,7 +1475,7 @@ class Esp:
             if line != getattr(self, '_shop_dbg', None):
                 self._shop_dbg = line
                 log.info('shop: %s', line)
-                with open(os.path.join(B.ROOT, 'logs', 'shop_debug.txt'), 'a', encoding='utf-8') as f:
+                with open(os.path.join(C.ROOT, 'logs', 'shop_debug.txt'), 'a', encoding='utf-8') as f:
                     f.write(time.strftime('%H:%M:%S ') + line + '\n')
         except Exception:
             log_once('shop debug')
@@ -1500,7 +1491,7 @@ class Esp:
         try:
             cfg = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopConfig')
             g.learn(cfg)
-            raw = [B.norm_id(g.mstr(g.ptr(c, 'ItemConfig', 'ItemId'))) for c in
+            raw = [C.norm_id(g.mstr(g.ptr(c, 'ItemConfig', 'ItemId'))) for c in
                    g.list_ptrs(g.ptr(cfg, 'ShopConfig', 'offeredItems')) if c and (g.learn(c) or True)]
             val = ([i for i in raw if i in self.cat.items], max(1, g.num(cfg, 'ShopConfig', 'offeringAmount') or 3))
         except Exception:
@@ -1519,32 +1510,17 @@ class Esp:
         self._pool_key, self._pool_val = cur, val
         return val
 
-    def shop_reroll_advice(self, cur, ids, ctx, shelf, seen=()):
-        """B.shop_reroll for the shelf in front of you while you have reroll dice; computed once per shelf, build,
-        purse and dice count, each new decision logged ('shop: reroll ...')."""
+    def shop_plan(self, cur, ids, ctx, shelf, seen=()):
+        """advice.shop_plan for the shelf in front of you (what to buy, and whether to reroll for build gear), with
+        the shop's pool when you have dice. Each new plan is logged ('shop: ...')."""
         dice = self.state.get('rerolls') or 0
-        if dice <= 0:
-            return None
-        pool, k = self.shop_pool(cur, seen or shelf)
-        key = (tuple(shelf), self.build_key(ids, ctx), ctx.get('gold'), ctx.get('marks'), dice)
-        if getattr(self, '_srr_key', None) != key:
-            try:
-                info = B.shop_reroll(self.cat, ids, ctx, shelf, pool, k, dice)
-            except Exception:
-                log_once('shop reroll advice')
-                info = None
-            self._srr_key, self._srr_val = key, info
-            if info is None:
-                log.info('shop: no reroll advice (%d dice): pool of %d items for %d per shelf (owned items left out)',
-                         dice, len(pool), k)
-            if info:
-                log.info('shop: reroll %s%s (%d dice): best here %s %.0f, fresh shop %.0f avg, margin %.0f, build '
-                         'item chance %.0f%% per reroll, %.0f%% with all dice (%s); %s',
-                         'YES' if info['reroll'] else 'no', ' after buying' if info['buy_first'] else '', dice,
-                         info['best']['name'] if info['best'] else 'nothing', info['best_value'], info['expected'],
-                         info['margin'], info['p_build'] * 100, info['p_hunt'] * 100,
-                         ', '.join(info['hope']) or 'none', info['why'])
-        return self._srr_val
+        pool, k = self.shop_pool(cur, seen or shelf) if dice > 0 else ([], 3)
+        info = AD.shop_plan(self.cat, ids, ctx, shelf, pool, k, dice)
+        log.info('shop: %s%s (%d dice, pool of %d for %d per shelf, gear chance %.0f%% per reroll, %.0f%% with all '
+                 'dice); %s', 'buy ' + ', '.join(r['id'] for r in info['buys']) if info['buys'] else 'buy nothing',
+                 ', then reroll' if info['reroll'] else '', dice, len(pool), k, info['p_build'] * 100,
+                 info['p_hunt'] * 100, info['why'])
+        return info
 
     def shop_object_shapes(self, cur, ids, ctx, w, h):
         """Marks on the shop shelves, the cups game and the hidden second shop (Turks deal)."""
@@ -1578,7 +1554,7 @@ class Esp:
             if not cfg:
                 continue
             g.learn(cfg)
-            iid = B.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId')))
+            iid = C.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId')))
             if iid and iid in self.cat.items:
                 pages.append(iid)
         # verdicts planned once for this seller's pages (Encounter): paying gold or acting on a page changes nothing
@@ -1613,7 +1589,7 @@ class Esp:
             cfg = g.ptr(d, dcls, 'currentItem')
             if cfg:
                 g.learn(cfg)
-                iid = B.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId')))
+                iid = C.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId')))
                 if iid:
                     items.append((d, iid))
         return items
@@ -1672,10 +1648,9 @@ class Esp:
             return len(seen)
 
     def shelf_plan(self, cur, ids, ctx, items, seen):
-        """(reroll advice or None, [(item id, build archetype or None)] to buy) for a settled shelf. Logged."""
-        rr = self.shop_reroll_advice(cur, ids, ctx, [i for _, i in items], seen) if seen else None
-        rows = rr['buys'] if rr else B.shop_buys(B.shop_rows(self.cat, ids, ctx, [i for _, i in items]), ctx)
-        buys = [(r['id'], r.get('build')) for r in rows]
+        """(shop plan, [(item id, build name)] to buy, rune verdicts) for a settled shelf. Logged."""
+        rr = self.shop_plan(cur, ids, ctx, [i for _, i in items], seen)
+        buys = [(r['id'], r.get('build')) for r in rr['buys']]
         runes = {i: self.rune_verdict(i, ids, ctx) for _, i in items
                  if self.cat.items[i]['typeName'] == 'rune' and self.opt('runes')}
         log.info('shop: plan for this shelf (%s): %s%s%s', ', '.join(seen) or 'empty',
@@ -1710,12 +1685,6 @@ class Esp:
                 lines.append(('Hunting %s gear: %s' % (rr['hunt'], ', '.join(rr['hope'])), P_PARCH, 15))
                 lines.append(('⚄ %.0f%% in %d reroll%s' % (rr['p_hunt'] * 100, rr['dice'], '' if rr['dice'] == 1 else 's'),
                               P_LABEL, 14))
-            elif rr.get('rich'):
-                lines.append(('Nothing here is worth it, and your gold buys more', P_PARCH, 15))
-            elif rr.get('after'):
-                lines.append(('Your gold buys more than this shelf: roll again', P_PARCH, 15))
-            else:
-                lines.append(('A new shop is likely better', P_PARCH, 15))
         elif todo:
             lines.append(('★ Buy %s' % name, P_GREEN, 24))
             if build:
@@ -1723,25 +1692,23 @@ class Esp:
         elif planned:
             lines.append(('✔ Done here', P_GREEN, 20))
         else:
-            lines.append(('✖ Nothing worth buying: skip', P_RED, 20))
+            lines.append(('✖ No build gear here: skip', P_RED, 20))
         kind = ('shop_buy_reroll' if todo else 'shop_reroll') if rr and rr['reroll'] else             ('shop_buy' if len(todo) == 1 else 'shop_buy_many') if todo else 'shop_done' if planned else 'shop_skip'
         self.voice_of().say('shop', DM.flavor(kind, name), lines[0][0], lines[1][0] if len(lines) > 1 else '',
                             prio=DM.PRIORITY['leave'] if kind in ('shop_done', 'shop_skip') else None)
         return [('plaque', w / 2, h * 0.025, [(t, c, max(8, int(s * k)), True) for t, c, s in lines])]
 
     def cups_shapes(self, deal, kind, ids, ctx, w, h):
-        """Cups game: a starred name above the cup holding the best gem (only when the cups differ)."""
+        """Cups game: a starred name above the cup holding the build gem worth most; nothing when no cup holds one."""
         g = self.lv.g
         cups = []
         for cup in self.obj_array(g.ptr(deal, kind, 'cups')):
             if cup:
                 cups.append((cup, g.num(cup, g.learn(cup) or 'CatacombsCup', 'currentGemID')))
         gem_of = {gid: GEM_BY_INDEX[gid] for _, gid in cups if 0 <= gid < len(GEM_BY_INDEX)}
-        opts = sorted(set(gem_of.values()))
-        val = {r['id']: r.get('value') or 0 for r in B.gate_choice(self.cat, ids, ctx, opts)} if opts else {}
-        if len(val) < 2:
+        best = AD.pick_gem(self.cat, ids, ctx, list(gem_of.values())) if len(set(gem_of.values())) > 1 else None
+        if not best:
             return []
-        best = max(val, key=val.get)
         out = []
         for cup, gid in cups:
             if gem_of.get(gid) == best:
@@ -1750,31 +1717,30 @@ class Esp:
 
     def turks_shapes(self, deal, kind, ids, ctx, w, h):
         """Turks deal: one line at a fixed spot (the displays' own positions do not sit on the items) with the best
-        item and the gems it costs, or that no item is worth the gems."""
+        build-gear item and the gems it costs, or that your build's gems are not worth paying (advice.turks_deal).
+        Nothing when no offer is build gear or you hold too few of the gem."""
         g = self.lv.g
         dm = g.ptr(deal, kind, 'dealMaker')
         dmc = (g.learn(dm) or 'CatacombsDealMaker') if dm else None
         need = (g.num(dm, dmc, 'offerAmount') or 1) if dm else 1
         gem_idx = g.num(dm, dmc, 'gemID') if dm else None
         gem = GEM_BY_INDEX[gem_idx] if gem_idx is not None and 0 <= gem_idx < len(GEM_BY_INDEX) else None
-        cost = B.gem_to_give(self.cat, ids, ctx, amount=need, candidates=[gem]) if gem else []
-        if not cost:
-            return []
         offers = []
         for disp in self.obj_array(g.ptr(deal, kind, 'itemDisplays')):
             cfg = g.ptr(disp, g.learn(disp) or 'DiegeticItemDisplay', 'itemConfig') if disp else 0
             if not cfg:
                 continue
             g.learn(cfg)
-            iid = B.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId')))
+            iid = C.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId')))
             if iid in self.cat.items:
-                offers.append((B.gate_choice(self.cat, ids, ctx, [iid])[0].get('value') or 0, iid))
-        if not offers:
+                offers.append(iid)
+        deal = AD.turks_deal(self.cat, ids, ctx, offers, gem, need)
+        if not deal:
             return []
-        gain, iid = max(offers)
+        iid = deal['pick']['id']
         k = scale(h)
         kicker = ('TURKS DEAL', P_LABEL, max(8, int(11 * k)), False)
-        if gain > cost[0]['loss']:
+        if deal['ok']:
             return [('plaque', w / 2, h * 0.17, [kicker, ('★ %s' % self.cat.name(iid), P_GREEN, int(22 * k), True),
                                                  ('for %d× %s' % (need, self.cat.name(gem)), P_PARCH, int(15 * k), True)])]
         return [('plaque', w / 2, h * 0.17, [kicker, ('✖ Not worth the gems', P_RED, int(20 * k), True)])]
@@ -1793,7 +1759,7 @@ class Esp:
             cfg = g.ptr(p, pc, 'currentConfig') if pc else 0
             if cfg:
                 g.learn(cfg)
-                iid = B.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId')))
+                iid = C.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId')))
                 if iid:
                     found.append((p, iid))
         if not found:
@@ -1845,10 +1811,10 @@ class Esp:
         'leave' the rest. Logged with the numbers behind it."""
         if not pool:
             return {}
-        cfg = dict({'max_favor': 2, 'favor_min': 15}, **(A.config().get('wall') or {}))
-        adv, _ = B.ban_advice(self.cat, ids, ctx, unlocked, banned, candidates=pool)
+        cfg = dict({'max_favor': 2, 'favor_min': 20}, **(A.config().get('wall') or {}))
+        adv, _ = AD.ban_advice(self.cat, ids, ctx, unlocked, banned, candidates=pool)
         adv = {r['id']: r for r in adv}
-        rows = {r['id']: r for r in B.rune_plan(self.cat, ids, ctx, pool=pool)}
+        rows = {r['id']: r for r in AD.rune_plan(self.cat, ids, ctx, pool=pool)}
         val = lambda i: rows[i]['value'] or 0
         favs = [i for i in sorted(pool, key=val, reverse=True) if val(i) >= cfg['favor_min']][:cfg['max_favor']]
         ban = max((i for i in pool if i in adv and i not in favs), key=lambda i: (adv[i]['ban_gain'], -val(i)),
@@ -2013,8 +1979,8 @@ class Esp:
             if req and req not in self.unlocked_trivia():
                 note = ' — trivia %s first' % req
             if kind == 5:                                   # TryObtain: holy gem only if you have a holy effect
-                ids = [B.norm_id(i) for i in self.state.get('items') or [] if i]
-                S = B.totals(self.cat, ids)
+                ids = [C.norm_id(i) for i in self.state.get('items') or [] if i]
+                S = C.totals(self.cat, ids)
                 if not any(k.startswith('holy') and v > 0 for k, v in S.items()):
                     note += ' — needs a holy effect'
             return 'treasure: %s%s' % (TREASURE_NAMES.get(kind, kind), note)

@@ -106,7 +106,7 @@ def gate_reroll(cat, ids, ctx, offered, dice, unlocked=(), banned=()):
     bad = [r for r in here if r['id'] in risky.get('runes', ()) and (r['fit'] or 0) < 0]
     if bad:                                          # a -30% max HP rune on the gate: one real option left
         margin *= risky.get('reroll_margin_factor', 0.5)
-    hope = [cat.name(i) for i in sorted(pool, key=lambda i: -values[i])[:2]]
+    hope = [cat.name(i) for i in sorted(pool, key=lambda i: -values[i]) if values[i] > 0][:2]   # what helps
     if all((r['fit'] or 0) < 0 for r in here):
         why = 'both runes work against your build'
     elif bad:

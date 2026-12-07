@@ -4,7 +4,8 @@ Automatic, no game files leave the machine:
   1. every (Class, field) the code reads from memory still exists in the game metadata (scanned from tools/*.py);
   2. catalog sanity: items, shops, boss patterns, catacomb map;
   3. what changed against the previous catalog (items added / removed / repriced / rebalanced);
-  4. NEW things the helper has no model for: bonus types without a value, boss abilities without a warning;
+  4. what the build engine cannot place: ids config/archetypes.json names that the game lost, new runes it names
+     nowhere;
   5. (optional) the running game: memory reading works (state, save, a level when you are in one).
 Result: logs/selfcheck.txt + a short summary for the helper's status line. `python tools/selfcheck.py [--live]`
 """
@@ -25,7 +26,7 @@ SKIP_CLASSES = {'ItemConfig'}            # read through learned subclasses as we
 
 
 def _index():
-    """Packed with the exe (no .py sources there): fields and bonus names scanned at build time."""
+    """Packed with the exe (no .py sources there): fields scanned at build time."""
     from paths import BUNDLE
     try:
         return json.load(open(os.path.join(BUNDLE, 'selfcheck_index.json'), encoding='utf-8'))
@@ -38,15 +39,9 @@ def _sources(names):
                    if os.path.exists(os.path.join(TOOLS, n)))
 
 
-def _bonus_from_source(src):
-    return set(re.findall(r"S\[\s*'(\w+)'\s*\]", src)) | set(re.findall(r"S\.get\(\s*'(\w+)'", src))
-
-
 def write_index(path):
     """Build step: save what the checks would scan from the sources."""
-    json.dump(dict(fields=sorted(used_fields(force_source=True)),
-                   bonus=sorted(_bonus_from_source(_sources(('builder.py',))))),
-              open(path, 'w', encoding='utf-8'))
+    json.dump(dict(fields=sorted(used_fields(force_source=True))), open(path, 'w', encoding='utf-8'))
 
 
 def used_fields(force_source=False):
@@ -83,22 +78,34 @@ def has_field(types, cls, field):
     return False
 
 
-def known_bonus_types(cat):
-    """Bonus types the scoring understands: read in builder.stats(), valued as special effects, or linked by rules."""
-    src = _sources(('builder.py',))
-    known = _bonus_from_source(src) if src else set((_index() or {}).get('bonus', []))
-    R = cat.rules
-    known |= set(R.get('special', {})) | set(R.get('needs', {})) | set(R.get('gemBuffTarget', {}))
-    import builder as B
-    known |= B.HOLY_ON | B.BLOOD_ON | B.BLOOD_NEEDS
-    return known
+def _config_ids(node):
+    """Every item id (rune_, gem_, trinket_) named anywhere in the archetype config, keys included."""
+    out = set()
+    if isinstance(node, dict):
+        for k, v in node.items():
+            out |= _config_ids(k) | _config_ids(v)
+    elif isinstance(node, list):
+        for v in node:
+            out |= _config_ids(v)
+    elif isinstance(node, str) and node.startswith(('rune_', 'gem_', 'trinket_')):
+        out.add(node)
+    return out
+
+
+def archetype_gaps(cat, cfg, added=()):
+    """(ids config/archetypes.json names that are not in the catalog: renamed or removed by a game update,
+    runes among `added` (new in this update) that the config names nowhere: the build engine cannot place them)."""
+    named = _config_ids(cfg)
+    missing = sorted(i for i in named if i not in cat.items)
+    unplaced = sorted(i for i in added if i in cat.items and cat.items[i].get('typeName') == 'rune' and i not in named)
+    return missing, unplaced
 
 
 def run(live=False):
     errors, warns, notes = [], [], []
-    import builder as B
+    import catalog as C
     try:
-        cat = B.Catalog()
+        cat = C.Catalog()
     except Exception as ex:
         return dict(errors=['cannot read the catalog: %s' % ex], warns=[], notes=[])
     # 1. fields
@@ -122,6 +129,7 @@ def run(live=False):
         warns.append('shops in the catalog: %d' % len(cat.shops))
     # 3. changes against the previous catalog
     prev_p = os.path.join(ROOT, 'data', 'catalog_prev.json')
+    added = []
     if os.path.exists(prev_p):
         try:
             prev = {i['id']: i for i in json.load(open(prev_p, encoding='utf-8'))['items']}
@@ -139,16 +147,17 @@ def run(live=False):
                 notes.append('changed (price/bonuses): ' + ', '.join(cat.name(i) for i in changed))
         except Exception as ex:
             warns.append('comparison with the previous catalog failed: %s' % ex)
-    # 4. new mechanics without a model
-    known = known_bonus_types(cat)
-    used = {}
-    for i, it in cat.items.items():
-        for b in it['bonuses']:
-            used.setdefault(b['type'], []).append(i)
-    unknown = {t: ids for t, ids in used.items() if t not in known and not str(t).isdigit()}
-    if unknown:
-        warns.append('bonuses without a value (the helper counts them as zero): ' + '; '.join(
-            '%s (%s)' % (t, ', '.join(cat.name(i) for i in ids[:3])) for t, ids in sorted(unknown.items())))
+    # 4. what the build engine cannot place
+    try:
+        import archetypes as A
+        missing, unplaced = archetype_gaps(cat, A.config(), added)
+        if missing:
+            warns.append('config/archetypes.json names items the game no longer has: ' + ', '.join(missing))
+        if unplaced:
+            warns.append('new runes no archetype mentions (no build advice for them): '
+                         + ', '.join(cat.name(i) for i in unplaced))
+    except Exception as ex:
+        warns.append('archetype check failed: %s' % ex)
     # 5. the running game
     if live:
         try:
