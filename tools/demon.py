@@ -35,7 +35,7 @@ Line = namedtuple('Line', 'source prio bubble head sub mood row')
 LINES = {
     'gate': ("{rune}. Take.", "{rune}! Grab.", "{rune}. Get it."),
     'pick': ("{rune}. Forever.", "{rune}. Keep it.", "Take {rune}. Mine."),
-    'pick_or': ("{rune} or {alt}.", "{rune}? {alt}? Pick.", "Pick: {rune}, {alt}."),
+    'pick_or': ("{rune} or {alt}.", "{rune}? {alt}? Pick."),
     'reroll': ("Reroll.", "Roll again.", "Burn a die."),
     'shop_buy': ("Buy it.", "Take it.", "Pay up."),
     'shop_buy_many': ("Buy all.", "Empty shelf.", "Take all."),
