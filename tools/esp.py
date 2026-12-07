@@ -88,6 +88,7 @@ HEAVY_HIT_RANGE = 14.0              # ... when such an enemy is this close
 HEAVY_HIT_COLOR = '#ff7a00'
 WARNING_RAISE = 0.25                # the warning triangle floats this much higher above the head (share of its height)
 CHEVRON_LIFT = 26                   # key-target chevrons float this far above the enemy's head
+CHEVRON_SIZE = (3.5, 9.0, 0.15)     # chevron half-width in px: min, max, share of the enemy's height on screen
 GATE_RANGE = 28.0                   # the gate check mark appears when the gate is this close
 TREASURE_RING, TREASURE_LIFT, TREASURE_PULSE = 22, 64, 1.2   # px ring radius, label height above it, s
 SECRET_LABEL_RANGE = 14.0           # a secret object's text appears when it is this close (metres from the camera)
@@ -1031,7 +1032,8 @@ class Esp:
             hh = max(10, base[1] - top[1])
             cx, ty = top[0], top[1] - CHEVRON_LIFT
             if key:
-                s_ = min(18.0, max(7.0, hh * 0.3))
+                lo, hi, share = CHEVRON_SIZE
+                s_ = min(hi, max(lo, hh * share))
                 col = GREEN if mark else SPECIAL[e['name']][1] if e['name'] in SPECIAL else '#ffd84a'
                 out.append(self.key_chevron(cx, ty, s_, col))
                 ty -= 2.2 * s_                                   # a warning goes above the key marker

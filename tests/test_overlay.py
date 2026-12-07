@@ -101,6 +101,19 @@ class GuideShapes(unittest.TestCase):
         self.assertEqual(len(polys(make_esp(targets=True).guide_shapes(frame(priest), 1000, 800), GOLD)), 1)
         self.assertEqual(make_esp(targets=True).guide_shapes(frame(priest), 1000, 800, boss_fight=True), [])
 
+    def test_chevrons_are_half_size(self):
+        """In combat the chevrons took too much room: half the old size (largest 36 px wide, now 18; smallest 14,
+        now 7)."""
+        def width(z):
+            chev = polys(make_esp().guide_shapes(frame(enemy(name='Priest', item='gem_damage', z=z)), 1000, 800), GOLD)
+            xs = chev[0][1][0::2]
+            return max(xs) - min(xs)
+        self.assertEqual(width(5.0), 18)                        # close: capped
+        e = make_esp()
+        e.projector = lambda fr, w, h: (lambda p: (p[0] * 100 + 500, 800 - p[1] * 10))   # far: a short enemy
+        chev = polys(e.guide_shapes(frame(enemy(name='Priest', item='gem_damage')), 1000, 800), GOLD)
+        self.assertEqual(max(chev[0][1][0::2]) - min(chev[0][1][0::2]), 7)
+
     def test_key_target_that_is_also_deadly_gets_both_marks(self):
         priest = enemy(name='Priest', item='gem_damage', hp=500)
         out = make_esp(targets=True).guide_shapes(frame(priest), 1000, 800, hp_now=400)
