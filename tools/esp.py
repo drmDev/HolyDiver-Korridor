@@ -727,8 +727,8 @@ class Esp:
         game's screen shake does not move it; sizes are points at 1080p, scaled with the window height.
 
         Look: a blood-black plate with cut corners in a crimson frame; the build name is the heading (display face,
-        coloured by state); rows are an icon and a serif phrase; a SPEED row (when not 1x); a small Rosaries line at the
-        bottom. Every line is wrapped by its measured width so nothing runs past
+        coloured by state) with the Rosary count and the speed (when not 1x) at its right end; rows are an icon and a
+        serif phrase. Every line is wrapped by its measured width so nothing runs past
         the frame."""
         k = scale(h)
         x0 = round(w * PANEL_LEFT)
@@ -787,28 +787,38 @@ class Esp:
         # (parchment open, amber leaning, gold committed); rows are an icon and a phrase, no labels or boxes
         items = []
         hs = int(21 * k)
+        vs = int(14 * k)
+        ico = max(10, int(17 * k))
+        # the heading line's right end: the Rosary count, then the speed (only when not 1x), as icons and numbers
+        tags = []
+        if m['status']:
+            text, col = m['status'][0]
+            num, rest = (text.split(' · ', 1) + [''])[:2]
+            tw = text_w(num, vs, True) + 4 * k + ico + (6 * k + text_w(rest, int(12 * k), False) if rest else 0)
+            tags.append(('rosary', tw, (num, rest, col)))
+        if m['speed']:
+            value, col = m['speed']
+            tags.append(('speed', ico + 4 * k + text_w(value, vs, True), (value, col)))
+        tag_gap = 12 * k
+        tags_w = sum(tw for _, tw, _ in tags) + tag_gap * len(tags)
         if b:
             col = {'committed': P_GOLD, 'leaning': P_AMBER}.get(b['state'], P_PARCH)
-            for part in wrap(b['name'], hs, inner, 'display'):
+            for part in wrap(b['name'], hs, inner - tags_w, 'display'):
                 items.append(('head', hs * 1.45, (part, col, hs)))
             rows = [(lbl, txt, dim) for lbl, txt, dim in b['rows']]
         else:
             rows = []
+        if tags and not items:
+            items.append(('head', hs * 1.45, ('', P_PARCH, hs)))
         if rows:
             items.append(('rule', 10 * k, None))
-        vs = int(14 * k)
         lab = 28 * k                                        # icon column
         for lbl, txt, dim in rows:
             parts = wrap(txt, vs, inner - lab - 6 * k, True)
             lit = bool(line and line.row == lbl)
             items.append(('row', vs * 1.5 * len(parts) + 6 * k, (lbl, parts, dim, vs, lit)))
-        if m['speed']:
-            items.append(('speed', vs * 1.5 + 6 * k, m['speed']))
-        if m['status'] or m['off']:
-            items.append(('gap', 6 * k, None))
-        if m['status']:
-            items.append(('status', 12 * k * 1.6, m['status']))
         if m['off']:
+            items.append(('gap', 6 * k, None))
             items.append(('small', 11 * k * 1.6, (m['off'], P_DIM, int(11 * k))))
 
         top = DEMON_GRIP * k + 6 * k                        # the demon's clamp sits over the top edge
@@ -827,16 +837,29 @@ class Esp:
 
         y = y0 + top
         xt = x0 + pad
+        first_head = True
         for kind, hh, p in items:
             cy = y + hh / 2
             if kind == 'head':
                 text, col, size = p
-                out.append(('textp', xt, cy, text, col, size, 'display'))
-            elif kind == 'speed':                           # SPEED 1.25x: only when not 1x, like a row (the display
-                value, col = p                              # face drew '×1' as 'x]' at this size)
-                out.append(('image', xt, cy, 'icon_speed', max(10, int(17 * k)), 'w'))
-                out.append(('textp', xt + lab, cy, 'Speed', P_LABEL, vs))
-                out.append(('textp', xt + lab + text_w('Speed', vs, False) + 8 * k, cy, value, col, vs, 'serif'))
+                if text:
+                    out.append(('textp', xt, cy, text, col, size, 'display'))
+                if first_head:                              # the tags at the right end of the first heading line
+                    first_head = False
+                    tx = x1 - pad - tags_w + tag_gap
+                    for tag, tw, tp in tags:
+                        if tag == 'rosary':                 # '3' then the rosary icon ('0 · F4 +3': and the key)
+                            num, rest, tcol = tp
+                            out.append(('textp', tx, cy, num, tcol, vs, 'serif'))
+                            ix = tx + text_w(num, vs, True) + 4 * k
+                            out.append(('image', ix, cy, 'icon_rosary', ico, 'w'))
+                            if rest:
+                                out.append(('textp', ix + ico + 6 * k, cy, rest, tcol, int(12 * k)))
+                        else:                               # the speed icon and '2x' (the display face drew '×1'
+                            value, tcol = tp                # as 'x]' at this size: serif)
+                            out.append(('image', tx, cy, 'icon_speed', ico, 'w'))
+                            out.append(('textp', tx + ico + 4 * k, cy, value, tcol, vs, 'serif'))
+                        tx += tw + tag_gap
             elif kind == 'row':
                 lbl, parts, dim, size, lit = p
                 tone = ROW_TONE.get(lbl, P_PARCH)
@@ -850,14 +873,6 @@ class Esp:
                     out.append(('textp', xt + lab, ly + n * size * 1.5, part, col, size, 'serif'))
             elif kind == 'rule':
                 out.append(('rule', xt, cy, x1 - pad, P_HAIR))
-            elif kind == 'status':
-                text, col = p[0]                            # '3' then the rosary icon
-                num, rest = (text.split(' · ', 1) + [''])[:2]
-                out.append(('textp', xt, cy, num, col, int(14 * k), 'serif'))
-                ix = xt + text_w(num, int(14 * k), True) + 4 * k
-                out.append(('image', ix, cy, 'icon_rosary', max(10, int(17 * k)), 'w'))
-                if rest:                                    # '0 · F4 +3': the key that adds them
-                    out.append(('textp', ix + 22 * k, cy, rest, col, int(12 * k)))
             elif kind == 'small':
                 text, col, size = p
                 out.append(('textp', xt, cy, text, col, size))

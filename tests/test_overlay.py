@@ -231,11 +231,33 @@ class InfoPanel(unittest.TestCase):
         e.build_key = lambda ids, ctx: 0
         out = e.info_panel_shapes(None, [], {}, 1920, 1080)
         texts = [s[3] for s in out if s[0] == 'textp']
-        self.assertIn('Holy cooldown engine', texts)                       # the name is the heading...
+        self.assertIn('Holy cooldown', texts)                              # the name is the heading (wrapped
+        self.assertIn('engine', texts)                                     # beside the Rosaries and speed)...
         self.assertFalse([t for t in texts if 'BUILD' in t])                # ...no 'BUILD' / 'YOUR BUILD' labels
         self.assertFalse([s for s in out if s[0] == 'poly' and s[2] == esp.O.P_EMBER])   # no depth diamonds
-        self.assertIn('Speed', texts)
         self.assertIn('1.25x', texts)
+
+    def test_rosaries_and_speed_share_the_heading_line(self):
+        """The screenshot: a whole row for '3' and a rosary under a short name. One line now: name, Rosaries,
+        speed, left to right, and the panel is a row shorter."""
+        e = make_esp()
+        e.memo = lambda key, bk, fn: (dict(state='committed', name='Status', strength=1,
+                                           rows=[('Seek', 'Fire · Plague · Aura', False)]) if key == 'panel_build' else None)
+        e.build_key = lambda ids, ctx: 0
+        ids = ['trinket_revive'] * 3
+        e.mod_info = lambda: dict(speed=1.0)
+        plain = e.info_panel_shapes(None, ids, {}, 1920, 1080)
+        e.mod_info = lambda: dict(speed=2.0)
+        out = e.info_panel_shapes(None, ids, {}, 1920, 1080)
+        at = {s[3]: s for s in out if s[0] in ('textp', 'image')}
+        name, num, icon, speed = at['Status'], at['3'], at['icon_rosary'], at['2x']
+        self.assertEqual({name[2], num[2], icon[2], speed[2]}, {name[2]})      # one line
+        self.assertLess(name[1], num[1])
+        self.assertLess(num[1], icon[1])
+        self.assertLess(icon[1], speed[1])
+        self.assertNotIn('Speed', at)                                          # the icon says it
+        height = lambda shapes: max(s[1][9] for s in shapes if s[0] == 'poly' and len(s[1]) == 16)
+        self.assertEqual(height(out), height(plain))                           # speed adds no row either
 
     def test_no_stats_row(self):
         """The stat model is gone: the panel shows the build only (no 'Damage & fire rate' / 'Less weight' row)."""
