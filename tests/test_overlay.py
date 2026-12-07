@@ -254,7 +254,7 @@ class InfoPanel(unittest.TestCase):
         wide = lambda text, size, style=True: len(text) * size * 0.72     # a wide bold serif
         e.ov = types.SimpleNamespace(measure=wide)
         e.memo = lambda key, bk, fn: (dict(state='committed', name='Holy Bash stacking', strength=0, rows=[
-            ('Commit', 'Holy Bash', False), ('Then', 'More Holy Bash · Armor · Holy CDR', False),
+            ('Then', 'More Holy Bash · Armor · Holy CDR', False), ('Commit', 'Holy Bash', False),
             ('Seek', 'Supercalifragilistic expialidocious holy cooldown reduction gear', False)])
             if key == 'panel_build' else 'Less weight (fire rate ÷2.6)')
         e.build_key = lambda ids, ctx: 0
@@ -267,23 +267,24 @@ class InfoPanel(unittest.TestCase):
             texts = ' '.join(s[3] for s in out if s[0] == 'textp')
             self.assertIn('Holy CDR', texts)                                # wrapped, not dropped
 
-    def test_in_a_fight_the_panel_is_the_build_and_its_first_row(self):
-        """In combat: the heading and the runes to seek; the risk row, speed at 1x and a healthy Rosary count wait
-        for the catacombs."""
+    def test_the_panel_is_the_build_and_its_first_row_everywhere(self):
+        """Fight or catacomb room: the heading and the runes to seek. The risk row, speed at 1x and a healthy Rosary
+        count are left out (in a room they covered the runes on the wall)."""
         e = make_esp()
         e.mod_info = lambda: dict(speed=1.0)
         e.memo = lambda key, bk, fn: (dict(state='committed', name='Holy', strength=1, rows=[
             ('Seek', 'Holy Bash · Holy CDR', False), ('Risk', 'Off-build runes', True)]) if key == 'panel_build' else None)
         e.build_key = lambda ids, ctx: 0
         ids = ['trinket_revive'] * 3
-        fight = ' '.join(s[3] for s in e.info_panel_shapes(frame(), ids, {}, 1920, 1080) if s[0] == 'textp')
-        calm = ' '.join(s[3] for s in e.info_panel_shapes(None, ids, {}, 1920, 1080) if s[0] == 'textp')
-        self.assertIn('Holy CDR', fight)
-        self.assertNotIn('Off-build', fight)
-        self.assertNotIn('Rosaries', fight)
-        self.assertNotIn('Speed', fight + calm)                          # 1x: nothing to say
-        self.assertIn('Off-build', calm)
-        self.assertIn('Rosaries', calm)
+        for fr in (frame(), None):
+            e.info_panel_shapes(fr, ids, {}, 1920, 1080)             # first look: the Rosary count is not news
+            text = ' '.join(s[3] for s in e.info_panel_shapes(fr, ids, {}, 1920, 1080, now=1e9) if s[0] == 'textp')
+            self.assertIn('Holy CDR', text)
+            for gone in ('Off-build', 'Rosaries', 'Speed'):
+                self.assertNotIn(gone, text, fr)
+
+    def test_panel_sits_high_enough(self):
+        self.assertLessEqual(esp.PANEL_TOP, 0.37)
 
     def test_in_a_fight_a_rosary_warning_still_shows(self):
         e = make_esp()

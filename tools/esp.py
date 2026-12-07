@@ -139,7 +139,7 @@ P_PLATE, P_BAND, P_BRONZE, P_HAIR = O.P_PLATE, O.P_BAND, O.P_BRONZE, O.P_HAIR
 P_GOLD, P_AMBER, P_PARCH, P_LABEL, P_DIM = O.P_GOLD, O.P_AMBER, O.P_PARCH, O.P_LABEL, O.P_DIM
 P_GREEN, P_RED, P_CYAN = O.P_GREEN, O.P_RED, O.P_CYAN
 PANEL_LEFT = 0.045                 # panel's left edge, share of the width (the game's thin bar is left of it)
-PANEL_TOP = 0.385                  # panel's top edge, share of the height: under the gold counter with room for the
+PANEL_TOP = 0.37                   # panel's top edge, share of the height: under the gold counter with room for the
                                    # demon perched on it, so the middle of the left wall stays free
 DEMON_HEIGHT = 130                 # px at 1080p: the demon advisor on the panel (demon_art)
 DEMON_GRIP = 16                    # px at 1080p: how far his clamp reaches down over the panel's top edge
@@ -697,10 +697,10 @@ class Esp:
         return [('plaque', w / 2, h * PLAQUE_TOP, [('SPEED', P_LABEL, max(8, int(11 * k)), False),
                                                        ('%gx' % pop[1], P_CYAN, int(30 * k), True)])]
 
-    def fight_panel(self, m, now=None):
-        """The panel in a fight (fr given): the build name and its first row (the runes to seek). The other rows and
-        the 'Off:' line wait for the catacombs; the Rosary line shows only as a warning (amber or red) or for
-        ROSARY_NEWS seconds after the count changed."""
+    def compact_panel(self, m, now=None):
+        """The panel everywhere (fight and catacomb rooms): the build name and its first row (the runes to seek). The
+        other rows and the 'Off:' line are left out (in a room they covered the runes on the wall; the log lists what
+        is off); the Rosary line shows only as a warning (amber or red) or for ROSARY_NEWS seconds after it changed."""
         now = time.time() if now is None else now
         m = dict(m)
         if m.get('build'):
@@ -714,7 +714,7 @@ class Esp:
         m['status'] = [s for s in status if fresh or s[1] != P_GREEN]
         return m
 
-    def info_panel_shapes(self, fr, ids, ctx, w, h):
+    def info_panel_shapes(self, fr, ids, ctx, w, h, now=None):
         """The info panel, top left under the gold counter (Info panel setting). Fixed screen position, so the
         game's screen shake does not move it; sizes are points at 1080p, scaled with the window height.
 
@@ -728,9 +728,7 @@ class Esp:
         if x1 - x0 < 170 * k:
             log_once('info panel: window too narrow (%dx%d, x0=%.0f x1=%.0f)' % (w, h, x0, x1))
             return []
-        m = self.panel_model(ids, ctx)
-        if fr is not None:
-            m = self.fight_panel(m)
+        m = self.compact_panel(self.panel_model(ids, ctx), now)
         pad = 14 * k                                        # inner margin
         inner = x1 - x0 - 2 * pad
 
