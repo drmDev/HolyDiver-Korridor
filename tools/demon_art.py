@@ -222,7 +222,8 @@ def draw_demon(scale=1.0, mood='talk'):
 
 def draw_icon(kind, size=24):
     """Small panel row icons (PIL RGBA): 'pivot' (two arrows), 'seek' (target), 'risk' (warning triangle),
-    'commit' (star), 'stats' (bars), 'speed' (double chevron, cyan), anything else a chevron."""
+    'commit' (star), 'stats' (bars), 'speed' (double chevron, cyan), 'rosary' (a loop of beads with a cross),
+    anything else a chevron."""
     s = size / 24.0
     p = Pen(24, 24, s)
     if kind == 'pivot':
@@ -249,6 +250,14 @@ def draw_icon(kind, size=24):
         for i, hgt in enumerate((8, 13, 18)):
             x = 4 + i * 7
             p.poly([(x, 22), (x + 5, 22), (x + 5, 22 - hgt), (x, 22 - hgt)], (230, 170, 90, 255), outline=1.0)
+    elif kind == 'rosary':
+        for i in range(10):                                   # the loop of beads
+            a = math.radians(90 + 36 * i)
+            p.ellipse(12 + 7.2 * math.cos(a), 8.5 - 6.2 * math.sin(a), 2.1, 2.1, (226, 196, 124, 255), outline=0.9)
+        p.line([(12, 15), (12, 23)], 4.4, INK)                # the cross hanging below
+        p.line([(8.2, 18.6), (15.8, 18.6)], 4.4, INK)
+        p.line([(12, 15), (12, 23)], 2.4, (244, 204, 112))
+        p.line([(8.2, 18.6), (15.8, 18.6)], 2.4, (244, 204, 112))
     elif kind == 'speed':
         for x in (3, 11):
             p.line([(x, 5), (x + 8, 12), (x, 19)], 5.2, INK)
@@ -263,7 +272,7 @@ GENERATORS = {
     'demon': lambda h: draw_demon(h / DEMON_H, 'talk'),
     'demon_warn': lambda h: draw_demon(h / DEMON_H, 'warn'),
 }
-ICONS = ('pivot', 'seek', 'risk', 'commit', 'stats', 'speed', 'then')
+ICONS = ('pivot', 'seek', 'risk', 'commit', 'stats', 'speed', 'then', 'rosary')
 for _k in ICONS:
     GENERATORS['icon_' + _k] = (lambda kind: lambda h: draw_icon(kind, h))(_k)
 

@@ -90,7 +90,7 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
 ## The overlay
 
 * **Info panel** (top left): your build's name and the runes to look for, plus game speed (when not 1x) and
-  Rosaries when they run low or change. Shown in the corridor (Epiphany included), every catacomb room and the
+  your Rosary count (a number and a rosary icon: green, amber at the last one, red at none). Shown in the corridor (Epiphany included), every catacomb room and the
   permanent rune pick.
 * **The demon:** a horned paperclip on the panel's edge who says the one thing worth acting on. In a fight that is
   only a key rune on the gate ahead or a gate worth rerolling. In the catacombs: the shop, the gem handover,

@@ -90,7 +90,6 @@ DEADLY_SIZE = (6.0, 10.0, 0.18)     # one-shot triangle half-size in px: min, ma
 HEAVY_SIZE = (5.0, 8.0, 0.14)       # heavy-hit triangle, the same
 MAX_WARNINGS = 3                    # only the nearest threats get a triangle: a crowd of them hid the game
 HEAVY_HP_SHARE = 0.6                # heavy-hit (orange) triangles only below this share of max HP
-ROSARY_NEWS = 8.0                   # seconds a changed Rosary count stays on the fight panel
 RING_SHOW_SHARE = 0.6               # the HP ring only below this share of max HP (the game shows HP big already)
 WARNING_RAISE = 0.25                # the warning triangle floats this much higher above the head (share of its height)
 CHEVRON_LIFT = 26                   # key-target chevrons float this far above the enemy's head
@@ -666,10 +665,11 @@ class Esp:
 
     @staticmethod
     def rosary_status(revives, mod=True):
-        """('✚ 3 Rosaries', colour): green, amber at the last one, red at none (with the key that adds 3)."""
+        """('3', colour): the Rosary count (the panel draws the rosary icon after it): green, amber at the last one,
+        red at none (with the key that adds 3)."""
         if revives:
-            return ('✚ %d Rosar%s' % (revives, 'y' if revives == 1 else 'ies'), P_GREEN if revives > 1 else P_AMBER)
-        return ('✚ 0 · F4 +3' if mod else '✚ 0', P_RED)
+            return ('%d' % revives, P_GREEN if revives > 1 else P_AMBER)
+        return ('0 · F4 +3' if mod else '0', P_RED)
 
     @staticmethod
     def speed_status(mod):
@@ -700,21 +700,13 @@ class Esp:
 
     def compact_panel(self, m, now=None):
         """The panel everywhere (fight and catacomb rooms): the build name and its first row (the runes to seek, at most
-        PANEL_ROW_MAX). The
-        other rows and the 'Off:' line are left out (in a room they covered the runes on the wall; the log lists what
-        is off); the Rosary line shows only as a warning (amber or red) or for ROSARY_NEWS seconds after it changed."""
-        now = time.time() if now is None else now
+        PANEL_ROW_MAX). The other rows and the 'Off:' line are left out (in a room they covered the runes on the wall;
+        the log lists what is off). The Rosary count always shows (number and icon)."""
         m = dict(m)
         if m.get('build'):
             rows = [(lbl, ' · '.join(txt.split(' · ')[:PANEL_ROW_MAX]), dim) for lbl, txt, dim in m['build']['rows'][:1]]
             m['build'] = dict(m['build'], rows=rows)
         m['off'] = None
-        status = m.get('status') or []
-        if status != getattr(self, '_rosary_seen', status):
-            self._rosary_news = now
-        self._rosary_seen = status
-        fresh = now - getattr(self, '_rosary_news', -1e9) <= ROSARY_NEWS
-        m['status'] = [s for s in status if fresh or s[1] != P_GREEN]
         return m
 
     def info_panel_shapes(self, fr, ids, ctx, w, h, now=None):
@@ -846,11 +838,13 @@ class Esp:
             elif kind == 'rule':
                 out.append(('rule', xt, cy, x1 - pad, P_HAIR))
             elif kind == 'status':
-                for i, (text, col) in enumerate(p[:2]):
-                    if i == 0:
-                        out.append(('textp', xt, cy, text, col, int(12 * k)))
-                    else:
-                        out.append(('textp', x1 - pad, cy, text, col, int(12 * k), None, 'e'))
+                text, col = p[0]                            # '3' then the rosary icon
+                num, rest = (text.split(' · ', 1) + [''])[:2]
+                out.append(('textp', xt, cy, num, col, int(14 * k), 'serif'))
+                ix = xt + text_w(num, int(14 * k), True) + 4 * k
+                out.append(('image', ix, cy, 'icon_rosary', max(10, int(17 * k)), 'w'))
+                if rest:                                    # '0 · F4 +3': the key that adds them
+                    out.append(('textp', ix + 22 * k, cy, rest, col, int(12 * k)))
             elif kind == 'small':
                 text, col, size = p
                 out.append(('textp', xt, cy, text, col, size))

@@ -280,7 +280,7 @@ class InfoPanel(unittest.TestCase):
             e.info_panel_shapes(fr, ids, {}, 1920, 1080)             # first look: the Rosary count is not news
             text = ' '.join(s[3] for s in e.info_panel_shapes(fr, ids, {}, 1920, 1080, now=1e9) if s[0] == 'textp')
             self.assertIn('Holy CDR', text)
-            for gone in ('Off-build', 'Rosaries', 'Speed'):
+            for gone in ('Off-build', 'Speed'):
                 self.assertNotIn(gone, text, fr)
 
     def test_the_row_names_at_most_three_things(self):
@@ -298,15 +298,29 @@ class InfoPanel(unittest.TestCase):
     def test_panel_sits_high_enough(self):
         self.assertLessEqual(esp.PANEL_TOP, 0.37)
 
-    def test_in_a_fight_a_rosary_warning_still_shows(self):
+    def test_rosaries_always_show_as_a_number_and_an_icon(self):
         e = make_esp()
         e.mod_info = None
         e.memo = lambda key, bk, fn: (dict(state='committed', name='Holy', strength=1, rows=[('Seek', 'x', False)])
                                       if key == 'panel_build' else None)
         e.build_key = lambda ids, ctx: 0
-        fight = ' '.join(s[3] for s in e.info_panel_shapes(frame(), ['trinket_revive'], {}, 1920, 1080)
-                         if s[0] == 'textp')
-        self.assertIn('1 Rosary', fight)
+        for fr in (frame(), None):
+            for n, col in ((3, esp.P_GREEN), (1, esp.P_AMBER)):
+                e.info_panel_shapes(fr, ['trinket_revive'] * n, {}, 1920, 1080)
+                out = e.info_panel_shapes(fr, ['trinket_revive'] * n, {}, 1920, 1080, now=1e9)
+                num = [s for s in out if s[0] == 'textp' and s[3] == str(n)]
+                icon = [s for s in out if s[0] == 'image' and s[3] == 'icon_rosary']
+                self.assertEqual((len(num), len(icon), num[0][4]), (1, 1, col), (fr, n))
+                self.assertGreater(icon[0][1], num[0][1])                 # the number, then the icon
+
+    def test_no_rosaries_says_the_key(self):
+        self.assertEqual(esp.Esp.rosary_status(0, True), ('0 · F4 +3', esp.P_RED))
+        self.assertEqual(esp.Esp.rosary_status(0, False), ('0', esp.P_RED))
+
+    def test_the_rosary_icon_is_drawn(self):
+        import demon_art
+        self.assertIn('icon_rosary', demon_art.GENERATORS)
+        self.assertEqual(demon_art.GENERATORS['icon_rosary'](24).size, (24, 24))
 
     def test_panel_shows_in_the_shop(self):
         e = make_esp()
