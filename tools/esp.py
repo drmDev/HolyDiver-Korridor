@@ -17,6 +17,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import archetypes as A  # noqa: E402
 import builder as B  # noqa: E402
+import demon as DM  # noqa: E402
 import heapscan as HS  # noqa: E402
 import live as L  # noqa: E402
 import overlay as O  # noqa: E402
@@ -96,6 +97,8 @@ DEFAULT_OPTS = dict(panel=True, advice=True, danger=True, hitbox=True, markimp=T
 RUNE_ACTION = {'favor': ('★ Favor', GREEN, 20), 'ban': ('✖ Ban', RED, 20), 'leave': ('Leave', DIM, 14)}
 GEMS_REQUIRED = 5                  # gems a vendor asks for (ShopConfig.requireGemsToMakeOffers is only a yes/no flag:
                                    # Rome, Lisbon, Naples yes; Lyon and the others want marks; Mephisto nothing)
+SHOP_HOLD = 6.0                    # seconds the last shop advice stays up while a rerolled shelf settles (then gone:
+                                   # a shelf that never holds still has no advice worth showing)
 SHOP_SETTLE = 1.2                  # seconds the shelf (items, dice) must stay unchanged before advice shows: a
                                    # reroll takes a die first, then refills the displays one by one
 RUNE_PICK_FALLBACK = 5.0           # seconds after the rune choice opens when canChoose is not seen
@@ -119,12 +122,17 @@ P_PLATE, P_BAND, P_BRONZE, P_HAIR = O.P_PLATE, O.P_BAND, O.P_BRONZE, O.P_HAIR
 P_GOLD, P_AMBER, P_PARCH, P_LABEL, P_DIM = O.P_GOLD, O.P_AMBER, O.P_PARCH, O.P_LABEL, O.P_DIM
 P_GREEN, P_RED, P_CYAN = O.P_GREEN, O.P_RED, O.P_CYAN
 PANEL_LEFT = 0.045                 # panel's left edge, share of the width (the game's thin bar is left of it)
-PANEL_TOP = 0.28                   # panel's top edge, share of the height: under the gold counter, so the run's
-                                   # numbers sit together top left and the middle of the left wall stays free
+PANEL_TOP = 0.385                  # panel's top edge, share of the height: under the gold counter with room for the
+                                   # demon perched on it, so the middle of the left wall stays free
+DEMON_HEIGHT = 130                 # px at 1080p: the demon advisor on the panel (demon_art)
+DEMON_GRIP = 16                    # px at 1080p: how far his claws reach down over the panel's top edge
+# row chips: icon (demon_art icon_<name>) and label colour by row label (archetypes.describe rows, Stats)
+ROW_ICON = {'Pivot': 'pivot', 'Seek': 'seek', 'Risk': 'risk', 'Commit': 'commit', 'Stats': 'stats',
+            'Then': 'then', 'Until': 'then'}
+ROW_TONE = {'Pivot': O.P_GREEN, 'Seek': O.P_GOLD, 'Risk': O.P_RED, 'Commit': O.P_AMBER}
+# row text colour: what to take reads bright, the stats need in the label tone, the weakness in a muted red
+ROW_TEXT = {'Stats': O.P_LABEL, 'Risk': '#d9776a'}
 PANEL_MAX_RIGHT = 0.26             # the panel never reaches past this share of the width (the track is beyond)
-# how deep the committed build is (archetypes.describe strength: permanent core runes count 1, floor-only ones
-# 0.5, supports and trinkets less), said in words next to 'YOUR BUILD' instead of unlabeled pips
-BUILD_DEPTH = {1: 'JUST STARTED', 2: 'TAKING SHAPE', 3: 'FULLY ONLINE'}
 PANEL_FEATURES = (('advice', 'lane advice'), ('danger', 'danger marks'), ('targets', 'key targets'),
                   ('hazards', 'hazards'), ('gates', 'gate advice'), ('runepick', 'rune pick'),
                   ('runes', 'rune favor/ban'))
@@ -495,6 +503,7 @@ class Esp:
 
     # ---------------------------------------------------------------- main loop
     def frame_once(self):
+        self.voice_of().begin()                  # features say their advice this frame; the panel's demon picks
         if not self.enabled:
             self.ov.show(False)
             return
@@ -547,6 +556,9 @@ class Esp:
         if rate_m != 1.0 or regen_m != 1.0:
             st = dict(st, rate=st['rate'] * rate_m, regen=st['regen'] * regen_m)
         hp_now = st_.get('hp') or st['hp']
+        if st['hp'] and hp_now is not None and hp_now / st['hp'] < LOW_HP_SHARE:
+            self.voice_of().say('danger', DM.flavor('danger', self.state.get('stage')), 'Low HP: %d%%' % round(100 * hp_now / st['hp']),
+                                'Dodge everything', mood='warn')
         # no boss advice (strikes, spawns, walls, "move here"): the overlay does not read the boss pattern
         gate, gate_rows, _ = self.gate_advice(fr, ids, ctx, st_.get('segment') or 0)
         self.rate_enemies(fr, ids, ctx)
@@ -584,7 +596,7 @@ class Esp:
         seek and risks), what the stats need, then a small status line (Rosaries, game speed) and the keys. No
         difficulty: it does not change a decision during a run."""
         mod = self.mod_info() if callable(getattr(self, 'mod_info', None)) else None
-        m = dict(build=None, stats=None, status=[], keys='F7 hide · F5 reload · End quit', off=None)
+        m = dict(build=None, stats=None, status=[], off=None)       # keys: README (F7 / F5 / End)
         try:
             m['build'] = self.memo('panel_build', self.build_key(ids, ctx), lambda: A.describe(self.cat, ids, ctx))
         except Exception:
@@ -664,7 +676,7 @@ class Esp:
             log_once('info panel: window too narrow (%dx%d, x0=%.0f x1=%.0f)' % (w, h, x0, x1))
             return []
         m = self.panel_model(ids, ctx)
-        pad, lab = 14 * k, 62 * k                           # inner margin, label column
+        pad = 14 * k                                        # inner margin
         inner = x1 - x0 - 2 * pad
 
         def wrap(text, size, width, serif):
@@ -681,75 +693,82 @@ class Esp:
                 cur = nxt
             return lines + [cur]
 
-        # ---- layout: (kind, height, payload)
-        items = []
+        # ---- the demon's line: the most urgent advice of this frame (features said theirs earlier in the frame),
+        # or news about the build when it just changed; nothing otherwise (he sits on the panel, silent)
+        voice = self.voice_of()
         b = m['build']
+        news = self.__dict__.setdefault('_build_news', DM.BuildNews()).update(b)
+        if news:
+            voice.say('news', news['bubble'], news['head'], row=news['row'])
+        line = voice.pick()
+
+        # ---- layout: (kind, height, payload). The build name is the heading; how far the build is shows as pips
+        # (hollow while leaning, lit by depth once committed); rows are an icon and a phrase, no labels or boxes
+        items = []
+        hs = int(21 * k)
         if b:
-            # the build state reads at a glance: a small kicker in caps (with how deep the build is, in words),
-            # then the name in serif, its colour and mark telling open (parchment ◇) from leaning (amber ◈) from
-            # established (gold ◆)
-            col, icon, kicker = {'committed': (P_GOLD, '◆', 'YOUR BUILD'),
-                                 'leaning': (P_AMBER, '◈', 'LEANING TOWARD')}.get(b['state'], (P_PARCH, '◇', 'NO BUILD YET'))
-            if b['state'] == 'committed' and b.get('strength') in BUILD_DEPTH:
-                kicker += ' · ' + BUILD_DEPTH[b['strength']]
-            items.append(('kicker', 11 * k * 1.5, (kicker, col)))
-            hs = int(17 * k)
-            for n, part in enumerate(wrap(b['name'], hs, inner - 24 * k, True)):
-                items.append(('head', hs * 1.7, (icon if n == 0 else '', part, col, hs)))
+            col = {'committed': P_GOLD, 'leaning': P_AMBER}.get(b['state'], P_PARCH)
+            pips = b.get('strength', 0) if b['state'] == 'committed' else (0 if b['state'] == 'leaning' else None)
+            for n, part in enumerate(wrap(b['name'], hs, inner - 46 * k, True)):
+                items.append(('head', hs * 1.45, (part, col, hs, pips if n == 0 else None)))
             rows = [(lbl, txt, dim) for lbl, txt, dim in b['rows']]
         else:
             rows = []
         if m['stats']:
             rows.insert(1 if rows else 0, ('Stats', m['stats'], False))
         if rows:
-            items.append(('gap', 8 * k, None))
+            items.append(('rule', 10 * k, None))
         vs = int(14 * k)
+        lab = 28 * k                                        # icon column
         for lbl, txt, dim in rows:
-            for n, part in enumerate(wrap(txt, vs, inner - lab, True)):
-                items.append(('row', vs * 1.6, (lbl.upper() if n == 0 else '', part, P_DIM if dim else P_PARCH, vs)))
+            parts = wrap(txt, vs, inner - lab - 6 * k, True)
+            lit = bool(line and line.row == lbl)
+            items.append(('row', vs * 1.5 * len(parts) + 6 * k, (lbl, parts, dim, vs, lit)))
         if m['status'] or m['off']:
-            items.append(('rule', 14 * k, None))
+            items.append(('gap', 6 * k, None))
         if m['status']:
-            items.append(('status', 12 * k * 1.75, m['status']))
+            items.append(('status', 12 * k * 1.6, m['status']))
         if m['off']:
             items.append(('small', 11 * k * 1.6, (m['off'], P_DIM, int(11 * k))))
-        items.append(('small', 10 * k * 1.7, (m['keys'], P_DIM, max(8, int(10 * k)))))
 
-        head_h = sum(hh for kind, hh, _ in items if kind in ('head', 'kicker'))
-        total = sum(hh for _, hh, _ in items) + 2 * pad
+        top = DEMON_GRIP * k + 6 * k                        # the demon's claws and flames sit over the top edge
+        total = sum(hh for _, hh, _ in items) + top + pad * 0.8
         y0 = round(h * PANEL_TOP)
-        c = 9 * k                                           # cut corners
+        c = 10 * k                                          # cut corners
 
         def plate(ax0, ay0, ax1, ay1, cc):
             return [ax0 + cc, ay0, ax1 - cc, ay0, ax1, ay0 + cc, ax1, ay1 - cc, ax1 - cc, ay1, ax0 + cc, ay1,
                     ax0, ay1 - cc, ax0, ay0 + cc]
 
         y1 = y0 + total
-        out = [('poly', plate(x0 - 3, y0 - 3, x1 + 3, y1 + 3, c + 1), O.INK, '', 0, ''),
-               ('poly', plate(x0, y0, x1, y1, c), P_PLATE, P_BRONZE, max(1, int(2 * k)), '')]
-        if head_h:                                          # header band: the build state reads first
-            band = pad * 0.6 + head_h + 4 * k
-            out.append(('poly', [x0 + c, y0 + 2, x1 - c, y0 + 2, x1 - 2, y0 + c, x1 - 2, y0 + band,
-                                 x0 + 2, y0 + band, x0 + 2, y0 + c], P_BAND, '', 0, ''))
-            out.append(('rule', x0 + 2, y0 + band, x1 - 2, P_BRONZE))
-        out.append(('poly', plate(x0 + 4 * k, y0 + 4 * k, x1 - 4 * k, y1 - 4 * k, c * 0.6), '', P_HAIR, 1, ''))
+        out = [('poly', plate(x0, y0, x1, y1, c), P_PLATE, O.INK, max(3, int(6 * k)), ''),
+               ('poly', plate(x0, y0, x1, y1, c), '', P_BRONZE, max(1, int(2 * k)), ''),
+               ('poly', plate(x0 + 2 * k, y0 + 2 * k, x1 - 2 * k, y1 - 2 * k, c), '', O.P_EMBER_DIM, 1, '')]
 
-        y = y0 + pad * (0.6 if head_h else 1)
+        y = y0 + top
         xt = x0 + pad
         for kind, hh, p in items:
             cy = y + hh / 2
-            if kind == 'kicker':
-                out.append(('textp', xt, cy + 2 * k, p[0], P_LABEL, max(8, int(10 * k))))
-            elif kind == 'head':
-                icon, text, col, size = p
-                if icon:
-                    out.append(('textp', xt, cy, icon, col, size, 'serif'))
-                out.append(('textp', xt + 24 * k, cy, text, col, size, 'serif'))
+            if kind == 'head':
+                text, col, size, pips = p
+                out.append(('textp', xt, cy, text, col, size, 'display'))
+                if pips is not None:                        # depth: three flame pips at the right of the name
+                    for i in range(3):
+                        px = x1 - pad - (2 - i) * 13 * k - 5 * k
+                        on = i < pips
+                        out.append(('poly', O.diamond(px, cy, 6.5 * k), O.P_EMBER if on else P_PLATE, O.INK if on
+                                    else P_AMBER, max(1, int((1 if on else 1.5) * k)), ''))
             elif kind == 'row':
-                label, text, col, size = p
-                if label:
-                    out.append(('textp', xt, cy + 1 * k, label, P_LABEL, max(8, int(11 * k))))
-                out.append(('textp', xt + lab, cy, text, col, size, 'serif'))
+                lbl, parts, dim, size, lit = p
+                tone = ROW_TONE.get(lbl, P_PARCH)
+                if lit:                                     # the row the demon is talking about: an accent bar
+                    out.append(('poly', [x0 + 4 * k, y + 2 * k, x0 + 8 * k, y + 2 * k, x0 + 8 * k, y + hh - 4 * k,
+                                         x0 + 4 * k, y + hh - 4 * k], P_GREEN, '', 0, ''))
+                ly = y + size * 0.85
+                out.append(('image', xt, ly, 'icon_' + ROW_ICON.get(lbl, 'then'), max(10, int(17 * k)), 'w'))
+                col = P_GREEN if lit else ROW_TEXT.get(lbl) or (P_DIM if dim else P_PARCH)
+                for n, part in enumerate(parts):
+                    out.append(('textp', xt + lab, ly + n * size * 1.5, part, col, size, 'serif'))
             elif kind == 'rule':
                 out.append(('rule', xt, cy, x1 - pad, P_HAIR))
             elif kind == 'status':
@@ -762,6 +781,35 @@ class Esp:
                 text, col, size = p
                 out.append(('textp', xt, cy, text, col, size))
             y += hh
+        out += self.demon_shapes(line, x0, x1, y0, k)      # over the panel: his claws grip its top edge
+        return out
+
+    def voice_of(self):
+        """The demon's voice (demon.Voice), created on first use."""
+        v = self.__dict__.get('voice')
+        if v is None:
+            v = self.voice = DM.Voice()
+        return v
+
+    def demon_shapes(self, line, x0, x1, y0, k):
+        """The demon perched on the panel's top edge (claws over it) and, only when he has something to say, his
+        jagged speech bubble to the right. A snarling demon for danger advice."""
+        import demon_art
+        dh = int(DEMON_HEIGHT * k)
+        dw = demon_art.size_of('demon', dh)[0]
+        dx, dy = x0 - 4 * k, y0 - dh + DEMON_GRIP * k
+        out = [('image', dx, dy, 'demon_warn' if line and line.mood == 'warn' else 'demon', dh, 'nw')]
+        if not line:
+            return out
+        size = int(22 * k)
+        col = P_RED if line.mood == 'warn' else P_GOLD
+        bx0 = dx + dw + 12 * k
+        tw = len(line.bubble) * size * 0.5                  # Pirata One is condensed: about half a point per char
+        bx1 = bx0 + max(150 * k, tw + 56 * k)
+        by0 = dy + dh * 0.18
+        by1 = by0 + size * 1.5 + 28 * k
+        mouth = (dx + dw * 0.66, dy + dh * 0.53)            # the tail points at his grin
+        out.append(('bubble', bx0, by0, bx1, by1, mouth[0], mouth[1], [(line.bubble, col, size, 'display')]))
         return out
 
     def rate_enemies(self, fr, ids, ctx):
@@ -975,6 +1023,8 @@ class Esp:
         if not self.reroll_on(fr, gate):
             return []
         info = self.gate_reroll
+        self.voice_of().say('reroll', DM.flavor('reroll', '%s|%s' % (gate['left'], gate['right'])), 'Reroll this gate',
+                            info['why'])
         k = max(0.75, min(2.0, h / 1080.0))
         dice = '%d %s left' % (info['dice'], 'die' if info['dice'] == 1 else 'dice')
         lines = [('↻ Reroll this gate', P_GOLD, 22), (info['why'][:1].upper() + info['why'][1:], P_PARCH, 14),
@@ -1149,6 +1199,11 @@ class Esp:
             if (rows[0].get('fit') or 0) < 0:                # both halves hurt the build: say it is the lesser evil
                 why = 'Lesser evil: ' + why
             out.append(('text', px_, py_ - 38, why[:1].upper() + why[1:], GREEN, 14))   # 14: on a plaque
+        side = 'left' if rows[0]['id'] == gate['left'] else 'right'
+        lesser = (rows[0].get('fit') or 0) < 0
+        self.voice_of().say('gate', DM.flavor('gate_lesser' if lesser else 'gate', rows[0]['id'], side=side),
+                            'Take %s' % (rows[0].get('name') or rows[0]['id']),
+                            (rows[0].get('why') or '').split('. Next:')[0])
         return out
 
     @staticmethod
@@ -1404,6 +1459,8 @@ class Esp:
         """One line at a fixed spot in the shop: 'Gems Suggested: 5 Armor gem'. Gone when the merchant has enough."""
         if not gem:
             return []
+        self.voice_of().say('gems', DM.flavor('gems', gem, n=left, gem=self.cat.name(gem).replace(' gem', '')),
+                            'Hand over %d %s' % (left, self.cat.name(gem)), 'the gems you need least')
         return [('text', w / 2, h * 0.17, 'Gems Suggested: %d %s' % (left, self.cat.name(gem)), GREEN, 22)]
 
     def rune_verdict(self, iid, ids, ctx):
@@ -1617,7 +1674,17 @@ class Esp:
         plan = enc.get((cur, self.shelf_slots(disp, seen), tuple(seen), self.state.get('rerolls') or 0),
                        lambda: self.shelf_plan(cur, ids, ctx, items, seen))
         if not enc.ready:
-            return []                                    # mid-reroll: no advice until the new shelf is known
+            # mid-reroll: keep the last advice word for word (plaque and the demon's line) until the new shelf is
+            # planned; never blank or a fallback line in between, which read as 'nothing to do here'. Held for
+            # SHOP_HOLD seconds from when the plan was lost (not from the latest shelf change)
+            held = getattr(self, '_shelf_said', None)
+            if held and held[0] == cur:
+                if getattr(self, '_shelf_lost', None) is None:
+                    self._shelf_lost = time.time()
+                if time.time() - self._shelf_lost < SHOP_HOLD:
+                    return self.shop_advice_line(held[1], held[2], w, h, planned=held[3])
+            return []
+        self._shelf_lost = None
         rr, buys, runes = plan
         out = []
         disp = {i: d for d, i in items}
@@ -1629,6 +1696,8 @@ class Esp:
         todo = [(i, self.shelf_hint(items, disp[i], w, h), b) for i, b in buys if i in disp]
         if items or bought:
             out += self.shop_advice_line(rr, todo, w, h, planned=bool(buys))
+            if getattr(self, '_shelf_said', None) != (cur, rr, todo, bool(buys)):
+                self._shelf_said = (cur, rr, todo, bool(buys))
         return out
 
     def shelf_slots(self, disp, seen):
@@ -1679,6 +1748,8 @@ class Esp:
                               P_LABEL, 14))
             elif rr.get('rich'):
                 lines.append(('Nothing here is worth it, and your gold buys more', P_PARCH, 15))
+            elif rr.get('after'):
+                lines.append(('Your gold buys more than this shelf: roll again', P_PARCH, 15))
             else:
                 lines.append(('A new shop is likely better', P_PARCH, 15))
         elif todo:
@@ -1689,6 +1760,8 @@ class Esp:
             lines.append(('✔ Done here', P_GREEN, 20))
         else:
             lines.append(('✖ Nothing worth buying: skip', P_RED, 20))
+        kind = ('shop_buy_reroll' if todo else 'shop_reroll') if rr and rr['reroll'] else             ('shop_buy' if len(todo) == 1 else 'shop_buy_many') if todo else 'shop_done' if planned else 'shop_skip'
+        self.voice_of().say('shop', DM.flavor(kind, name), lines[0][0], lines[1][0] if len(lines) > 1 else '')
         return [('plaque', w / 2, h * 0.025, [(t, c, max(8, int(s * k)), True) for t, c, s in lines])]
 
     def cups_shapes(self, deal, kind, ids, ctx, w, h):

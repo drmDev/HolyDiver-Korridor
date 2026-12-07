@@ -14,6 +14,8 @@ import logging
 import os
 import re
 import struct
+import threading
+import time
 
 try:
     import capstone
@@ -26,7 +28,7 @@ RIP = re.compile(r'\[rip ([+-]) (0x[0-9a-f]+)\]')
 ACTIVE_STATES = ('play', 'boss')
 TOLERANCE = 1e-3
 
-SPEED_DEFAULTS = dict(default=1.0, step=0.25, min=0.5, max=10.0, slow=1.0, auto_slow=True)
+SPEED_DEFAULTS = dict(default=1.0, step=0.5, min=0.5, max=10.0, slow=1.0, auto_slow=True)
 SPEED_TEMPLATE = """; KORRIDOR game speed (Unity Time.timeScale). The helper writes game memory to apply it.
 ; In the game: + (or =, numpad +) faster, - (numpad -) slower. The panel left of the track shows the speed.
 ; Edit and press F5 in the game (or restart the helper) to apply.
@@ -34,8 +36,8 @@ SPEED_TEMPLATE = """; KORRIDOR game speed (Unity Time.timeScale). The helper wri
 [speed]
 ; speed each start of the helper begins with (1 = normal)
 default = 1.0
-; how much one + / - press changes it
-step = 0.25
+; how much one + / - press changes it (hold the key to repeat)
+step = 0.5
 ; limits for + / -
 min = 0.5
 max = 10.0
@@ -44,6 +46,10 @@ max = 10.0
 auto_slow = true
 slow = 1.0
 """
+
+# the template up to 0.9001 (step 0.25): a file still identical to it was never edited and is upgraded in place
+OLD_TEMPLATES = (SPEED_TEMPLATE.replace('; how much one + / - press changes it (hold the key to repeat)\nstep = 0.5\n',
+                                        '; how much one + / - press changes it\nstep = 0.25\n'),)
 
 
 def load_speed(path):
@@ -58,6 +64,15 @@ def load_speed(path):
         except OSError as ex:
             log.warning('speed: could not write %s: %s', path, ex)
         return cfg
+    try:
+        with open(path, encoding='utf-8') as f:
+            text = f.read()
+        if text in OLD_TEMPLATES:
+            with open(path, 'w', encoding='utf-8', newline='\n') as f:
+                f.write(SPEED_TEMPLATE)
+            log.info('speed: %s was the unedited old template, upgraded (step 0.5)', path)
+    except OSError as ex:
+        log.warning('speed: could not upgrade %s: %s', path, ex)
     cp = configparser.ConfigParser(inline_comment_prefixes=(';', '#'))
     try:
         cp.read(path, encoding='utf-8')
@@ -96,27 +111,100 @@ class SpeedControl:
         self.cfg = cfg
         self.speed = cfg['default']
         self.saved = None                     # set while auto-slow holds the speed down
+        self.lock = threading.Lock()          # the key thread (SpeedKeys) and the mod tick both change the speed
 
     def adjust(self, steps):
         """+ / - pressed: change the target by `steps` steps (clamped). Returns the new speed."""
-        self.speed = clamp(round(self.speed + steps * self.cfg['step'], 2), self.cfg)    # 2 decimals: no float drift
-        return self.speed
+        with self.lock:
+            self.speed = clamp(round(self.speed + steps * self.cfg['step'], 2), self.cfg)   # 2 decimals: no drift
+            return self.speed
 
     def update(self, boss):
         """Call with whether a boss fight is on. Returns 'on' / 'off' when auto-slow starts / ends, else None."""
         if not self.cfg['auto_slow']:
             return None
-        if boss and self.saved is None:
-            self.saved, self.speed = self.speed, self.cfg['slow']
-            return 'on'
-        if not boss and self.saved is not None:
-            self.speed, self.saved = self.saved, None
-            return 'off'
+        with self.lock:
+            if boss and self.saved is None:
+                self.saved, self.speed = self.speed, self.cfg['slow']
+                return 'on'
+            if not boss and self.saved is not None:
+                self.speed, self.saved = self.saved, None
+                return 'off'
         return None
 
     @property
     def auto_slow(self):
         return self.saved is not None
+
+
+KEY_POLL = 0.01               # seconds between key polls in SpeedKeys: a quick tap is never missed
+KEY_REPEAT_DELAY = 0.35       # a held + / - starts repeating after this long...
+KEY_REPEAT = 0.12             # ...and then steps this often
+
+
+def _key_down(vk):
+    import ctypes
+    return bool(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000)
+
+
+class SpeedKeys(threading.Thread):
+    """The + / - keys on their own thread, so a press changes the speed at once. They used to be polled in the mod's
+    100 ms tick after a full game-state read: a quick tap could fall between two polls and be lost, and a press
+    waited for the next tick before it was written, so the game lagged behind the keys.
+
+    faster / slower: tuples of virtual keys. focused(): whether the game window has focus (checked on a press only).
+    apply(speed): writes the new speed to the game right away (it decides itself whether that is allowed now).
+    changed(old, new, sign): for the log. keystate(vk) and step(now) are separate for tests."""
+
+    def __init__(self, control, faster, slower, focused, apply, changed=None, keystate=_key_down):
+        super().__init__(name='speed-keys', daemon=True)
+        self.control, self.faster, self.slower = control, faster, slower
+        self.focused, self.apply, self.changed, self.keystate = focused, apply, changed, keystate
+        self.held = 0                 # +1 / -1 while a key is held, 0 when none
+        self.next_at = 0.0            # when a held key steps again
+        self.stop_event = threading.Event()
+
+    def step(self, now):
+        """Poll the keys once. Returns the steps taken (+1, -1 or 0)."""
+        up = any(self.keystate(vk) for vk in self.faster)
+        down = any(self.keystate(vk) for vk in self.slower)
+        sign = (1 if up else 0) - (1 if down else 0)
+        if sign == 0:
+            self.held = 0
+            return 0
+        if self.held == 2:                          # pressed in another window: ignored until all are released
+            return 0
+        if sign == self.held:
+            if now < self.next_at:
+                return 0
+            self.next_at = now + KEY_REPEAT
+        else:
+            self.held, self.next_at = sign, now + KEY_REPEAT_DELAY
+            if not self.focused():
+                self.held = 2
+                return 0
+        old = self.control.speed
+        new = self.control.adjust(sign)
+        if new != old:
+            try:
+                self.apply(new)
+            except Exception:
+                log.exception('speed: immediate write failed (the mod tick retries)')
+            if self.changed:
+                self.changed(old, new, sign)
+        return sign
+
+    def run(self):
+        log.info('speed: key thread started (poll %d ms, repeat after %d ms)', KEY_POLL * 1000, KEY_REPEAT_DELAY * 1000)
+        while not self.stop_event.wait(KEY_POLL):
+            try:
+                self.step(time.monotonic())
+            except Exception:
+                log.exception('speed: key poll failed')
+                self.stop_event.wait(1.0)
+
+    def stop(self):
+        self.stop_event.set()
 
 
 def _rip_target(ins):

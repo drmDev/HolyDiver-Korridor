@@ -16,15 +16,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 from version import __version__  # noqa: E402
 
-TOOLS = ['build_helper', 'builder', 'archetypes', 'gamespeed', 'esp', 'live', 'memreader', 'unitynative', 'overlay', 'sim', 'heapscan', 'update_data', 'gamepath', 'selfcheck', 'updater', 'il2cpp_code', 'dump_metadata',
+TOOLS = ['build_helper', 'builder', 'archetypes', 'gamespeed', 'demon', 'demon_art', 'esp', 'live', 'memreader', 'unitynative', 'overlay', 'sim', 'heapscan', 'update_data', 'gamepath', 'selfcheck', 'updater', 'il2cpp_code', 'dump_metadata',
          'extract_catalog', 'extract_text', 'player_settings', 'unity_assets', 'version', 'paths']
 DOCS = ['README.md', 'CHANGELOG.md']
 CONFIG = ['config/build_rules.json', 'config/archetypes.json', 'config/update.json', 'config/difficulty.ini', 'config/speed.ini']
-FILES = ['kh.bat', 'install.bat', 'requirements.txt'] + DOCS + CONFIG
+ASSETS = ['assets/fonts/PirataOne-Regular.ttf', 'assets/fonts/MetalMania-Regular.ttf', 'assets/fonts/OFL-PirataOne.txt',
+          'assets/fonts/OFL-MetalMania.txt']    # overlay display fonts (SIL OFL, licences shipped alongside)
+FILES = ['kh.bat', 'install.bat', 'requirements.txt'] + DOCS + CONFIG + ASSETS
 EMPTY_DIRS = ['logs', 'dump', 'data']
 EXE_NAME = 'KORRIDOR Helper'
 # imported inside functions or by name: listed so PyInstaller packs them for sure
-HIDDEN = ['esp', 'gamespeed', 'archetypes', 'updater', 'selfcheck', 'update_data', 'dump_metadata', 'extract_catalog', 'player_settings',
+HIDDEN = ['esp', 'gamespeed', 'demon', 'demon_art', 'PIL', 'PIL.ImageTk', 'archetypes', 'updater', 'selfcheck', 'update_data', 'dump_metadata', 'extract_catalog', 'player_settings',
           'extract_text', 'memreader', 'il2cpp_code', 'gamepath', 'heapscan', 'version', 'paths', 'live',
           'unitynative', 'overlay', 'sim', 'unity_assets', 'numpy', 'pefile', 'capstone',
           'concurrent.futures.process']
@@ -65,7 +67,7 @@ def exe_zip():
     cmd.append(os.path.join(ROOT, 'tools', 'build_helper.py'))
     subprocess.run(cmd, check=True, cwd=work)
     app = os.path.join(dist, EXE_NAME)
-    for rel in DOCS + CONFIG:
+    for rel in DOCS + CONFIG + ASSETS:
         os.makedirs(os.path.dirname(os.path.join(app, rel)) or app, exist_ok=True)
         shutil.copyfile(os.path.join(ROOT, rel), os.path.join(app, rel))
     with open(os.path.join(app, 'version.txt'), 'w', encoding='utf-8') as f:

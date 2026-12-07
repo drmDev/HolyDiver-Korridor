@@ -67,7 +67,7 @@
       "name": "Holy cooldown engine",
       "evidence": 0.85,
       "core": ["rune_holycollapse"],
-      "support": ["rune_echo", "rune_giant"],
+      "support": ["rune_holyfervor", "rune_holybullet", "rune_echo", "rune_giant"],
       "gems": ["gem_holy"],
       "bonuses": ["holyCooldown", "holyDamage", "goldToHolyDamage", "holyFervorDuration"],
       "trinkets": ["trinket_hppermark", "trinket_hppermarksmall", "trinket_holycdmaxhp", "trinket_holycdweight"],

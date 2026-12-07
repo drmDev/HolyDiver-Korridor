@@ -72,7 +72,7 @@ If the game runs as administrator, run the helper as administrator too.
 | F5 | Reload the mod from its files (after editing code or settings); stock values are restored, then reapplied |
 | F7 | Hide or show the overlay |
 | F4 | +3 Rosaries on top of the difficulty's |
-| `+` (or `=`, numpad `+`) | Game faster by one step (0.25x by default) |
+| `+` (or `=`, numpad `+`) | Game faster by one step (0.5x by default; hold to repeat) |
 | `-` (or numpad `-`) | Game slower by one step |
 
 ## Difficulty
@@ -92,7 +92,8 @@ The stock values are written back when the helper stops (End in the game, Ctrl+C
 
 ## Game speed
 
-Press `+` / `-` while the game is in focus to speed the game up or slow it down. The info panel (top left) always
+Press `+` / `-` while the game is in focus to speed the game up or slow it down, 0.5x per press; hold the key to keep
+stepping. A press takes effect at once. The info panel (top left) always
 shows the current speed in its status line ("×1.5 speed"; cyan when it is not normal).
 
 * The speed applies while you play a level. Pause, choices and menus run at the game's own speed.
@@ -131,7 +132,7 @@ Each part is switched in `config\overlay.json` (create it if missing; restart th
 
 | Key | Default | What it shows |
 |---|---|---|
-| `panel` | on | Info panel top left, under the gold, styled after the game's own frames. Header: the build state (No build yet / Leaning toward / Your build · Just started, Taking shape or Fully online). Rows: the runes to seek or pivot into, what the stats need, the build's risk. Small status line: Rosaries (red at none, with "F4 +3") and game speed. The keys, small and dim. Shown in the corridor and in the shop |
+| `panel` | on | Info panel top left, under the gold, with **the demon** perched on it: a horned paperclip who speaks only when there is something to act on: low HP first, then the gate or shop in front of you, then news about your build when it changes ("Left. Obviously.", "Buy, then roll again.", "I smell Elemental spread..."). Otherwise he sits on the panel in silence. The panel row he means gets a green bar; he snarls when you are about to die. The panel's heading is your build's name; the pips beside it show how deep you are (hollow while leaning, lit as the build deepens). Rows: an icon and a phrase for the runes to seek, what the stats need (amber) and the build's weakness (red). The art is a generated placeholder: put a PNG at `assets\demon\demon.png` (or `demon_warn.png`, `icon_seek.png`...) to replace it. Header: the build state (No build yet / Leaning toward / Your build · Just started, Taking shape or Fully online). Rows: the runes to seek or pivot into, what the stats need, the build's risk. Small status line: Rosaries (red at none, with "F4 +3") and game speed. The keys, small and dim. Shown in the corridor and in the shop |
 | `advice` | on | Where to stand: green frame on the floor; "MOVE" when your current lane is deadly |
 | `danger` | on | Red marks over enemies that can kill you in one hit |
 | `markimp` | on | Green marks over mark imps (worth killing, they heal) |

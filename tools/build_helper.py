@@ -462,6 +462,11 @@ class TestKeys:
         c = self.speed.cfg
         self.log('speed: x%g at start, + / - by %g (x%g..x%g), boss auto-slow %s (config/speed.ini)' % (
             c['default'], c['step'], c['min'], c['max'], ('to x%g' % c['slow']) if c['auto_slow'] else 'off'))
+        self.speed_live = False          # a level is being played: + / - may write Time.timeScale at once
+        import overlay as O
+        self.speed_keys = GS.SpeedKeys(self.speed, VK_FASTER, VK_SLOWER, O.game_is_foreground, self.write_speed_now,
+                                       self.speed_changed)
+        self.speed_keys.start()
         self.tick()
 
     # ------------------------------------------------------------------ game access
@@ -479,28 +484,28 @@ class TestKeys:
         self.keys[vk] = down
         return hit
 
-    def pressed_any(self, vks):
-        """Edge-triggered: True once when any of `vks` goes down."""
-        down = any(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000 for vk in vks)
-        hit = down and not self.keys.get(vks)
-        self.keys[vks] = down
-        return hit
-
     def log(self, text):
         logging.getLogger('mod').info(text)
 
     # ------------------------------------------------------------------ game speed
+    def speed_changed(self, old, new, sign):
+        """Key thread: log a + / - press."""
+        self.log('speed: x%g -> x%g (%s pressed)%s' % (old, new, '+' if sign > 0 else '-',
+                 ' during boss auto-slow, x%g comes back after the fight' % self.speed.saved
+                 if self.speed.auto_slow else ''))
+
+    def write_speed_now(self, speed):
+        """Key thread: write a new speed at once when a level is being played and Time.timeScale is known; otherwise
+        the tick applies it when play resumes."""
+        ts = self.ts
+        if self.speed_live and ts is not None and ts.addr:
+            ts.set(speed)
+            self.ts_written = True
+
     def step_speed(self, st):
-        """+ / - in the game change the target speed; it is written to Time.timeScale only while a level is played
-        (play / boss). Auto-slow holds it at `slow` during a boss fight (a pause inside the fight keeps it)."""
-        import overlay as O
-        faster, slower = self.pressed_any(VK_FASTER), self.pressed_any(VK_SLOWER)   # always polled: edge state
-        if (faster or slower) and O.game_is_foreground():
-            old = self.speed.speed
-            new = self.speed.adjust(1 if faster else -1)
-            self.log('speed: x%g -> x%g (%s pressed)%s' % (old, new, '+' if faster else '-',
-                     ' during boss auto-slow, x%g comes back after the fight' % self.speed.saved
-                     if self.speed.auto_slow else ''))
+        """The target speed (changed by + / - on the key thread, SpeedKeys) is written to Time.timeScale only while a
+        level is played (play / boss). Auto-slow holds it at `slow` during a boss fight (a pause inside the fight
+        keeps it)."""
         state = st.get('state')
         fight = state == 'boss' or (state == 'pause' and self.speed.auto_slow)
         ev = self.speed.update(bool(st.get('in_level') and st.get('started') and fight))
@@ -508,7 +513,8 @@ class TestKeys:
             self.log('speed: boss fight, auto-slow to x%g (x%g comes back after)' % (self.speed.speed, self.speed.saved))
         elif ev == 'off':
             self.log('speed: boss fight over, back to x%g' % self.speed.speed)
-        if not (st.get('in_level') and st.get('started') and state in GS.ACTIVE_STATES):
+        self.speed_live = bool(st.get('in_level') and st.get('started') and state in GS.ACTIVE_STATES)
+        if not self.speed_live:
             return                                       # pause, choices, menus: the game sets timeScale itself
         if self.ts is None:
             self.ts = GS.TimeScale(self.g)
@@ -553,6 +559,8 @@ class TestKeys:
         if getattr(self, 'done', False):
             return
         self.done = True
+        self.speed_keys.stop()
+        self.speed_live = False
         try:
             if self.lv.g is not None:
                 self.diff.restore()
@@ -568,6 +576,7 @@ class TestKeys:
         try:
             self.step()
         except Exception as ex:          # game closed / restarting
+            self.speed_live = False
             self.lv = L.Live()
             self.ts, self.ts_err = None, None            # a new game process: find Time.timeScale again
             self.msg = 'no game: %s' % ex
@@ -711,6 +720,8 @@ def selftest():
     step('version', lambda: __import__('version').__version__)
     step('numpy', lambda: __import__('numpy').__version__)
     step('capstone', lambda: __import__('capstone').__version__)
+    step('pillow (demon art)', lambda: '%s, demon %dx%d' % ((__import__('PIL').__version__,)
+         + __import__('demon_art').load('demon', 165).size))
 
     def data():
         import update_data

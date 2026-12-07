@@ -11,7 +11,7 @@ import builder as B  # noqa: E402
 
 RUNES = ['rune_holybash', 'rune_destroyer', 'rune_strength', 'rune_portals', 'rune_shadow', 'rune_plague',
          'rune_pierce', 'rune_focus', 'rune_holycollapse', 'rune_aura', 'rune_lightning', 'rune_sidecannons',
-         'rune_holylaser', 'rune_echo', 'rune_onde']
+         'rune_holylaser', 'rune_echo', 'rune_onde', 'rune_silverbullet', 'rune_holyfervor', 'rune_holybullet']
 
 
 class Cat:
@@ -60,6 +60,30 @@ class Ranking(unittest.TestCase):
         self.assertEqual(rows[0]['id'], 'rune_holybash')
         self.assertIn('stacks your Holy Bash stacking build', rows[0]['why'])
         self.assertIn('off-build', rows[1]['why'])
+
+    def test_holy_cooldown_engine_takes_holy_runes_over_a_flexible_pick(self):
+        # in game (0.9001): a committed Holy cooldown engine was told Silver Bullet over Holy Fervor (+300% fire rate
+        # while fervor is up, which the engine keeps up) because Holy Fervor counted as off-build
+        build = ['rune_holycollapse', 'gem_armor']
+        c = ctx(4, permanent=['rune_holycollapse'])
+        for holy in ('rune_holyfervor', 'rune_holybullet'):
+            rows = self.rank(build, c, {'rune_silverbullet': 4, holy: 22})
+            self.assertEqual(rows[0]['id'], holy)
+            self.assertIn('supports your Holy cooldown engine build', rows[0]['why'])
+
+    def test_extension_of_an_owned_rune_is_build_gear_whatever_leads(self):
+        # in game (0.9001): Holy cooldown engine leading, Holy Bash owned (permanent): the Bash Gem (Holy Bash
+        # extension) was not build gear, so the shop hunted other gear and skipped it
+        self.cat.items['trinket_extensionholybash'] = dict(id='trinket_extensionholybash', typeName='trinket',
+                                                           bonuses=[], associatedRune='rune_holybash')
+        self.cat.items['trinket_extensionplague'] = dict(id='trinket_extensionplague', typeName='trinket',
+                                                         bonuses=[], associatedRune='rune_plague')
+        build = ['rune_holycollapse', 'rune_holycollapse', 'rune_holybash']
+        self.assertEqual(A.build_archetype(self.cat, build, ctx(4, permanent=build), A.config()), 'holy_cd')
+        got = A.build_items(self.cat, build, ctx(4, permanent=build),
+                            ['trinket_extensionholybash', 'trinket_extensionplague'])
+        self.assertIn('trinket_extensionholybash', got)
+        self.assertNotIn('trinket_extensionplague', got)                 # no Plague rune: not build gear
 
     def test_portal_is_penalised_on_the_first_floor_only(self):
         early = self.rank([], ctx(0), {'rune_portals': 80, 'rune_focus': 30})
@@ -245,13 +269,20 @@ class ShopReroll(unittest.TestCase):
             self.cat.items[i] = dict(id=i, typeName='trinket', bonuses=[], unlockable=False, rare=False,
                                      requirementName=None)
         table = dict(self.TABLE, **{'t_filler%d' % i: (20, 2000, None) for i in range(5)})
+        table.update({'t_weak%d' % i: (6, 2000, None) for i in range(1, 4)})       # +6 for 2000: 3 per 1000
+        table['t_bashgem'] = (73, 2500, None)
+        self.cat.items['t_bashgem'] = dict(id='t_bashgem', typeName='trinket', bonuses=[], unlockable=False,
+                                           rare=False, requirementName=None)
+        for i in range(1, 4):
+            self.cat.items['t_weak%d' % i] = dict(id='t_weak%d' % i, typeName='trinket', bonuses=[],
+                                                  unlockable=False, rare=False, requirementName=None)
         real = B.shop_rows
         def rows(cat, ids, cx, offers):
             out = [dict(id=o, name=o, value=table[o][0], price=table[o][1], currency='gold',
                         affordable=table[o][1] <= cx['gold'], build=table[o][2],
                         vper1000=table[o][0] * 1000.0 / table[o][1]) for o in offers]
             for r in out:
-                r['worth'] = B.worth_buying(r)
+                r['worth'] = B.worth_buying(r, gold=cx['gold'])
             return out
         B.shop_rows = rows
         self.addCleanup(setattr, B, 'shop_rows', real)
@@ -274,6 +305,33 @@ class ShopReroll(unittest.TestCase):
         r = self.run_(['t_femurs', 't_candle', 't_die'], 2)
         self.assertFalse(r['reroll'])
         self.assertEqual(r['best']['id'], 't_candle')
+
+    def test_rolls_again_after_buying_the_build_item_when_rich(self):
+        # in game (0.9001): 4 dice, 8000 gold, the shelf's build item bought -> 'Done here'. The reroll was judged
+        # against the item the plan buys; after buying it the shelf holds nothing worth a die and the gold is there
+        r = self.run_(['t_candle', 't_eye'], 4, gold=8000)
+        self.assertTrue(r['reroll'])
+        self.assertTrue(r['buy_first'])
+        self.assertEqual([b['id'] for b in r['buys']], ['t_candle'])
+
+    def test_no_second_roll_when_the_buys_spend_the_gold(self):
+        r = self.run_(['t_femurs', 't_candle', 't_die'], 2)             # 7560 - 5750: a fresh shop is unaffordable
+        self.assertFalse(r['reroll'])
+
+    def test_rich_buys_modest_items_and_rolls_for_more(self):
+        # in game (0.9001): 4 dice, 8023 gold, shelf bought out, the fresh-shop items gave +6 for ~2000 gold (3 per
+        # 1000, under the bar) -> 'Nothing worth buying: skip'. With the purse able to pay 3x over, a modest gain
+        # is worth the gold, so a die is worth rolling
+        r = B.shop_reroll(self.cat, [], dict(ctx(2), gold=8023), [], ['t_eye', 't_weak1', 't_weak2', 't_weak3'], 3, 4)
+        self.assertTrue(r['reroll'])
+        self.assertGreater(r['expected'], 0)
+
+    def test_a_sure_strong_item_beats_hunting_for_build_gear(self):
+        # in game (0.9001): Bash Gem worth 73 for 2500 of 3103 gold, 2 dice: the plan kept the gold for a 40% shot
+        # at a build item and said 'Reroll the shop' without buying it
+        r = self.run_(['t_bashgem', 't_eye'], 2, gold=3103)
+        self.assertFalse(r['reroll'])
+        self.assertEqual([b['id'] for b in r['buys']], ['t_bashgem'])
 
     def test_no_dice_no_advice(self):
         self.assertIsNone(self.run_(['t_femurs', 't_scepter', 't_die'], 0))

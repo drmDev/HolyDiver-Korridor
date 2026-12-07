@@ -2,6 +2,19 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9002
+- **The demon**: a horned paperclip advisor perches on the info panel and says the one most urgent piece of advice in a jagged speech bubble (low HP, then the gate, reroll, shop or gem handover in front of you, then the build). New hellish look for the panel and every plaque: blood-black plates, ember edges, spiked banner ends, icon chips per panel row. Placeholder art is generated with Pillow (new dependency); a PNG in `assets/demon/` replaces it.
+- Game speed: 0.5x per press (an unedited old `config/speed.ini` is upgraded); `+` / `-` now apply at once and can be held to repeat (own key thread instead of the 100 ms mod tick, which could drop quick taps).
+- Gates: Holy Fervor and Holy Bullet count as Holy cooldown engine runes (they were called off-build, so a flexible pick won over them).
+- Shop: with dice and gold to spare after buying the shelf's build item, the advice is "Buy it, then reroll" instead of "Done here".
+- Shop: when rich (the purse pays for an item 3x over), any item with a real gain counts as worth buying, so a fresh shop is worth a die. Before, a bought-out shelf with 4 dice and 8000 gold said "Nothing worth buying: skip".
+- Shop: after a reroll the last advice (plaque and the demon's line) stays until the new shelf is planned, instead of going blank and falling back to the build line in between (held at most 6 s).
+- The demon speaks only when there is something to act on (no "My advice:" prefix, no "stay the course" filler) and in his own voice, a few lines per situation, the same words for the same advice. Build news ("I smell Elemental spread...") is said for a few seconds when the build changes.
+- Leaner panel: the build name is the only heading (depth as pips, no BUILD / YOUR BUILD labels), rows are an icon and a phrase without boxes, one frame, no keys line.
+- Shop: the extension trinket of a rune you own (e.g. the Bash Gem with a permanent Holy Bash) counts as build gear whichever archetype leads; and the shop no longer keeps gold back to hunt build gear when the odds-weighted hunt is worth less than the best sure item on the shelf (it skipped a Bash Gem worth 73 for a 40% shot at Holy Mare).
+- The demon is shorter (a squat clip, 130 px at 1080p instead of 165) so he stays clear of the gold and dice counters, and sits in real-looking fire: layered flame tongues, white-hot to deep red, with embers.
+- Fonts: Pirata One (headlines, build name, the demon's punchline) and Metal Mania (small caps labels), bundled in `assets/fonts` under the SIL Open Font License and loaded for the overlay only (nothing is installed).
+
 ## 0.9001
 - Advice you act on no longer changes as you follow it: the rune wall, shop shelves, the page seller and the gem handover each plan once per encounter and only tick items off (shared `Encounter` helper, with step-by-step tests).
 - Shop: one plaque naming the items to buy and where they are, then the reroll; the odds condensed ("⚄ 85% in 5 rerolls"); waits for a rerolled shelf to settle. Shops that want no gems (Mephisto, marks shops) no longer ask for 5 gems.

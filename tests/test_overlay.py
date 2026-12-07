@@ -137,14 +137,18 @@ class InfoPanel(unittest.TestCase):
         self.assertEqual(e.info_panel_shapes(frame(), [], {}, 1920, 1080), still)
         self.assertTrue(still)
 
-    def test_build_depth_is_said_in_words(self):
+    def test_build_depth_shows_as_lit_pips_under_one_heading(self):
         e = make_esp()
         e.mod_info = None
         e.memo = lambda key, bk, fn: (dict(state='committed', name='Holy cooldown engine', strength=1,
                                            rows=[('Seek', 'Holy CDR', False)]) if key == 'panel_build' else None)
         e.build_key = lambda ids, ctx: 0
-        texts = [s[3] for s in e.info_panel_shapes(None, [], {}, 1920, 1080) if s[0] == 'textp']
-        self.assertIn('YOUR BUILD · JUST STARTED', texts)
+        out = e.info_panel_shapes(None, [], {}, 1920, 1080)
+        texts = [s[3] for s in out if s[0] == 'textp']
+        self.assertIn('Holy cooldown engine', texts)                       # the name is the heading...
+        self.assertFalse([t for t in texts if 'BUILD' in t])                # ...no 'BUILD' / 'YOUR BUILD' labels
+        lit = [s for s in out if s[0] == 'poly' and s[2] == esp.O.P_EMBER]
+        self.assertEqual(len(lit), 1)                                       # strength 1 of 3
 
     def test_panel_shows_in_the_shop(self):
         e = make_esp()
@@ -227,6 +231,7 @@ class FollowTheAdvice(unittest.TestCase):
         e.shop_reroll_advice = advice
 
         def title(ids):
+            e.voice_of().begin()                                            # a new overlay frame
             out = e.shelf_shapes(1, ids, {}, 1920, 1080)
             return out and [s for s in out if s[0] == 'plaque'][0][3][0][0]
         self.assertFalse(title([]))                                         # arriving: the shelf settles first
@@ -235,17 +240,42 @@ class FollowTheAdvice(unittest.TestCase):
         self.assertEqual(title(['t_mare']), 'Buy Ochre Paint, then reroll')            # bought one: ticked off
         self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll the shop')           # never 'buy Wooden Die'
         self.assertEqual(len(calls), 1)
-        e.state['rerolls'] = 4                                              # reroll: the die goes first...
-        self.assertFalse(title(['t_mare', 't_paint']))
-        shelf[:] = [('d1', 't_x')]                                         # ...then the displays refill
+        # reroll: the die goes first, then the displays refill one by one. Until the new shelf is planned the last
+        # advice stays word for word (in game the plaque vanished and the demon fell back to the build line, which
+        # read as 'nothing to do here' just before 'Buy it')
+        e.state['rerolls'] = 4
+        self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll the shop')
+        shelf[:] = [('d1', 't_x')]
         clock[0] += 0.5
-        self.assertFalse(title(['t_mare', 't_paint']))
+        self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll the shop')
         shelf[:] = [('d1', 't_x'), ('d2', 't_y'), ('d3', 't_z')]
         clock[0] += 0.5
-        self.assertFalse(title(['t_mare', 't_paint']))
+        self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll the shop')
+        self.assertIn(e.voice_of().pick(clock[0]).bubble, esp.DM.LINES['shop_reroll'])   # the demon holds too
         clock[0] += esp.SHOP_SETTLE + 0.1
         self.assertEqual(title(['t_mare', 't_paint']), 'Buy X, Y, then reroll')        # the new shelf's plan
         self.assertEqual(len(calls), 2)
+
+    def test_stale_shop_advice_is_not_held_forever(self):
+        clock = self.clock()
+        e = make_esp()
+        e.cat = types.SimpleNamespace(name=str, items={'t_a': {'typeName': 'trinket'}, 't_b': {'typeName': 'trinket'}})
+        e.lv = types.SimpleNamespace(g=types.SimpleNamespace(ptr=lambda *a: 1))
+        e.state = {'rerolls': 3}
+        e.obj_array = lambda p: [1]
+        e.shelf_hint = lambda items, d, w, h: ''
+        shelf = [('d1', 't_a')]
+        e.shelf_items = lambda disp: list(shelf)
+        e.shop_reroll_advice = lambda cur, ids, ctx, s, seen=(): dict(reroll=True, buys=[], hunt=None, hope=[],
+                                                                      rich=False, dice=3)
+        e.shelf_shapes(1, [], {}, 1920, 1080)
+        clock[0] += esp.SHOP_SETTLE + 0.1
+        self.assertTrue(e.shelf_shapes(1, [], {}, 1920, 1080))
+        for step in range(int(esp.SHOP_HOLD / 0.5) + 2):                  # a shelf that never holds still
+            shelf[:] = [('d1', 't_a' if step % 2 else 't_b')]
+            clock[0] += 0.5
+            out = e.shelf_shapes(1, [], {}, 1920, 1080)
+        self.assertEqual(out, [])
 
     def test_page_seller_verdicts_hold_after_paying_and_acting(self):
         e = make_esp()

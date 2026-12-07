@@ -35,7 +35,7 @@ class Control(unittest.TestCase):
         self.assertEqual((c.speed, c.saved, c.auto_slow), (1.0, 3.0, True))
         self.assertIsNone(c.update(True))
         c.adjust(1)                                         # + during the fight changes the fight speed only
-        self.assertEqual(c.speed, 1.25)
+        self.assertEqual(c.speed, 1.5)
         self.assertEqual(c.update(False), 'off')
         self.assertEqual((c.speed, c.auto_slow), (3.0, False))
 
@@ -56,10 +56,86 @@ class Settings(unittest.TestCase):
         p = os.path.join(tempfile.mkdtemp(), 'speed.ini')
         open(p, 'w').write('[speed]\ndefault = 20\nstep = abc\nmin = -1\nmax = 4\nauto_slow = no\n')
         c = GS.load_speed(p)
-        self.assertEqual((c['default'], c['step'], c['min'], c['max'], c['auto_slow']), (4.0, 0.25, 0.5, 4.0, False))
+        self.assertEqual((c['default'], c['step'], c['min'], c['max'], c['auto_slow']), (4.0, 0.5, 0.5, 4.0, False))
+
+    def test_default_step_is_half(self):
+        self.assertEqual(GS.SPEED_DEFAULTS['step'], 0.5)
+
+    def test_unedited_old_template_is_upgraded(self):
+        p = os.path.join(tempfile.mkdtemp(), 'speed.ini')
+        with open(p, 'w', encoding='utf-8', newline=chr(10)) as f:
+            f.write(GS.OLD_TEMPLATES[0])
+        self.assertEqual(GS.load_speed(p)['step'], 0.5)
+        self.assertEqual(open(p, encoding='utf-8').read(), GS.SPEED_TEMPLATE)
+
+    def test_edited_file_is_kept(self):
+        p = os.path.join(tempfile.mkdtemp(), 'speed.ini')
+        text = GS.OLD_TEMPLATES[0].replace('max = 10.0', 'max = 6.0')
+        with open(p, 'w', encoding='utf-8', newline=chr(10)) as f:
+            f.write(text)
+        self.assertEqual(GS.load_speed(p)['step'], 0.25)
+        self.assertEqual(open(p, encoding='utf-8').read(), text)
 
     def test_shipped_file_matches_the_template(self):
         self.assertEqual(open(os.path.join(ROOT, 'config', 'speed.ini'), encoding='utf-8').read(), GS.SPEED_TEMPLATE)
+
+
+class Keys(unittest.TestCase):
+    """SpeedKeys: every tap counts, a held key repeats, presses in other windows are ignored."""
+
+    def make(self, focused=True):
+        self.down, self.writes, self.focus = set(), [], [focused]
+        c = GS.SpeedControl(cfg(default=1.0, step=0.5, min=0.5, max=10.0))
+        k = GS.SpeedKeys(c, (1, 2), (3,), lambda: self.focus[0], self.writes.append,
+                         keystate=lambda vk: vk in self.down)
+        return c, k
+
+    def test_quick_taps_each_step_and_write_at_once(self):
+        c, k = self.make()
+        t = 0.0
+        for _ in range(3):
+            self.down = {1}
+            k.step(t)
+            self.down = set()
+            k.step(t + 0.02)
+            t += 0.05
+        self.assertEqual(c.speed, 2.5)
+        self.assertEqual(self.writes, [1.5, 2.0, 2.5])
+
+    def test_hold_repeats_after_delay(self):
+        c, k = self.make()
+        self.down = {2}
+        k.step(0.0)
+        k.step(0.2)                                           # before the repeat delay: nothing
+        self.assertEqual(c.speed, 1.5)
+        k.step(GS.KEY_REPEAT_DELAY)
+        k.step(GS.KEY_REPEAT_DELAY + GS.KEY_REPEAT)
+        self.assertEqual(c.speed, 2.5)
+
+    def test_switch_direction_and_clamp(self):
+        c, k = self.make()
+        self.down = {3}
+        k.step(0.0)
+        self.assertEqual(c.speed, 0.5)
+        k.step(0.01)
+        self.down = set()
+        k.step(0.02)
+        self.down = {3}
+        k.step(0.03)                                          # at min: no write
+        self.assertEqual(self.writes, [0.5])
+
+    def test_press_in_another_window_is_ignored_until_released(self):
+        c, k = self.make(focused=False)
+        self.down = {1}
+        k.step(0.0)
+        self.focus[0] = True
+        k.step(1.0)                                           # still the same press: ignored
+        self.assertEqual(c.speed, 1.0)
+        self.down = set()
+        k.step(1.1)
+        self.down = {1}
+        k.step(1.2)
+        self.assertEqual(c.speed, 1.5)
 
 
 class PanelLine(unittest.TestCase):

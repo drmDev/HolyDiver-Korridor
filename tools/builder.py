@@ -386,14 +386,19 @@ def shop_config():
     return dict(SHOP_DEFAULTS, **(A.config().get('shop') or {}))
 
 
-def worth_buying(row, cfg=None):
+def worth_buying(row, cfg=None, gold=None):
     """A shop row worth its price: affordable, a positive gain, and a build item or at least min_value_per_1000
     value per 1000 gold (marks items skip the gold test). A weak item at a high price is never the advice:
-    keeping the gold, or a reroll die, does more."""
+    keeping the gold, or a reroll die, does more. Except when rich: while `gold` pays for the item and rich_items
+    more like it, any positive gain is worth it (the value already counts the gold spent, e.g. goldToHolyDamage).
+    The bar alone told a player with 8000 gold and 4 dice that a +6 item for 2000 gold was not worth buying, so no
+    fresh shop was ever worth a die."""
     cfg = cfg or shop_config()
     if not row['affordable'] or row['value'] <= 0:
         return False
     if row['build'] or row['currency'] == 'marks' or row['vper1000'] is None:
+        return True
+    if gold is not None and gold >= (cfg['rich_items'] + 1) * row['price']:
         return True
     return row['vper1000'] >= cfg['min_value_per_1000']
 
@@ -409,7 +414,7 @@ def shop_rows(cat, ids, ctx, offer_ids):
         r['build'] = build.get(r['id'])
         r['value'] = r['delta'] + (cfg['build_item_bonus'] if r['build'] else 0)
         r['vper1000'] = r['value'] * r['per1000'] / r['delta'] if r['per1000'] and r['delta'] else r['per1000']
-        r['worth'] = worth_buying(r, cfg)
+        r['worth'] = worth_buying(r, cfg, gold=ctx.get('gold', 0) or 0)
     return rows
 
 
@@ -448,7 +453,10 @@ def shop_reroll(cat, ids, ctx, shelf, pool, k, dice):
     gold_pool = sorted(rows[i]['price'] for i in pool if rows[i]['currency'] != 'marks')
     median = gold_pool[len(gold_pool) // 2] if gold_pool else 0
     rich = bool(median) and (ctx.get('gold', 0) or 0) >= cfg['rich_items'] * median
-    if build and not have_build and p_hunt >= cfg['build_chance']:
+    # hunt only when the odds-weighted gear beats the best sure item here: a 40% shot at a build item once kept the
+    # gold back from a Bash Gem worth 73 on the shelf
+    hunt_value = p_hunt * max((rows[i]['value'] for i in top_build[:1]), default=0.0)
+    if build and not have_build and p_hunt >= cfg['build_chance'] and hunt_value > best_v:
         why = 'Looking for %s gear: %s (%.0f%% chance with %d %s)' % (
             rows[build[0]]['build'], ', '.join(hope), p_hunt * 100, dice, 'die' if dice == 1 else 'dice')
         reroll = True
@@ -461,14 +469,49 @@ def shop_reroll(cat, ids, ctx, shelf, pool, k, dice):
         reroll = expected - best_v >= margin
         why = 'A new shop is likely better' + ('; %s gear: %s' % (rows[build[0]]['build'], ', '.join(hope))
                                                if build and not have_build else '')
+    after = None if reroll else _reroll_after_buys(cat, ids, ctx, here, pool, k, margin, cfg)
+    if after:
+        reroll, why = True, after['why']
     buy = best if best and best_v > 0 else None
     # before a reroll, keep the gold the hoped-for build items cost; buy what is worth it with the rest
     need = max((rows[i]['price'] for i in top_build[:2] if rows[i]['currency'] != 'marks'), default=0) if reroll else 0
-    buys = shop_buys(here, ctx, reserve=need)
+    buys = after['buys'] if after else shop_buys(here, ctx, reserve=need)
     hunt = rows[build[0]]['build'] if build and not have_build else None     # the archetype whose gear is hoped for
     return dict(reroll=reroll, best=buy, buys=buys, expected=expected, best_value=best_v, margin=margin,
                 p_build=p_build, p_hunt=p_hunt, hope=hope, hunt=hunt, rich=rich and best_v <= 0,
-                buy_first=bool(reroll and buys), why=why, dice=int(dice))
+                buy_first=bool(reroll and buys), why=why, dice=int(dice), after=bool(after))
+
+
+def _reroll_after_buys(cat, ids, ctx, here, pool, k, margin, cfg):
+    """Buy, THEN roll: after the shelf's planned buys (shop_buys) with the purse that is left, is a fresh shop worth
+    a die over what stays on the shelf? A die costs no gold, so buying the best item and rolling again is not
+    either / or; shop_reroll alone compares a fresh shop with the item the plan buys, which said 'Done here' with
+    4 dice and 8000 gold once the build item was bought. Only while still rich after the buys (rich_items x the
+    pool's median price): dice carry over, so a thin purse keeps them. dict(buys, expected, why) or None."""
+    buys = shop_buys(here, ctx)
+    if not buys:
+        return None
+    bought = {r['id'] for r in buys}
+    spent = lambda cur: sum(r['price'] for r in buys if (r['currency'] == 'marks') == (cur == 'marks'))  # noqa: E731
+    c2 = dict(ctx, gold=(ctx.get('gold', 0) or 0) - spent('gold'), marks=(ctx.get('marks', 0) or 0) - spent('marks'))
+    pool2 = [i for i in pool if i not in bought]
+    left = [r['id'] for r in here if r['id'] not in bought]
+    n = len(pool2)
+    if n < k:
+        return None
+    rows = {r['id']: r for r in shop_rows(cat, list(ids) + sorted(bought), c2, list(dict.fromkeys(pool2 + left)))}
+    worth = lambda r: r['value'] if r['worth'] else 0.0                                                  # noqa: E731
+    left_v = max((worth(rows[i]) for i in left if i in rows), default=0.0)
+    vals = sorted((worth(rows[i]) for i in pool2), reverse=True)
+    expected = sum(v * math.comb(n - 1 - i, k - 1) for i, v in enumerate(vals)) / math.comb(n, k)
+    prices = sorted(rows[i]['price'] for i in pool2 if rows[i]['currency'] != 'marks')
+    median = prices[len(prices) // 2] if prices else 0
+    rich = bool(median) and c2['gold'] >= cfg['rich_items'] * median
+    if not rich or not (expected - left_v >= margin or (left_v <= 0 < expected)):
+        return None
+    return dict(buys=buys, expected=expected,
+                why='Buy %s, then roll again: %d gold left buys more than this shelf' % (
+                    ', '.join(r['name'] for r in buys), c2['gold']))
 
 
 def shop_buys(rows, ctx, reserve=0):
