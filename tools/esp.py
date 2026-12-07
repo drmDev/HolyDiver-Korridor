@@ -1455,17 +1455,21 @@ class Esp:
                                              ('%d %s' % (left, self.cat.name(gem)), P_GREEN, int(24 * k), True)])]
 
     def rune_verdict(self, iid, ids, ctx):
-        """(text, colour) for one revealed rune: favor it, ban it, or keep it as it is."""
+        """(text, colour) for one revealed rune (page seller, shop shelf): favor it when it is worth wall.favor_min
+        to the build, as on the rune wall (favoring only makes it show up more often: any build rune is worth it,
+        not only one that beats an average gate), ban it when banning raises next floor's gates and it is weak,
+        else leave it. Logged with the numbers."""
         name = self.cat.name(iid)
         try:
             unlocked, banned, _ = self.rune_pool_state()
+            favor_min = dict({'favor_min': 20}, **(A.config().get('wall') or {}))['favor_min']
             adv, base = AD.ban_advice(self.cat, ids, ctx, unlocked, banned, candidates=[iid])
-            delta = (AD.rune_plan(self.cat, ids, ctx, pool=[iid])[0]['value'] or 0)
+            value = (AD.rune_plan(self.cat, ids, ctx, pool=[iid])[0]['value'] or 0)
             gain = adv[0]['ban_gain'] if adv else 0.0
-            if delta >= base:
-                return '%s %s' % (RUNE_ACTION['favor'][0], name), GREEN
-            if gain > 1 and delta < base * 0.6:
-                return '%s %s' % (RUNE_ACTION['ban'][0], name), RED
+            act = ('favor' if value >= favor_min else 'ban' if gain > 1 and value < base * 0.6 else 'leave')
+            log.info('rune verdict: %s %s (value %.0f, favor from %d, ban gain %.1f, gate average %.1f)',
+                     act, name, value, favor_min, gain, base)
+            return '%s %s' % (RUNE_ACTION[act][0], name), {'favor': GREEN, 'ban': RED, 'leave': DIM}[act]
         except Exception:
             log_once('rune advice')
         return '%s %s' % (RUNE_ACTION['leave'][0], name), DIM

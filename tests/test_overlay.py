@@ -622,6 +622,25 @@ class FollowTheAdvice(unittest.TestCase):
         state['banned'] = ['rune_strength']
         self.assertEqual(lines(), ['PAGES', 'Skip Onde'])          # Onde never flips to ban
 
+    def test_a_build_rune_below_an_average_gate_is_still_favored(self):
+        """The screenshot: Status build, pages Noise (38) and Onde (33), both 'Skip' because a next-floor gate's best
+        rune averages 45. Favoring makes a rune show up more often: worth it for any build rune (wall.favor_min),
+        as on the rune wall."""
+        e = make_esp()
+        e.cat = types.SimpleNamespace(name=lambda i: i[5:].title())
+        e.rune_pool_state = lambda: ([], [], [])
+        values = {'rune_noise': 38.0, 'rune_onde': 33.0, 'rune_strength': -30.0, 'rune_echo': 10.0}
+        saved = esp.AD.ban_advice, esp.AD.rune_plan
+        self.addCleanup(lambda: (setattr(esp.AD, 'ban_advice', saved[0]), setattr(esp.AD, 'rune_plan', saved[1])))
+        esp.AD.ban_advice = lambda cat, ids, ctx, unlocked, banned, candidates: (
+            [dict(id=candidates[0], ban_gain=3.0 if values[candidates[0]] < 0 else -2.0)], 45.3)
+        esp.AD.rune_plan = lambda cat, ids, ctx, pool: [dict(id=pool[0], value=values[pool[0]])]
+        verdict = lambda i: e.rune_verdict(i, [], {})[0]
+        self.assertTrue(verdict('rune_noise').startswith(esp.RUNE_ACTION['favor'][0]))
+        self.assertTrue(verdict('rune_onde').startswith(esp.RUNE_ACTION['favor'][0]))
+        self.assertTrue(verdict('rune_strength').startswith(esp.RUNE_ACTION['ban'][0]))
+        self.assertTrue(verdict('rune_echo').startswith(esp.RUNE_ACTION['leave'][0]))   # under favor_min: not worth gold
+
     def test_gem_handover_keeps_one_gem(self):
         e = make_esp()
         e.shop_object_shapes = lambda cur, ids, ctx, w, h: setattr(e, '_shop_offers_shown', False) or []
