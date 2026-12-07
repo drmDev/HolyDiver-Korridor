@@ -1,0 +1,89 @@
+"""Decision log: one structured `decide` line in the normal log for every recommendation the mod makes
+(gate rune, permanent rune, favor, ban, shop buy), tagged with the run it belongs to, so a run can be replayed from
+logs/debug.txt with tools/run_report.py. Format: `decide {json}` (area `decide`), one line per record.
+
+A record is written once per encounter (`key` names the encounter, never the player's progress on it), and the
+player's follow-up (took X, favored Y) is a second line `{"seq": N, "outcome": ...}`."""
+import json
+import logging
+import math
+
+log = logging.getLogger('decide')
+
+_run = None            # current run id, None outside a run
+_runs = 0              # runs started so far
+_seq = 0               # records written so far (process-wide)
+_last_key = {}         # kind -> key of the last record of that kind
+_open = {}             # seq -> payload of records without an outcome
+
+
+def reset():
+    """Forget everything (tests)."""
+    global _run, _runs, _seq
+    _run, _runs, _seq = None, 0, 0
+    _last_key.clear()
+    _open.clear()
+
+
+def start_run():
+    """A run started: new id, de-duplication and open decisions forgotten."""
+    global _run, _runs
+    _runs += 1
+    _run = _runs
+    _last_key.clear()
+    _open.clear()
+    return _run
+
+
+def end_run():
+    """The run is over: later decisions carry no run id."""
+    global _run
+    _run = None
+    _last_key.clear()
+    _open.clear()
+
+
+def current_run():
+    return _run
+
+
+def clean(v):
+    """JSON-safe copy: non-finite floats become None, unknown objects become their str()."""
+    if isinstance(v, float):
+        return v if math.isfinite(v) else None
+    if isinstance(v, dict):
+        return {str(k): clean(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple, set, frozenset)):
+        return [clean(x) for x in v]
+    if v is None or isinstance(v, (bool, int, str)):
+        return v
+    return str(v)
+
+
+def emit(payload):
+    log.info('decide %s', json.dumps(payload, ensure_ascii=True, separators=(',', ':')))
+
+
+def record(kind, key, **fields):
+    """Log one decision of `kind` and return its seq; None (nothing logged) when the last record of this kind had
+    the same `key` (the same encounter, seen again)."""
+    global _seq
+    if kind in _last_key and _last_key[kind] == key:
+        return None
+    _last_key[kind] = key
+    _seq += 1
+    payload = clean(dict(seq=_seq, run=_run, kind=kind, **fields))
+    _open[_seq] = payload
+    emit(payload)
+    return _seq
+
+
+def outcome(seq, what):
+    """Log what the player did about decision `seq` (once; later calls are ignored)."""
+    if _open.pop(seq, None) is not None:
+        emit({'seq': seq, 'outcome': what})
+
+
+def open_decisions(kind=None):
+    """Decisions of the current run that have no outcome yet (copies of what was logged)."""
+    return [dict(p) for p in _open.values() if kind is None or p['kind'] == kind]
