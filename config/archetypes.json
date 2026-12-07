@@ -30,7 +30,7 @@
     "rune_silverbullet": {"value": 0.3, "why": "supporting projectile damage"},
     "rune_holycollapse": {"value": 0.35, "max_useful": 1, "why": "one copy is wave-clear safety"}
   },
-  "wave_clear": ["rune_holycollapse", "rune_plague", "rune_sidecannons", "rune_lightning", "rune_aura", "rune_portals"],
+  "wave_clear": ["rune_fire", "rune_holycollapse", "rune_plague", "rune_sidecannons", "rune_lightning", "rune_aura", "rune_portals"],
   "boss_damage": ["rune_holybash", "rune_destroyer", "rune_focus", "rune_silverbullet", "rune_pierce", "rune_strength", "rune_holybullet"],
   "archetypes": {
     "holy": {
@@ -107,6 +107,18 @@
         "rune_holylaser": {"needs_any": ["rune_plague", "rune_sidecannons"], "without": 0.3,
                            "without_why": "Holy Laser wants Plague or Spread first"}
       }
+    },
+    "fire": {
+      "name": "Flamethrower",
+      "short": "Fire",
+      "evidence": 0.8,
+      "_about": "Player guidance (2026-12): Fire's stacking burn with Aura's wider spread and pierce to ignite crowds; Noise and Radius widen coverage, Pierce adds lane coverage; burn scales with hit frequency, so fire rate is the gear. Focus is left out: it narrows the spread (-1 noise). Fire Gem (combustion) is gear as Fire's extension.",
+      "core": ["rune_fire", "rune_aura"],
+      "support": ["rune_noise", "rune_radius", "rune_pierce", "rune_reload", "rune_onde"],
+      "gems": ["gem_reload"],
+      "bonuses": ["fireRate", "fireRateMultiplier", "goldToFireRate"],
+      "next": "Fire, Aura, Noise, fire rate",
+      "risk": "weak single-target damage on bosses"
     }
   }
 }

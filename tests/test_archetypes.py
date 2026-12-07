@@ -262,5 +262,44 @@ class ShortLabel(unittest.TestCase):
                     self.assertLessEqual(len(self.short(ids, iid)), 12, iid)
 
 
+class FireBuild(unittest.TestCase):
+    """Flamethrower (player guidance, 2026-12): Fire + Aura at the core, Noise / Radius / Pierce and fire rate after."""
+
+    def setUp(self):
+        self.cat = Cat()
+        for r in ('rune_fire', 'rune_noise', 'rune_radius', 'rune_reload'):
+            self.cat.items[r] = dict(id=r, typeName='rune', bonuses=[], unlockable=False, rare=False,
+                                     requirementName=None)
+        self.cat.items['gem_reload'] = dict(id='gem_reload', typeName='gem', bonuses=[], unlockable=False, rare=False,
+                                            requirementName=None)
+        self.cat.items['trinket_firerate'] = dict(id='trinket_firerate', typeName='trinket', unlockable=False,
+                                                  rare=False, requirementName=None,
+                                                  bonuses=[{'type': 'fireRate', 'amount': 35.0}])
+        self.FIRE = ['rune_fire']
+
+    def value(self, iid):
+        return A.build_value(self.cat, self.FIRE, ctx(1, permanent=self.FIRE), iid)
+
+    def test_a_permanent_fire_rune_commits_the_fire_build(self):
+        d = A.describe(self.cat, self.FIRE, ctx(1, permanent=self.FIRE))
+        self.assertEqual((d['state'], d['name']), ('committed', 'Fire'))
+
+    def test_aura_is_fire_core_and_noise_comes_before_pierce(self):
+        aura, noise, pierce = self.value('rune_aura'), self.value('rune_noise'), self.value('rune_pierce')
+        self.assertEqual((aura['short'], noise['short'], pierce['short']), ('Fire', 'Fire', 'Fire'))
+        self.assertGreater(aura['value'], noise['value'])
+        self.assertGreater(noise['value'], pierce['value'])
+        self.assertGreater(pierce['value'], self.value('rune_strength')['value'])
+
+    def test_fire_rate_gear_and_gem(self):
+        self.assertEqual(self.value('gem_reload')['short'], 'Fire')
+        self.assertEqual(self.value('trinket_firerate')['short'], 'Fire')
+
+    def test_an_open_build_can_pivot_into_fire(self):
+        row = A.build_value(self.cat, [], ctx(1), 'rune_fire')
+        self.assertEqual((row['short'], row['archetype']), ('Fire', 'fire'))
+        self.assertGreater(row['value'], 0)
+
+
 if __name__ == '__main__':
     unittest.main()
