@@ -636,8 +636,7 @@ class Esp:
         if not (mod and mod.get('rosary_pending') and not revives):   # hidden while the mod still adds them
             m['status'].append(self.rosary_status(revives, bool(mod)))
         if mod and 'speed' in mod:
-            sp = self.speed_status(mod)                             # its own row, hidden at plain 1x
-            m['speed'] = None if sp == ('1x', P_PARCH) else sp
+            m['speed'] = self.speed_status(mod)                     # on the heading line, 1x too: it costs no row
         off = [label for key, label in PANEL_FEATURES if not self.opt(key) and DEFAULT_OPTS.get(key, True)]
         if off:
             m['off'] = 'Off: ' + ', '.join(off)
@@ -727,7 +726,7 @@ class Esp:
         game's screen shake does not move it; sizes are points at 1080p, scaled with the window height.
 
         Look: a blood-black plate with cut corners in a crimson frame; the build name is the heading (display face,
-        coloured by state) with the Rosary count and the speed (when not 1x) at its right end; rows are an icon and a
+        coloured by state) with the Rosary count and the speed at its right end; rows are an icon and a
         serif phrase. Every line is wrapped by its measured width so nothing runs past
         the frame."""
         k = scale(h)
@@ -789,7 +788,7 @@ class Esp:
         hs = int(21 * k)
         vs = int(14 * k)
         ico = max(10, int(17 * k))
-        # the heading line's right end: the Rosary count, then the speed (only when not 1x), as icons and numbers
+        # the heading line's right end: the Rosary count, then the speed, as icons and numbers
         tags = []
         if m['status']:
             text, col = m['status'][0]

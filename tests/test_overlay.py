@@ -259,6 +259,19 @@ class InfoPanel(unittest.TestCase):
         height = lambda shapes: max(s[1][9] for s in shapes if s[0] == 'poly' and len(s[1]) == 16)
         self.assertEqual(height(out), height(plain))                           # speed adds no row either
 
+    def test_speed_shows_at_1x_too(self):
+        """It costs no row on the heading line, so it is always there: '1x' in parchment (the screenshot: no speed)."""
+        e = make_esp()
+        e.memo = lambda key, bk, fn: (dict(state='committed', name='Status', strength=1,
+                                           rows=[('Seek', 'Fire', False)]) if key == 'panel_build' else None)
+        e.build_key = lambda ids, ctx: 0
+        e.mod_info = lambda: dict(speed=1.0)
+        out = e.info_panel_shapes(None, ['trinket_revive'] * 3, {}, 1920, 1080)
+        one = [s for s in out if s[0] == 'textp' and s[3] == '1x']
+        self.assertEqual(len(one), 1)
+        self.assertEqual(one[0][4], esp.P_PARCH)
+        self.assertIn('icon_speed', [s[3] for s in out if s[0] == 'image'])
+
     def test_no_stats_row(self):
         """The stat model is gone: the panel shows the build only (no 'Damage & fire rate' / 'Less weight' row)."""
         e = make_esp()
@@ -291,8 +304,7 @@ class InfoPanel(unittest.TestCase):
             self.assertIn('Holy CDR', texts)                                # wrapped, not dropped
 
     def test_the_panel_is_the_build_and_its_first_row_everywhere(self):
-        """Fight or catacomb room: the heading and the runes to seek. The risk row, speed at 1x and a healthy Rosary
-        count are left out (in a room they covered the runes on the wall)."""
+        """Fight or catacomb room: the heading and the runes to seek. The risk row and the old SPEED label are left out (in a room they covered the runes on the wall)."""
         e = make_esp()
         e.mod_info = lambda: dict(speed=1.0)
         e.memo = lambda key, bk, fn: (dict(state='committed', name='Holy', strength=1, rows=[
