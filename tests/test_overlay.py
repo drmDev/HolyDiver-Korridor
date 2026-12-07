@@ -147,6 +147,19 @@ class GateMark(unittest.TestCase):
         self.assertEqual(out[0][3], 'Either is fine: neither feeds your build')
         self.assertEqual(out[0][1], 500)                                   # centred between the halves
 
+    def test_gate_texts_float_above_the_games_gate_labels(self):
+        """Both gate texts (the free choice and the pick's reason) sit GATE_TEXT_LIFT above the check mark's spot,
+        clear of the game's own '+1 damage' labels on the gate."""
+        e = make_esp()
+        e.state = {'rerolls': 0}
+        either = e.gate_shapes(frame(), self.gate(5), self.NO_PICK, 1000, 800)[0]
+        picked = make_esp().gate_shapes(frame(), self.gate(5), [dict(self.ROWS[0], why='feeds Holy'), self.ROWS[1]],
+                                        1000, 800)
+        badge, why = picked[0], picked[1]
+        self.assertGreaterEqual(esp.GATE_TEXT_LIFT, 60)
+        self.assertAlmostEqual(either[2], badge[2] - esp.GATE_TEXT_LIFT, places=3)
+        self.assertAlmostEqual(why[2], badge[2] - esp.GATE_TEXT_LIFT, places=3)
+
     def test_with_dice_it_says_no_need_to_reroll(self):
         e = make_esp()
         e.state = {'rerolls': 2}

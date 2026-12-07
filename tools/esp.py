@@ -93,6 +93,8 @@ GATE_RANGE = 28.0                   # the gate check mark appears when the gate 
 TREASURE_RING, TREASURE_LIFT, TREASURE_PULSE = 22, 64, 1.2   # px ring radius, label height above it, s
 SECRET_LABEL_RANGE = 14.0           # a secret object's text appears when it is this close (metres from the camera)
 GATE_HEIGHT = 1.5                   # height of the gate check mark above the floor, metres (tune in game)
+GATE_TEXT_LIFT = 70                 # gate texts (free choice, pick reason) float this many px above the check mark,
+                                    # clear of the game's own labels on the gate
 GREEN, RED, YEL, WHITE, DIM, CYAN = '#6dff3a', '#ff3b30', '#ffb000', '#f2efe6', '#8d9199', '#2fd8ff'
 # feature switches: name -> default (overridden by config/overlay.json, edited by hand)
 DEFAULT_OPTS = dict(panel=True, danger=True, hitbox=True, markimp=True, targets=True, hazards=True,
@@ -1166,7 +1168,7 @@ class Esp:
             why = rows[0]['why'].split('. Next:')[0]
             if (rows[0].get('fit') or 0) < 0:                # both halves hurt the build: say it is the lesser evil
                 why = 'Lesser evil: ' + why
-            out.append(('text', px_, py_ - 38, why[:1].upper() + why[1:], GREEN, 14))   # 14: on a plaque
+            out.append(('text', px_, py_ - GATE_TEXT_LIFT, why[:1].upper() + why[1:], GREEN, 14))   # 14: on a plaque
         if key_rune(rows[0]):                    # the demon speaks in combat only for a rune that shapes the build
             name = rows[0].get('name') or rows[0]['id']
             self.voice_of().say('gate', DM.flavor('gate', rows[0]['id'], rune=name), 'Take %s' % name,
@@ -1185,7 +1187,7 @@ class Esp:
         text = 'Either is fine: %s' % (row.get('either') or 'neither changes your build')
         if (getattr(self, 'state', None) or {}).get('rerolls'):
             text += ' · no need to reroll'
-        return [('text', px_, py_, text, P_PARCH, 14)]
+        return [('text', px_, py_ - GATE_TEXT_LIFT, text, P_PARCH, 14)]
 
     @staticmethod
     def warning_sign(cx, cy, r, col):
