@@ -16,6 +16,7 @@
   "value": {
     "core": 0.6,
     "committed_core": 0.4,
+    "lean_core": 0.2,
     "pivot_away": 0.3,
     "support_min": 0.25,
     "support_max": 0.4,
@@ -25,10 +26,12 @@
     "balance_gap": 2
   },
   "general": {
+    "_about": "Runes good for any build. A committed build values them x committed_general, except keep_committed ones (Goliath: survival matters to every build; above any support rune and any pivot, below a core rune of the build you have or lean toward: lean_core). short is the gate word (default Flexible).",
     "rune_focus": {"value": 0.45, "fade_per_stage": 0.08, "min": 0.2, "why": "reliable early pick"},
     "rune_pierce": {"value": 0.4, "max_useful": 4, "why": "universal coverage (2-4 is the target)"},
     "rune_silverbullet": {"value": 0.3, "why": "supporting projectile damage"},
-    "rune_holycollapse": {"value": 0.35, "max_useful": 1, "why": "one copy is wave-clear safety"}
+    "rune_holycollapse": {"value": 0.35, "max_useful": 1, "why": "one copy is wave-clear safety"},
+    "rune_giant": {"value": 0.6, "keep_committed": true, "short": "Survival", "why": "survival: +600 max HP per level"}
   },
   "wave_clear": ["rune_fire", "rune_holycollapse", "rune_plague", "rune_sidecannons", "rune_lightning", "rune_aura", "rune_portals"],
   "boss_damage": ["rune_holybash", "rune_destroyer", "rune_focus", "rune_silverbullet", "rune_pierce", "rune_strength", "rune_holybullet"],

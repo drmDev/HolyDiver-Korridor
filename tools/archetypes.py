@@ -115,6 +115,9 @@ def _fit(cat, ids, ctx, rune, cfg=None, commit=None):
             elif lead == key:
                 v += V['committed_core']
                 why = 'stacks your %s build (core)' % a['name']
+            elif not lead and v > 0 and scores.get(key, 0) >= cfg['commit']['lean']:
+                v += V.get('lean_core', 0.0)              # you have some of it already: above a survival pick
+                why = 'builds on your %s runes (core)' % a['name']
             elif lead and v > 0:
                 v *= V['pivot_away']
                 why += ', away from your %s build' % cfg['archetypes'][lead]['name']
@@ -125,16 +128,16 @@ def _fit(cat, ids, ctx, rune, cfg=None, commit=None):
             v -= 0.01 * a['support'].index(rune)      # list order breaks ties (one value point per place), as for gems
             cands.append((v, 'supports your %s build' % a['name'], key, short_name(a)))
     g = cfg['general'].get(rune)
-    if g:
+    if isinstance(g, dict):
         v = g['value']
         if g.get('fade_per_stage'):
             v = max(g.get('min', 0.0), v - g['fade_per_stage'] * stage)
         if g.get('max_useful') is not None and have.get(rune, 0) >= g['max_useful']:
             v = 0.05
-        why = 'flexible pick: ' + g['why']
-        if lead:
+        why = g['why'] if g.get('short') else 'flexible pick: ' + g['why']
+        if lead and not g.get('keep_committed'):         # survival (Goliath) matters to every build
             v *= V['committed_general']
-        cands.append((v, why, None, 'Flexible'))
+        cands.append((v, why, None, g.get('short', 'Flexible')))
     if cands:
         v, why, key, short = max(cands, key=lambda x: x[0])
     elif lead:

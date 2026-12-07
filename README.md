@@ -144,6 +144,9 @@ winning runs and player guidance and live in `config\archetypes.json`:
 
 * With no build yet, a core rune or a flexible pick (Focus, Pierce, Silver Bullet) is recommended. Once a build is
   set by a permanent core rune, more of it is, and unrelated runes count against it.
+* Goliath (+600 max HP per level) is a survival pick for every build: it beats flexible picks, support runes and
+  a switch to another build, and is never rerolled away. Only a core rune of the build you have or lean toward
+  (Holy with Holy runes, Plague or Aura with Fire) beats it.
 * Timing counts: no Portal on the first floor, Shadow only with Portal, Destroyer only with a weight artifact.
 * Gate runes are lost after the boss, so your build is read from your permanent runes, gems and trinkets.
 * Hystery and Passion (more damage, -30% max HP) always count against your build.

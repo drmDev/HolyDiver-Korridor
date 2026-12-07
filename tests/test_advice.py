@@ -110,6 +110,15 @@ class GateReroll(unittest.TestCase):
     def test_a_core_rune_on_the_gate_is_taken(self):
         self.assertFalse(AD.gate_reroll(self.cat, HOLY, holy(), ['rune_holycollapse', 'rune_onde'], 3)['reroll'])
 
+    def test_goliath_on_the_gate_is_taken_not_rerolled(self):
+        self.cat.items['rune_giant'] = dict(id='rune_giant', typeName='rune', bonuses=[], unlockable=False,
+                                            rare=False, requirementName=None)
+        for ids, c in ((HOLY, holy()), ([], ctx(0))):
+            for dice in (1, 2, 3):
+                info = AD.gate_reroll(self.cat, ids, c, ['rune_giant', 'rune_onde'], dice)
+                self.assertFalse(info['reroll'], (ids, dice))
+                self.assertEqual(info['best']['id'], 'rune_giant')
+
     def test_fewer_dice_need_a_bigger_gain(self):
         three = AD.gate_reroll(self.cat, HOLY, holy(), ['rune_strength', 'rune_onde'], 3)
         one = AD.gate_reroll(self.cat, HOLY, holy(), ['rune_strength', 'rune_onde'], 1)

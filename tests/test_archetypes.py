@@ -308,5 +308,48 @@ class StatusBuild(unittest.TestCase):
         self.assertGreater(row['value'], 0)
 
 
+class Goliath(unittest.TestCase):
+    """Goliath (+600 max HP per level) is a big survival boost: it beats a flexible pick, a support rune and a pivot
+    into a build you do not have, for any build. Only a core rune of the build you have or lean toward beats it."""
+
+    def setUp(self):
+        self.cat = Cat()
+        for r in ('rune_giant', 'rune_fire'):
+            self.cat.items[r] = dict(id=r, typeName='rune', bonuses=[], unlockable=False, rare=False,
+                                     requirementName=None)
+
+    def best(self, ids, c, options):
+        return A.rank_runes(self.cat, ids, c, list(options))[0]
+
+    def test_beats_flexible_picks_and_a_new_build(self):
+        for other in ('rune_focus', 'rune_pierce', 'rune_silverbullet', 'rune_holybash', 'rune_fire'):
+            self.assertEqual(self.best([], ctx(0), ['rune_giant', other])['id'], 'rune_giant', other)
+
+    def test_survival_is_its_one_word(self):
+        row = A.build_value(self.cat, [], ctx(0), 'rune_giant')
+        self.assertEqual(row['short'], 'Survival')
+        self.assertIn('max HP', row['why'])
+
+    def test_a_committed_build_keeps_valuing_it(self):
+        build = ['rune_holybash']
+        c = ctx(2, permanent=build)
+        self.assertGreaterEqual(A.build_value(self.cat, build, c, 'rune_giant')['value'], 55)
+        for other in ('rune_holybullet', 'rune_holyfervor', 'rune_pierce', 'rune_focus'):
+            self.assertEqual(self.best(build, c, ['rune_giant', other])['id'], 'rune_giant', other)
+
+    def test_a_holy_core_rune_beats_it_with_holy_runes(self):
+        committed = (['rune_holybash'], ctx(2, permanent=['rune_holybash']))
+        leaning = (['rune_holybash'], ctx(2))                       # a gate rune only: leaning, not committed
+        for ids, c in (committed, leaning):
+            self.assertEqual(self.best(ids, c, ['rune_giant', 'rune_holycollapse'])['id'], 'rune_holycollapse')
+
+    def test_an_essential_status_rune_beats_it(self):
+        committed = (['rune_fire'], ctx(2, permanent=['rune_fire']))
+        leaning = (['rune_fire'], ctx(2))
+        for ids, c in (committed, leaning):
+            for core in ('rune_plague', 'rune_aura'):
+                self.assertEqual(self.best(ids, c, ['rune_giant', core])['id'], core)
+
+
 if __name__ == '__main__':
     unittest.main()
