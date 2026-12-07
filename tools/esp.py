@@ -586,16 +586,17 @@ class Esp:
                                                     # the demon stays quiet in combat except for key runes / rerolls
         # no boss advice (strikes, spawns, walls, "move here"): the overlay does not read the boss pattern
         gate, gate_rows = self.gate_advice(fr, ids, ctx, st_.get('segment') or 0)
-        epi = epi_left > 0                          # Epiphany: only what can kill you (no chevrons, no rings)
-        shapes = self.guide_shapes(fr, r[2], r[3], hp_now, st['armor'], boss_fight=st_.get('state') == 'boss',
-                                   epiphany=epi, hp_max=st['hp'])
-        shapes += self.hazard_shapes(fr, r[2], r[3], epiphany=epi)     # markers first, the advice goes on top
-        if self.opt('hitbox') and self.ring_wanted(epi_left, hp_now, st['hp']) and self.ring_ready(st_):
-            shapes += self.player_shapes(fr, hp_now, st['hp'], r[2], r[3])
-        if self.gate_mark_wanted(st_, epi_left, gate):
-            shapes += self.gate_shapes(fr, gate, gate_rows, r[2], r[3])
-            shapes += self.reroll_shapes(fr, gate, r[2], r[3], gate_rows)
-        if self.corridor_panel_wanted(epi_left):
+        shapes = []
+        if self.markers_wanted(epi_left):           # Epiphany: the panel alone, no markers on the game world
+            shapes += self.guide_shapes(fr, r[2], r[3], hp_now, st['armor'], boss_fight=st_.get('state') == 'boss',
+                                        hp_max=st['hp'])
+            shapes += self.hazard_shapes(fr, r[2], r[3])     # markers first, the advice goes on top
+            if self.opt('hitbox') and self.ring_wanted(hp_now, st['hp']) and self.ring_ready(st_):
+                shapes += self.player_shapes(fr, hp_now, st['hp'], r[2], r[3])
+            if self.gate_mark_wanted(st_, gate):
+                shapes += self.gate_shapes(fr, gate, gate_rows, r[2], r[3])
+                shapes += self.reroll_shapes(fr, gate, r[2], r[3], gate_rows)
+        if self.corridor_panel_wanted():
             try:
                 shapes += self.info_panel_shapes(fr, ids, ctx, r[2], r[3])
             except Exception:
@@ -895,18 +896,23 @@ class Esp:
             self._altars = [g.i32(data + 4 * k) for k in range(n)]
         return self._altars
 
-    def corridor_panel_wanted(self, epi_left):
-        """The info panel (and the demon on it) in the corridor: always, except during Epiphany, the altar's few
-        seconds of all-out shooting, where it only covers the screen."""
-        return bool(self.opt('panel') and not epi_left > 0)
+    def corridor_panel_wanted(self):
+        """The info panel (and the demon on it) in the corridor: always (Info panel setting), Epiphany included."""
+        return bool(self.opt('panel'))
 
-    def gate_mark_wanted(self, st_, epi_left, gate):
-        """Gate marks are useful only for a real choice ahead: not once the boss fight is on, not during Epiphany and not
+    @staticmethod
+    def markers_wanted(epi_left):
+        """Markers on the game world (danger, hazards, chevrons, HP ring, gates): not during Epiphany, the altar's
+        few seconds of all-out shooting; the panel and the demon stay."""
+        return not epi_left > 0
+
+    def gate_mark_wanted(self, st_, gate):
+        """Gate marks are useful only for a real choice ahead: not once the boss fight is on and not
         for a gate that lies beyond an Epiphany altar. The last real gate before the boss keeps its mark even while
         the boss is already in view (recordings: it appears about 40 m ahead of that gate). What follows is a
         placeholder gate the game spawns beyond it, with segment 0: it never gets a mark."""
         return bool(self.opt('gates') and gate and gate.get('seg') != 0 and st_.get('state') != 'boss'
-                    and not epi_left > 0 and not self.altar_between(st_.get('segment') or 0, gate))
+                    and not self.altar_between(st_.get('segment') or 0, gate))
 
     def altar_between(self, segment, gate):
         """True while an Epiphany altar lies between you and the gate (the gate is in a later segment than the altar):
@@ -926,9 +932,9 @@ class Esp:
         t = g.f32(a) if a else 0.0
         return t if t and 0 < t < 60 else 0.0
 
-    def hazard_shapes(self, fr, w, h, epiphany=False):
+    def hazard_shapes(self, fr, w, h):
         """Floor hazards (outline; telegraphed strikes with their seconds) and the troll blast radius when key
-        targets stand in it (no boss advice; not during Epiphany, when key targets are not marked)."""
+        targets stand in it (no boss advice)."""
         P = self.projector(fr, w, h)
         out = []
         hazards = fr.get('hazards') or []
@@ -942,7 +948,7 @@ class Esp:
                 if hz['kind'] != 'zone':
                     out.append(('text', (a[0] + b[0]) / 2, min(a[1], b[1]) - 8, '%.1f' % hz.get('at', 0), col, 11))
         # troll blast: only if key targets are inside (and key targets are being marked)
-        for e in (fr['enemies'] if self.opt('hazards') and self.opt('targets') and not epiphany else []):
+        for e in (fr['enemies'] if self.opt('hazards') and self.opt('targets') else []):
             if e.get('troll'):
                 x, z = e['pos'][0], e['pos'][2]
                 if any(is_key(o) and (o['pos'][0] - x) ** 2 + (o['pos'][2] - z) ** 2 <= TROLL_RADIUS ** 2
@@ -1043,16 +1049,16 @@ class Esp:
         return ('poly', [cx - s_, ty - 1.7 * s_, cx, ty - 0.7 * s_, cx + s_, ty - 1.7 * s_,
                          cx + s_, ty - s_, cx, ty, cx - s_, ty - s_], col, '#0b0d10', 1, '')
 
-    def guide_shapes(self, fr, w, h, hp_now=None, armor=0.0, boss_fight=False, epiphany=False, hp_max=None):
+    def guide_shapes(self, fr, w, h, hp_now=None, armor=0.0, boss_fight=False, hp_max=None):
         """Markers above enemies. Danger: a pulsing red caution triangle (and a ring at its feet) on every enemy that
         can one-shot you, a still orange triangle on one whose hit costs a heavy share of your HP (see `threat`).
         They are warnings, not targets: no pointers, a different shape from the key-target chevrons.
         Mark imps (they heal you) get a green chevron: "good to kill" (Mark imps setting).
         Optional (Key targets setting): a chevron on priests and golden imps too. Neither is shown at the boss.
         Quiet by design: small triangles, only the MAX_WARNINGS nearest, orange ones only below HEAVY_HP_SHARE of max HP
-        (hp_max unknown: shown). During Epiphany only the triangles stay (no chevrons)."""
-        danger, loot = self.opt('danger'), self.opt('targets') and not boss_fight and not epiphany
-        good = self.opt('markimp') and not boss_fight and not epiphany
+        (hp_max unknown: shown). None during Epiphany (markers_wanted)."""
+        danger, loot = self.opt('danger'), self.opt('targets') and not boss_fight
+        good = self.opt('markimp') and not boss_fight
         if not (danger or loot or good):
             return []
         out, P, pz = [], self.projector(fr, w, h), fr['player'][2]
@@ -1136,12 +1142,9 @@ class Esp:
         return now - since >= RING_DELAY
 
     @staticmethod
-    def ring_wanted(epi_left, hp_now, hp_max):
-        """The HP ring only once you are hurt (below RING_SHOW_SHARE; the game shows HP big already); during Epiphany
-        only as the low-HP warning."""
-        if not hp_max or hp_now is None:
-            return False
-        return hp_now / hp_max < (LOW_HP_SHARE if epi_left > 0 else RING_SHOW_SHARE)
+    def ring_wanted(hp_now, hp_max):
+        """The HP ring only once you are hurt (below RING_SHOW_SHARE; the game shows HP big already)."""
+        return bool(hp_max and hp_now is not None and hp_now / hp_max < RING_SHOW_SHARE)
 
     def player_shapes(self, fr, hp_now, hp_max, w, h, now=None):
         """The player's hitbox on the floor: a ring (PLAYER_HALF wide) that is also a health gauge - the coloured arc

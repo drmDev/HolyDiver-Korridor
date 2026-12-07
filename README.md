@@ -92,7 +92,7 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
 * **Info panel** (top left): your build's name, the runes to look for and your build's weakness, plus game speed
   (when not 1x) and Rosaries. In a fight it shrinks to the build's name and the runes to look for; Rosaries show
   there only when they run low or change. Full panel in every catacomb room and at the permanent rune pick; it
-  steps aside during the Epiphany.
+  stays during the Epiphany.
 * **The demon:** a horned paperclip on the panel's edge who says the one thing worth acting on. In a fight that is
   only a key rune on the gate ahead or a gate worth rerolling. In the catacombs: the shop, the gem handover,
   treasures and news about your build. Otherwise he stays quiet.
@@ -101,8 +101,8 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
   and golden imps.
 * **Hazards:** fire on the floor, arrows, troll blast radius.
 * **Player ring:** below 60% HP, a ring under the hero whose colour and arc show your HP.
-* **During the Epiphany** only what can kill you stays: the red and orange warning triangles, floor hazards and the
-  low-HP warning. Chevrons, the HP ring and the troll ring are hidden.
+* **During the Epiphany** only the info panel and the demon stay; every marker on the game world (warnings,
+  hazards, chevrons, the HP ring, gate marks) is hidden.
 * **Gates:** a check mark over the gate to take, labelled with the build it feeds in one word ("Holy", "Plague"),
   or "Off-build", "Trap", "Lesser evil", as small text beside it; when neither is better, a small "Either" plaque. The full reason is in the log. On a rune gate, if you have reroll dice and a fresh gate is clearly better, a
   "Reroll this gate" plaque says why.

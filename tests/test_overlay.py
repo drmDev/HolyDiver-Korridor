@@ -338,13 +338,6 @@ class InfoPanel(unittest.TestCase):
         e.opts['panel'] = False
         self.assertEqual(e.catacombs_shapes([], {}, 1920, 1080), [])
 
-    def test_no_panel_during_epiphany(self):
-        """The altar's Epiphany is a few seconds of all-out shooting: the panel and the demon step aside."""
-        e = make_esp()
-        self.assertTrue(e.corridor_panel_wanted(0.0))
-        self.assertFalse(e.corridor_panel_wanted(12.5))
-        self.assertFalse(make_esp(panel=False).corridor_panel_wanted(0.0))
-
 
 class SecretLabels(unittest.TestCase):
     def esp_with_trivia(self, unlocked):
@@ -949,16 +942,15 @@ class GateMarkWanted(unittest.TestCase):
     def wanted(self, **kw):
         e = make_esp()
         e._altars = kw.pop('altars', [])
-        args = dict(st_=dict(segment=3, state='play'), epi_left=0.0, gate=dict(seg=4, pos=(0, 0, 5)))
+        args = dict(st_=dict(segment=3, state='play'), gate=dict(seg=4, pos=(0, 0, 5)))
         args.update(kw)
         return e.gate_mark_wanted(**args)
 
     def test_normal_choice_ahead(self):
         self.assertTrue(self.wanted())
 
-    def test_not_at_the_boss_nor_during_epiphany_nor_without_a_gate(self):
+    def test_not_at_the_boss_nor_without_a_gate(self):          # Epiphany: markers_wanted hides every marker
         self.assertFalse(self.wanted(st_=dict(segment=3, state='boss')))
-        self.assertFalse(self.wanted(epi_left=3.0))
         self.assertFalse(self.wanted(gate=None))
 
     def test_last_real_gate_keeps_its_mark_but_the_placeholder_after_it_does_not(self):
@@ -972,7 +964,7 @@ class GateMarkWanted(unittest.TestCase):
     def test_respects_the_gates_switch(self):
         e = make_esp(gates=False)
         e._altars = []
-        self.assertFalse(e.gate_mark_wanted(dict(segment=3, state='play'), 0.0, dict(seg=4)))
+        self.assertFalse(e.gate_mark_wanted(dict(segment=3, state='play'), dict(seg=4)))
 
 
 class Smoothing(unittest.TestCase):
@@ -1178,29 +1170,19 @@ class RunePickerReady(unittest.TestCase):
             esp.time.time = real
 
 
-class EpiphanyKeepsOnlyTheEssentials(unittest.TestCase):
-    """During the altar's Epiphany only what can kill you stays: danger triangles, floor hazards, a low-HP warning.
-    No key-target chevrons and no rings (HP ring, deadly keep-away ring, troll blast ring)."""
+class EpiphanyShowsOnlyThePanel(unittest.TestCase):
+    """During the altar's Epiphany the panel and its demon stay; every marker on the game world steps aside (danger
+    triangles, hazards, chevrons, the HP ring, gate marks)."""
 
-    def test_no_chevrons_on_key_targets(self):
-        e = make_esp(targets=True)
-        priest, imp = frame(enemy(name='Priest', item='gem_damage')), frame(enemy('MarkImp', hp=5))
-        self.assertEqual(e.guide_shapes(priest, 1000, 800, epiphany=True), [])
-        self.assertEqual(e.guide_shapes(imp, 1000, 800, hp_now=400, epiphany=True), [])
-
-    def test_a_deadly_enemy_keeps_its_triangle_without_the_ring(self):
-        out = make_esp().guide_shapes(frame(enemy(hp=500)), 1000, 800, hp_now=400, epiphany=True)
-        self.assertEqual(len(polys(out, esp.RED)), 1)                    # the caution triangle
-        self.assertFalse([s for s in out if s[0] == 'path'])             # no keep-away ring
-
-    def test_no_troll_blast_ring(self):
-        troll = dict(enemy('Troll', hp=50), troll=True)
-        f = frame(troll, enemy(name='Priest', item='gem_damage', z=5.5))
-        e = make_esp(targets=True)
-        self.assertTrue([s for s in e.hazard_shapes(f, 1000, 800) if s[0] == 'path'])
-        self.assertFalse([s for s in e.hazard_shapes(f, 1000, 800, epiphany=True) if s[0] == 'path'])
+    def test_panel_stays_markers_go(self):
+        e = make_esp()
+        self.assertTrue(e.corridor_panel_wanted())
+        self.assertTrue(e.markers_wanted(0.0))
+        self.assertFalse(e.markers_wanted(12.5))
+        self.assertFalse(make_esp(panel=False).corridor_panel_wanted())
 
     def test_hp_ring_only_when_hp_is_low(self):
         e = make_esp()
-        self.assertFalse(e.ring_wanted(8.0, 50, 100))
-        self.assertTrue(e.ring_wanted(8.0, 10, 100))                    # low HP still warns
+        self.assertFalse(e.ring_wanted(70, 100))
+        self.assertTrue(e.ring_wanted(50, 100))
+        self.assertFalse(e.ring_wanted(50, 0))
