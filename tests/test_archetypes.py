@@ -151,16 +151,21 @@ class Ranking(unittest.TestCase):
     def test_panel_text_follows_the_run(self):
         d = A.describe(self.cat, [], ctx(0))                                   # open: pivots that make sense now
         self.assertEqual((d['state'], d['name']), ('open', 'Open build'))
-        pivot = dict((l, t) for l, t, _ in d['rows'])['Pivot']
-        self.assertIn('Holybash', pivot)
-        self.assertNotIn('Portals', pivot)                                     # too early on the first floor
+        pivot = dict((l, t) for l, t, _ in d['rows'])['Pivot']                 # builds, not their runes
+        self.assertIn('Holy', pivot.split(' · '))
+        self.assertNotIn('Holybash', pivot)
+        self.assertEqual(len(pivot.split(' · ')), len(set(pivot.split(' · '))))
+        self.assertNotIn('Portal', pivot)                                      # too early on the first floor
         lean = A.describe(self.cat, ['rune_plague'], ctx(1))                   # one floor rune: leaning
         self.assertEqual(lean['state'], 'leaning')
         self.assertEqual(lean['rows'][0], ('Commit', 'Plague', False))
         d = A.describe(self.cat, ['rune_holybash'], ctx(1, permanent=['rune_holybash']))
         self.assertEqual((d['state'], d['name'], d['strength']), ('committed', 'Holy', 1))
-        self.assertEqual(d['rows'], [('Seek', 'Holy Bash · Holy Collapse · Holy CDR · Armor', False),
-                                     ('Risk', 'Off-build runes; Holy Collapse alone is weak on bosses', True)])
+        self.assertEqual(d['rows'], [('Seek', 'Holy runes · Holy CDR · Armor', False),    # one Holy build
+                                     ('Risk', 'Off-build runes', True)])
+        lean = A.describe(self.cat, ['rune_holycollapse'], ctx(1))
+        self.assertEqual((lean['name'], lean['rows'][0]), ('Holy', ('Commit', 'Holy runes', False)))
+        self.assertEqual(A.describe(self.cat, ['rune_plague'], ctx(1))['name'], 'Plague')   # the short name
 
 class RiskyRunes(unittest.TestCase):
     """Hystery and Passion cut max HP by 30%: they always count against the build."""

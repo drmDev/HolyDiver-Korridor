@@ -250,9 +250,9 @@ def _cap(text):
 
 def describe(cat, ids, ctx):
     """The build direction for the info panel, as it changes over a run:
-      open       nothing chosen yet: which pivot runes make sense now (ranked by fit, so timing and prerequisites
-                 count) and the flexible picks until one shows up;
-      leaning    one archetype ahead but not committed: the core rune that commits it, then what follows;
+      open       nothing chosen yet: which builds make sense now, named by their short name and ranked by their best
+                 core rune's fit (so timing and prerequisites count), and the flexible picks until one shows up;
+      leaning    one archetype ahead but not committed: the core runes that commit it (core_label), then what follows;
       committed  a permanent core rune: what to seek, the main risk, and how deep in it you are (1-3).
     Returns dict(state, name, strength, rows=[(label, text, dim)]), short phrases separated by ' · '."""
     cfg = config()
@@ -260,23 +260,23 @@ def describe(cat, ids, ctx):
     if lead:
         a = cfg['archetypes'][lead]
         s = scores[lead]
-        return dict(state='committed', name=a['name'], strength=1 if s < 2 else 2 if s < 3 else 3,
+        return dict(state='committed', name=short_name(a), strength=1 if s < 2 else 2 if s < 3 else 3,
                     rows=[('Seek', _phrases(a['next']), False), ('Risk', _cap(a['risk']), True)])
     lean = max(scores, key=scores.get) if scores else None
     if lean and scores[lean] >= cfg['commit']['lean']:
         a = cfg['archetypes'][lean]
-        return dict(state='leaning', name=a['name'], strength=0,
-                    rows=[('Commit', ' · '.join(cat.name(r) for r in a['core']), False),
+        return dict(state='leaning', name=short_name(a), strength=0,
+                    rows=[('Commit', a.get('core_label') or ' · '.join(cat.name(r) for r in a['core']), False),
                           ('Then', _phrases(a['next']), False)])
-    pivots = []
+    best = {}                                          # build -> its best core rune's fit now (timing counts)
     for a in cfg['archetypes'].values():
         for r in a['core']:
-            if r in cat.items and r not in pivots:
-                pivots.append(r)
-    ranked = sorted(pivots, key=lambda r: -fit(cat, ids, ctx, r, cfg, (scores, lead))[0])
-    good = [r for r in ranked if fit(cat, ids, ctx, r, cfg, (scores, lead))[0] > 0][:4]
+            if r in cat.items:
+                f = fit(cat, ids, ctx, r, cfg, (scores, lead))[0]
+                best[short_name(a)] = max(best.get(short_name(a), f), f)
+    good = [b for b in sorted(best, key=lambda b: -best[b]) if best[b] > 0][:4]
     general = [r for r in cfg['general'] if r in cat.items][:2]
-    rows = [('Pivot', ' · '.join(cat.name(r) for r in good), False)] if good else []
+    rows = [('Pivot', ' · '.join(good), False)] if good else []        # builds, not runes: one Holy build
     rows.append(('Until', ' · '.join(cat.name(r) for r in general), False))
     return dict(state='open', name='Open build', strength=0, rows=rows)
 

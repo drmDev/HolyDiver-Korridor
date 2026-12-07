@@ -1210,7 +1210,7 @@ class Esp:
         if key_rune(rows[0]):                    # the demon speaks in combat only for a rune that shapes the build
             name = rows[0].get('name') or rows[0]['id']
             self.voice_of().say('gate', DM.flavor('gate', rows[0]['id'], rune=name), 'Take %s' % name,
-                                (rows[0].get('why') or '').split('. Next:')[0])
+                                rows[0].get('short') or rows[0].get('build') or '')     # one word: 'Holy'
         return out
 
     def either_shapes(self, fr, gate, row, P):
