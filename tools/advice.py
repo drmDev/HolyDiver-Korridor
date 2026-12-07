@@ -22,10 +22,15 @@ def _rank(rows):
 
 
 def gate_choice(cat, ids, ctx, options):
-    """Rank a gate's options by build value, best first. Two options with no value: the first row has value None and
-    the overlay marks nothing."""
+    """Rank a gate's options by build value, best first; an option with no value counts as 0 here (neutral beats a
+    rune that works against the build). rows[0]['pick'] is True only for a clear winner with a value: a tie, or a
+    neutral option on top, is no advice and the overlay marks nothing."""
     cfg = A.config()
-    return _rank([A.build_value(cat, ids, ctx, o, cfg=cfg) for o in options])
+    eff = lambda r: r['value'] if r['value'] is not None else 0.0       # noqa: E731
+    rows = sorted((A.build_value(cat, ids, ctx, o, cfg=cfg) for o in options), key=lambda r: -eff(r))
+    if rows:
+        rows[0]['pick'] = rows[0]['value'] is not None and (len(rows) < 2 or eff(rows[0]) > eff(rows[1]))
+    return rows
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -197,15 +202,15 @@ def shop_plan(cat, ids, ctx, shelf, pool, k, dice):
 
 
 def gems_to_hand_over(cat, ids, ctx, count):
-    """The one gem type to hand a vendor that wants `count` gems: one you hold enough of, never the build's own gems
-    while others cover it, then the biggest pile; with only build gems left, the one last in the archetype's gems
+    """The one gem type to hand a vendor that wants `count` gems: one you hold enough of first (the plan is kept for
+    the whole visit, so it must be payable), never the build's own gems while others cover it, then the biggest pile; with only build gems left, the one last in the archetype's gems
     list. None when you hold no gems."""
     have = Counter(i for i in ids if C.item_kind(cat, i) == 'gem')
     if not have:
         return None
     lead = A.build_archetype(cat, ids, ctx, A.config())
     keep = list(A.config()['archetypes'][lead].get('gems', ())) if lead else []
-    return min(have, key=lambda g: (g in keep, have[g] < count, -keep.index(g) if g in keep else -have[g]))
+    return min(have, key=lambda g: (have[g] < count, g in keep, -keep.index(g) if g in keep else -have[g]))
 
 
 def pick_gem(cat, ids, ctx, gems):
@@ -215,11 +220,13 @@ def pick_gem(cat, ids, ctx, gems):
 
 
 def turks_deal(cat, ids, ctx, offers, gem, need):
-    """The Turks deal (an item for `need` gems of one kind): dict(pick=best build-gear row, ok=the gems asked are not
-    the build's own), or None when no offer is build gear or you hold too few of the gem."""
+    """The Turks deal (an item for `need` gems of one kind): dict(pick=best offer worth shop.worth_min or more,
+    ok=the gems asked are not the build's own), or None when no offer is worth it or you hold too few of the gem."""
     if not gem or Counter(ids)[gem] < need:
         return None
-    rows = [r for r in gate_choice(cat, ids, ctx, offers) if r['value'] is not None and C.item_kind(cat, r['id']) != 'gem']
+    worth = shop_config()['worth_min']
+    rows = [r for r in gate_choice(cat, ids, ctx, offers)
+            if r['value'] is not None and r['value'] >= worth and C.item_kind(cat, r['id']) != 'gem']
     if not rows:
         return None
     lead = A.build_archetype(cat, ids, ctx, A.config())

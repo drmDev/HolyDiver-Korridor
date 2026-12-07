@@ -1131,7 +1131,8 @@ class Esp:
     def gate_shapes(self, fr, gate, rows, w, h):
         """A green check mark above the recommended half of the gate, once it is within GATE_RANGE.
         Nothing on the other half."""
-        if not gate or not rows or gate['left'] == gate['right'] or rows[0].get('value') is None:
+        if (not gate or not rows or gate['left'] == gate['right'] or rows[0].get('value') is None
+                or not rows[0].get('pick', True)):           # a tie or nothing for the build: no advice
             return []
         if gate['pos'][2] - fr['player'][2] > GATE_RANGE:      # only when you are close to it
             return []
@@ -1652,7 +1653,7 @@ class Esp:
         rr = self.shop_plan(cur, ids, ctx, [i for _, i in items], seen)
         buys = [(r['id'], r.get('build')) for r in rr['buys']]
         runes = {i: self.rune_verdict(i, ids, ctx) for _, i in items
-                 if self.cat.items[i]['typeName'] == 'rune' and self.opt('runes')}
+                 if C.item_kind(self.cat, i) == 'rune' and self.opt('runes')}
         log.info('shop: plan for this shelf (%s): %s%s%s', ', '.join(seen) or 'empty',
                  'buy ' + ', '.join(i for i, _ in buys) if buys else 'buy nothing',
                  ', then reroll' if rr and rr['reroll'] else '',

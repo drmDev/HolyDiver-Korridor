@@ -59,6 +59,29 @@ class Gates(unittest.TestCase):
         self.assertEqual(rows[0]['id'], 'rune_holycollapse')
         self.assertEqual(rows[0]['archetype'], 'holy')
 
+    def test_a_tie_gets_no_pick(self):
+        """Two runes worth the same to the build (both off-build, or no build yet): a check mark would be a coin flip."""
+        self.assertFalse(AD.gate_choice(self.cat, [], ctx(0), ['rune_strength', 'rune_onde'])[0]['pick'])
+        self.assertFalse(AD.gate_choice(self.cat, HOLY, holy(), ['rune_strength', 'rune_onde'])[0]['pick'])
+
+    def test_lesser_evil_is_still_a_pick(self):
+        self.cat.items['rune_hystery'] = dict(id='rune_hystery', typeName='rune', bonuses=[], unlockable=False,
+                                              rare=False, requirementName=None)
+        rows = AD.gate_choice(self.cat, HOLY, holy(), ['rune_hystery', 'rune_strength'])
+        self.assertEqual((rows[0]['id'], rows[0]['pick']), ('rune_strength', True))
+
+    def test_a_neutral_item_beats_a_rune_against_the_build(self):
+        """Hystery (against any build) next to a gem the build does not use: the gem is the better pick, so the mod
+        must not mark Hystery; the gem has nothing to say for it either, so no mark at all."""
+        self.cat.items['rune_hystery'] = dict(id='rune_hystery', typeName='rune', bonuses=[], unlockable=False,
+                                              rare=False, requirementName=None)
+        rows = AD.gate_choice(self.cat, HOLY, holy(), ['rune_hystery', 'gem_regen'])
+        self.assertEqual(rows[0]['id'], 'gem_regen')
+        self.assertFalse(rows[0]['pick'])
+
+    def test_a_clear_winner_is_a_pick(self):
+        self.assertTrue(AD.gate_choice(self.cat, HOLY, holy(), ['gem_regen', 'gem_holy'])[0]['pick'])
+
     def test_unknown_id_on_a_gate_has_no_value(self):
         rows = AD.gate_choice(self.cat, HOLY, holy(), ['gem_from_an_update', 'gem_regen'])
         self.assertEqual([r['value'] for r in rows], [None, None])
@@ -187,6 +210,11 @@ class Gems(unittest.TestCase):
         ids = HOLY + ['gem_regen'] * 4 + ['gem_reload'] * 5
         self.assertEqual(AD.gems_to_hand_over(self.cat, ids, holy(), 5), 'gem_reload')
 
+    def test_a_build_gem_that_covers_the_count_beats_a_spare_that_does_not(self):
+        """20 Holy and 3 Regen, the vendor wants 5: 'Hand over 5 Regen' cannot be paid (the plan is frozen per shop)."""
+        ids = HOLY + ['gem_holy'] * 20 + ['gem_regen'] * 3
+        self.assertEqual(AD.gems_to_hand_over(self.cat, ids, holy(), 5), 'gem_holy')
+
     def test_only_build_gems_left_gives_the_last_in_the_list(self):
         ids = HOLY + ['gem_holy'] * 9 + ['gem_armor'] * 6
         self.assertEqual(AD.gems_to_hand_over(self.cat, ids, holy(), 5), 'gem_armor')
@@ -217,6 +245,13 @@ class Turks(unittest.TestCase):
     def test_build_gems_are_not_worth_paying(self):
         d = AD.turks_deal(self.cat, HOLY + ['gem_holy'] * 5, holy(), ['trinket_hppermark'], 'gem_holy', 5)
         self.assertFalse(d['ok'])
+
+    def test_a_rune_against_the_build_is_never_starred(self):
+        self.cat.items['rune_hystery'] = dict(id='rune_hystery', typeName='rune', bonuses=[], unlockable=False,
+                                              rare=False, requirementName=None)
+        self.assertIsNone(AD.turks_deal(self.cat, HOLY + ['gem_regen'] * 5, holy(), ['rune_hystery', 't_die'],
+                                        'gem_regen', 5))
+        self.assertIsNone(AD.turks_deal(self.cat, ['gem_regen'] * 5, ctx(0), ['rune_strength'], 'gem_regen', 5))
 
     def test_no_gear_or_too_few_gems_says_nothing(self):
         self.assertIsNone(AD.turks_deal(self.cat, HOLY + ['gem_regen'] * 5, holy(), ['t_die'], 'gem_regen', 5))

@@ -123,6 +123,10 @@ class GateMark(unittest.TestCase):
         far = e.gate_shapes(frame(), self.gate(esp.GATE_RANGE + 1), self.ROWS, 1000, 800)
         self.assertEqual((len(near), far), (1, []))
 
+    def test_a_gate_without_a_pick_draws_nothing(self):
+        rows = [dict(id='a', value=-30.0, pick=False), dict(id='b', value=-30.0)]
+        self.assertEqual(make_esp().gate_shapes(frame(), self.gate(5), rows, 1000, 800), [])
+
     def test_gate_without_build_value_draws_nothing(self):
         """Two gems the build does not use: no check mark, no reason, no demon line (the mod says nothing)."""
         rows = [dict(id='a', value=None), dict(id='b', value=None)]
@@ -261,6 +265,16 @@ class SecretLabels(unittest.TestCase):
     def test_a_trivia_page_still_to_find_is_labelled(self):
         self.assertEqual(self.esp_with_trivia(['A1']).secret_label('CatacombsSecretTrivia', 0x10),
                          'trivia S3: book page, click it')
+
+
+class ShelfPlan(unittest.TestCase):
+    def test_an_item_the_catalog_does_not_know_does_not_break_the_plan(self):
+        """A game update can put a new item on the shelf before the data is rebuilt: the rest still gets advice."""
+        e = make_esp()
+        e.cat = types.SimpleNamespace(items={'trinket_known': {'typeName': 'trinket'}})
+        e.shop_plan = lambda cur, ids, ctx, shelf, seen=(): dict(buys=[], reroll=False)
+        rr, buys, runes = e.shelf_plan(1, [], {}, [('d1', 'trinket_new'), ('d2', 'trinket_known')], ['trinket_new'])
+        self.assertEqual((buys, runes), ([], {}))
 
 
 class ShopPool(unittest.TestCase):
