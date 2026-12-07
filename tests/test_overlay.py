@@ -233,13 +233,24 @@ class InfoPanel(unittest.TestCase):
             self.assertEqual(texts[0], word)
 
     def test_runes_then_stats_one_word_each(self):
-        """The screenshot: five icons nobody could read. Now words: the runes to seek (at most three), and under
-        them in amber the stat priorities."""
+        """The runes to seek, spaced apart in parchment, and under them in amber the stat priorities, each with a
+        triangle: green up for more, red down for less. No dot separators on the plaque."""
         out = panel_esp(STATUS).info_panel_shapes(None, [], {}, 1920, 1080)
-        lines = [s for s in out if s[0] == 'textp' and s[3] in ('Fire · Plague · Aura', 'Fire rate · −Weight')]
-        self.assertEqual([s[3] for s in lines], ['Fire · Plague · Aura', 'Fire rate · −Weight'])
-        self.assertLess(lines[0][2], lines[1][2])
-        self.assertEqual((lines[0][4], lines[1][4]), (esp.P_PARCH, esp.P_AMBER))
+        texts = [s for s in out if s[0] == 'textp']
+        runes = [s for s in texts if s[3] in ('Fire', 'Plague', 'Aura', 'Spread')]
+        stats = [s for s in texts if s[3] in ('Fire rate', 'Weight')]
+        self.assertEqual([s[3] for s in runes], ['Fire', 'Plague', 'Aura'])     # the room fits three (the rest dropped)
+        self.assertEqual([s[3] for s in stats], ['Fire rate', 'Weight'])
+        self.assertTrue(all(s[4] == esp.P_PARCH for s in runes))
+        self.assertTrue(all(s[4] == esp.P_AMBER for s in stats))
+        self.assertLess(runes[0][2], stats[0][2])                       # runes above the stats
+        self.assertTrue(all(runes[i][1] < runes[i + 1][1] for i in range(len(runes) - 1)))   # left to right
+        self.assertFalse([s for s in texts if '·' in s[3] or '−' in s[3]])
+        tris = [s for s in out if s[0] == 'poly' and s[2] in (esp.P_GREEN, esp.P_RED)]
+        self.assertEqual([t[2] for t in tris], [esp.P_GREEN, esp.P_RED])  # Fire rate up, Weight down
+        up_tip, down_tip = tris[0][1][1], tris[1][1][1]
+        self.assertLess(up_tip, tris[0][1][3])                           # the up triangle's apex is above its base
+        self.assertGreater(down_tip, tris[1][1][3])                      # the down triangle's apex is below its base
         self.assertFalse([s for s in out if s[0] == 'image' and s[3].startswith('item_')])
 
     def test_words_that_do_not_fit_are_dropped_from_the_end(self):

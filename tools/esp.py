@@ -705,8 +705,9 @@ class Esp:
 
         Unga bunga: an iron plaque you read at a glance. The build name is the heading (display face; gold
         committed, amber leaning with a '?', parchment open) with the Rosary count at its right end; under it the
-        runes the build seeks, one word each ('Fire · Plague · Aura'), and on the next line in amber its stat
-        priorities ('Fire rate · −Weight'). Icons were tried: the game's rune and gem pictures did not say what they
+        runes the build seeks, one word each and spaced apart (Fire   Plague   Aura), and on the next line in amber
+        its stat priorities, each with a triangle for its direction: green up for more ('▲ Fire rate'), red down for
+        less ('▼ Weight'). No dot separators. Icons were tried: the game's rune and gem pictures did not say what they
         were. The game speed sits big in its own slot at the right end, lit while a change is announced. The
         version, tiny, under the slot. The demon perches on the top edge and talks in his bubble; the plaque itself
         has no sentences."""
@@ -768,15 +769,32 @@ class Esp:
                       + (4 * k + text_w(rest, int(11 * k), False) if rest else 0))
 
         room = right - x0 - 2 * pad - slot_w - 12 * k        # the widest the left part may get
+        arrow = ws * 0.55                                    # a stat's direction triangle (side, px)
+        arrow_gap = 5 * k                                    # triangle to its word
+        rune_gap, stat_gap = 11 * k, 20 * k                  # spacing between runes; between stats
 
-        def fit(words):
-            """The words joined with ' · ', dropping from the end until they fit the room."""
-            while len(words) > 1 and text_w(' · '.join(words), ws, True) > room:
-                words = words[:-1]
-            return ' · '.join(words)
-        lines = [(t, c) for t, c in ((fit(seek), P_PARCH), (fit(stats), P_AMBER)) if t]
+        def stat_parts(word):
+            """'−Weight' -> ('Weight', False): the stat's name and whether to go up (False: go down, less)."""
+            return (word[1:], False) if word.startswith('−') else (word, True)
+
+        def row_w(kind, items):
+            if kind == 'runes':
+                return sum(text_w(w, ws, True) for w in items) + rune_gap * (len(items) - 1)
+            return sum(text_w(stat_parts(w)[0], ws, True) + arrow + arrow_gap for w in items) \
+                + stat_gap * (len(items) - 1)
+
+        def fit(kind, items):
+            """The first items that fit the room: the rest are dropped from the end."""
+            while len(items) > 1 and row_w(kind, items) > room:
+                items = items[:-1]
+            return items
+        lines = []
+        if seek:
+            lines.append(('runes', fit('runes', seek)))
+        if stats:
+            lines.append(('stats', fit('stats', stats)))
         head_w = text_w(name, hs, 'display') + (14 * k + rosary[3] if rosary else 0)
-        left_w = min(room, max([head_w, 150 * k] + [text_w(t, ws, True) for t, _ in lines]))
+        left_w = min(room, max([head_w, 150 * k] + [row_w(kind, items) for kind, items in lines]))
         x1 = round(x0 + pad + left_w + 12 * k + slot_w + pad)
         y0 = round(h * PANEL_TOP)
         y1 = round(y0 + top + head_h + 2 * k + line_h * len(lines) + foot)
@@ -797,13 +815,28 @@ class Esp:
                 out.append(('textp', ix + ricon + 4 * k, cy, rest, rcol, int(11 * k)))
 
         y = y0 + top + head_h + 2 * k                       # the runes to seek, then the stat priorities
-        for n, (text, tcol) in enumerate(lines):
+        for n, (kind, items) in enumerate(lines):
             ly = y + line_h / 2
-            out.append(('textp', xt, ly, text, tcol, ws, 'serif'))
-            if n == 0 and seek and line and b and b['rows'] and line.row == b['rows'][0][0]:
-                tw = text_w(text, ws, True)                 # the line the demon is talking about: underlined
-                out.append(('poly', [xt, ly + ws * 0.7, xt + tw, ly + ws * 0.7, xt + tw, ly + ws * 0.7 + 2 * k,
-                                     xt, ly + ws * 0.7 + 2 * k], P_GREEN, '', 0, ''))
+            x = xt
+            if kind == 'runes':
+                for word in items:
+                    out.append(('textp', x, ly, word, P_PARCH, ws, 'serif'))
+                    x += text_w(word, ws, True) + rune_gap
+                if n == 0 and line and b and b['rows'] and line.row == b['rows'][0][0]:
+                    tw = row_w('runes', items)              # the line the demon is talking about: underlined
+                    out.append(('poly', [xt, ly + ws * 0.7, xt + tw, ly + ws * 0.7, xt + tw, ly + ws * 0.7 + 2 * k,
+                                         xt, ly + ws * 0.7 + 2 * k], P_GREEN, '', 0, ''))
+            else:
+                half = arrow / 2
+                for word in items:
+                    name_, up = stat_parts(word)
+                    cx, cy = x + half, ly
+                    tri = ([cx, cy - half, cx + half, cy + half, cx - half, cy + half] if up
+                           else [cx, cy + half, cx + half, cy - half, cx - half, cy - half])
+                    out.append(('poly', tri, P_GREEN if up else P_RED, O.INK, max(1, round(k)), ''))
+                    tx = x + arrow + arrow_gap
+                    out.append(('textp', tx, ly, name_, P_AMBER, ws, 'serif'))
+                    x = tx + text_w(name_, ws, True) + stat_gap
             y += line_h
 
         # ---- the speed slot: the number big, lit (cyan) when it is not 1x; its chevrons on top

@@ -286,7 +286,7 @@ def describe(cat, ids, ctx):
       committed  a permanent core rune: what to seek, the main risk, and how deep in it you are (1-3).
     Returns dict(state, name, strength, rows=[(label, text, dim)], seek, stats): rows are short phrases separated
     by ' · ' (the demon's news and the log); seek (runes, seek_runes) and stats (stat_items) are the panel's
-    single words (panel_word): open, the door rune into each build that makes sense."""
+    single words (panel_word). Open leaves seek and stats empty: the panel says just 'Open'."""
     cfg = config()
     scores, lead = commitment(cat, ids, ctx, cfg)
     if lead:
@@ -304,19 +304,19 @@ def describe(cat, ids, ctx):
                           ('Then', _phrases(a['next']), False)],
                     seek=_words(cat, [r for r in a['core'] if r in cat.items and r not in have] or seek_runes(cat, a), a),
                     stats=_words(cat, stat_items(cat, a), a))
-    best, door = {}, {}                                # build -> its best core rune's fit now (timing counts), and
-    for a in cfg['archetypes'].values():               # that rune: the door into it
+    best = {}                                          # build -> its best core rune's fit now
+    for a in cfg['archetypes'].values():               # the build's best core rune's fit now (timing counts)
         for r in a['core']:
             if r in cat.items:
                 f = fit(cat, ids, ctx, r, cfg, (scores, lead))[0]
                 if f > best.get(short_name(a), -1e9):
-                    best[short_name(a)], door[short_name(a)] = f, r
+                    best[short_name(a)] = f
     good = [b for b in sorted(best, key=lambda b: -best[b]) if best[b] > 0][:4]
     general = [r for r in cfg['general'] if r in cat.items][:2]
     rows = [('Pivot', ' · '.join(good), False)] if good else []        # builds, not runes: one Holy build
     rows.append(('Until', ' · '.join(cat.name(r) for r in general), False))
-    return dict(state='open', name='Open build', strength=0, rows=rows,
-                seek=_words(cat, [door[b] for b in good] or general), stats=[])
+    # the panel says just 'Open' until a build is chosen: no seek words, no stats (the rows are for the demon's line)
+    return dict(state='open', name='Open build', strength=0, rows=rows, seek=[], stats=[])
 
 
 def seek_runes(cat, a):
@@ -353,7 +353,13 @@ def panel_word(cat, iid, heading=''):
 
 
 def _words(cat, iids, a=None):
-    return [panel_word(cat, i, short_name(a) if a else '') for i in iids]
+    """The panel's words for ids, in order, each word once (the panel never shows the same name twice)."""
+    words = []
+    for i in iids:
+        w = panel_word(cat, i, short_name(a) if a else '')
+        if w not in words:
+            words.append(w)
+    return words
 
 
 def _phrases(text):

@@ -220,6 +220,20 @@ class ShopPlan(unittest.TestCase):
         r = plan(['t_femurs'], ['t_scepter', 't_die', 't_filler0'], 1, cat=Shop(fillers=1), gold=9000)
         self.assertFalse(r['reroll'])
 
+    def test_open_build_with_a_rich_purse_rolls_even_when_the_pool_holds_no_gear(self):
+        """The screenshot: Open, 5719 gold, 3 dice, 'No build gear.' With no build chosen, gear has no build value,
+        so the rich rule rolls (the pool check only holds once a build is chosen)."""
+        pool = ['t_filler%d' % n for n in range(20)]
+        r = AD.shop_plan(Shop(fillers=20), [], dict(ctx(1), gold=5719, marks=0), ['t_femurs'], pool, 3, 3)
+        self.assertTrue(r['reroll'])
+        self.assertIn('no build chosen yet', r['why'])
+        self.assertNotIn('%d', r['why'])
+
+    def test_open_build_without_much_gold_keeps_the_dice(self):
+        pool = ['t_filler%d' % n for n in range(20)]
+        r = AD.shop_plan(Shop(fillers=20), [], dict(ctx(1), gold=1500, marks=0), ['t_femurs'], pool, 3, 3)
+        self.assertFalse(r['reroll'])
+
     def test_unaffordable_gear_is_not_bought(self):
         self.assertEqual(plan(['trinket_holycdweight'], [], 0, gold=1000)['buys'], [])
 
@@ -242,7 +256,9 @@ class ShopPlan(unittest.TestCase):
 
     def test_no_build_buys_nothing(self):
         r = plan(['trinket_hppermark', 't_die'], self.POOL, 2, ids=[])
-        self.assertEqual((r['buys'], r['reroll']), ([], False))
+        self.assertEqual(r['buys'], [])                                       # gear has no value with no build
+        self.assertTrue(r['reroll'])                                          # rich (7560 gold): roll for a build's gear
+        self.assertFalse(plan(['trinket_hppermark', 't_die'], self.POOL, 2, ids=[], gold=1500)['reroll'])
 
 
 class Gems(unittest.TestCase):

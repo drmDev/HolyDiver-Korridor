@@ -2,11 +2,13 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
-## Unreleased
-- **Unga bunga info panel.** A blackened iron plaque: the build name and your Rosaries, then the runes to look for one word each ("Fire · Plague · Aura") and, in amber, the build's stat priorities ("Fire rate · −Weight"). The game speed is big in its own slot (cyan when not 1x, lit while a change is announced). The version sits tiny under it. Sentences stay in the demon's bubble.
+## 0.9007
+- **Open means Open.** Until a build is chosen, the info panel says just "Open" (no build names, no runes). A build's runes never repeat on the panel: two builds that open through the same rune (Elemental and Status both use Aura) no longer show it twice.
+- **Clearer info panel.** The runes to look for are spaced apart in parchment, with no dot separators. The stat priorities sit below in amber, each with a direction triangle: green up for more ("▲ Fire rate"), red down for less ("▼ Weight"). The game speed is big in its own slot (cyan when not 1x, lit while a change is announced). The version sits tiny under it. Sentences stay in the demon's bubble.
+- **The demon's art is shipped as PNG files** (`assets/demon/`), exported from the generator, so start-up draws nothing with Pillow. The info panel's plate is still drawn at start-up, since its size follows the window.
 - **Weight divides fire rate** (you fire 1 / (1 + weight/100) as often), and the advice now knows it. For a Status build, minus-weight items are gear (not the Glass Nail: it costs 20% max HP), and a heavy rune it did not ask for is worth less, with the slowdown in the reason ("+80 weight: fire rate ÷1.8"). Pierce leaves Status's list: +80 weight for pierce Aura already gives.
 - **Destroyer wants the Liver of Saint Claire** (+1 damage per 10 weight: about +16 with Destroyer's +160). The Bust of Saint Antonio no longer unlocks it: it only lifts weight's small hit on movement (about 12% at +160), never the fire rate. It is still Heavy gear.
-- **Shop rerolls are more aggressive:** with 2000 gold or more left after buying, one die says reroll whatever the odds, unless the shop holds no gear for your build.
+- **Shop rerolls are more aggressive:** with 2000 gold or more left after buying, one die says reroll whatever the odds, unless the shop holds no gear for your build. Before any build is chosen (Open), a rich purse rolls too, to find one's gear: the shop no longer says "No build gear" with thousands of gold and dice in hand.
 
 ## 0.9006
 - **A quieter overlay, in fewer words.** Every plaque and demon line is cut to a few words ("Take Plague", "↻ Reroll", "★ Buy X", "Skip").

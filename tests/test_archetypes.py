@@ -166,6 +166,7 @@ class Ranking(unittest.TestCase):
         self.assertIn('Holy', pivot.split(' · '))
         self.assertNotIn('Holybash', pivot)
         self.assertEqual(len(pivot.split(' · ')), len(set(pivot.split(' · '))))
+        self.assertEqual((d['seek'], d['stats']), ([], []))                    # open: the panel says just 'Open'
         self.assertNotIn('Portal', pivot)                                      # too early on the first floor
         lean = A.describe(self.cat, ['rune_plague'], ctx(1))                   # one floor rune: leaning
         self.assertEqual(lean['state'], 'leaning')
@@ -423,3 +424,12 @@ class Goliath(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PanelWordsOnce(unittest.TestCase):
+    def test_a_word_is_shown_once_even_from_two_ids(self):
+        """The screenshot: 'Holy Bash · Aura · Aura'. Elemental and Status both open through rune_aura; the panel
+        lists each name once."""
+        cat = Cat()
+        ids = ['rune_aura', 'rune_holybash']
+        self.assertEqual(A._words(cat, ids + ['rune_aura']), ['Aura', 'Holybash'])

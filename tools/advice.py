@@ -181,7 +181,8 @@ def shop_plan(cat, ids, ctx, shelf, pool, k, dice):
     first; then, with dice, reroll when build gear the purse still pays for is in the shop's pool (not owned, not on
     this shelf) and your dice give shop.build_chance or more of seeing it on a fresh shelf of k items. A rich purse
     (shop.rich_gold or more left after buying) rolls whatever the odds: one die is enough, unless the pool is known
-    and holds no build gear at all (or, with the pool unread, rolls blind).
+    and holds no build gear at all. With no build chosen yet (Open) gear has no value, so a rich purse rolls too (to
+    find a build's gear), and with the pool unread it rolls blind.
     dict(buys=[rows], reroll, hunt (build name), hope (gear names), p_build (per reroll), p_hunt (with all dice),
     dice, why)."""
     cfg, acfg = shop_config(), A.config()
@@ -193,8 +194,12 @@ def shop_plan(cat, ids, ctx, shelf, pool, k, dice):
     pool = [i for i in dict.fromkeys(pool or ()) if i in cat.items and i not in owned]
     n, k = len(pool), max(1, int(k or 3))
     rich = purse['gold'] >= cfg['rich_gold']
-    if dice and dice > 0 and n < k and rich:           # the pool is unread: with that much gold, roll anyway
-        out.update(reroll=True, why='%d gold banked: roll for build gear' % purse['gold'])
+    # no build chosen yet (Open): gear has no build value, so nothing in the pool can be hunted by value. A rich
+    # purse rolls then anyway, to find a build's gear; once a build is chosen the pool must hold some for it.
+    nothing_chosen = A.describe(cat, ids, ctx)['state'] == 'open'
+    if dice and dice > 0 and rich and (n < k or nothing_chosen):    # unread pool, or no build yet: roll anyway
+        why = '%d gold banked%s: roll for build gear' % (purse['gold'], ', no build chosen yet' if nothing_chosen else '')
+        out.update(reroll=True, why=why)
         return out
     if not dice or dice <= 0 or n < k:
         out['why'] = 'buy the build gear here' if buys else 'no build gear here'
