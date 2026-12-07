@@ -18,7 +18,8 @@ files; the existing ones (`shop_debug.txt`, `overlay_errors.txt`,
 
 **How to log.**
 - `log = logging.getLogger('<area>')` at module level; areas in use: `helper` (startup, game attach, run events),
-  `mod` (difficulty, Rosaries, memory writes), `overlay` (esp.py), `runes` (archetypes.py: build detection and every rune ranking). Never `print()`.
+  `mod` (difficulty, Rosaries, memory writes), `overlay` (esp.py), `runes` (archetypes.py: build detection and every rune ranking),
+  `reload` (the F5 supervisor). Never `print()`.
 - `log.info` for events: something started, changed or was decided (attached to the game, state play -> boss,
   item gained, difficulty applied, value written). `log.warning` for a recoverable problem; `log.error` /
   `log.exception` for a failure, always with the traceback (`exc_info=True` or `log.exception` inside `except`).
@@ -31,3 +32,17 @@ files; the existing ones (`shop_debug.txt`, `overlay_errors.txt`,
 anything that writes game memory (what, where, before -> after), per-frame overlay logic (once per distinct error),
 advice and rating code (runes, shop, key targets) where a wrong result needs explaining, and startup
 (version, settings, game path, data rebuild).
+
+**What the log shows today** (keep it that way):
+* At start: version, difficulty, which overlay parts are on and off (`config/overlay.json`).
+* Connecting to the game, and why it failed (each new reason once).
+* Run events: state (play/boss/pause/...), stage, gold, marks, HP on every change; items gained and lost.
+* Difficulty, game speed and F4: every write to game memory (HP, gems, Rosaries, timeScale).
+* Rune advice (`runes:` lines): each ranking, permanent pick and gate reroll decision, with the numbers.
+* Overlay errors (each distinct error once, with a traceback), shop state, an available update.
+
+## Developer docs
+
+* [docs/FORMULAS.md](docs/FORMULAS.md): the game's stat formulas, read from its machine code.
+* [docs/DATA_MAP.md](docs/DATA_MAP.md): where the game keeps its data (asset files, save file, process memory).
+* [docs/PLANS.md](docs/PLANS.md): designed but unstarted features.

@@ -53,7 +53,7 @@ class GoldPurchase(unittest.TestCase):
 
 
 class HolyDamage(unittest.TestCase):
-    """Holy damage (and gold-to-holy-damage) is bullet damage while holy fervor is on (FORMULAS.md): a holy
+    """Holy damage (and gold-to-holy-damage) is bullet damage while holy fervor is on (docs/FORMULAS.md): a holy
     cooldown build with fervor up most of the time gets most of it. It used to be a token special weight, so Sienese
     Scales (+2 holy damage per 1000 gold) lost to a +50% regen trinket in a Holy cooldown engine build."""
     S = dict(SETTINGS, baseHolyCooldown=14.0, baseHolyDuration=3.0)

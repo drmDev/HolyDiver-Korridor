@@ -65,7 +65,8 @@ Speed() = 4 * (acceleration) * (1 + T(moveSpeed)/100 ...)
 Weight barely slows movement (factor 0.085) but cuts fire rate hard.
 
 ## What is still an estimate
-* How much HP an enemy has left on contact (`typicalHit` in `config\build_rules.json`): this sets the value of armor.
+* How much HP an enemy has left on contact (`enemyMix`, `hpBufferShare` and `minContactLoss` in `config\build_rules.json`):
+  this sets the value of armor.
 * The value of special effects (lightning, aura, portals, etc.): their logic lives in other classes.
 * The share of time at full health, for "at full HP" bonuses.
 

@@ -56,3 +56,6 @@ Field offsets are read from the IL2CPP structures (Il2CppClass -> FieldInfo.offs
 * `tools\il2cpp_code.py`: disassembles a class's methods (`python tools\il2cpp_code.py <Class> [Method ...]`).
 * `tools\unity_assets.py`: minimal `.assets` parser (Unity 6, no type tree).
 * `tools\extract_catalog.py`: builds `data\catalog.json`.
+* `tools\extract_text.py`: writes the game's text table to `data\text_KORRIDOR_Textual_Content.csv`.
+* `tools\player_settings.py`: writes `PlayerSettings` to `data\player_settings.json`.
+* `tools\update_data.py`: reruns all of the above when `GameAssembly.dll` changes size (also on every helper start).

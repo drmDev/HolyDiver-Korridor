@@ -145,7 +145,7 @@ def dead_bonuses(S):
 
 
 def stats(cat, ids, ctx):
-    """Player stats with the formulas read from GameAssembly.dll (see FORMULAS.md).
+    """Player stats with the formulas read from GameAssembly.dll (see docs/FORMULAS.md).
 
     Conditional bonuses ("at full HP") are weighted by R['fullHPUptime']; holy damage counts for the share of time
     holy fervor is on (holy_uptime); the other temporary holy/bloodlust effects are left to the special-effects score.

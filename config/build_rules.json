@@ -1,7 +1,7 @@
 {
   "_comment": "Build helper settings. Everything can be changed. The weights are hand-tuned (heuristics), not taken from the game code.",
 
-  "_base": "base stats come from data/player_settings.json (extracted from the game), formulas from the game code, see FORMULAS.md",
+  "_base": "base stats come from data/player_settings.json (extracted from the game), formulas from the game code, see docs/FORMULAS.md",
 
   "enemyMix": {"Imp": 0.75, "Grunt": 0.2, "Troll": 0.05},
   "_enemyMix": "rough share of each enemy type in the corridor; their HP on the current floor comes from the game data",
