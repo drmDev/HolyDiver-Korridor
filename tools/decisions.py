@@ -87,3 +87,15 @@ def outcome(seq, what):
 def open_decisions(kind=None):
     """Decisions of the current run that have no outcome yet (copies of what was logged)."""
     return [dict(p) for p in _open.values() if kind is None or p['kind'] == kind]
+
+
+def note_gains(gained, name_of):
+    """Items just gained ({item id: count}): resolve the open gate, rune pick and shop decisions that offered one of
+    them with 'took <name>'. Gains that match nothing leave every decision open."""
+    for seq, p in list(_open.items()):
+        if p['kind'] not in ('gate', 'rune_pick', 'shop'):
+            continue
+        offered = [o.get('id') for o in p.get('options') or [] if isinstance(o, dict)] + list(p.get('buys') or [])
+        hit = next((i for i in gained if i in offered), None)
+        if hit is not None:
+            outcome(seq, 'took %s' % name_of(hit))

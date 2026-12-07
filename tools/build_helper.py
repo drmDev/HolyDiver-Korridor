@@ -48,6 +48,7 @@ def _add_user_site():
 _add_user_site()
 import catalog as C  # noqa: E402
 import gamespeed as GS  # noqa: E402
+import decisions  # noqa: E402
 import logging  # noqa: E402
 import logging.handlers  # noqa: E402
 
@@ -685,6 +686,11 @@ class Mod:
     def log_run_events(self, st):
         run = (bool(st.get('in_level')), bool(st.get('started')), st.get('state'), st.get('stage'))
         if run != self.run_last:
+            was_running = bool(self.run_last and self.run_last[0] and self.run_last[1])
+            if run[0] and run[1] and not was_running:
+                log.info('decision log: run %d started', decisions.start_run())
+            elif was_running and not (run[0] and run[1]):
+                decisions.end_run()
             self.run_last = run
             log.info('run: in_level=%s started=%s state=%s stage=%s gold=%s marks=%s hp=%.0f',
                      run[0], run[1], run[2], (run[3] or 0) + 1 if run[1] else '-', st.get('gold'), st.get('marks'),
@@ -694,6 +700,7 @@ class Mod:
             got, lost = items - self.items_last, self.items_last - items
             if got:
                 log.info('items gained: %s', ', '.join('%s x%d' % (self.cat.name(i), n) for i, n in got.items()))
+                decisions.note_gains(got, self.cat.name)
             if lost:
                 log.info('items lost: %s', ', '.join('%s x%d' % (self.cat.name(i), n) for i, n in lost.items()))
         self.items_last = items

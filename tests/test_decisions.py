@@ -88,5 +88,74 @@ class Records(unittest.TestCase):
         self.assertEqual(payloads(cm)[0]['options'][0]['name'], name)
 
 
+class Gains(unittest.TestCase):
+    def setUp(self):
+        decisions.reset()
+
+    def test_note_gains_resolves_matching_gate(self):
+        with self.assertLogs('decide', 'INFO') as cm:
+            decisions.record('gate', 'k', options=[{'id': 'rune_a', 'name': 'A'}, {'id': 'rune_b', 'name': 'B'}])
+            decisions.note_gains({'rune_b': 1}, lambda i: i.upper())
+        self.assertEqual(payloads(cm)[1]['outcome'], 'took RUNE_B')
+        self.assertEqual(decisions.open_decisions(), [])
+
+    def test_note_gains_ignores_unrelated_items(self):
+        with self.assertLogs('decide', 'INFO') as cm:
+            decisions.record('gate', 'k', options=[{'id': 'rune_a'}, {'id': 'rune_b'}])
+            decisions.note_gains({'gem_x': 1}, str)
+        self.assertEqual(len(cm.output), 1)
+        self.assertEqual(len(decisions.open_decisions('gate')), 1)
+
+    def test_shop_buys_resolve_from_buys_field(self):
+        with self.assertLogs('decide', 'INFO') as cm:
+            decisions.record('shop', 'k', buys=['trinket_k'])
+            decisions.note_gains({'trinket_k': 1}, str)
+        self.assertEqual(payloads(cm)[1]['outcome'], 'took trinket_k')
+
+    def test_favor_and_ban_are_not_resolved_by_item_gains(self):
+        with self.assertLogs('decide', 'INFO'):
+            decisions.record('favor', 'k', id='rune_a')
+            decisions.note_gains({'rune_a': 1}, str)
+        self.assertEqual(len(decisions.open_decisions('favor')), 1)
+
+
+class RunEvents(unittest.TestCase):
+    """Mod.log_run_events starts and ends decision-log runs from the game state."""
+
+    def setUp(self):
+        decisions.reset()
+        import build_helper
+        import types
+        self.mod = build_helper.Mod.__new__(build_helper.Mod)
+        self.mod.run_last, self.mod.items_last = None, None
+        self.mod.cat = types.SimpleNamespace(name=str)
+
+    def state(self, **kw):
+        return dict(dict(in_level=True, started=True, state='play', stage=0, gold=0, marks=0, hp=1), **kw)
+
+    def test_run_starts_once_and_ends_on_defeat(self):
+        self.mod.log_run_events(self.state(started=False))
+        self.assertIsNone(decisions.current_run())
+        self.mod.log_run_events(self.state())
+        self.mod.log_run_events(self.state(state='boss', stage=1))          # still the same run
+        self.assertEqual(decisions.current_run(), 1)
+        self.mod.log_run_events(self.state(started=False, state='defeat'))
+        self.assertIsNone(decisions.current_run())
+        self.mod.log_run_events(self.state())
+        self.assertEqual(decisions.current_run(), 2)
+
+    def test_leaving_the_level_ends_the_run(self):
+        self.mod.log_run_events(self.state())
+        self.mod.log_run_events(self.state(in_level=False, started=False))
+        self.assertIsNone(decisions.current_run())
+
+    def test_gain_resolves_open_decision(self):
+        self.mod.log_run_events(self.state(items=[]))
+        with self.assertLogs('decide', 'INFO') as cm:
+            decisions.record('gate', 'k', options=[{'id': 'rune_a'}])
+            self.mod.log_run_events(self.state(items=['rune_a']))
+        self.assertEqual(payloads(cm)[1]['outcome'], 'took rune_a')
+
+
 if __name__ == '__main__':
     unittest.main()
