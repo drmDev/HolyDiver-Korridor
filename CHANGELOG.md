@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9009
+- **For developers:** a `/cleanup` skill for Claude Code (`.claude/skills/cleanup/SKILL.md`) that simplifies the code without changing behavior. Nothing changes in the mod.
+
 ## 0.9008
 - **Weight on the panel.** At the right end of the stats line sits a kettlebell with a triangle: red down = keep weight low (Holy, Status), green up = heavy is fine (Heavy, whose Destroyer and Liver of Saint Claire pay weight back). Weight divides fire rate (1 / (1 + weight/100)) and slows movement a little. The "▼ Weight" word is gone from the stats: the kettlebell says it.
 - **The panel is the build's name and what to find more or less of**, nothing else (no rune line). It keeps one width whatever the build. Bigger triangles, and air under the last line.
