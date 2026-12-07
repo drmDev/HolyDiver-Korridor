@@ -19,7 +19,7 @@ files; the existing ones (`shop_debug.txt`, `overlay_errors.txt`,
 **How to log.**
 - `log = logging.getLogger('<area>')` at module level; areas in use: `helper` (startup, game attach, run events),
   `mod` (difficulty, Rosaries, memory writes), `overlay` (esp.py), `runes` (archetypes.py: build detection and every rune ranking),
-  `reload` (the F5 supervisor). Never `print()`.
+  `reload` (the F5 supervisor), `decide` (the decision log, see below). Never `print()`.
 - `log.info` for events: something started, changed or was decided (attached to the game, state play -> boss,
   item gained, difficulty applied, value written). `log.warning` for a recoverable problem; `log.error` /
   `log.exception` for a failure, always with the traceback (`exc_info=True` or `log.exception` inside `except`).
@@ -39,6 +39,13 @@ advice and rating code (runes, shop, key targets) where a wrong result needs exp
 * Run events: state (play/boss/pause/...), stage, gold, marks, HP on every change; items gained and lost.
 * Difficulty, game speed and F4: every write to game memory (Rosaries, timeScale).
 * Rune advice (`runes:` lines): each ranking, permanent pick and gate reroll decision, with the numbers.
+* The decision log (`decide {json}` lines, `tools/decisions.py`): one record per recommendation, once per encounter:
+  `gate`, `rune_pick`, `favor`, `ban` and `shop`, each with the run id, stage, gold, dice, build, owned runes and
+  trinkets, every option with its value and reason, and what was advised. What the player did follows as
+  `{"seq": N, "outcome": ...}`. A run starts with `helper decision log: run N started`. Gem handovers are not decisions.
+  New advice of that kind calls `Esp.log_decision(kind, key, **fields)` next to its prose line (`key` names the
+  encounter, never the player's progress). `python tools/run_report.py` turns the log into a timeline of one run
+  (`--list`, `--run N`, `--raw`, `--log PATH`): that is what to paste when a decision needs questioning.
 * Overlay errors (each distinct error once, with a traceback), shop state, an available update.
 
 ## Developer docs
