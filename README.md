@@ -96,8 +96,9 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
   only a key rune on the gate ahead or a gate worth rerolling. In the catacombs: the shop, the gem handover,
   treasures and news about your build. Otherwise he stays quiet.
 * **Enemies:** small red triangles on enemies that can kill you in one hit (only the 3 nearest), orange ones on
-  heavy hitters once you are below 60% HP; green marks on mark imps, markers on priests (with the gem they drop)
-  and golden imps.
+  heavy hitters once you are below 60% HP; a small mark on priests in the colour of the gem they drop.
+* **Lane marker:** one gold diamond on the floor ahead of you, in the lane with the most loot (priests, golden imps,
+  mark imps). None when no lane is clearly better.
 * **Hazards:** fire on the floor, arrows, troll blast radius.
 * **Player ring:** below 60% HP, a ring under the hero whose colour and arc show your HP.
 * **During the Epiphany** only the info panel and the demon stay; every marker on the game world (warnings,

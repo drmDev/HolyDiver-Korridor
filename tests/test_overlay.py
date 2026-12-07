@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import esp  # noqa: E402
 
 RED, GOLD = esp.RED, '#ffd84a'
+GEM_RED = esp.GEM_COLOUR['gem_damage']
 
 
 def make_esp(**opts):
@@ -106,7 +107,7 @@ class GuideShapes(unittest.TestCase):
 
     def test_key_targets_are_on_by_default_and_can_be_turned_off(self):
         priest = enemy(name='Priest', item='gem_damage')
-        self.assertEqual(len(polys(make_esp().guide_shapes(frame(priest), 1000, 800), GOLD)), 1)
+        self.assertEqual(len(polys(make_esp().guide_shapes(frame(priest), 1000, 800), GEM_RED)), 1)
         self.assertEqual(make_esp(targets=False).guide_shapes(frame(priest), 1000, 800), [])
 
     def test_every_feature_is_on_by_default(self):
@@ -114,26 +115,26 @@ class GuideShapes(unittest.TestCase):
 
     def test_key_target_gets_gold_chevron_when_enabled_but_not_at_the_boss(self):
         priest = enemy(name='Priest', item='gem_damage')
-        self.assertEqual(len(polys(make_esp(targets=True).guide_shapes(frame(priest), 1000, 800), GOLD)), 1)
+        self.assertEqual(len(polys(make_esp(targets=True).guide_shapes(frame(priest), 1000, 800), GEM_RED)), 1)
         self.assertEqual(make_esp(targets=True).guide_shapes(frame(priest), 1000, 800, boss_fight=True), [])
 
     def test_chevrons_are_half_size(self):
         """In combat the chevrons took too much room: half the old size (largest 36 px wide, now 18; smallest 14,
         now 7)."""
         def width(z):
-            chev = polys(make_esp().guide_shapes(frame(enemy(name='Priest', item='gem_damage', z=z)), 1000, 800), GOLD)
+            chev = polys(make_esp().guide_shapes(frame(enemy(name='Priest', item='gem_damage', z=z)), 1000, 800), GEM_RED)
             xs = chev[0][1][0::2]
             return max(xs) - min(xs)
         self.assertEqual(width(5.0), 18)                        # close: capped
         e = make_esp()
         e.projector = lambda fr, w, h: (lambda p: (p[0] * 100 + 500, 800 - p[1] * 10))   # far: a short enemy
-        chev = polys(e.guide_shapes(frame(enemy(name='Priest', item='gem_damage')), 1000, 800), GOLD)
+        chev = polys(e.guide_shapes(frame(enemy(name='Priest', item='gem_damage')), 1000, 800), GEM_RED)
         self.assertEqual(max(chev[0][1][0::2]) - min(chev[0][1][0::2]), 7)
 
     def test_key_target_that_is_also_deadly_gets_both_marks(self):
         priest = enemy(name='Priest', item='gem_damage', hp=500)
         out = make_esp(targets=True).guide_shapes(frame(priest), 1000, 800, hp_now=400)
-        self.assertEqual((len(polys(out, GOLD)), len(badges(out))), (1, 1))
+        self.assertEqual((len(polys(out, GEM_RED)), len(badges(out))), (1, 1))
 
     def test_danger_switch_turns_the_warning_off(self):
         out = make_esp(danger=False).guide_shapes(frame(enemy(hp=500)), 1000, 800, hp_now=400)
@@ -931,19 +932,45 @@ class ShelfPlace(unittest.TestCase):
         self.assertEqual(esp.shelf_place([(0, 1)], 0), '')
 
 
-class MarkImpMarker(unittest.TestCase):
-    def test_mark_imp_gets_only_a_green_chevron_even_with_key_targets_off(self):
-        out = make_esp(targets=False, danger=False).guide_shapes(frame(enemy('MarkImp', hp=5)), 1000, 800, hp_now=400)
-        self.assertEqual(len(polys(out, esp.GREEN)), 1)
-        self.assertEqual([s[0] for s in out], ['poly'])                         # no ring at its feet
+class LaneMark(unittest.TestCase):
+    """One gold diamond on the floor ahead, in the lane with the most loot (priests, golden imps, mark imps), instead
+    of a chevron on every one of them. Only priests keep their own mark (gem colour)."""
 
-    def test_option_off_other_imps_and_boss_fights_get_nothing(self):
-        self.assertEqual(make_esp(markimp=False, targets=False, danger=False).guide_shapes(
-            frame(enemy('MarkImp', hp=5)), 1000, 800, hp_now=400), [])
-        self.assertEqual(make_esp(targets=False, danger=False).guide_shapes(
-            frame(enemy('Imp', hp=5)), 1000, 800, hp_now=400), [])
-        self.assertEqual(make_esp(targets=False, danger=False).guide_shapes(
-            frame(enemy('MarkImp', hp=5)), 1000, 800, hp_now=400, boss_fight=True), [])
+    def enemy_at(self, name, x, z=8.0, item=None):
+        return dict(enemy(name, hp=5, z=z, item=item), pos=(x, 0.0, z))
+
+    def centre(self, out):
+        pts = [s for s in out if s[0] == 'poly'][0][1]
+        return sum(pts[0::2]) / 4, sum(pts[1::2]) / 4
+
+    def test_marks_the_lane_with_the_loot(self):
+        e = make_esp()
+        e.smoothed = lambda name, ident, p: p
+        out = e.lane_shapes(frame(self.enemy_at('Priest_Monk', 1.75, item='gem_damage'), self.enemy_at('Imp', -1.75)),
+                            1000, 800)
+        want = e.projector(frame(), 1000, 800)((esp.LANES[2], 0.0, esp.LANE_AHEAD))
+        self.assertAlmostEqual(self.centre(out)[0], want[0], places=3)
+
+    def test_nothing_when_no_lane_is_clearly_better(self):
+        e = make_esp()
+        tie = frame(self.enemy_at('GoldenImp', -1.75), self.enemy_at('GoldenImp', 1.75))
+        self.assertEqual(e.lane_shapes(tie, 1000, 800), [])
+        self.assertEqual(e.lane_shapes(frame(self.enemy_at('Imp', 0.0)), 1000, 800), [])
+
+    def test_not_at_the_boss_and_follows_the_switches(self):
+        imp = frame(self.enemy_at('MarkImp', 1.75))
+        self.assertEqual(make_esp().lane_shapes(imp, 1000, 800, boss_fight=True), [])
+        self.assertEqual(make_esp(markimp=False).lane_shapes(imp, 1000, 800), [])
+        self.assertTrue(make_esp(targets=False).lane_shapes(imp, 1000, 800))      # mark imps have their own switch
+
+    def test_imps_get_no_chevron_of_their_own(self):
+        out = make_esp(danger=False).guide_shapes(frame(enemy('MarkImp', hp=5), enemy('GoldenImp', hp=5)),
+                                                  1000, 800, hp_now=400)
+        self.assertEqual(out, [])
+
+    def test_a_priest_keeps_a_mark_in_its_gem_colour(self):
+        out = make_esp(danger=False).guide_shapes(frame(enemy('Priest', item='gem_regen')), 1000, 800)
+        self.assertEqual(len(polys(out, esp.GEM_COLOUR['gem_regen'])), 1)
 
 
 class Threat(unittest.TestCase):
