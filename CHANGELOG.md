@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## Unreleased
+- **Difficulty simplified.** Three levels, and the only thing they change is the Rosaries a run starts with: `easy` 3, `normal` 1, `hard` 0 (the base game). No gem multipliers any more, and starting HP was already untouched, so the mod now writes no gem or HP values at all. An old `level = impossible` is read as `hard`. Note: `hard` used to give 1 Rosary and `normal` 3.
+
 ## 0.9010
 - **More builds.** New archetypes from player guidance: Boss damage (Strength, Focus, Echo), Rapid hit (Scar with Haste or Onde) and Blood (Bloodlust with Bloodshots or Bloodbat). Holy covers Holy Shot (Holy Bullet + Focus), Armor/Defense (Holy Bash + Damocles) and Max Health (Holy Collapse + Goliath) in its support order; Status covers Flamethrower (Fire, Aura, Noise).
 - **Holy Bash first.** Among Holy's runes, ties go to Holy Bash, then Holy Collapse, then Holy Bullet (Status: Plague, then Fire, then Aura).
