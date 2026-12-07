@@ -46,6 +46,7 @@ Classes from `Assembly-CSharp` (full field list: `dump\types.txt`):
 * `LevelManager.I.currentRolledRunes`: the runes on the current gates. `LevelManager.TryRerollGate` ->
   `SegmentGate.SetupRune` -> `R.RandomItemIDsFromPool`: a reroll draws 2 fresh runes like a new gate.
 * `CatacombsManager` / `ShopOfferingDisplay.currentItem`: what is on the shop shelves now.
+* `CatacombsInteractionManager_Shop.onlyOneChoice` (bool): the shop sells one item per visit; the shop advice plans one buy there and says Done after any buy. The name is read from the metadata; that it limits buying is from play (two nails planned, one sold), confirmed per shop in the log ('shop: one item per visit').
 
 Field offsets are read from the IL2CPP structures (Il2CppClass -> FieldInfo.offset) of the running game
 (`tools\memreader.py`, cached in `data\klass_slots.json`, rebuilt by `update_data.py`).

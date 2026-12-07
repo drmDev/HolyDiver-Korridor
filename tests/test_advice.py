@@ -105,7 +105,7 @@ class GateReroll(unittest.TestCase):
         info = AD.gate_reroll(self.cat, HOLY, holy(), ['rune_strength', 'rune_onde'], 3)
         self.assertTrue(info['reroll'])
         self.assertEqual(info['why'], 'both runes work against your build')
-        self.assertIn('Holycollapse', info['hope'])
+        self.assertEqual(info['hope'][:2], ['Echo', 'Shadow'])        # the top runes: more damage in any build
 
     def test_a_core_rune_on_the_gate_is_taken(self):
         self.assertFalse(AD.gate_reroll(self.cat, HOLY, holy(), ['rune_holycollapse', 'rune_onde'], 3)['reroll'])
@@ -157,8 +157,9 @@ class Bans(unittest.TestCase):
 
     def test_rune_plan_ranks_the_whole_pool(self):
         rows = AD.rune_plan(Cat(), HOLY, ctx(1, permanent=HOLY), pool=RUNES)
-        self.assertIn(rows[0]['id'], ('rune_holybash', 'rune_holycollapse'))     # a Holy core rune leads
-        self.assertIn('stacks your Holy build', rows[0]['why'])
+        self.assertEqual([r['id'] for r in rows[:2]], ['rune_echo', 'rune_shadow'])   # the top runes lead
+        self.assertIn(rows[2]['id'], ('rune_holybash', 'rune_holycollapse'))     # then a Holy core rune
+        self.assertIn('stacks your Holy build', rows[2]['why'])
 
 
 class ShopPlan(unittest.TestCase):
@@ -198,13 +199,20 @@ class ShopPlan(unittest.TestCase):
         self.assertFalse(r['reroll'])
         self.assertLess(r['p_hunt'], 0.35)
 
-    def test_a_rich_purse_rolls_one_die_whatever_the_odds(self):
-        """The screenshot: 7860 gold, one die, 'Leave.' With 2000 gold or more banked, roll."""
+    def test_a_rich_purse_rolls_whatever_the_odds(self):
+        """The screenshot: 7860 gold, 'Leave.' With 2000 gold or more banked and two dice, roll."""
         pool = ['t_filler%d' % n for n in range(20)] + ['trinket_holycdmaxhp']
-        r = plan(['t_femurs'], pool, 1, cat=Shop(fillers=20), gold=7860)
+        r = plan(['t_femurs'], pool, 2, cat=Shop(fillers=20), gold=7860)
         self.assertLess(r['p_hunt'], 0.35)
         self.assertTrue(r['reroll'])
         self.assertIn('7860 gold banked', r['why'])
+
+    def test_one_die_is_not_rolled_on_gold_alone(self):
+        """One die is the last roll: with 7860 gold it rolls only on the odds (build_chance), not whatever they are."""
+        pool = ['t_filler%d' % n for n in range(20)] + ['trinket_holycdmaxhp']
+        r = plan(['t_femurs'], pool, 1, cat=Shop(fillers=20), gold=7860)
+        self.assertLess(r['p_hunt'], 0.35)
+        self.assertFalse(r['reroll'])
 
     def test_rich_counts_the_gold_left_after_buying(self):
         pool = ['t_filler%d' % n for n in range(20)] + ['trinket_hppermarksmall']
@@ -212,9 +220,10 @@ class ShopPlan(unittest.TestCase):
         self.assertFalse(r['reroll'])
 
     def test_rich_with_an_unread_pool_rolls_blind(self):
-        r = plan(['t_femurs'], [], 1, gold=5000)
+        r = plan(['t_femurs'], [], 2, gold=5000)
         self.assertTrue(r['reroll'])
         self.assertFalse(plan(['t_femurs'], [], 0, gold=5000)['reroll'])          # no die, no roll
+        self.assertFalse(plan(['t_femurs'], [], 1, gold=5000)['reroll'])          # one die: not blind
 
     def test_rich_but_no_build_gear_in_the_pool_keeps_the_die(self):
         r = plan(['t_femurs'], ['t_scepter', 't_die', 't_filler0'], 1, cat=Shop(fillers=1), gold=9000)
@@ -259,6 +268,38 @@ class ShopPlan(unittest.TestCase):
         self.assertEqual(r['buys'], [])                                       # gear has no value with no build
         self.assertTrue(r['reroll'])                                          # rich (7560 gold): roll for a build's gear
         self.assertFalse(plan(['trinket_hppermark', 't_die'], self.POOL, 2, ids=[], gold=1500)['reroll'])
+
+    def test_the_harp_is_holy_gear_to_buy_before_any_roll(self):
+        """The screenshot: a Holy build, 4730 gold, one die, the Harp (+200% regen during holy) on the shelf for 2750.
+        The Harp is Holy gear, so it is bought, and with a shelf item to buy the blind roll waits."""
+        cat = Shop()
+        cat.items['trinket_holyregen'] = dict(id='trinket_holyregen', typeName='trinket', bonuses=[], unlockable=False,
+                                              rare=False, requirementName=None, price=2750, currencyName='gold')
+        r = plan(['trinket_holyregen'], [], 1, cat=cat, gold=4730)
+        self.assertEqual([b['id'] for b in r['buys']], ['trinket_holyregen'])
+        self.assertFalse(r['reroll'])
+
+    def test_venetian_scales_is_bought_before_a_one_die_roll(self):
+        """The screenshot: Venetian Scales (3300 gold, +10 armor per 1000 gold) on a Holy shelf, 11082 gold, one die."""
+        cat = Shop()
+        cat.items['trinket_goldtoarmor'] = dict(id='trinket_goldtoarmor', typeName='trinket',
+                                                bonuses=[{'type': 'goldToArmor', 'amount': 10.0}], unlockable=False,
+                                                rare=False, requirementName=None, price=3300, currencyName='gold')
+        r = plan(['trinket_goldtoarmor'], ['t_filler0'], 1, cat=cat, gold=11082)
+        self.assertEqual([b['id'] for b in r['buys']], ['trinket_goldtoarmor'])
+        self.assertFalse(r['reroll'])
+
+    def test_a_one_item_shop_plans_one_buy(self):
+        """The screenshot: a shop that sells one item per visit (onlyOneChoice) planned Iron Nail and Wooden Nail;
+        after the Iron Nail the plaque still said 'Buy Wooden Nail'. Only the best buy is planned there."""
+        cat = Shop()
+        for i, b in (('trinket_ironnail', 'armorMultiplier'), ('trinket_woodennail', 'regenMultiplier')):
+            cat.items[i] = dict(id=i, typeName='trinket', bonuses=[{'type': b, 'amount': 20.0}], unlockable=False,
+                                rare=False, requirementName=None, price=1000, currencyName='gold')
+        shelf = ['trinket_ironnail', 'trinket_woodennail']
+        self.assertEqual(len(plan(shelf, [], 0, cat=cat, gold=7130)['buys']), 2)
+        r = AD.shop_plan(cat, HOLY, dict(holy(), gold=7130, marks=0), shelf, [], 3, 0, only_one=True)
+        self.assertEqual(len(r['buys']), 1)
 
 
 class Gems(unittest.TestCase):

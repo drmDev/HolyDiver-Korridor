@@ -224,7 +224,7 @@ def draw_demon(scale=1.0, mood='talk'):
 def draw_icon(kind, size=24):
     """Small panel row icons (PIL RGBA): 'pivot' (two arrows), 'seek' (target), 'risk' (warning triangle),
     'commit' (star), 'stats' (bars), 'speed' (double chevron, cyan), 'rosary' (a loop of beads with a cross),
-    anything else a chevron."""
+    'weight' (a kettlebell, pale iron so it reads on the dark plate), anything else a chevron."""
     s = size / 24.0
     p = Pen(24, 24, s)
     if kind == 'pivot':
@@ -265,6 +265,12 @@ def draw_icon(kind, size=24):
         for wid, col in ((4.4, INK), (2.4, (244, 204, 112))):
             p.line(stem, wid, col)
             p.line(bar, wid, col)
+    elif kind == 'weight':                                    # a kettlebell: the handle, then the bell over it
+        for wid, col in ((5.0, INK), (2.8, (196, 188, 172))):
+            p.line(smooth([(7.5, 11), (7, 5.5), (12, 2.6), (17, 5.5), (16.5, 11)]), wid, col)
+        p.ellipse(12, 15.4, 8.6, 7.6, (196, 188, 172, 255), outline=1.2)
+        p.ellipse(9.4, 13.2, 2.6, 2.0, (238, 232, 218, 255), outline=0)      # the shine
+        p.poly([(6.5, 21.5), (17.5, 21.5), (16, 23.2), (8, 23.2)], (120, 112, 100, 255), outline=1.0)
     elif kind == 'speed':
         for x in (3, 11):
             p.line([(x, 5), (x + 8, 12), (x, 19)], 5.2, INK)
@@ -337,12 +343,12 @@ GENERATORS = {
     'demon': lambda h: draw_demon(h / DEMON_H, 'talk'),
     'demon_warn': lambda h: draw_demon(h / DEMON_H, 'warn'),
 }
-ICONS = ('pivot', 'seek', 'risk', 'commit', 'stats', 'speed', 'then', 'rosary')
+ICONS = ('pivot', 'seek', 'risk', 'commit', 'stats', 'speed', 'then', 'rosary', 'weight')
 for _k in ICONS:
     GENERATORS['icon_' + _k] = (lambda kind: lambda h: draw_icon(kind, h))(_k)
 
 
-SHIPPED = ('demon', 'demon_warn', 'icon_rosary', 'icon_speed')   # the images the overlay draws (esp.py)
+SHIPPED = ('demon', 'demon_warn', 'icon_rosary', 'icon_speed', 'icon_weight')   # the images the overlay draws (esp.py)
 MASTER = 4                                                        # PNG px per design unit: downscaled at runtime
 
 

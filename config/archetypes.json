@@ -1,9 +1,9 @@
 {
-  "_about": "Build archetypes (tools/archetypes.py): every piece of advice decides from build value, 0-100. From the 'Winning Build Archetypes & Rune Pivot Points' write-up: only archetypes with a reported success; Revenge stacking and endgame elemental scaling are left out as unproven, Onde is unassigned. A rune is worth its archetype fit x 100. A trinket or gem that is build gear (the archetype's trinkets, bonuses, gems and gem multipliers, the extension trinket of a core or owned rune) is worth gear; a gem one less per place it comes later in the archetype's gems list, and a support rune likewise in its support list (best first). An archetype that lists cuts: [weight] counts minus-weight items as gear and takes value.weight_cost off a heavy rune that is not its own, per +100 weight (weight divides fire rate). Anything else gets no advice. An archetype's short is the one word the gate and panel show (Elemental for Elemental spread); core_label names its core runes as one group on the panel (Holy runes). Edit and press F5 in the game.",
+  "_about": "Build archetypes (tools/archetypes.py): every piece of advice decides from build value, 0-100. From the 'Winning Build Archetypes & Rune Pivot Points' write-up: only archetypes with a reported success; Revenge stacking and endgame elemental scaling are left out as unproven, Onde is unassigned. A rune is worth its archetype fit x 100. A trinket or gem that is build gear (the archetype's trinkets, bonuses, gems and gem multipliers, the extension trinket of a core or owned rune) is worth gear; a gem one less per place it comes later in the archetype's gems list, and a support rune likewise in its support list (best first). An archetype that lists cuts: [weight] counts minus-weight items as gear and takes value.weight_cost off a heavy rune that is not its own, per +100 weight (weight divides fire rate). Anything else gets no advice. An archetype's short is the one word the gate and panel show (Elemental for Elemental spread); core_label names its core runes as one group on the panel (Holy runes). An archetype's weight (light or heavy) is the panel's kettlebell: light = keep weight low (weight divides fire rate; Holy: holy damage rides on every bullet while fervor lasts; Status: cuts, below), heavy = weight is the build's price and its gear pays it back (Destroyer +160, the Liver of Saint Claire: +1 damage per 10 weight). An archetype without one shows no mark. Edit and press F5 in the game.",
   "gear": 50,
   "risky": {"_about": "Runes that trade max HP for damage (Hystery: +50% fire rate, Passion: +8 damage and +20%, both -30% max HP). They count against any build (value, as a fit). A rune gate offering one of them leaves one real option, so its reroll margin is multiplied by reroll_margin_factor.", "runes": ["rune_hystery", "rune_passion"], "value": -0.6, "reroll_margin_factor": 0.5},
   "wall": {"_about": "Rune ban wall: the whole plan is made once when you arrive and kept until you leave (it never changes as you act). Favor at most max_favor runes, each worth at least favor_min (build value: a core rune is 57 or more, a support rune 25-40); favoring more only dilutes the ones that matter. Ban the one rune whose removal helps most, ties going to the weakest rune.", "max_favor": 2, "favor_min": 20},
-  "shop": {"_about": "Shop advice. Buy every affordable shelf item with a build value of worth_min or more, best first, while the purse pays. With reroll dice: reroll when build gear you can still afford is in the shop's pool (not owned, not on the shelf) and your dice give build_chance or more of seeing it, or, with rich_gold or more left after buying, with even one die whatever the odds (unless the pool holds no build gear at all). Nothing else is bought: a shelf without build gear says skip.", "worth_min": 30, "build_chance": 0.35, "rich_gold": 2000},
+  "shop": {"_about": "Shop advice. Buy every affordable shelf item with a build value of worth_min or more, best first, while the purse pays. With reroll dice: reroll when build gear you can still afford is in the shop's pool (not owned, not on the shelf) and your dice give build_chance or more of seeing it, or, with rich_gold or more left after buying, with even one die whatever the odds (unless the pool holds no build gear at all). Nothing else is bought: a shelf without build gear says skip. With exactly one die the rich rule waits (rich_min_dice): the single die rolls only on the odds, and a shelf item to buy (Venetian Scales, the Harp) is bought before any roll.", "worth_min": 30, "build_chance": 0.35, "rich_gold": 2000, "rich_min_dice": 2},
   "reroll": {"_about": "Rune gate reroll advice: reroll when a fresh gate's average best rune beats the better rune here by this margin (build value: 100 = a perfect fit). Index = dice left: 1, 2, 3 or more. Higher = keep dice for later.", "margin": [35, 20, 12]},
   "commit": {
     "threshold": 1.0,
@@ -24,15 +24,22 @@
     "committed_general": 0.6,
     "balance_bonus": 0.15,
     "balance_gap": 2,
-    "weight_cost": 0.25
+    "weight_cost": 0.25,
+    "_open_core": "Early in an open run (no build chosen or leaned toward) a core rune is the run's direction: worth open_core more, fading to nothing by stage open_core_stages (stage 0 = floor 1; the permanent pick after floor 1 is judged at stage 1), so it beats Goliath early and not late. Each of the build's gems you hold adds lean_per_gem, up to lean_gems_max: your gems tip which direction.",
+    "open_core": 0.25,
+    "open_core_stages": 4,
+    "lean_per_gem": 0.01,
+    "lean_gems_max": 0.15
   },
   "general": {
-    "_about": "Runes good for any build. A committed build values them x committed_general, except keep_committed ones (Goliath: survival matters to every build; above any support rune and any pivot, below a core rune of the build you have or lean toward: lean_core). short is the gate word (default Flexible).",
+    "_about": "Runes good for any build. A committed build values them x committed_general, except keep_committed ones (Goliath: survival matters to every build; above any support rune and any pivot, below a core rune of the build you have or lean toward: lean_core). A top rune (top: true) multiplies every build, so it is taken whenever offered: kept committed, and its value (1.2) is above any core rune even with the balance bonus (1.15); the demon names it in a fight like a key rune. Echo: echoDamage 50 = 50% of every damage dealt again, x1.5 on anything. Shadow: a mirror image shoots a copy of every bullet (shadowDamageMultiplier 33), just below Echo (1.18) so Echo wins a gate offering both. short is the gate word (default Flexible). no_boss_why is added to the rune's reason, whichever build values it, while the build has no boss damage rune.",
     "rune_focus": {"value": 0.45, "fade_per_stage": 0.08, "min": 0.2, "why": "reliable early pick"},
     "rune_pierce": {"value": 0.4, "max_useful": 4, "why": "universal coverage (2-4 is the target)"},
     "rune_silverbullet": {"value": 0.3, "why": "supporting projectile damage"},
-    "rune_holycollapse": {"value": 0.35, "max_useful": 1, "why": "one copy is wave-clear safety"},
-    "rune_giant": {"value": 0.6, "keep_committed": true, "short": "Survival", "why": "survival: +600 max HP per level"}
+    "rune_holycollapse": {"value": 0.35, "max_useful": 1, "why": "one copy is wave-clear safety", "no_boss_why": "no boss damage yet: it barely hurts bosses"},
+    "rune_giant": {"value": 0.6, "keep_committed": true, "short": "Survival", "why": "survival: +600 max HP per level"},
+    "rune_echo": {"value": 1.2, "top": true, "short": "Must take", "why": "repeats 50% of every damage you deal: x1.5 on any build"},
+    "rune_shadow": {"value": 1.18, "top": true, "short": "Must take", "why": "a mirror image copies every bullet you fire: more damage in any build"}
   },
   "wave_clear": ["rune_fire", "rune_holycollapse", "rune_plague", "rune_sidecannons", "rune_lightning", "rune_aura", "rune_portals"],
   "boss_damage": ["rune_holybash", "rune_destroyer", "rune_focus", "rune_silverbullet", "rune_pierce", "rune_strength", "rune_holybullet"],
@@ -42,12 +49,14 @@
       "short": "Holy",
       "core_label": "Holy runes",
       "evidence": 0.95,
-      "_about": "One Holy build: Holy Bash stacking and the Holy cooldown engine take the same goodies (Holy gems, armor, holy cooldown, the holy trinkets), so they are one archetype with two core runes.",
+      "_about": "One Holy build: Holy Bash stacking and the Holy cooldown engine take the same goodies (Holy gems, armor, holy cooldown, the holy trinkets), so they are one archetype with two core runes. Armor is Holy's too: Holy Bash itself grants armor and armor multiplier, so positive armor items are its gear and Damocles (armor-absorbed damage, accumulated) is a support rune.",
       "core": ["rune_holybash", "rune_holycollapse"],
-      "support": ["rune_holybullet", "rune_holyfervor", "rune_focus", "rune_lightning", "rune_echo", "rune_shadow", "rune_giant"],
+      "support": ["rune_holybullet", "rune_holyfervor", "rune_damocles", "rune_focus", "rune_lightning", "rune_echo", "rune_shadow", "rune_giant"],
       "gems": ["gem_holy", "gem_armor"],
-      "bonuses": ["holyBashAmount", "widerHolyBash", "holyCooldown", "holyDamage", "goldToHolyDamage", "holyFervorDuration"],
-      "trinkets": ["trinket_hppermark", "trinket_hppermarksmall", "trinket_holycdmaxhp", "trinket_holycdweight"],
+      "bonuses": ["holy", "survival"],
+      "weight": "light",
+      "stack": {"bonus": "holyCooldown", "per": 100, "add": 0.1, "max": 0.3, "gate": "holy", "why": "each 100% of holy cooldown reduction makes the holy runes worth more (up to +0.3): the build is already holy"},
+      "trinkets": ["trinket_hppermark", "trinket_hppermarksmall", "trinket_holycdmaxhp", "trinket_holycdweight", "trinket_holyregen"],
       "next": "Holy runes, Holy CDR, armor",
       "risk": "off-build runes"
     },
@@ -60,8 +69,7 @@
       "next": "Shadow, Pierce, Plague",
       "risk": "taking Portal too early",
       "rules": {
-        "rune_portals": {"not_before_stage": 1, "early": -0.5, "early_why": "too early for Portal (can ruin the run)"},
-        "rune_shadow": {"needs_any": ["rune_portals"], "without": 0.1, "without_why": "Shadow is weak without Portal"}
+        "rune_portals": {"not_before_stage": 1, "early": -0.5, "early_why": "too early for Portal (can ruin the run)"}
       }
     },
     "elemental": {
@@ -82,6 +90,7 @@
       "evidence": 1.0,
       "core": ["rune_destroyer"],
       "support": ["rune_aura", "rune_lightning", "rune_sidecannons", "rune_echo"],
+      "weight": "heavy",
       "trinkets": ["trinket_weightdoesntaffectmovement", "trinket_weightdamage"],
       "next": "Aura, Lightning, Spread",
       "risk": "no Liver of Saint Claire",
@@ -112,7 +121,7 @@
       "core": ["rune_fire", "rune_plague", "rune_aura"],
       "support": ["rune_sidecannons", "rune_lightning", "rune_noise", "rune_radius", "rune_echo", "rune_reload", "rune_onde"],
       "gems": ["gem_reload"],
-      "bonuses": ["fireRate", "fireRateMultiplier", "goldToFireRate"],
+      "bonuses": ["fire"],
       "cuts": ["weight"],
       "next": "Fire, Plague, Aura, Spread, Lightning",
       "risk": "weak boss damage"

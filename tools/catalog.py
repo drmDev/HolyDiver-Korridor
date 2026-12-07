@@ -56,6 +56,22 @@ class Catalog:
         return it['itemName']
 
 
+SMALL_WORDS = {'a', 'an', 'and', 'for', 'in', 'of', 'on', 'or', 'the', 'to', 'with'}
+
+
+def title(text):
+    """'Fire rate gem' -> 'Fire Rate Gem', 'Liver of Saint Claire' -> 'Liver of Saint Claire'. Small words stay low
+    (except first); words that already have capitals (Holy, CDR, HP) are left as they are."""
+    words = (text or '').split(' ')
+    out = []
+    for i, w in enumerate(words):
+        if i and w.lower() in SMALL_WORDS:
+            out.append(w)
+        else:
+            out.append(w[:1].upper() + w[1:])
+    return ' '.join(out)
+
+
 def norm_id(iid):
     """Live/save ids carry suffixes: 'rune_burst-permanent', 'trinket_armordamage-rome1'."""
     return iid.split('-', 1)[0] if iid else iid

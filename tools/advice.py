@@ -13,7 +13,7 @@ import catalog as C  # noqa: E402
 
 RUNE_GATES_PER_FLOOR = 6           # segments 4, 9, 14, 20, 25, 30 in the logs
 REROLL_MARGIN = [35, 20, 12]       # build value a fresh rune gate must add, by dice left (config "reroll" overrides)
-SHOP_DEFAULTS = {'worth_min': 30, 'build_chance': 0.35, 'rich_gold': 2000}
+SHOP_DEFAULTS = {'worth_min': 30, 'build_chance': 0.35, 'rich_gold': 2000, 'rich_min_dice': 2}
 
 
 def _rank(rows):
@@ -121,7 +121,7 @@ def gate_reroll(cat, ids, ctx, offered, dice, unlocked=(), banned=()):
     bad = [r for r in here if r['id'] in risky.get('runes', ()) and (r['fit'] or 0) < 0]
     if bad:                                          # a -30% max HP rune on the gate: one real option left
         margin *= risky.get('reroll_margin_factor', 0.5)
-    hope = [cat.name(i) for i in sorted(pool, key=lambda i: -values[i]) if values[i] > 0][:2]   # what helps
+    hope = [C.title(cat.name(i)) for i in sorted(pool, key=lambda i: -values[i]) if values[i] > 0][:2]   # what helps
     if all((r['fit'] or 0) < 0 for r in here):
         why = 'both runes work against your build'
     elif bad:
@@ -146,7 +146,7 @@ def ban_advice(cat, ids, ctx, unlocked=(), banned=(), candidates=None, gates=RUN
             continue
         p2 = {k: v for k, v in pool.items() if k != c}
         gain = (expected_gate_best(values, p2) - base) * gates
-        out.append(dict(id=c, name=cat.name(c), value=values.get(c, 0), ban_gain=gain, pool=len(pool)))
+        out.append(dict(id=c, name=C.title(cat.name(c)), value=values.get(c, 0), ban_gain=gain, pool=len(pool)))
     out.sort(key=lambda r: -r['ban_gain'])
     return out, base
 
@@ -176,19 +176,24 @@ def _buy(rows, purse, worth_min):
     return out, purse
 
 
-def shop_plan(cat, ids, ctx, shelf, pool, k, dice):
+def shop_plan(cat, ids, ctx, shelf, pool, k, dice, only_one=False):
     """The plan for one shop shelf: buy every affordable item with a build value of shop.worth_min or more, best
     first; then, with dice, reroll when build gear the purse still pays for is in the shop's pool (not owned, not on
     this shelf) and your dice give shop.build_chance or more of seeing it on a fresh shelf of k items. A rich purse
     (shop.rich_gold or more left after buying) rolls whatever the odds: one die is enough, unless the pool is known
     and holds no build gear at all. With no build chosen yet (Open) gear has no value, so a rich purse rolls too (to
-    find a build's gear), and with the pool unread it rolls blind.
+    find a build's gear), and with the pool unread it rolls blind. only_one: the shop sells one item per visit
+    (CatacombsInteractionManager_Shop.onlyOneChoice): only the best buy is planned.
     dict(buys=[rows], reroll, hunt (build name), hope (gear names), p_build (per reroll), p_hunt (with all dice),
     dice, why)."""
     cfg, acfg = shop_config(), A.config()
     buys, purse = _buy([_offer(cat, ids, ctx, i, acfg) for i in shelf], dict(gold=ctx.get('gold', 0) or 0,
                                                                             marks=ctx.get('marks', 0) or 0),
                        cfg['worth_min'])
+    if only_one and len(buys) > 1:                   # one item per visit: the best one, the purse keeps the rest
+        purse['gold'] += sum(r['price'] for r in buys[1:] if r['currency'] != 'marks')
+        purse['marks'] += sum(r['price'] for r in buys[1:] if r['currency'] == 'marks')
+        buys = buys[:1]
     out = dict(buys=buys, reroll=False, hunt=None, hope=[], p_build=0.0, p_hunt=0.0, dice=int(dice or 0), why='')
     owned = set(ids) | {r['id'] for r in buys}
     pool = [i for i in dict.fromkeys(pool or ()) if i in cat.items and i not in owned]
@@ -197,7 +202,10 @@ def shop_plan(cat, ids, ctx, shelf, pool, k, dice):
     # no build chosen yet (Open): gear has no build value, so nothing in the pool can be hunted by value. A rich
     # purse rolls then anyway, to find a build's gear; once a build is chosen the pool must hold some for it.
     nothing_chosen = A.describe(cat, ids, ctx)['state'] == 'open'
-    if dice and dice > 0 and rich and (n < k or nothing_chosen):    # unread pool, or no build yet: roll anyway
+    # with something worth buying on the shelf, buy it first: a blind roll is for an empty shelf, not a spare one.
+    # With one die the rich rule waits (shop.rich_min_dice): a single die rolls only on the odds (build_chance).
+    rich_roll = rich and (dice or 0) >= cfg['rich_min_dice'] and not buys
+    if rich_roll and (n < k or nothing_chosen):                 # unread pool, or no build yet
         why = '%d gold banked%s: roll for build gear' % (purse['gold'], ', no build chosen yet' if nothing_chosen else '')
         out.update(reroll=True, why=why)
         return out
@@ -215,7 +223,7 @@ def shop_plan(cat, ids, ctx, shelf, pool, k, dice):
     p_build = 1 - math.comb(n - len(gear), k) / math.comb(n, k)
     p_hunt = 1 - (1 - p_build) ** int(dice)          # every die is another fresh shelf
     out.update(hunt=gear[0]['build'], hope=[r['name'] for r in gear[:2]], p_build=p_build, p_hunt=p_hunt,
-               reroll=rich or p_hunt >= cfg['build_chance'])
+               reroll=rich_roll or p_hunt >= cfg['build_chance'])
     out['why'] = ('Looking for %s gear: %s (%.0f%% chance with %d %s%s)' % (
         out['hunt'], ', '.join(out['hope']), p_hunt * 100, dice, 'die' if dice == 1 else 'dice',
         ', %d gold banked' % purse['gold'] if rich and p_hunt < cfg['build_chance'] else '')
@@ -230,8 +238,8 @@ def gems_to_hand_over(cat, ids, ctx, count):
     have = Counter(i for i in ids if C.item_kind(cat, i) == 'gem')
     if not have:
         return None
-    lead = A.build_archetype(cat, ids, ctx, A.config())
-    keep = list(A.config()['archetypes'][lead].get('gems', ())) if lead else []
+    s = A.build_strategy(cat, ids, ctx)
+    keep = s.gems if s else []
     return min(have, key=lambda g: (have[g] < count, g in keep, -keep.index(g) if g in keep else -have[g]))
 
 
@@ -251,6 +259,6 @@ def turks_deal(cat, ids, ctx, offers, gem, need):
             if r['value'] is not None and r['value'] >= worth and C.item_kind(cat, r['id']) != 'gem']
     if not rows:
         return None
-    lead = A.build_archetype(cat, ids, ctx, A.config())
-    keep = set(A.config()['archetypes'][lead].get('gems', ())) if lead else set()
+    s = A.build_strategy(cat, ids, ctx)
+    keep = set(s.gems) if s else set()
     return dict(pick=rows[0], ok=gem not in keep)

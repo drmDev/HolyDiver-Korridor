@@ -2,6 +2,16 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9008
+- **Weight on the panel.** At the right end of the stats line sits a kettlebell with a triangle: red down = keep weight low (Holy, Status), green up = heavy is fine (Heavy, whose Destroyer and Liver of Saint Claire pay weight back). Weight divides fire rate (1 / (1 + weight/100)) and slows movement a little. The "▼ Weight" word is gone from the stats: the kettlebell says it.
+- **The panel is the build's name and what to find more or less of**, nothing else (no rune line). It keeps one width whatever the build. Bigger triangles, and air under the last line.
+- **One text style:** names are Title Case ("Fire Rate", "Holy Gem"), phrases sentence case. The reroll banners say just "Reroll".
+- **Holy values what Holy uses.** Items are grouped by what they do (survival: armor, regen, max HP; holy: cooldown, holy damage, the holy runes; fire rate), and a build takes its groups whole: Holy takes holy and survival, so armor items (Venetian Scales, Damocles, the L.33 Manuscript) are its gear. Any holy rune supports a Holy build, and holy runes gain value as your holy cooldown reduction stacks (up to +0.3 at 300%): Holy Laser over Lightning, Holy Cleanse kept off the ban list.
+- **Early on, pick a direction.** Before any build is chosen, a build's core rune is worth more early in the run, because it gives the run a direction. After floor 1 the permanent pick now says Holy Bash, Plague or Aura over Goliath (it said "Take Goliath"). The bonus fades out by floor 4, when Goliath's survival wins again. The gems you hold tip which build: a pile of Holy and Armor gems favors Holy, a pile of Fire Rate gems favors Status.
+- **Echo and Shadow: take them.** Echo repeats 50% of every damage you deal and Shadow's mirror image copies every bullet, so both multiply any build. A gate offering either says "Must take" over anything, even your build's core runes and Goliath, open or committed (Echo over Shadow when both show). The rune wall favors them, the reroll counts them as what a fresh gate could bring, and the demon names them in a fight. Shadow no longer needs Portal, and taking it no longer commits the run to the Portal build.
+- **One-item shops:** a shop that sells one item per visit is read from the game, so the plaque names only the best buy and says Done after you buy anything there (it said "Buy Wooden Nail" after the Iron Nail).
+- **The shop waits with one die:** the rich rule needs 2 dice, and a shelf item worth buying (the Harp, Venetian Scales) is bought before any roll.
+
 ## 0.9007
 - **Open means Open.** Until a build is chosen, the info panel says just "Open" (no build names, no runes). A build's runes never repeat on the panel: two builds that open through the same rune (Elemental and Status both use Aura) no longer show it twice.
 - **Clearer info panel.** The runes to look for are spaced apart in parchment, with no dot separators. The stat priorities sit below in amber, each with a direction triangle: green up for more ("▲ Fire rate"), red down for less ("▼ Weight"). The game speed is big in its own slot (cyan when not 1x, lit while a change is announced). The version sits tiny under it. Sentences stay in the demon's bubble.

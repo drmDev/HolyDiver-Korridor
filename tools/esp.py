@@ -130,7 +130,8 @@ P_PLATE, P_BAND, P_BRONZE, P_HAIR = O.P_PLATE, O.P_BAND, O.P_BRONZE, O.P_HAIR
 P_GOLD, P_AMBER, P_PARCH, P_LABEL, P_DIM = O.P_GOLD, O.P_AMBER, O.P_PARCH, O.P_LABEL, O.P_DIM
 P_GREEN, P_RED, P_CYAN = O.P_GREEN, O.P_RED, O.P_CYAN
 PANEL_LEFT = 0.045                 # panel's left edge, share of the width (the game's thin bar is left of it)
-PANEL_ROW_MAX = 3                   # the panel's one row names at most this many runes (best first: one line)
+PANEL_TEXT_W = 220                  # px at 1080p: the panel's text width, the same for every build (the plate never resizes)
+PANEL_ROW_MAX = 3                  # the panel's one row names at most this many runes (best first: one line)
 PANEL_TOP = 0.37                   # panel's top edge, share of the height: under the gold counter with room for the
                                    # demon perched on it, so the middle of the left wall stays free
 DEMON_HEIGHT = 130                 # px at 1080p: the demon advisor on the panel (demon_art)
@@ -141,16 +142,16 @@ PANEL_MAX_RIGHT = 0.26             # the panel never reaches past this share of 
 PANEL_FEATURES = (('danger', 'danger marks'),
                   ('hazards', 'hazards'), ('gates', 'gate advice'), ('runepick', 'rune pick'),
                   ('runes', 'rune favor/ban'))
-CUP_NAMES = {0: 'damage', 1: 'fire rate', 2: 'regen', 3: 'armor', 4: 'holy'}
+CUP_NAMES = {0: 'Damage', 1: 'Fire Rate', 2: 'Regen', 3: 'Armor', 4: 'Holy'}
 SECRET_CLASSES = {'CatacombsSecretTrivia': ('trivia', '#ff9cf0'), 'CatacombsUniqueObject': ('item', '#ffd84a'),
                   'CatacombsTreasureSpot': ('treasure', '#6dff3a'), 'CatacombsPathUnlocker': ('lever', '#2fd8ff'),
                   'CatacombsDoor': ('door', '#ff7a00')}
-TREASURE_NAMES = {0: 'empty', 1: 'damage gem', 2: 'fire rate gem', 3: 'regen gem', 4: 'armor gem',
-               5: 'holy gem', 6: 'mark (+10 HP)', 7: '+1 reroll', 8: 'lore page', 9: 'gold bonus'}
-UNIQUE_NAMES = {1: 'key: door Rome → Lyon', 2: 'key: door Clermont → Paris', 3: 'key: door to Lisbon',
-             4: 'fire: burns the door to Avignon', 5: 'key: passage to Malta', 6: 'key: door to Constantinople',
-             7: 'eye', 8: 'cup: +1 reroll at the start', 9: 'cup: +1 reroll at the start',
-             10: 'cup: +1 reroll at the start', 11: 'bed: "the key is in a dream"', 12: 'water way'}
+TREASURE_NAMES = {0: 'Empty', 1: 'Damage Gem', 2: 'Fire Rate Gem', 3: 'Regen Gem', 4: 'Armor Gem',
+               5: 'Holy Gem', 6: 'Mark (+10 HP)', 7: '+1 Reroll', 8: 'Lore Page', 9: 'Gold Bonus'}
+UNIQUE_NAMES = {1: 'Key: door Rome → Lyon', 2: 'Key: door Clermont → Paris', 3: 'Key: door to Lisbon',
+             4: 'Fire: burns the door to Avignon', 5: 'Key: passage to Malta', 6: 'Key: door to Constantinople',
+             7: 'Eye', 8: 'Cup: +1 reroll at the start', 9: 'Cup: +1 reroll at the start',
+             10: 'Cup: +1 reroll at the start', 11: 'Bed: "the key is in a dream"', 12: 'Water way'}
 
 
 def _num_list(g, ptr, idx):
@@ -176,9 +177,9 @@ KEY_RUNE_FIT = 0.45                 # archetypes.fit of a core rune (0.48-1.0); 
 def key_rune(row):
     """True when a gate's recommended pick is a rune that shapes the build (a core rune of an archetype: pivot into it
     or stack it). The demon speaks about a gate in combat only then; stat gems and filler runes get the check mark
-    on the gate and nothing more."""
-    return bool(row and row.get('value') is not None and row.get('archetype')
-                and (row.get('fit') or 0) >= KEY_RUNE_FIT)
+    on the gate and nothing more. A top rune (Echo: x1.5 on any build) counts too."""
+    return bool(row and row.get('value') is not None
+                and (row.get('top') or row.get('archetype') and (row.get('fit') or 0) >= KEY_RUNE_FIT))
 
 
 ARROWS = {(-1, -1): '↖', (0, -1): '↑', (1, -1): '↗', (-1, 0): '←', (1, 0): '→', (-1, 1): '↙', (0, 1): '↓', (1, 1): '↘'}
@@ -704,10 +705,11 @@ class Esp:
         the game's screen shake does not move it; sizes are points at 1080p, scaled with the window height.
 
         Unga bunga: an iron plaque you read at a glance. The build name is the heading (display face; gold
-        committed, amber leaning with a '?', parchment open) with the Rosary count at its right end; under it the
-        runes the build seeks, one word each and spaced apart (Fire   Plague   Aura), and on the next line in amber
-        its stat priorities, each with a triangle for its direction: green up for more ('▲ Fire rate'), red down for
-        less ('▼ Weight'). No dot separators. Icons were tried: the game's rune and gem pictures did not say what they
+        committed, amber leaning with a '?', parchment open) with the Rosary count at its right end; under it, on one
+        line in amber, what to find more of or less of, each with a triangle for its direction: green up for more
+        ('▲ Holy'), red down for less; at that line's right end, under the Rosaries, the build's weight: a kettlebell
+        with a red down triangle (keep weight low) or a green up one (heavy is fine), none when the build has no
+        stance or is open. No rune names here: the runes are on the gate and the wall. Icons were tried: the game's rune and gem pictures did not say what they
         were. The game speed sits big in its own slot at the right end, lit while a change is announced. The
         version, tiny, under the slot. The demon perches on the top edge and talks in his bubble; the plaque itself
         has no sentences."""
@@ -758,8 +760,8 @@ class Esp:
         if b:
             name = 'Open' if b['state'] == 'open' else b['name'] + ('?' if b['state'] == 'leaning' else '')
             col = {'committed': P_GOLD, 'leaning': P_AMBER}.get(b['state'], P_PARCH)
-        seek = list(b.get('seek') or ()) if b else []
-        stats = list(b.get('stats') or ()) if b else []
+        stats = list(b.get('stats') or ()) if b else []      # the panel: the build's name, then what to find more/less of
+        weight = b.get('weight') if b and b['state'] != 'open' else None     # 'light' / 'heavy': the kettlebell
         rosary = None
         if m['status']:
             text, rcol = m['status'][0]
@@ -768,36 +770,31 @@ class Esp:
             rosary = (count, rest, rcol, text_w(count, num, False) + 3 * k + ricon
                       + (4 * k + text_w(rest, int(11 * k), False) if rest else 0))
 
-        room = right - x0 - 2 * pad - slot_w - 12 * k        # the widest the left part may get
-        arrow = ws * 0.55                                    # a stat's direction triangle (side, px)
-        arrow_gap = 5 * k                                    # triangle to its word
-        rune_gap, stat_gap = 11 * k, 20 * k                  # spacing between runes; between stats
+        room = min(right - x0 - 2 * pad - slot_w - 12 * k, PANEL_TEXT_W * k)    # the widest the left part may get
+        arrow = ws * 0.8                                     # a stat's direction triangle (side, px): big enough to read
+        arrow_gap = 6 * k                                    # triangle to its word
+        stat_gap = 20 * k                                    # between stats
+        wicon = int(20 * k)                                  # the kettlebell
+        weight_w = (arrow + 3 * k + wicon) if weight else 0  # its triangle, then the kettlebell
 
         def stat_parts(word):
             """'−Weight' -> ('Weight', False): the stat's name and whether to go up (False: go down, less)."""
             return (word[1:], False) if word.startswith('−') else (word, True)
 
-        def row_w(kind, items):
-            if kind == 'runes':
-                return sum(text_w(w, ws, True) for w in items) + rune_gap * (len(items) - 1)
+        def row_w(items):
             return sum(text_w(stat_parts(w)[0], ws, True) + arrow + arrow_gap for w in items) \
                 + stat_gap * (len(items) - 1)
 
-        def fit(kind, items):
-            """The first items that fit the room: the rest are dropped from the end."""
-            while len(items) > 1 and row_w(kind, items) > room:
+        def fit(items):
+            """The first stats that fit the room: the rest are dropped from the end."""
+            while len(items) > 1 and row_w(items) > room - (weight_w + stat_gap if weight_w else 0):
                 items = items[:-1]
             return items
-        lines = []
-        if seek:
-            lines.append(('runes', fit('runes', seek)))
-        if stats:
-            lines.append(('stats', fit('stats', stats)))
-        head_w = text_w(name, hs, 'display') + (14 * k + rosary[3] if rosary else 0)
-        left_w = min(room, max([head_w, 150 * k] + [row_w(kind, items) for kind, items in lines]))
+        lines = [fit(stats)] if stats or weight else []
+        left_w = room                           # one width whatever the content: the plate never changes shape
         x1 = round(x0 + pad + left_w + 12 * k + slot_w + pad)
         y0 = round(h * PANEL_TOP)
-        y1 = round(y0 + top + head_h + 2 * k + line_h * len(lines) + foot)
+        y1 = round(y0 + top + head_h + 2 * k + line_h * len(lines) + 8 * k + foot)    # air under the last line
         slot = (x1 - pad - slot_w, y0 + pad, x1 - pad, y1 - foot)
         out = [('plate', x0, y0, x1, y1, round(k, 3), slot)]
 
@@ -814,29 +811,28 @@ class Esp:
             if rest:
                 out.append(('textp', ix + ricon + 4 * k, cy, rest, rcol, int(11 * k)))
 
-        y = y0 + top + head_h + 2 * k                       # the runes to seek, then the stat priorities
-        for n, (kind, items) in enumerate(lines):
+        half = arrow / 2
+
+        def triangle(cx, cy, up):
+            """A direction triangle: green up (more), red down (less)."""
+            tri = ([cx, cy - half, cx + half, cy + half, cx - half, cy + half] if up
+                   else [cx, cy + half, cx + half, cy - half, cx - half, cy - half])
+            return ('poly', tri, P_GREEN if up else P_RED, O.INK, max(1, round(k)), '')
+
+        y = y0 + top + head_h + 2 * k                       # the stats: what to find more of (up) or less of (down)
+        for items in lines:
             ly = y + line_h / 2
             x = xt
-            if kind == 'runes':
-                for word in items:
-                    out.append(('textp', x, ly, word, P_PARCH, ws, 'serif'))
-                    x += text_w(word, ws, True) + rune_gap
-                if n == 0 and line and b and b['rows'] and line.row == b['rows'][0][0]:
-                    tw = row_w('runes', items)              # the line the demon is talking about: underlined
-                    out.append(('poly', [xt, ly + ws * 0.7, xt + tw, ly + ws * 0.7, xt + tw, ly + ws * 0.7 + 2 * k,
-                                         xt, ly + ws * 0.7 + 2 * k], P_GREEN, '', 0, ''))
-            else:
-                half = arrow / 2
-                for word in items:
-                    name_, up = stat_parts(word)
-                    cx, cy = x + half, ly
-                    tri = ([cx, cy - half, cx + half, cy + half, cx - half, cy + half] if up
-                           else [cx, cy + half, cx + half, cy - half, cx - half, cy - half])
-                    out.append(('poly', tri, P_GREEN if up else P_RED, O.INK, max(1, round(k)), ''))
-                    tx = x + arrow + arrow_gap
-                    out.append(('textp', tx, ly, name_, P_AMBER, ws, 'serif'))
-                    x = tx + text_w(name_, ws, True) + stat_gap
+            for word in items:
+                name_, up = stat_parts(word)
+                out.append(triangle(x + half, ly, up))
+                tx = x + arrow + arrow_gap
+                out.append(('textp', tx, ly, name_, P_AMBER, ws, 'serif'))
+                x = tx + text_w(name_, ws, True) + stat_gap
+            if weight:                                      # right end, under the Rosaries: triangle, kettlebell
+                wx = slot[0] - 10 * k - weight_w
+                out.append(triangle(wx + half, ly, weight == 'heavy'))
+                out.append(('image', wx + arrow + 3 * k, ly, 'icon_weight', wicon, 'w'))
             y += line_h
 
         # ---- the speed slot: the number big, lit (cyan) when it is not 1x; its chevrons on top
@@ -1011,7 +1007,7 @@ class Esp:
         self.voice_of().say('reroll', DM.flavor('reroll', '%s|%s' % (gate['left'], gate['right'])), 'Reroll',
                             info['why'])
         k = scale(h)
-        lines = [('↻ Reroll', P_GOLD, 22), ('Hope: %s  ·  ⚄ %d' % (', '.join(info['hope']), info['dice']), P_LABEL, 13)]
+        lines = [('↻ Reroll', P_GOLD, 22)]                  # just the word: the reason is the demon's line
         best = (rows or [None])[0]
         if best and not best.get('pick', True):              # a tie: no half is better than the other
             lines.append(('Else: either', P_DIM, 12))
@@ -1452,18 +1448,18 @@ class Esp:
         merchant has enough."""
         if not gem:
             return []
-        self.voice_of().say('gems', DM.flavor('gems', gem, n=left, gem=self.cat.name(gem).replace(' gem', '')),
-                            'Give %d %s' % (left, self.cat.name(gem)), 'least needed')
+        self.voice_of().say('gems', DM.flavor('gems', gem, n=left, gem=C.title(self.cat.name(gem)).replace(' Gem', '')),
+                            'Give %d %s' % (left, C.title(self.cat.name(gem))), 'least needed')
         k = scale(h)
         return [('plaque', w / 2, h * PLAQUE_SECOND, [('GIVE', P_LABEL, max(8, int(11 * k)), False),
-                                             ('%d %s' % (left, self.cat.name(gem)), P_GREEN, int(24 * k), True)])]
+                                             ('%d %s' % (left, C.title(self.cat.name(gem))), P_GREEN, int(24 * k), True)])]
 
     def rune_verdict(self, iid, ids, ctx):
         """(text, colour) for one revealed rune (page seller, shop shelf): favor it when it is worth wall.favor_min
         to the build, as on the rune wall (favoring only makes it show up more often: any build rune is worth it,
         not only one that beats an average gate), ban it when banning raises next floor's gates and it is weak,
         else leave it. Logged with the numbers."""
-        name = self.cat.name(iid)
+        name = C.title(self.cat.name(iid))
         try:
             unlocked, banned, _ = self.rune_pool_state()
             favor_min = dict({'favor_min': 20}, **(A.config().get('wall') or {}))['favor_min']
@@ -1554,13 +1550,26 @@ class Esp:
         self._pool_key, self._pool_val = cur, val
         return val
 
+    def shop_only_one(self, cur):
+        """True when this shop sells one item per visit (CatacombsInteractionManager_Shop.onlyOneChoice). Read once
+        per shop room and logged; False when it cannot be read."""
+        if getattr(self, '_only_one_key', None) != cur:
+            val = False
+            try:
+                val = bool(self.lv.g.num(cur, 'CatacombsInteractionManager_Shop', 'onlyOneChoice', 'b'))
+            except Exception:
+                log_once('shop: onlyOneChoice')
+            self._only_one_key, self._only_one = cur, val
+            log.info('shop: %s', 'one item per visit (onlyOneChoice)' if val else 'buy as many as you like')
+        return self._only_one
+
     def shop_plan(self, cur, ids, ctx, shelf, seen=()):
         """advice.shop_plan for the shelf in front of you (what to buy, and whether to reroll for build gear), with
         the shop's pool when you have dice. Each new plan is logged ('shop: ...')."""
         dice = self.state.get('rerolls') or 0
         try:
             pool, k = self.shop_pool(cur, seen or shelf) if dice > 0 else ([], 3)
-            info = AD.shop_plan(self.cat, ids, ctx, shelf, pool, k, dice)
+            info = AD.shop_plan(self.cat, ids, ctx, shelf, pool, k, dice, only_one=self.shop_only_one(cur))
         except Exception:
             log_once('shop plan')                    # no advice for this shelf; cups, gems and the panel still show
             return dict(buys=[], reroll=False, hunt=None, hope=[], p_build=0.0, p_hunt=0.0, dice=int(dice), why='')
@@ -1612,7 +1621,7 @@ class Esp:
             if iid in done or iid not in plan:
                 continue
             txt, col = plan[iid]
-            name = self.cat.name(iid)
+            name = C.title(self.cat.name(iid))
             if txt.startswith(RUNE_ACTION['leave'][0]):
                 lines.append(('Skip %s' % name, P_DIM))
             else:                                        # the page is hidden until you pay: say what paying gets
@@ -1644,7 +1653,8 @@ class Esp:
 
     def shelf_shapes(self, cur, ids, ctx, w, h):
         """The best buy on the shelves gets a starred name, a revealed rune gets favor / keep / ban, and one line says
-        what to do when nothing is worth it (skip, or spend a reroll). Bought items get nothing."""
+        what to do when nothing is worth it (skip, or spend a reroll). Bought items get nothing. A shop that sells one
+        item per visit says Done once one is bought."""
         self._shop_offers_shown = False
         disp = self.lv.g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopDisplay')
         if not disp:
@@ -1682,6 +1692,8 @@ class Esp:
                 out += self.obj_label(d, txt, col, 16, w, h, dy=0.9)
         # the displays' positions do not sit on the items: each item to buy gets a word for where it is
         todo = [(i, self.shelf_hint(items, disp[i], w, h), b) for i, b in buys if i in disp]
+        if bought and self.shop_only_one(cur):              # one item per visit, and it is bought: nothing left to do
+            todo = []
         if items or bought:
             out += self.shop_advice_line(rr, todo, w, h, planned=bool(buys))
             if getattr(self, '_shelf_said', None) != (cur, rr, todo, bool(buys)):
@@ -1718,19 +1730,16 @@ class Esp:
 
     def shop_advice_line(self, rr, todo, w, h, planned=False):
         """The shop's one instruction, on one plaque at the top: the action with the items NAMED and where they
-        are ('Buy Red Mare ↘, reroll', '↻ Reroll', '★ Buy Red Mare ↘', '✖ Skip', '✔ Done' once the planned buys
-        are made), then the gear hoped for ('Hope: ...') and the dice with the odds: '⚄ 5 · 85%'.
+        are ('Buy Red Mare ↘, Reroll', '↻ Reroll', '★ Buy Red Mare ↘', '✖ Skip', '✔ Done' once the planned buys
+        are made). Nothing under a reroll: the reason is the demon's line, the odds are not shown.
         todo: [(item id, where, build archetype or None)] still to buy from the shelf's plan; planned: the plan
         had buys at all."""
         k = scale(h)
-        name = ', '.join(self.cat.name(i) + (where or '') for i, where, _ in todo)
+        name = ', '.join(C.title(self.cat.name(i)) + (where or '') for i, where, _ in todo)
         build = next((b for _, _, b in todo if b), None)
         lines = []
         if rr and rr['reroll']:
-            lines.append(('Buy %s, reroll' % name if todo else '↻ Reroll', P_GOLD, 24))
-            if rr.get('hunt') and rr.get('hope'):
-                lines.append(('Hope: %s' % ', '.join(rr['hope']), P_PARCH, 15))
-                lines.append(('⚄ %d  ·  %.0f%%' % (rr['dice'], rr['p_hunt'] * 100), P_LABEL, 14))
+            lines.append(('Buy %s, Reroll' % name if todo else '↻ Reroll', P_GOLD, 24))     # nothing under it
         elif todo:
             lines.append(('★ Buy %s' % name, P_GREEN, 24))
         elif planned:
@@ -1785,8 +1794,8 @@ class Esp:
         k = scale(h)
         kicker = ('TURKS', P_LABEL, max(8, int(11 * k)), False)
         if deal['ok']:
-            return [('plaque', w / 2, h * PLAQUE_SECOND, [kicker, ('★ %s' % self.cat.name(iid), P_GREEN, int(22 * k), True),
-                                                 ('%d× %s' % (need, self.cat.name(gem)), P_PARCH, int(15 * k), True)])]
+            return [('plaque', w / 2, h * PLAQUE_SECOND, [kicker, ('★ %s' % C.title(self.cat.name(iid)), P_GREEN, int(22 * k), True),
+                                                 ('%d× %s' % (need, C.title(self.cat.name(gem))), P_PARCH, int(15 * k), True)])]
         return [('plaque', w / 2, h * PLAQUE_SECOND, [kicker, ('✖ Skip', P_RED, int(20 * k), True)])]
 
     def banwall_shapes(self, cur, ids, ctx, w, h):
@@ -1873,7 +1882,7 @@ class Esp:
             self.secret_scan = threading.Thread(target=self.scan_secrets, daemon=True)
             self.secret_scan.start()
         if not self.secrets:
-            return [('text', 140, 60, 'searching for secrets…' if self.secret_scan and self.secret_scan.is_alive() else '',
+            return [('text', 140, 60, 'Searching for secrets…' if self.secret_scan and self.secret_scan.is_alive() else '',
                      DIM, 10)]
         cam = self.find_camera()
         if not cam:
@@ -1938,7 +1947,7 @@ class Esp:
         k = TREASURE_RING * (1 + 0.18 * math.sin(now * 2 * math.pi / TREASURE_PULSE))
         out = [('circle', x, y, k + 3, '#0b0d10', 4), ('circle', x, y, k, P_GOLD, 2.5),
                ('line', x, y - k, x, y - TREASURE_LIFT + 9, P_GOLD, 1.5)]
-        out.append(('text', x, y - TREASURE_LIFT, label.replace('treasure: ', '◆ '), P_GOLD, 13))
+        out.append(('text', x, y - TREASURE_LIFT, label.replace('Treasure: ', '◆ '), P_GOLD, 13))
         return out
 
     @staticmethod
@@ -1949,7 +1958,7 @@ class Esp:
         x, y, s = (w - 34 if right else 34), h * 0.55, 16
         d = 1 if right else -1
         return [('poly', [x + d * s, y, x - d * s * 0.6, y - s, x - d * s * 0.6, y + s], P_GOLD, '#0b0d10', 2, ''),
-                ('text', x - d * 18, y + s + 14, 'treasure', P_GOLD, 12)]
+                ('text', x - d * 18, y + s + 14, 'Treasure', P_GOLD, 12)]
 
     def treasure_voice(self, treasures):
         """The demon points at the room's treasure you can take, the nearest first: which side, and what it is."""
@@ -1958,7 +1967,7 @@ class Esp:
         v, label = min(treasures, key=lambda t: t[0][0] ** 2 + t[0][2] ** 2)
         where = ('behind you' if v[2] <= 0.05 else 'on the right' if v[0] > abs(v[2]) * 0.35
                  else 'on the left' if v[0] < -abs(v[2]) * 0.35 else 'ahead')
-        what = label.replace('treasure: ', '')
+        what = label.replace('Treasure: ', '')
         self.voice_of().say('treasure', DM.flavor('treasure', what, what=what, where=where),
                             'Treasure %s' % where, what)
 
@@ -1971,7 +1980,7 @@ class Esp:
             have = self.has_door_key(obj)
             out = self.lock_icon(x, y, 9, GREEN if have else DIM)
             if have:
-                out.append(('text', x, y - 22, 'you have the key: it opens', GREEN, 11))
+                out.append(('text', x, y - 22, 'You have the key: it opens', GREEN, 11))
             elif near:
                 out.append(('text', x, y - 22, label, DIM, 10))
             return out
@@ -2008,7 +2017,7 @@ class Esp:
             name = HS.go_name(g, obj) or ''
             data = self.treasure_data().get(name)
             if data is None:
-                return 'treasure: ?'
+                return 'Treasure: ?'
             kind, taken = data
             if taken or kind == 0:              # already collected or nothing inside
                 return None
@@ -2020,13 +2029,13 @@ class Esp:
                 ids = [C.norm_id(i) for i in self.state.get('items') or [] if i]
                 if not C.has_holy(C.totals(self.cat, ids)):    # holy gems' cooldown alone is not a holy effect
                     return None
-            return 'treasure: %s%s' % (TREASURE_NAMES.get(kind, kind), note)
+            return 'Treasure: %s%s' % (TREASURE_NAMES.get(kind, kind), note)
         if cls == 'CatacombsSecretTrivia':
             tid = g.mstr(g.ptr(obj, cls, 'triviaID')) or '?'
             if tid in self.unlocked_trivia():       # the game hides an unlocked page (CatacombsSecretTrivia.Update:
                 return None                          # parent.SetActive(!unlockedTrivia.Contains(triviaID)))
-            items = [self.cat.name(i) for i, it in self.cat.items.items() if it['requiredTrivia'] == tid]
-            return 'trivia %s: %s' % (tid, ('opens ' + ', '.join(items)) if items else 'click')
+            items = [C.title(self.cat.name(i)) for i, it in self.cat.items.items() if it['requiredTrivia'] == tid]
+            return 'Trivia %s: %s' % (tid, ('opens ' + ', '.join(items)) if items else 'click')
         if cls == 'CatacombsUniqueObject':
             kind = g.num(obj, cls, 'objectName')
             used = self.state_save_ints('usedUniqueObjects') | self.state_save_ints('obtainedUniqueObjects')
@@ -2038,7 +2047,7 @@ class Esp:
             if not g.num(obj, cls, 'locked', 'b'):
                 return None
             need = g.num(obj, cls, 'requiredObject')
-            return 'locked: needs %s' % UNIQUE_NAMES.get(need, 'item %s' % need).split(':')[0]
+            return 'Locked: needs %s' % UNIQUE_NAMES.get(need, 'item %s' % need).split(':')[0].lower()
         return cls
 
     def pickup_sig(self):

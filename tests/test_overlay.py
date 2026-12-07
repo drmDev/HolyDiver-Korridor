@@ -207,7 +207,14 @@ def panel_esp(build, mod=None):
 
 
 STATUS = dict(state='committed', name='Status', strength=1, rows=[('Seek', 'Fire · Plague · Aura · Spread', False)],
-              seek=['Fire', 'Plague', 'Aura', 'Spread'], stats=['Fire rate', '−Weight'])
+              seek=['Fire', 'Plague', 'Aura', 'Spread'], stats=['Fire Rate', 'Bash'], weight='light')
+
+
+def serif_esp(build, mod=None):
+    """panel_esp with a font measure about as wide as the overlay's bold serif (the no-overlay estimate is wider)."""
+    e = panel_esp(build, mod)
+    e.ov = types.SimpleNamespace(measure=lambda text, size, style=True: len(text) * size * 0.5)
+    return e
 
 
 def plate_of(shapes):
@@ -233,29 +240,54 @@ class InfoPanel(unittest.TestCase):
             self.assertEqual(texts[0], word)
 
     def test_runes_then_stats_one_word_each(self):
-        """The runes to seek, spaced apart in parchment, and under them in amber the stat priorities, each with a
-        triangle: green up for more, red down for less. No dot separators on the plaque."""
-        out = panel_esp(STATUS).info_panel_shapes(None, [], {}, 1920, 1080)
+        """The panel: the build's name, then one line in amber of what to find more of (green up) or less of (red
+        down). No rune names on the plaque, no dot separators."""
+        out = serif_esp(STATUS).info_panel_shapes(None, [], {}, 1920, 1080)
         texts = [s for s in out if s[0] == 'textp']
-        runes = [s for s in texts if s[3] in ('Fire', 'Plague', 'Aura', 'Spread')]
-        stats = [s for s in texts if s[3] in ('Fire rate', 'Weight')]
-        self.assertEqual([s[3] for s in runes], ['Fire', 'Plague', 'Aura'])     # the room fits three (the rest dropped)
-        self.assertEqual([s[3] for s in stats], ['Fire rate', 'Weight'])
-        self.assertTrue(all(s[4] == esp.P_PARCH for s in runes))
+        self.assertFalse([s for s in texts if s[3] in ('Fire', 'Plague', 'Aura', 'Spread')])   # no runes
+        stats = [s for s in texts if s[3] in ('Fire Rate', 'Bash')]
+        self.assertEqual([s[3] for s in stats], ['Fire Rate', 'Bash'])
         self.assertTrue(all(s[4] == esp.P_AMBER for s in stats))
-        self.assertLess(runes[0][2], stats[0][2])                       # runes above the stats
-        self.assertTrue(all(runes[i][1] < runes[i + 1][1] for i in range(len(runes) - 1)))   # left to right
-        self.assertFalse([s for s in texts if '·' in s[3] or '−' in s[3]])
+        self.assertEqual(stats[0][2], stats[1][2])                      # one line
+        self.assertLess(stats[0][1], stats[1][1])                       # left to right
+        self.assertFalse([s for s in texts if '·' in s[3] or '−' in s[3] or s[3] == 'Weight'])
         tris = [s for s in out if s[0] == 'poly' and s[2] in (esp.P_GREEN, esp.P_RED)]
-        self.assertEqual([t[2] for t in tris], [esp.P_GREEN, esp.P_RED])  # Fire rate up, Weight down
-        up_tip, down_tip = tris[0][1][1], tris[1][1][1]
-        self.assertLess(up_tip, tris[0][1][3])                           # the up triangle's apex is above its base
-        self.assertGreater(down_tip, tris[1][1][3])                      # the down triangle's apex is below its base
+        self.assertEqual([t[2] for t in tris][:2], [esp.P_GREEN, esp.P_GREEN])   # more Fire Rate, more Bash
+        self.assertLess(tris[0][1][1], tris[0][1][3])                    # the up triangle's apex is above its base
         self.assertFalse([s for s in out if s[0] == 'image' and s[3].startswith('item_')])
+
+    def test_the_weight_mark(self):
+        """Weight divides fire rate: the panel says per build whether to keep it low (kettlebell, red down) or
+        carry it (green up), at the stats line's right end, right of the stats. Open and unjudged builds: no mark."""
+        for stance, col in (('light', esp.P_RED), ('heavy', esp.P_GREEN)):
+            out = serif_esp(dict(STATUS, weight=stance)).info_panel_shapes(None, [], {}, 1920, 1080)
+            bell = [s for s in out if s[0] == 'image' and s[3] == 'icon_weight']
+            self.assertEqual(len(bell), 1, stance)
+            tris = [s for s in out if s[0] == 'poly' and s[2] in (esp.P_GREEN, esp.P_RED)]
+            mark = tris[-1]
+            self.assertEqual(mark[2], col, stance)
+            apex, base = mark[1][1], mark[1][3]
+            self.assertTrue(apex > base if stance == 'light' else apex < base, stance)
+            self.assertLess(mark[1][0], bell[0][1])                      # the triangle, then the kettlebell
+            words = [s for s in out if s[0] == 'textp' and s[3] in ('Fire Rate', 'Bash')]
+            self.assertTrue(all(w[1] < mark[1][4] for w in words))       # right of every stat
+            self.assertAlmostEqual(bell[0][2], words[0][2])              # on the stats line
+        for b in (dict(STATUS, weight=None), dict(STATUS, state='open', weight='light')):
+            out = panel_esp(b).info_panel_shapes(None, [], {}, 1920, 1080)
+            self.assertFalse([s for s in out if s[0] == 'image' and s[3] == 'icon_weight'])
+
+    def test_the_plate_keeps_one_width_whatever_the_content(self):
+        """The screenshot: the panel jumped wider and narrower as the build changed. Its width is the window's, not
+        the text's: Open, one rune and a full build all draw the same plate."""
+        builds = [dict(state='open', name='Open build', strength=0, rows=[], seek=[], stats=[]),
+                  dict(STATUS, seek=['Fire']), STATUS]
+        widths = {plate_of(panel_esp(b).info_panel_shapes(None, [], {}, 1920, 1080))[3]
+                  - plate_of(panel_esp(b).info_panel_shapes(None, [], {}, 1920, 1080))[1] for b in builds}
+        self.assertEqual(len(widths), 1, widths)
 
     def test_words_that_do_not_fit_are_dropped_from_the_end(self):
         wide = lambda text, size, style=True: len(text) * size * 0.72
-        e = panel_esp(dict(STATUS, seek=['Supercalifragilistic', 'Expialidocious', 'Antidisestablishment']))
+        e = panel_esp(dict(STATUS, stats=['Supercalifragilistic', 'Expialidocious', 'Antidisestablishment']))
         e.ov = types.SimpleNamespace(measure=wide)
         texts = [s[3] for s in e.info_panel_shapes(None, [], {}, 1280, 720) if s[0] == 'textp']
         self.assertIn('Supercalifragilistic', texts)
@@ -414,7 +446,7 @@ class SecretLabels(unittest.TestCase):
 
     def test_a_trivia_page_still_to_find_is_labelled(self):
         self.assertEqual(self.esp_with_trivia(['A1']).secret_label('CatacombsSecretTrivia', 0x10),
-                         'trivia S3: click')
+                         'Trivia S3: click')
 
 
 class HolyGemTreasure(unittest.TestCase):
@@ -440,7 +472,7 @@ class HolyGemTreasure(unittest.TestCase):
 
     def test_shown_with_a_holy_effect(self):
         self.assertEqual(self.esp(['holyBashAmount']).secret_label('CatacombsTreasureSpot', 1),
-                         'treasure: holy gem')
+                         'Treasure: Holy Gem')
 
 
 class ShelfPlan(unittest.TestCase):
@@ -460,7 +492,7 @@ class ShopPlanGuard(unittest.TestCase):
         e.state = {'rerolls': 0}
         e.cat = types.SimpleNamespace(items={})
         real = esp.AD.shop_plan
-        esp.AD.shop_plan = lambda *a: 1 / 0
+        esp.AD.shop_plan = lambda *a, **kw: 1 / 0
         self.addCleanup(setattr, esp.AD, 'shop_plan', real)
         info = e.shop_plan(1, [], {}, ['t_a'])
         self.assertEqual((info['buys'], info['reroll']), ([], False))
@@ -564,8 +596,8 @@ class FollowTheAdvice(unittest.TestCase):
             return out and [s for s in out if s[0] == 'plaque'][0][3][0][0]
         self.assertFalse(title([]))                                         # arriving: the shelf settles first
         clock[0] += esp.SHOP_SETTLE + 0.1
-        self.assertEqual(title([]), 'Buy Red Mare, Ochre Paint, reroll')
-        self.assertEqual(title(['t_mare']), 'Buy Ochre Paint, reroll')            # bought one: ticked off
+        self.assertEqual(title([]), 'Buy Red Mare, Ochre Paint, Reroll')
+        self.assertEqual(title(['t_mare']), 'Buy Ochre Paint, Reroll')            # bought one: ticked off
         self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll')           # never 'buy Wooden Die'
         self.assertEqual(len(calls), 1)
         # reroll: the die goes first, then the displays refill one by one. Until the new shelf is planned the last
@@ -581,8 +613,35 @@ class FollowTheAdvice(unittest.TestCase):
         self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll')
         self.assertIn(e.voice_of().pick(clock[0]).bubble, esp.DM.LINES['shop_reroll'])   # the demon holds too
         clock[0] += esp.SHOP_SETTLE + 0.1
-        self.assertEqual(title(['t_mare', 't_paint']), 'Buy X, Y, reroll')        # the new shelf's plan
+        self.assertEqual(title(['t_mare', 't_paint']), 'Buy X, Y, Reroll')        # the new shelf's plan
         self.assertEqual(len(calls), 2)
+
+    def test_a_one_item_shop_is_done_after_one_buy(self):
+        """The screenshot: a shop that sells one item per visit (onlyOneChoice). After buying one, the plaque said
+        'Buy Wooden Nail' for an item the shop no longer sells you: it says Done, whichever item was bought."""
+        clock = self.clock()
+        e = make_esp()
+        names = {'t_iron': 'Iron Nail', 't_wood': 'Wooden Nail', 't_x': 'X'}
+        e.cat = types.SimpleNamespace(name=names.get, items={i: {'typeName': 'trinket'} for i in names})
+        e.lv = types.SimpleNamespace(g=types.SimpleNamespace(ptr=lambda *a: 1, num=lambda *a: 1))
+        e.state = {'rerolls': 0}
+        e.obj_array = lambda p: [1, 2, 3]
+        e.shelf_hint = lambda items, d, w, h: ''
+        e.build_key = lambda ids, ctx: 0
+        e.shelf_items = lambda disp: [('d1', 't_iron'), ('d2', 't_wood'), ('d3', 't_x')]
+        e.shop_plan = lambda cur, ids, ctx, s, seen=(): dict(reroll=False, hunt=None, hope=[], dice=0,
+                                                             buys=[dict(id=i, build=None) for i in s[:2]])
+
+        def title(ids):
+            e.voice_of().begin()
+            out = e.shelf_shapes(1, ids, {}, 1920, 1080)
+            return out and [s for s in out if s[0] == 'plaque'][0][3][0][0]
+        title([])
+        clock[0] += esp.SHOP_SETTLE + 0.1
+        self.assertTrue(e.shop_only_one(1))
+        self.assertTrue(title([]).startswith('★ Buy'))
+        self.assertEqual(title(['t_iron']), '✔ Done')
+        self.assertEqual(title(['t_x']), '✔ Done')                       # an item off the plan counts too
 
     def test_stale_shop_advice_is_not_held_forever(self):
         clock = self.clock()
@@ -663,7 +722,7 @@ class Treasure(unittest.TestCase):
 
     def test_ring_around_the_spot_and_label_above(self):
         e = make_esp()
-        out = e.treasure_marker((500, 400), 'treasure: damage gem', 0.0)
+        out = e.treasure_marker((500, 400), 'Treasure: damage gem', 0.0)
         rings = [s for s in out if s[0] == 'circle']
         self.assertTrue(rings and all(s[1:3] == (500, 400) for s in rings))
         (lab,) = [s for s in out if s[0] == 'text']
@@ -679,7 +738,7 @@ class Treasure(unittest.TestCase):
     def test_the_demon_points_at_it(self):
         e = make_esp()
         e.voice_of().begin()
-        e.treasure_voice([((4.0, 0.0, 3.0), 'treasure: holy gem'), ((0.0, 0.0, 20.0), 'treasure: armor gem')])
+        e.treasure_voice([((4.0, 0.0, 3.0), 'Treasure: holy gem'), ((0.0, 0.0, 20.0), 'Treasure: armor gem')])
         (line,) = e.voice_of().lines
         self.assertIn('on the right', line.bubble)                  # the nearer one
         self.assertEqual(line.sub, 'holy gem')
@@ -732,6 +791,8 @@ class QuietInCombat(unittest.TestCase):
         self.assertFalse(esp.key_rune(self.FILLER[0]))
         self.assertFalse(esp.key_rune(self.GEM[0]))
         self.assertFalse(esp.key_rune(None))
+        top = [dict(id='rune_echo', name='Echo', value=120.0, fit=1.2, archetype=None, top=True, pick=True)]
+        self.assertTrue(esp.key_rune(top[0]))                       # a top rune: worth a word in a fight
 
 
 class SpeedBanner(unittest.TestCase):
@@ -763,8 +824,7 @@ class ShopPlaque(unittest.TestCase):
                   p_hunt=0.85, dice=5)
         out = e.shop_advice_line(rr, [('t_mare', '  ↘', None)], 1920, 1080, planned=True)
         self.assertEqual(len(out), 1)
-        self.assertEqual([t for t, *_ in out[0][3]], ['Buy Red Mare  ↘, reroll',
-                                                       'Hope: Collapse Gem, Wooden Die', '⚄ 5  ·  85%'])
+        self.assertEqual([t for t, *_ in out[0][3]], ['Buy Red Mare  ↘, Reroll'])      # just the action, no hope or odds
         skip = e.shop_advice_line(None, [], 1920, 1080)
         self.assertEqual(skip[0][3][0][0], '✖ Skip')
 
@@ -783,7 +843,7 @@ class RerollLine(unittest.TestCase):
         out = e.reroll_shapes(frame(), self.gate(5), 1000, 800, rows)
         self.assertEqual(len(out), 1)                                       # one plaque
         self.assertEqual([t for t, *_ in out[0][3]], [
-            '↻ Reroll', 'Hope: Holy Bash, Focus  ·  ⚄ 3', 'Else: Hystery'])
+            '↻ Reroll', 'Else: Hystery'])
         self.assertEqual(e.reroll_shapes(frame(), self.gate(esp.GATE_RANGE + 1), 1000, 800), [])
 
     def test_gate_reason_steps_aside_for_the_reroll_plaque(self):
@@ -917,7 +977,7 @@ class GemList(unittest.TestCase):
 
     def test_one_line_count_and_gem_name(self):
         out = self.esp_with_names().gem_suggest_shapes('gem_armor', 5, 1920, 1017)
-        self.assertEqual(plaque_lines(out), ['GIVE', '5 Armor gem'])
+        self.assertEqual(plaque_lines(out), ['GIVE', '5 Armor Gem'])
         self.assertEqual(out[0][1], 960.0)                                      # centred
 
     def test_no_gem_draws_nothing(self):
