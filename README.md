@@ -96,7 +96,7 @@ Press `+` / `-` while the game is in focus to speed the game up or slow it down.
 shows the current speed in its status line ("×1.5 speed"; cyan when it is not normal).
 
 * The speed applies while you play a level. Pause, choices and menus run at the game's own speed.
-* **Boss auto-slow**: when a boss fight starts the speed drops to 1x (the panel says "boss: slowed, x2.00 after").
+* **Boss auto-slow**: when a boss fight starts the speed drops to 1x. A plaque announces it for a few seconds ("Boss fight: speed ×1 · ×2 comes back after the fight"), another says "Speed back to ×2" when the boss is down, and the panel's status line shows it meanwhile.
   `+` / `-` still work during the fight, and your speed comes back when the fight is over.
 * Normal speed (1x) is written back when the helper stops, like the difficulty values.
 * Settings in `config\speed.ini`: starting speed (`default`, 1x), step, minimum / maximum, auto-slow on or off
@@ -120,8 +120,8 @@ Runes are recommended for the build they lead to, not for the biggest stat gain.
 * Timing and prerequisites count: no Portal on the first floor, Shadow only with Portal, Destroyer only with a weight artifact (Bust of Saint Antonio / Liver of Saint Claire), Holy Laser with Plague or Spread, Aura weaker later. A build heavy on wave clear is pushed toward boss damage, and the other way round.
 * Gate runes are lost after the boss, so the build is read from your permanent runes, gems and trinkets.
 * **Hystery and Passion** (more damage, but -30% max HP) count against any build unless your survivability stays excellent with them; a rune gate offering one is more likely to say reroll (`risky` in `config\archetypes.json`).
-* **Rerolling a rune gate:** while you have reroll dice, the helper compares the better rune on the gate with what a fresh gate would offer (a reroll draws 2 new runes from the same pool). When a reroll is clearly better, a yellow line at the top says so, with the reason and the runes to hope for. The fewer dice you have, the bigger the gain it asks for (`reroll` in `config\archetypes.json`). The check mark stays on the better rune in case you keep your dice.
-* The info panel follows the build through the run: **No build yet** (PIVOT: the pivot runes that make sense now, UNTIL: the flexible picks), **Leaning toward** an archetype (COMMIT: its core rune, THEN: what follows), and **Your build** with its name in gold, depth pips, SEEK and RISK. The check mark on a rune gate and the permanent pick say which build the rune serves. No score is shown.
+* **Rerolling a rune gate:** while you have reroll dice, the helper compares the better rune on the gate with what a fresh gate would offer (a reroll draws 2 new runes from the same pool). When a reroll is clearly better, a plaque at the top says "↻ Reroll this gate" with the reason, the runes a new gate could bring, your dice left, and which rune to take if you keep your dice. The fewer dice you have, the bigger the gain it asks for (`reroll` in `config\archetypes.json`). The check mark stays on the better rune in case you keep your dice.
+* The info panel follows the build through the run: **No build yet** (PIVOT: the pivot runes that make sense now, UNTIL: the flexible picks), **Leaning toward** an archetype (COMMIT: its core rune, THEN: what follows), and **Your build** with its name in gold, how deep you are in it (Just started / Taking shape / Fully online: permanent core runes count most), SEEK and RISK. The check mark on a rune gate and the permanent pick say which build the rune serves. No score is shown.
 * Ranking: 70% build fit, 30% stats (`blend` in `config\archetypes.json`; press F5 after editing). Every decision is in `logs\debug.txt` (lines starting `runes:`). Revenge stacking and endgame elemental scaling are left out until they are proven; Onde belongs to no build.
 
 ## The in-game overlay
@@ -131,7 +131,7 @@ Each part is switched in `config\overlay.json` (create it if missing; restart th
 
 | Key | Default | What it shows |
 |---|---|---|
-| `panel` | on | Info panel top left, under the gold, styled after the game's own frames. Header: the build state (No build yet / Leaning toward / Your build, with depth pips). Rows: the runes to seek or pivot into, what the stats need, the build's risk. Small status line: Rosaries (red at none, with "F4 +3") and game speed. The keys, small and dim. Shown in the corridor and in the shop |
+| `panel` | on | Info panel top left, under the gold, styled after the game's own frames. Header: the build state (No build yet / Leaning toward / Your build · Just started, Taking shape or Fully online). Rows: the runes to seek or pivot into, what the stats need, the build's risk. Small status line: Rosaries (red at none, with "F4 +3") and game speed. The keys, small and dim. Shown in the corridor and in the shop |
 | `advice` | on | Where to stand: green frame on the floor; "MOVE" when your current lane is deadly |
 | `danger` | on | Red marks over enemies that can kill you in one hit |
 | `markimp` | on | Green marks over mark imps (worth killing, they heal) |
@@ -139,9 +139,9 @@ Each part is switched in `config\overlay.json` (create it if missing; restart th
 | `targets` | on | Markers on priests (with the gem they drop) and golden imps |
 | `hazards` | on | Fire on the floor, arrows, troll blast radius |
 | `gates` | on | Which gate to take |
-| `shop` | on | The best buy (★, build items first; an item that is not a build item needs enough value for its price, so a weak 3200g trinket is never starred), what is under the cups, and "Gems Suggested: 5 <gem>" (the gem worth least to your build; your build's own gems are given last) until the merchant has its gems. With reroll dice: "↻ Reroll the shop" (or "Buy ★ first, then reroll") when a fresh shop is clearly better, when nothing here is worth buying and your gold pays for two or more items, or when your dice give a good chance of an item your build needs, with the items it is looking for and the chance (`shop` in `config\archetypes.json`) |
+| `shop` | on | One plaque at the top of the shop says what to do, naming the item and where it is: "Buy Red Mare ↘ bottom right, then reroll", "↻ Reroll the shop", "★ Buy Red Mare ↘ bottom right" or "✖ Nothing worth buying: skip". Under it, the gear your build is hunting for and the odds with your dice ("⚄ 85% in 5 rerolls"). A non-build item needs enough value for its price; with reroll dice it rerolls when a fresh shop is clearly better, when nothing here is worth buying and your gold pays for two or more items, or when your dice give a good chance of a build item (`shop` in `configrchetypes.json`). Also: what is under the cups, "Gems Suggested: 5 <gem>" (the gem worth least to your build; its own gems go last) in shops that want gems, and for the page seller, on a small plaque on the right, whether each page is worth paying for ("Pay to ban Strength") |
 | `runepick` | on | After a boss, which permanent rune to take: a check mark on it and a line at the top with the reason |
-| `runes` | on | Rune ban wall and vendor pages: every page says Favor (green), Ban (red) or Leave (grey), with a summary line; shop runes too |
+| `runes` | on | Rune ban wall and vendor pages: every page says Favor (green), Ban (red) or Leave (grey), with a summary line; shop runes too. The wall's plan is made once when you arrive (at most 2 favors, one ban: `wall` in `configrchetypes.json`) and does not change as you act; done pages lose their chip |
 | `secrets` | on | Hidden spots in the current room and the run's treasures |
 | `update` | on | Check GitHub for a new version on start |
 

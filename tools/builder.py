@@ -121,6 +121,19 @@ def has_blood(S):
     return any(S.get(t, 0) > 0 for t in BLOOD_ON)
 
 
+def holy_uptime(S, P):
+    """Share of the time holy fervor is on (0 without a holy effect), from the game's code:
+    HolyCooldown() = baseHolyCooldown 14 / (1 + holyCooldown/100) (shorter in Epiphany, x0.5 in a boss fight,
+    never below HolyFervorDuration()), HolyFervorDuration() = baseHolyDuration 3 * (1 + holyFervorDuration/100).
+    The cooldown runs while fervor lasts (that is why it is kept at or above the duration): uptime = duration /
+    cooldown, at most 1."""
+    if not has_holy(S):
+        return 0.0
+    dur = P.get('baseHolyDuration', 3.0) * (1 + S.get('holyFervorDuration', 0) / 100)
+    cd = P.get('baseHolyCooldown', 14.0) / (1 + S.get('holyCooldown', 0) / 100)
+    return min(1.0, dur / max(cd, dur, 1e-6))
+
+
 def dead_bonuses(S):
     """Bonus types that do nothing in this build: holy extras without a holy effect, bloodlust extras without one."""
     dead = set()
@@ -134,8 +147,8 @@ def dead_bonuses(S):
 def stats(cat, ids, ctx):
     """Player stats with the formulas read from GameAssembly.dll (see FORMULAS.md).
 
-    Conditional bonuses ("at full HP") are weighted by R['fullHPUptime']; temporary holy/bloodlust
-    effects are left to the special-effects score.
+    Conditional bonuses ("at full HP") are weighted by R['fullHPUptime']; holy damage counts for the share of time
+    holy fervor is on (holy_uptime); the other temporary holy/bloodlust effects are left to the special-effects score.
     """
     R = cat.rules
     P = cat.settings
@@ -153,7 +166,11 @@ def stats(cat, ids, ctx):
         flat += rint(armor / S['baseDamagePerArmor'])
     # DamageMultiplier() = 1 + (damageMultiplier + [HP full] maxHPDamageMultiplier) / 100
     mult = 1 + (S['damageMultiplier'] + up * S['maxHPDamageMultiplier']) / 100
-    dmg = max(1, rint(flat * mult + S['goldToDamage'] * gold_k))
+    # Damage() adds HolyDamage() to every bullet while holy fervor is on; HolyDamage() = holyDamage
+    # + gold/1000*goldToHolyDamage. Counted at its average: times the share of time fervor is on (holy_uptime)
+    holy_up = holy_uptime(S, P)
+    holy_dmg = (S['holyDamage'] + S['goldToHolyDamage'] * gold_k) * holy_up
+    dmg = max(1, rint(flat * mult + S['goldToDamage'] * gold_k + holy_dmg))
     # WeightDivider() = 1 + weight/100 ; it divides FIRE RATE
     wdiv = 1 + weight / 100
     # ReloadSpeedMultiplier() = 1 + (fireRate + gold/1000*goldToFireRate + [HP full] maxHPFireRateMultiplier)/100
@@ -445,12 +462,30 @@ def shop_reroll(cat, ids, ctx, shelf, pool, k, dice):
         why = 'A new shop is likely better' + ('; %s gear: %s' % (rows[build[0]]['build'], ', '.join(hope))
                                                if build and not have_build else '')
     buy = best if best and best_v > 0 else None
-    buy_first = False
-    if reroll and buy and buy['currency'] != 'marks':
-        need = max((rows[i]['price'] for i in top_build[:2] if rows[i]['currency'] != 'marks'), default=0)
-        buy_first = (ctx.get('gold', 0) or 0) - buy['price'] >= need
-    return dict(reroll=reroll, best=buy, expected=expected, best_value=best_v, margin=margin, p_build=p_build,
-                p_hunt=p_hunt, hope=hope, buy_first=buy_first, why=why, dice=int(dice))
+    # before a reroll, keep the gold the hoped-for build items cost; buy what is worth it with the rest
+    need = max((rows[i]['price'] for i in top_build[:2] if rows[i]['currency'] != 'marks'), default=0) if reroll else 0
+    buys = shop_buys(here, ctx, reserve=need)
+    hunt = rows[build[0]]['build'] if build and not have_build else None     # the archetype whose gear is hoped for
+    return dict(reroll=reroll, best=buy, buys=buys, expected=expected, best_value=best_v, margin=margin,
+                p_build=p_build, p_hunt=p_hunt, hope=hope, hunt=hunt, rich=rich and best_v <= 0,
+                buy_first=bool(reroll and buys), why=why, dice=int(dice))
+
+
+def shop_buys(rows, ctx, reserve=0):
+    """Every item on the shelf worth buying (worth_buying), build items first then by value per gold, as long as
+    the purse pays for it and `reserve` gold stays (kept for the build items a reroll hunts for). The whole list
+    is the plan for the shelf, so the advice does not change item by item as you buy."""
+    gold, marks = ctx.get('gold', 0) or 0, ctx.get('marks', 0) or 0
+    out = []
+    for r in sorted((r for r in rows if r.get('worth')), key=lambda r: (not r['build'], -(r['vper1000'] or 0))):
+        if r['currency'] == 'marks':
+            if r['price'] <= marks:
+                marks -= r['price']
+                out.append(r)
+        elif gold - r['price'] >= reserve:
+            gold -= r['price']
+            out.append(r)
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------

@@ -18,6 +18,17 @@ PierceDamage() = 1                          (pierce does not reduce damage)
 Burst() = round(T(burst))                   (extra bullets per burst)
 ```
 
+## Holy
+```
+HolyDamage()        = T(holyDamage) + gold/1000 * T(goldToHolyDamage)        (added to Damage() while fervor is on)
+HolyFervorDuration() = baseHolyDuration 3 * (1 + T(holyFervorDuration)/100)
+HolyCooldown()      = baseHolyCooldown 14 / (1 + T(holyCooldown)/100)
+                      [/ epiphanyHolyCooldownReductionPerStage[stage] in Epiphany] [* bossBonusHolyCooldownReduction 0.5
+                      in a boss fight], never below HolyFervorDuration() when the build has holy fervor
+```
+The helper counts holy damage at its average: times the fervor uptime, duration / cooldown (at most 1), since the
+cooldown runs while fervor lasts (`builder.holy_uptime`).
+
 ## Fire rate
 ```
 Weight()        = max(0, T(weight))

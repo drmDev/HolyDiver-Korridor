@@ -158,7 +158,7 @@ class Overlay:
         x0, x1 = cx - tw / 2 - pad, cx + tw / 2 + pad
         y0 = y
         y1 = y0 + 12 + sum(hs) + gap * (len(lines) - 1) + 12
-        self.frame(x0, y0, x1, y1, lines[1][1] if len(lines) > 1 else lines[0][1])
+        self.frame(x0, y0, x1, y1, max(lines, key=lambda l: l[2])[1])     # studs in the headline's colour
         yy = y0 + 12
         for n, ((t, col, size, serif), lh) in enumerate(zip(lines, hs)):
             c.create_text(cx + 1, yy + lh / 2 + 1, text=t, fill=INK, font=self.font(size, serif))

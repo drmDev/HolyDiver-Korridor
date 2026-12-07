@@ -137,6 +137,15 @@ class InfoPanel(unittest.TestCase):
         self.assertEqual(e.info_panel_shapes(frame(), [], {}, 1920, 1080), still)
         self.assertTrue(still)
 
+    def test_build_depth_is_said_in_words(self):
+        e = make_esp()
+        e.mod_info = None
+        e.memo = lambda key, bk, fn: (dict(state='committed', name='Holy cooldown engine', strength=1,
+                                           rows=[('Seek', 'Holy CDR', False)]) if key == 'panel_build' else None)
+        e.build_key = lambda ids, ctx: 0
+        texts = [s[3] for s in e.info_panel_shapes(None, [], {}, 1920, 1080) if s[0] == 'textp']
+        self.assertIn('YOUR BUILD · JUST STARTED', texts)
+
     def test_panel_shows_in_the_shop(self):
         e = make_esp()
         e.state = {}
@@ -162,28 +171,149 @@ class ShopPool(unittest.TestCase):
         self.assertEqual(e.shop_pool(7, ['b', 'c']), (['a', 'b', 'c'], 3))      # the shelf matches rome
 
 
-class ShelfSettle(unittest.TestCase):
-    def test_no_advice_until_the_rerolled_shelf_holds_still(self):
-        e = make_esp()
-        e.lv = types.SimpleNamespace(g=types.SimpleNamespace(ptr=lambda *a: 1))
-        e.obj_array = lambda p: [1, 2, 3]
-        e.state = {'rerolls': 2}
+class EncounterRule(unittest.TestCase):
+    """esp.Encounter: advice for an encounter is planned once per key and kept while the player acts on it."""
+
+    def test_plans_once_per_key(self):
+        enc, calls = esp.Encounter('t'), []
+        plan = lambda: calls.append(1) or len(calls)
+        self.assertEqual(enc.get('shelf A', plan, now=0), 1)
+        self.assertEqual(enc.get('shelf A', plan, now=5), 1)          # the player acting changes nothing
+        self.assertEqual(enc.get('shelf B', plan, now=6), 2)          # a new encounter: a new plan
+        self.assertEqual(len(calls), 2)
+
+    def test_waits_until_the_key_holds_still(self):
+        enc = esp.Encounter('t', settle=1.0)
+        self.assertIsNone(enc.get('half', lambda: 'plan half', now=0))
+        self.assertFalse(enc.ready)
+        enc.get('full', lambda: 'plan full', now=0.6)                 # still changing: the clock starts over
+        self.assertFalse(enc.ready)
+        self.assertIsNone(enc.get('full', lambda: 'plan full', now=1.2))
+        self.assertEqual(enc.get('full', lambda: 'plan full', now=1.7), 'plan full')
+        self.assertTrue(enc.ready)
+
+
+class FollowTheAdvice(unittest.TestCase):
+    """Doing exactly what the overlay says must never make it change its mind (the bug class esp.Encounter exists
+    for). Each test plays an encounter step by step with an evaluator that WOULD pick something else as the state
+    changes, and checks the advice only ever ticks items off the first plan."""
+
+    def clock(self):
         clock = [100.0]
         real = esp.time.time
         esp.time.time = lambda: clock[0]
         self.addCleanup(setattr, esp.time, 'time', real)
-        old = ['a', 'b', 'c']
-        self.assertFalse(e.shelf_settled(1, old))
-        clock[0] += 2
-        self.assertTrue(e.shelf_settled(1, old))                 # a still shelf: advice
-        e.state['rerolls'] = 1                                   # reroll: the die goes first...
-        self.assertFalse(e.shelf_settled(1, old))
-        clock[0] += 0.5
-        self.assertFalse(e.shelf_settled(1, ['x']))              # ...then the displays fill one by one
-        clock[0] += 0.5
-        self.assertFalse(e.shelf_settled(1, ['x', 'y', 'z']))
+        return clock
+
+    def test_shop_buys_then_reroll_then_waits_for_the_new_shelf(self):
+        clock = self.clock()
+        e = make_esp()
+        names = {'t_mare': 'Red Mare', 't_paint': 'Ochre Paint', 't_die': 'Wooden Die', 't_x': 'X', 't_y': 'Y',
+                 't_z': 'Z'}
+        e.cat = types.SimpleNamespace(name=names.get, items={i: {'typeName': 'trinket'} for i in names})
+        e.lv = types.SimpleNamespace(g=types.SimpleNamespace(ptr=lambda *a: 1))
+        e.state = {'rerolls': 5}
+        e.obj_array = lambda p: [1, 2, 3]
+        e.shelf_hint = lambda items, d, w, h: ''
+        e.build_key = lambda ids, ctx: 0
+        shelf = [('d1', 't_mare'), ('d2', 't_paint'), ('d3', 't_die')]
+        e.shelf_items = lambda disp: list(shelf)
+        calls = []
+
+        def advice(cur, ids, ctx, shelf_ids, seen=()):             # naive: always 'buy the first unbought one'
+            calls.append(tuple(shelf_ids))
+            return dict(reroll=True, buys=[dict(id=i, build=None) for i in shelf_ids[:2]], hunt=None, hope=[],
+                        rich=False, dice=e.state['rerolls'])
+        e.shop_reroll_advice = advice
+
+        def title(ids):
+            out = e.shelf_shapes(1, ids, {}, 1920, 1080)
+            return out and [s for s in out if s[0] == 'plaque'][0][3][0][0]
+        self.assertFalse(title([]))                                         # arriving: the shelf settles first
         clock[0] += esp.SHOP_SETTLE + 0.1
-        self.assertTrue(e.shelf_settled(1, ['x', 'y', 'z']))
+        self.assertEqual(title([]), 'Buy Red Mare, Ochre Paint, then reroll')
+        self.assertEqual(title(['t_mare']), 'Buy Ochre Paint, then reroll')            # bought one: ticked off
+        self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll the shop')           # never 'buy Wooden Die'
+        self.assertEqual(len(calls), 1)
+        e.state['rerolls'] = 4                                              # reroll: the die goes first...
+        self.assertFalse(title(['t_mare', 't_paint']))
+        shelf[:] = [('d1', 't_x')]                                         # ...then the displays refill
+        clock[0] += 0.5
+        self.assertFalse(title(['t_mare', 't_paint']))
+        shelf[:] = [('d1', 't_x'), ('d2', 't_y'), ('d3', 't_z')]
+        clock[0] += 0.5
+        self.assertFalse(title(['t_mare', 't_paint']))
+        clock[0] += esp.SHOP_SETTLE + 0.1
+        self.assertEqual(title(['t_mare', 't_paint']), 'Buy X, Y, then reroll')        # the new shelf's plan
+        self.assertEqual(len(calls), 2)
+
+    def test_page_seller_verdicts_hold_after_paying_and_acting(self):
+        e = make_esp()
+        e.cat = types.SimpleNamespace(name=lambda i: i[5:].title(), items={'rune_strength': {}, 'rune_onde': {}})
+        e.lv = types.SimpleNamespace(g=types.SimpleNamespace(
+            ptr=lambda obj, cls, field: obj if field in ('currentConfig', 'ItemId') else 1,
+            learn=lambda p: 'BanPage', mstr=lambda p: p))
+        e.obj_array = lambda p: ['rune_strength', 'rune_onde']
+        state = {'banned': []}
+        e.rune_pool_state = lambda: ([], state['banned'], [])
+        # naive: ban the first page not banned yet, leave the rest (would 'ban Onde' right after Strength)
+        first = lambda: next(p for p in ['rune_strength', 'rune_onde'] if p not in state['banned'])
+        e.rune_verdict = lambda i, ids, ctx: ('✖ Ban ' + i, '#f00') if i == first() else ('Leave ' + i, '#888')
+        lines = lambda: [t for t, *_ in e.ban_pages_shapes(7, 'CatacombsDeal_BanPages', [], {}, 1920, 1080)[0][3]]
+        self.assertEqual(lines(), ['PAGE SELLER', 'Pay to ban Strength', 'Onde: not worth paying for'])
+        state['banned'] = ['rune_strength']
+        self.assertEqual(lines(), ['PAGE SELLER', 'Onde: not worth paying for'])          # Onde never flips to ban
+
+    def test_gem_handover_keeps_one_gem(self):
+        e = make_esp()
+        e.shop_object_shapes = lambda cur, ids, ctx, w, h: setattr(e, '_shop_offers_shown', False) or []
+        e.shop_debug = lambda cur, ids: None
+        e.gem_suggest_shapes = lambda gem, left, w, h: [('text', 0, 0, '%d %s' % (left, gem), '', 22)]
+        gems = {'gem_armor': 6, 'gem_regen': 5}
+        e.gems_still_needed = lambda cur, ids: (5 - (11 - sum(gems.values())), 0)
+        e.cheapest_gem = lambda ids, ctx, left: max(gems, key=gems.get)    # naive: whichever pile is biggest
+        seen = []
+        for _ in range(5):                                                  # hand over what it says, one by one
+            line = e.shop_shapes(1, [], {}, 1920, 1080)[0][3]
+            seen.append(line)
+            gems[line.split()[1]] -= 1
+        self.assertEqual(seen, ['5 gem_armor', '4 gem_armor', '3 gem_armor', '2 gem_armor', '1 gem_armor'])
+
+
+class SpeedBanner(unittest.TestCase):
+    def test_auto_slow_is_announced_then_fades(self):
+        e = make_esp()
+        play = dict(speed=2.0, speed_auto_slow=False, speed_after=None)
+        boss = dict(speed=1.0, speed_auto_slow=True, speed_after=2.0)
+        self.assertEqual(e.speed_banner(play, 1920, 1080, now=0), [])
+        out = e.speed_banner(boss, 1920, 1080, now=1)
+        lines = [t for t, *_ in out[0][3]]
+        self.assertEqual(lines, ['AUTO-SLOW', 'Boss fight: speed ×1', '×2 comes back after the fight'])
+        self.assertTrue(e.speed_banner(boss, 1920, 1080, now=3))
+        self.assertEqual(e.speed_banner(boss, 1920, 1080, now=1 + esp.SPEED_BANNER + 0.1), [])
+        back = e.speed_banner(dict(play), 1920, 1080, now=60)
+        self.assertEqual(back[0][3][1][0], 'Speed back to ×2')
+
+    def test_nothing_when_the_speed_does_not_change(self):
+        e = make_esp()
+        e.speed_banner(dict(speed=1.0, speed_auto_slow=False, speed_after=None), 1920, 1080, now=0)
+        self.assertEqual(e.speed_banner(dict(speed=1.0, speed_auto_slow=True, speed_after=1.0), 1920, 1080, now=1), [])
+        self.assertEqual(e.speed_banner(dict(speed=1.0, speed_auto_slow=False, speed_after=None), 1920, 1080, now=2), [])
+
+
+class ShopPlaque(unittest.TestCase):
+    def test_one_plaque_names_the_item_and_condenses_the_odds(self):
+        e = make_esp()
+        e.cat = types.SimpleNamespace(name=lambda i: 'Red Mare')
+        rr = dict(reroll=True, buy_first=True, hunt='Holy cooldown engine', hope=['Collapse Gem', 'Wooden Die'],
+                  p_hunt=0.85, dice=5, rich=False)
+        out = e.shop_advice_line(rr, [('t_mare', '  ↘ bottom right', None)], 1920, 1080, planned=True)
+        self.assertEqual(len(out), 1)
+        self.assertEqual([t for t, *_ in out[0][3]], ['Buy Red Mare  ↘ bottom right, then reroll',
+                                                       'Hunting Holy cooldown engine gear: Collapse Gem, Wooden Die',
+                                                       '⚄ 85% in 5 rerolls'])
+        skip = e.shop_advice_line(None, [], 1920, 1080)
+        self.assertEqual(skip[0][3][0][0], '✖ Nothing worth buying: skip')
 
 
 class RerollLine(unittest.TestCase):
@@ -196,10 +326,21 @@ class RerollLine(unittest.TestCase):
     def test_shown_near_a_gate_worth_rerolling(self):
         e = make_esp()
         e.gate_reroll = self.INFO
-        out = e.reroll_shapes(frame(), self.gate(5), 1000, 800)
-        self.assertIn('Reroll this gate (3 dice left)', out[0][3])
-        self.assertIn('likely offers better, e.g. Holy Bash or Focus', out[1][3])
+        rows = [dict(id='a', name='Hystery', fit=-0.6, value=5, why='off-build')]
+        out = e.reroll_shapes(frame(), self.gate(5), 1000, 800, rows)
+        self.assertEqual(len(out), 1)                                       # one plaque
+        self.assertEqual([t for t, *_ in out[0][3]], [
+            '↻ Reroll this gate', 'Both runes work against your build', 'Could bring Holy Bash or Focus  ·  ⚄ 3 dice left',
+            'Keeping your dice? Hystery is the lesser evil'])
         self.assertEqual(e.reroll_shapes(frame(), self.gate(esp.GATE_RANGE + 1), 1000, 800), [])
+
+    def test_gate_reason_steps_aside_for_the_reroll_plaque(self):
+        e = make_esp()
+        e.gate_reroll = self.INFO
+        e.smoothed = lambda name, ident, p: p
+        rows = [dict(id='a', name='Hystery', fit=-0.6, value=5, why='off-build')]
+        out = e.gate_shapes(frame(), self.gate(5), rows, 1000, 800)
+        self.assertEqual([s[0] for s in out], ['badge'])                    # the check mark stays, no text
 
     def test_nothing_when_taking_a_rune_is_better(self):
         e = make_esp()
@@ -234,7 +375,8 @@ class Altars(unittest.TestCase):
 
 
 class GemsNeeded(unittest.TestCase):
-    """The merchant wants N gems (ShopConfig.requireGemsToMakeOffers); the list must go on until the last one is given."""
+    """The merchant wants 5 gems when ShopConfig.requireGemsToMakeOffers (a flag) is set; the list must go on until the
+    last one is given."""
 
     def setUp(self):
         import builder as B
@@ -242,7 +384,7 @@ class GemsNeeded(unittest.TestCase):
         self.e.cat = type('Cat', (), {'items': {}})()
         self._kind, B.item_kind = B.item_kind, lambda cat, i: 'gem' if i.startswith('gem_') else 'trinket'
         self.B = B
-        self.total, self.progress = [5], [0]               # the config's requirement and the game's counter
+        self.total, self.progress = [1], [0]               # the config's gem flag and the game's counter
         self.listed = None                                   # what the game's currentGems list says (None: unreadable)
         self.e.gems_handed_over = lambda cur: self.listed
         outer = self
@@ -270,8 +412,20 @@ class GemsNeeded(unittest.TestCase):
         self.assertEqual(self.e.gems_still_needed(1, gems), (0, 5))
 
     def test_unreadable_config_assumes_five(self):
-        self.total[0] = 0
+        self.total[0] = None
         self.assertEqual(self.e.gems_still_needed(1, ['gem_a'] * 10), (5, 0))
+
+    def test_a_shop_that_wants_no_gems_asks_for_none(self):
+        self.total[0] = 0                                                   # Mephisto, marks shops
+        self.assertEqual(self.e.gems_still_needed(1, ['gem_a'] * 10), (0, 0))
+
+    def test_no_gem_line_once_the_offers_are_out(self):
+        e = self.e
+        e.shop_object_shapes = lambda cur, ids, ctx, w, h: setattr(e, '_shop_offers_shown', True) or []
+        e.memo = lambda name, key, fn: 'gem_armor'
+        e.build_key = lambda ids, ctx: 0
+        e.shop_debug = lambda cur, ids: None
+        self.assertEqual(e.shop_shapes(1, ['gem_a'] * 10, {}, 1920, 1080), [])
 
     def test_a_new_shop_starts_fresh(self):
         self.e.gems_still_needed(1, ['gem_a'] * 10)
@@ -373,6 +527,36 @@ class SecretMarkers(unittest.TestCase):
     def test_a_door_you_cannot_open_is_dim(self):
         out = self.esp_with_key(False).secret_marker('CatacombsDoor', None, 'locked', (100, 100), '#fff', False)
         self.assertTrue(all(s[5] == esp.DIM for s in out if s[0] == 'line'))
+
+
+class TreasurePickup(unittest.TestCase):
+    def test_label_goes_on_the_frame_the_treasure_is_taken(self):
+        e = make_esp()
+        save = {'spot1': (3, False)}                                       # a regen gem, not taken yet
+        reads = []
+
+        def lst(p):
+            reads.append(1)
+            return ['spot1']
+        e.lv = types.SimpleNamespace(g=types.SimpleNamespace(
+            q=lambda a: 1, static=lambda *a: 1, ptr=lambda *a: 1, list_ptrs=lst, learn=lambda p: 'TreasureSpotData',
+            mstr=lambda p: 'spot1',
+            num=lambda p, c, f, kind='i': save['spot1'][0] if f == 'treasure' else int(save['spot1'][1]),
+            list_str=lambda p: []))
+        e.state = {'items': ['gem_regen'] * 3, 'gold': 100}
+        clock = [100.0]
+        real = esp.time.time
+        esp.time.time = lambda: clock[0]
+        self.addCleanup(setattr, esp.time, 'time', real)
+        self.assertEqual(e.treasure_data()['spot1'], (3, False))
+        save['spot1'] = (3, True)                                          # picked up...
+        e.state = {'items': ['gem_regen'] * 4, 'gold': 100}                # ...so the run state changed
+        clock[0] += 0.1                                                    # well inside the 2 s refresh
+        self.assertEqual(e.treasure_data()['spot1'], (3, True))
+        self.assertEqual(len(reads), 2)
+        clock[0] += 0.1
+        e.treasure_data()
+        self.assertEqual(len(reads), 2)                                    # nothing changed: still cached
 
 
 class ShelfPlace(unittest.TestCase):
@@ -593,6 +777,53 @@ class RuneWall(unittest.TestCase):
         summary = [s[3] for s in self.esp().banwall_marks(self.PAGES, v, True, 1000, 800) if s[2] != 300]
         self.assertIn('No ban worth making', summary)
         self.assertIn('Leave the other 2 as they are', summary)
+
+    # the wall from the log: value, ban gain
+    WALL = {'rune_revenge': (-9, 2.8), 'rune_aura': (36, -7.6), 'rune_onde': (8, 1.1), 'rune_focus': (24, -3.5),
+            'rune_bloodshots': (-23, 2.8), 'rune_strength': (-3, 2.8)}
+
+    def wall_esp(self, state):
+        e = self.esp()
+        names = {i: i[5:].title() for i in self.WALL}
+        e.cat = types.SimpleNamespace(name=lambda i: names[i])
+        e.lv = types.SimpleNamespace(g=types.SimpleNamespace(ptr=lambda *a: 1, learn=lambda p: 'BanPage',
+                                                             mstr=lambda p: p))
+        e.obj_array = lambda p: list(self.WALL)                 # page objects are the rune ids themselves
+        e.rune_pool_state = lambda: ([], state['banned'], state['favored'])
+        e.build_key = lambda ids, ctx: 0
+        calls = []
+        real_ban, real_plan = esp.B.ban_advice, esp.B.rune_plan
+        def ban_advice(cat, ids, ctx, unlocked, banned, candidates):
+            calls.append(tuple(candidates))
+            return [dict(id=i, ban_gain=self.WALL[i][1]) for i in candidates], 0
+        esp.B.ban_advice = ban_advice
+        esp.B.rune_plan = lambda cat, ids, ctx, pool: [dict(id=i, name=names[i], value=self.WALL[i][0]) for i in pool]
+        self.addCleanup(setattr, esp.B, 'ban_advice', real_ban)
+        self.addCleanup(setattr, esp.B, 'rune_plan', real_plan)
+        g = e.lv.g
+        g.ptr = lambda obj, cls, field: obj if field in ('currentConfig', 'ItemId') else 1
+        return e, calls
+
+    def chips(self, out):
+        return {s[1]: s[3] for s in out if s[0] == 'text' and isinstance(s[1], str)}
+
+    def test_plan_is_made_once_and_does_not_change_as_you_act(self):
+        state = {'banned': [], 'favored': []}
+        e, calls = self.wall_esp(state)
+        e.obj_label = lambda p, text, col, size, w, h, dy=0: [('text', p, 0, text, col, size)]
+        first = self.chips(e.banwall_shapes(7, [], {}, 1000, 800))
+        self.assertEqual(first['rune_aura'], '★ Favor')
+        self.assertEqual(first['rune_focus'], '★ Favor')            # both favors known up front
+        self.assertEqual(first['rune_bloodshots'], '✖ Ban')        # tie on ban gain: the weakest rune
+        self.assertEqual(first['rune_onde'], 'Leave')               # off-build, weak: never favored
+        state['favored'] = ['rune_aura']
+        after = self.chips(e.banwall_shapes(7, [], {}, 1000, 800))
+        self.assertNotIn('rune_aura', after)                        # acted on: chip gone
+        self.assertEqual({k: v for k, v in first.items() if k != 'rune_aura'}, after)   # the rest unchanged
+        state['favored'], state['banned'] = ['rune_aura', 'rune_focus'], ['rune_bloodshots']
+        done = e.banwall_shapes(7, [], {}, 1000, 800)
+        self.assertEqual([s[3] for s in done], ['✔ All set: leave the rest, you can go'])
+        self.assertEqual(len(calls), 1)                             # planned once for the visit
 
     def test_nothing_to_do(self):
         v = {'rune_echo': ('leave', 'Echo')}

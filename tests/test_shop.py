@@ -52,5 +52,27 @@ class GoldPurchase(unittest.TestCase):
         self.assertGreater(rows[0]['delta'], 0)
 
 
+class HolyDamage(unittest.TestCase):
+    """Holy damage (and gold-to-holy-damage) is bullet damage while holy fervor is on (FORMULAS.md): a holy
+    cooldown build with fervor up most of the time gets most of it. It used to be a token special weight, so Sienese
+    Scales (+2 holy damage per 1000 gold) lost to a +50% regen trinket in a Holy cooldown engine build."""
+    S = dict(SETTINGS, baseHolyCooldown=14.0, baseHolyDuration=3.0)
+
+    def test_uptime_from_the_games_formulas(self):
+        self.assertEqual(B.holy_uptime({'holyCooldown': 0}, self.S), 0.0)                  # no holy effect
+        self.assertAlmostEqual(B.holy_uptime({'holyDamage': 1, 'holyCooldown': 0}, self.S), 3 / 14)
+        self.assertAlmostEqual(B.holy_uptime({'holyDamage': 1, 'holyCooldown': 277}, self.S), 3 / (14 / 3.77))
+        self.assertEqual(B.holy_uptime({'holyDamage': 1, 'holyCooldown': 900}, self.S), 1.0)  # capped
+
+    def test_gold_to_holy_damage_counts_as_damage(self):
+        cat = catalog(item('engine', [('holyCooldown', 277)]), item('scales', [('goldToHolyDamage', 2)], price=3300))
+        cat.settings = self.S
+        ctx = dict(gold=6477, marks=0, stage=2)
+        before = B.stats(cat, ['engine'], ctx)['damage']
+        after = B.stats(cat, ['engine', 'scales'], B.after_purchase(cat, ctx, 'scales'))['damage']
+        # 2 x 3.177 (gold left) = 6.4 holy damage, on about 81% of the time: +5
+        self.assertEqual(after - before, 5)
+
+
 if __name__ == '__main__':
     unittest.main()

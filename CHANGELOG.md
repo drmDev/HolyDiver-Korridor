@@ -2,6 +2,14 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9001
+- Advice you act on no longer changes as you follow it: the rune wall, shop shelves, the page seller and the gem handover each plan once per encounter and only tick items off (shared `Encounter` helper, with step-by-step tests).
+- Shop: one plaque naming the items to buy and where they are, then the reroll; the odds condensed ("⚄ 85% in 5 rerolls"); waits for a rerolled shelf to settle. Shops that want no gems (Mephisto, marks shops) no longer ask for 5 gems.
+- Holy damage counts as real damage while holy fervor is on (formulas from the game's code), and holy damage items count as Holy cooldown engine gear.
+- Rune wall: at most 2 favors and one ban, decided on arrival.
+- Rune gate reroll, page seller and boss auto-slow shown on themed plaques; the panel says how deep your build is in words.
+- Catacomb secrets show in about 2 s instead of 15, and a taken treasure's label goes at once.
+
 ## 0.9000
 Huddidor rework: a lean, window-less mod (overlay, info panel and log only).
 - Removed: the helper window, boss advice, catacomb route, recordings and replays, the run journal, detail mode, the trainer, and the Russian translation (everything is in English now).

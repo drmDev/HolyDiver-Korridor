@@ -243,7 +243,7 @@ class Game:
                             self.klasses[want[a]] = k
                     off += n
                     if full_scan:
-                        time.sleep(0.002)             # background use: do not starve the overlay thread
+                        time.sleep(0)                 # background use: yield the GIL to the overlay thread
                 if all(n in self.klasses for n in names):
                     break
             if all(n in self.klasses for n in names):

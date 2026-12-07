@@ -56,7 +56,7 @@
     "holyCollapseDamageMultiplier": 0.6, "holyCollapseLessReduction": 3, "ondeFireRateMultiplier": 0.06,
     "ondeSpeedMultiplier": 0.03, "randomBulletSize": 2, "bulletSize": 2, "bulletSpeed": 0.05,
     "holyBulletDamage": 0.008, "holyBulletPierce": 0.8, "holyFervorReloadSpeedMultiplier": 0.012,
-    "holyCooldown": 0.12, "holyFervorDuration": 0.15, "holyDamage": 0.05, "holyRegen": 0.01,
+    "holyCooldown": 0.12, "holyFervorDuration": 0.15, "holyRegen": 0.01,
     "holySideCannonsPairBonus": 3, "divineShield": 5, "revive": 5, "cantBeStunnedOrSlowed": 3,
     "cantTakeDamageZone": 3, 
     "bloodlustMaxStacks": 2.5, "bloodlustRegenMultiplier": 0.01, "bloodlustSideCannonsPairBonus": 2.5,

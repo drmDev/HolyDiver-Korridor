@@ -38,6 +38,36 @@ def log_once(what):
         log.warning('%s failed', what, exc_info=True)
 
 
+class Encounter:
+    """Advice for one encounter (a shop shelf, a rune wall, a gem handover), decided ONCE and kept while the player
+    acts on it.
+
+    Why this exists: advice that is recomputed every frame from live game state switches as soon as the player
+    follows it, because following it changes that state: buy the starred item and the next one gets the star, favor
+    the suggested rune and another one is suggested, hand over the suggested gem and a different gem ranks lowest,
+    spend a die and the half-refilled shelf gets its own advice. The rule:
+      * `key` names the encounter, never the player's progress on it: the shelf's items INCLUDING bought ones, the
+        wall's pages INCLUDING acted-on ones, the shop visit. Never the build, purse or gem counts.
+      * `compute` runs once per key, after the key held still for `settle` seconds (a reroll refills the shelf one
+        display at a time).
+      * progress is read live every frame and only ticks things off the plan; it never re-plans.
+    get() returns the plan; while the key is still settling `ready` is False (show nothing yet)."""
+
+    def __init__(self, name, settle=0.0):
+        self.name, self.settle = name, settle
+        self.key = self.since = self.plan = None
+        self.ready = False
+
+    def get(self, key, compute, now=None):
+        now = time.time() if now is None else now
+        if key != self.key:
+            self.key, self.since, self.plan, self.ready = key, now, None, False
+        if not self.ready and now - self.since >= self.settle:
+            self.plan, self.ready = compute(), True
+            log.info('%s: planned once for this encounter (settled %.1fs)', self.name, now - self.since)
+        return self.plan
+
+
 CAM_FOV_OFF = 0x170                 # native Camera fieldOfView (Unity 6000.2, checked against screenshots)
 LANES = [-2.92, -1.75, -0.58, 0.58, 1.75, 2.92]
 # values of key targets (priests: see priest_value - a permanent stat gem outranks a pack of marks)
@@ -64,10 +94,15 @@ DEFAULT_OPTS = dict(panel=True, advice=True, danger=True, hitbox=True, markimp=T
 # rune favor / ban / leave: one word per action, always the same colour and symbol (never colour alone); 'leave'
 # is small and dim so the two actions stand out: (chip text, colour, size at 1080p)
 RUNE_ACTION = {'favor': ('★ Favor', GREEN, 20), 'ban': ('✖ Ban', RED, 20), 'leave': ('Leave', DIM, 14)}
-GEMS_REQUIRED = 5                  # gems a vendor asks for when its config cannot be read
+GEMS_REQUIRED = 5                  # gems a vendor asks for (ShopConfig.requireGemsToMakeOffers is only a yes/no flag:
+                                   # Rome, Lisbon, Naples yes; Lyon and the others want marks; Mephisto nothing)
 SHOP_SETTLE = 1.2                  # seconds the shelf (items, dice) must stay unchanged before advice shows: a
                                    # reroll takes a die first, then refills the displays one by one
 RUNE_PICK_FALLBACK = 5.0           # seconds after the rune choice opens when canChoose is not seen
+PAGE_SELLER_X, PAGE_SELLER_Y = 0.80, 0.52    # page seller plaque: centre x and top, shares of the window (right side,
+                                             # under the inventory, above the stats)
+SPEED_BANNER = 3.5                 # seconds the boss auto-slow announcement stays up
+SPEED_BANNER_Y = 0.20              # its top edge, share of the height
 RUNE_PICK_LINE = 0.60              # 'Take <rune>' line: share of the height, open floor below the runes
 RUNE_PICK_RING = 62                # px at 1080p: ring radius around the recommended rune
 RING_DELAY = 10.0                  # seconds into a level before the player ring appears (the camera settles)
@@ -87,6 +122,9 @@ PANEL_LEFT = 0.045                 # panel's left edge, share of the width (the 
 PANEL_TOP = 0.28                   # panel's top edge, share of the height: under the gold counter, so the run's
                                    # numbers sit together top left and the middle of the left wall stays free
 PANEL_MAX_RIGHT = 0.26             # the panel never reaches past this share of the width (the track is beyond)
+# how deep the committed build is (archetypes.describe strength: permanent core runes count 1, floor-only ones
+# 0.5, supports and trinkets less), said in words next to 'YOUR BUILD' instead of unlabeled pips
+BUILD_DEPTH = {1: 'JUST STARTED', 2: 'TAKING SHAPE', 3: 'FULLY ONLINE'}
 PANEL_FEATURES = (('advice', 'lane advice'), ('danger', 'danger marks'), ('targets', 'key targets'),
                   ('hazards', 'hazards'), ('gates', 'gate advice'), ('runepick', 'rune pick'),
                   ('runes', 'rune favor/ban'))
@@ -404,6 +442,10 @@ class Esp:
     def opt(self, name):
         return self.opts.get(name, DEFAULT_OPTS.get(name, True))
 
+    def encounter(self, name, settle=0.0):
+        """The Encounter (plan-once advice) for one kind of encounter, created on first use."""
+        return self.__dict__.setdefault('_encounters', {}).setdefault(name, Encounter(name, settle))
+
     def memo(self, name, key, compute):
         """One-slot cache per name: the catacomb ratings only change when the build, purse or offers change, so they
         are not recomputed every frame."""
@@ -480,6 +522,11 @@ class Esp:
         if not playing:
             self._level_since = None                 # the next level starts its own clock
             shapes = self.catacombs_shapes(ids, ctx, r[2], r[3])
+            try:                                     # 'Speed back to x2' after the boss (win screen, rune pick)
+                shapes += self.speed_banner(self.mod_info() if callable(getattr(self, 'mod_info', None)) else None,
+                                            r[2], r[3])
+            except Exception:
+                log_once('speed banner')
             self.ov.show(bool(shapes))
             if shapes:
                 self.ov.draw(shapes)
@@ -519,12 +566,17 @@ class Esp:
             shapes += self.player_shapes(fr, hp_now, st['hp'], r[2], r[3])
         if self.gate_mark_wanted(st_, epi_left, gate):
             shapes += self.gate_shapes(fr, gate, gate_rows, r[2], r[3])
-            shapes += self.reroll_shapes(fr, gate, r[2], r[3])
+            shapes += self.reroll_shapes(fr, gate, r[2], r[3], gate_rows)
         if self.opt('panel'):
             try:
                 shapes += self.info_panel_shapes(fr, ids, ctx, r[2], r[3])
             except Exception:
                 log_once('info panel')
+        try:
+            shapes += self.speed_banner(self.mod_info() if callable(getattr(self, 'mod_info', None)) else None,
+                                        r[2], r[3])
+        except Exception:
+            log_once('speed banner')
         self.ov.draw(shapes)
 
     def panel_model(self, ids, ctx):
@@ -551,6 +603,33 @@ class Esp:
             m['off'] = 'Off: ' + ', '.join(off)
         return m
 
+    def speed_banner(self, mod, w, h, now=None):
+        """A plaque for SPEED_BANNER seconds when the boss auto-slow starts ('Boss fight: speed x1', with the speed
+        that comes back after) and when it ends ('Speed back to x2'). Nothing when the speed does not actually
+        change (already at the slow speed). Each announcement is logged."""
+        now = time.time() if now is None else now
+        auto = bool(mod and mod.get('speed_auto_slow'))
+        prev = getattr(self, '_slow_prev', None)
+        self._slow_prev = auto
+        if prev is not None and auto != prev:
+            sp, after = round(mod.get('speed') or 1.0, 2), mod.get('speed_after')
+            if auto and after is not None and abs(after - sp) > 1e-3:
+                self._slow_banner = (now, [('AUTO-SLOW', P_LABEL, 11, False),
+                                           ('Boss fight: speed ×%g' % sp, P_GOLD, 26, True),
+                                           ('×%g comes back after the fight' % round(after, 2), P_PARCH, 15, True)])
+            elif not auto and getattr(self, '_slow_banner', None) and self._slow_banner[1][0][0] == 'AUTO-SLOW':
+                self._slow_banner = (now, [('BOSS DOWN', P_LABEL, 11, False),
+                                           ('Speed back to ×%g' % sp, P_CYAN, 24, True)])
+            else:
+                self._slow_banner = None
+            if self._slow_banner:
+                log.info('speed banner: %s', ' / '.join(t for t, *_ in self._slow_banner[1]))
+        b = getattr(self, '_slow_banner', None)
+        if not b or now - b[0] > SPEED_BANNER:
+            return []
+        k = max(0.75, min(2.0, h / 1080.0))
+        return [('plaque', w / 2, h * SPEED_BANNER_Y, [(t, c, max(8, int(s * k)), serif) for t, c, s, serif in b[1]])]
+
     @staticmethod
     def rosary_status(revives, mod=True):
         """('✚ 3 Rosaries', colour): green, amber at the last one, red at none (with the key that adds 3)."""
@@ -574,8 +653,8 @@ class Esp:
         game's screen shake does not move it; sizes are points at 1080p, scaled with the window height.
 
         Look: a warm black plate with cut corners and a bronze frame like the game's own slots, a darker header band
-        with the build state: '◇ OPEN BUILD' (parchment), '◈ LEANING · <name>' (amber) or '◆ <NAME>' (gold) with
-        commitment pips. Rows below carry a small bronze label (SEEK, RISK, PIVOT...) and a serif value; a thin
+        with the build state: '◇ NO BUILD YET' (parchment), '◈ LEANING TOWARD' (amber) or '◆ YOUR BUILD · TAKING SHAPE'
+        (gold, with how deep the build is in words), then the build name. Rows below carry a small bronze label (SEEK, RISK, PIVOT...) and a serif value; a thin
         status line (Rosaries, speed) and the keys sit at the bottom, small."""
         import textwrap
         k = max(0.75, min(2.0, h / 1080.0))
@@ -606,15 +685,17 @@ class Esp:
         items = []
         b = m['build']
         if b:
-            # the build state reads at a glance: a small kicker in caps, then the name in serif, its colour and
-            # mark telling open (parchment ◇) from leaning (amber ◈) from established (gold ◆, with depth pips)
+            # the build state reads at a glance: a small kicker in caps (with how deep the build is, in words),
+            # then the name in serif, its colour and mark telling open (parchment ◇) from leaning (amber ◈) from
+            # established (gold ◆)
             col, icon, kicker = {'committed': (P_GOLD, '◆', 'YOUR BUILD'),
                                  'leaning': (P_AMBER, '◈', 'LEANING TOWARD')}.get(b['state'], (P_PARCH, '◇', 'NO BUILD YET'))
+            if b['state'] == 'committed' and b.get('strength') in BUILD_DEPTH:
+                kicker += ' · ' + BUILD_DEPTH[b['strength']]
             items.append(('kicker', 11 * k * 1.5, (kicker, col)))
             hs = int(17 * k)
-            pips_w = 50 * k if b['strength'] else 0
-            for n, part in enumerate(wrap(b['name'], hs, inner - 24 * k - pips_w, True)):
-                items.append(('head', hs * 1.7, (icon if n == 0 else '', part, col, hs, b['strength'] if n == 0 else 0)))
+            for n, part in enumerate(wrap(b['name'], hs, inner - 24 * k, True)):
+                items.append(('head', hs * 1.7, (icon if n == 0 else '', part, col, hs)))
             rows = [(lbl, txt, dim) for lbl, txt, dim in b['rows']]
         else:
             rows = []
@@ -660,15 +741,10 @@ class Esp:
             if kind == 'kicker':
                 out.append(('textp', xt, cy + 2 * k, p[0], P_LABEL, max(8, int(10 * k))))
             elif kind == 'head':
-                icon, text, col, size, pips = p
+                icon, text, col, size = p
                 if icon:
                     out.append(('textp', xt, cy, icon, col, size, 'serif'))
                 out.append(('textp', xt + 24 * k, cy, text, col, size, 'serif'))
-                for i in range(3 if pips else 0):              # commitment pips: filled up to the strength
-                    px = x1 - pad - (2 - i) * 14 * k - 5 * k
-                    d = 5 * k
-                    out.append(('poly', [px, cy - d, px + d, cy, px, cy + d, px - d, cy],
-                                col if i < pips else '', col, 1, ''))
             elif kind == 'row':
                 label, text, col, size = p
                 if label:
@@ -887,17 +963,28 @@ class Esp:
                     ', '.join(info['hope']), info['why'])
         return cache[rkey]
 
-    def reroll_shapes(self, fr, gate, w, h):
-        """Two lines at the top of the screen when rerolling the rune gate ahead beats taking either rune. Shown with
-        the gate check mark (same range): the check mark stays as the pick if you keep your dice."""
+    def reroll_on(self, fr, gate):
+        """The gate ahead is within range and rerolling it beats taking either rune (B.gate_reroll)."""
         info = getattr(self, 'gate_reroll', None)
-        if not info or not info['reroll'] or not gate or gate['pos'][2] - fr['player'][2] > GATE_RANGE:
+        return bool(info and info['reroll'] and gate and gate['pos'][2] - fr['player'][2] <= GATE_RANGE)
+
+    def reroll_shapes(self, fr, gate, w, h, rows=None):
+        """One plaque at the top when rerolling the rune gate ahead beats taking either rune: the action, the
+        reason, what a new gate could bring with the dice left, and the fallback pick if you keep your dice (the
+        gate's check mark marks it; its own reason line steps aside while this shows)."""
+        if not self.reroll_on(fr, gate):
             return []
-        likely = 'likely offers' if info['p_better'] >= 0.5 else 'may offer'
-        hope = ' or '.join(info['hope'])
-        return [('text', w / 2, h * 0.11, '↻ Reroll this gate (%d %s left): %s' % (
-                    info['dice'], 'die' if info['dice'] == 1 else 'dice', info['why']), YEL, 20),
-                ('text', w / 2, h * 0.11 + 30, 'a new gate %s better, e.g. %s' % (likely, hope), WHITE, 15)]
+        info = self.gate_reroll
+        k = max(0.75, min(2.0, h / 1080.0))
+        dice = '%d %s left' % (info['dice'], 'die' if info['dice'] == 1 else 'dice')
+        lines = [('↻ Reroll this gate', P_GOLD, 22), (info['why'][:1].upper() + info['why'][1:], P_PARCH, 14),
+                 ('Could bring %s  ·  ⚄ %s' % (' or '.join(info['hope']), dice), P_LABEL, 13)]
+        best = (rows or [None])[0]
+        if best and best.get('name'):
+            lines.append(('Keeping your dice? %s is the %s' % (
+                best['name'], 'lesser evil' if (best.get('fit') or 0) < 0 else 'better pick'), P_DIM, 12))
+        # at the very top, above the gate's own labels (rune names and bonuses sit around 17-28% of the height)
+        return [('plaque', w / 2, h * 0.012, [(t, c, max(8, int(s * k)), True) for t, c, s in lines])]
 
     # ---------------------------------------------------------------- drawing: level
     @staticmethod
@@ -1056,11 +1143,12 @@ class Esp:
             return []
         px_, py_ = self.smoothed('gate', (gate['left'], gate['right'], gate.get('seg')), p)
         out = [('badge', px_, py_, 13, GREEN, '✔')]
-        if rows[0].get('why'):                               # rune gates: which build the rune serves
+        if rows[0].get('why') and not self.reroll_on(fr, gate):   # rune gates: which build the rune serves (the
+                                                                  # reroll plaque says it when it shows)
             why = rows[0]['why'].split('. Next:')[0]
             if (rows[0].get('fit') or 0) < 0:                # both halves hurt the build: say it is the lesser evil
                 why = 'Lesser evil: ' + why
-            out.append(('text', px_, py_ - 34, why[:1].upper() + why[1:], GREEN, 12))
+            out.append(('text', px_, py_ - 38, why[:1].upper() + why[1:], GREEN, 14))   # 14: on a plaque
         return out
 
     @staticmethod
@@ -1122,8 +1210,10 @@ class Esp:
         """Shop room: marks on the shelves and, while the merchant still wants gems, the list of gems to hand over."""
         out = self.shop_object_shapes(cur, ids, ctx, w, h)
         left, _ = self.gems_still_needed(cur, ids)
-        if left > 0:                                          # gone once the merchant has its gems (offers open)
-            gem = self.memo('gems', (self.build_key(ids, ctx), left), lambda: self.cheapest_gem(ids, ctx, left))
+        if left > 0 and not self._shop_offers_shown:          # gone once the offers are out (gems given, or none
+                                                              # wanted: Mephisto, marks shops)
+            # one gem for the whole handover: chosen for the full count on arrival, never re-ranked as you give
+            gem = self.encounter('shop gems').get((cur,), lambda: self.cheapest_gem(ids, ctx, left))
             out += self.gem_suggest_shapes(gem, left, w, h)
         self.shop_debug(cur, ids)
         return out
@@ -1141,14 +1231,17 @@ class Esp:
     def gems_still_needed(self, cur, ids):
         """(gems left to hand over, gems already handed over this visit).
 
-        The total comes from the shop's config (ShopConfig.requireGemsToMakeOffers, 5 when unreadable). The game's
+        The total is GEMS_REQUIRED when the shop's config says it wants gems (ShopConfig.requireGemsToMakeOffers, a
+        bool: read as one byte, the next byte is requireMarksToMakeOffers), 0 when it does not (Mephisto, marks
+        shops), GEMS_REQUIRED when unreadable. The game's
         requirementCount is the number handed over so far (logs/shop_debug.txt: 0 on arrival, 1 after one gem, 5 once
         the offers show). What you gave is the largest of three readings: that counter, the game's list of handed-over
         gems (type unverified) and the drop in your gem total since the first look at this shop. The baseline is kept
         for the whole visit and starts over only for another shop or after you gained gems."""
         g = self.lv.g
         cfg = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopConfig')
-        total = (g.num(cfg, 'ShopConfig', 'requireGemsToMakeOffers') if cfg else None) or GEMS_REQUIRED
+        wants = g.num(cfg, 'ShopConfig', 'requireGemsToMakeOffers', 'b') if cfg else None
+        total = 0 if wants == 0 else GEMS_REQUIRED
         progress = g.num(cur, 'CatacombsInteractionManager_Shop', 'requirementCount') or 0
         have = sum(1 for i in ids if B.item_kind(self.cat, i) == 'gem')
         base = getattr(self, '_gem_base', None)
@@ -1363,9 +1456,9 @@ class Esp:
             base = getattr(self, '_gem_base', None) or {}
             gems_total = sum(1 for i in ids if B.item_kind(self.cat, i) == 'gem')
             cfg = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopConfig')
-            line = 'shown=%s displays=%s requirement=%s of %s listed=%s gems=%d(start %s)' % (
+            line = 'shown=%s displays=%s given=%s wants_gems=%s listed=%s gems=%d(start %s)' % (
                 self._shop_offers_shown, rows, g.num(cur, 'CatacombsInteractionManager_Shop', 'requirementCount'),
-                g.num(cfg, 'ShopConfig', 'requireGemsToMakeOffers') if cfg else None,
+                g.num(cfg, 'ShopConfig', 'requireGemsToMakeOffers', 'b') if cfg else None,
                 self.gems_handed_over(cur), gems_total, base.get('total'))
             if line != getattr(self, '_shop_dbg', None):
                 self._shop_dbg = line
@@ -1449,12 +1542,15 @@ class Esp:
         return out
 
     def ban_pages_shapes(self, deal, kind, ids, ctx, w, h):
-        """Vendor deal 'pay gold, then favor or ban a rune': once a page shows its rune, one line at a fixed spot
-        says favor / ban / keep (nothing for runes already banned or favored)."""
+        """Vendor deal 'pay gold, then favor or ban a rune': one small plaque on the right side of the room (clear of
+        the vendor in the middle and of the shop plaque on top) with a line per page: 'Pay to ban Damocles' (the
+        page is hidden until you pay, so it says what paying gets) or 'Noise: not worth paying for'. Nothing for
+        runes already banned or favored."""
         g = self.lv.g
-        out = []
+        lines = []
         unlocked, banned, favored = self.rune_pool_state()
         done = set(banned) | set(favored)
+        pages = []
         for page in self.obj_array(g.ptr(deal, kind, 'banPages')):
             pc = (g.learn(page) or 'BanPage') if page else None
             cfg = g.ptr(page, pc, 'currentConfig') if pc else 0
@@ -1462,12 +1558,27 @@ class Esp:
                 continue
             g.learn(cfg)
             iid = B.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId')))
-            if not iid or iid not in self.cat.items or iid in done:
+            if iid and iid in self.cat.items:
+                pages.append(iid)
+        # verdicts planned once for this seller's pages (Encounter): paying gold or acting on a page changes nothing
+        plan = self.encounter('page seller').get((deal, tuple(pages)), lambda: {
+            i: self.rune_verdict(i, ids, ctx) for i in pages if i not in done})
+        for iid in pages:
+            if iid in done or iid not in plan:
                 continue
-            txt, col = self.memo('rune_verdict_' + iid, self.build_key(ids, ctx),
-                                 lambda iid=iid: self.rune_verdict(iid, ids, ctx))
-            out.append(('text', w / 2, h * 0.17 + 28 * len(out), txt, col, 22))
-        return out
+            txt, col = plan[iid]
+            name = self.cat.name(iid)
+            if txt.startswith(RUNE_ACTION['leave'][0]):
+                lines.append(('%s: not worth paying for' % name, P_DIM))
+            else:                                        # the page is hidden until you pay: say what paying gets
+                act = 'ban' if txt.startswith(RUNE_ACTION['ban'][0]) else 'favor'
+                lines.append(('Pay to %s %s' % (act, name), P_RED if act == 'ban' else P_GREEN))
+        if not lines:
+            return []
+        k = max(0.75, min(2.0, h / 1080.0))
+        return [('plaque', w * PAGE_SELLER_X, h * PAGE_SELLER_Y,
+                 [('PAGE SELLER', P_LABEL, max(8, int(11 * k)), False)]
+                 + [(t, c, max(8, int(17 * k)), True) for t, c in lines])]
 
     def shelf_items(self, disp):
         """[(display object, item id)] for the items currently on the shop shelves."""
@@ -1498,45 +1609,47 @@ class Esp:
         owned = Counter(ids)
         bought = {i for _, i in items if owned[i] > 0}       # in your build = bought
         seen = [i for _, i in items]
-        if not self.shelf_settled(disp, seen):
-            return []                                    # mid-reroll: no advice until the new shelf is known
         items = [(d, i) for d, i in items if i not in bought]
-        top = self.best_buy(ids, ctx, items)
-        rr = self.shop_reroll_advice(cur, ids, ctx, [i for _, i in items], seen) if seen else None
-        if rr and rr['reroll'] and not rr['buy_first']:
-            top = None                                   # one instruction: reroll, not 'buy this' as well
+        # the shelf's plan (Encounter): made once the shelf (displays, items incl. bought ones, dice) held still for
+        # SHOP_SETTLE (a reroll takes the die first, then refills the displays one by one), then kept as you buy:
+        # bought items drop off it and it never switches to another item
+        enc = self.encounter('shop shelf', SHOP_SETTLE)
+        plan = enc.get((cur, self.shelf_slots(disp, seen), tuple(seen), self.state.get('rerolls') or 0),
+                       lambda: self.shelf_plan(cur, ids, ctx, items, seen))
+        if not enc.ready:
+            return []                                    # mid-reroll: no advice until the new shelf is known
+        rr, buys, runes = plan
         out = []
+        disp = {i: d for d, i in items}
         for d, iid in items:
-            if self.cat.items[iid]['typeName'] == 'rune' and self.opt('runes'):
-                txt, col = self.memo('rune_verdict_' + iid, self.build_key(ids, ctx),
-                                     lambda iid=iid: self.rune_verdict(iid, ids, ctx))
+            if iid in runes:
+                txt, col = runes[iid]
                 out += self.obj_label(d, txt, col, 16, w, h, dy=0.9)
-            elif top and iid == top['id']:
-                # the displays' own positions do not sit on the items: one line at a fixed spot says which one
-                out.append(('text', w / 2, h * 0.17, '★ ' + self.cat.name(iid) + self.shelf_hint(items, d, w, h), GREEN, 22))
+        # the displays' positions do not sit on the items: each item to buy gets a word for where it is
+        todo = [(i, self.shelf_hint(items, disp[i], w, h), b) for i, b in buys if i in disp]
         if items or bought:
-            out += self.shop_advice_line(rr, top, w, h)
+            out += self.shop_advice_line(rr, todo, w, h, planned=bool(buys))
         return out
 
-    def shelf_settled(self, disp, seen):
-        """True once the shelf (display count, item ids, reroll dice) has not changed for SHOP_SETTLE seconds, so
-        the advice is about the final shelf, not the frames of a reroll. Each settled shelf is logged once."""
-        g = self.lv.g
+    def shelf_slots(self, disp, seen):
+        """Number of shelf displays (a reroll empties and refills them): part of the shelf's encounter key."""
         try:
-            slots = sum(1 for d in self.obj_array(g.ptr(disp, 'CatacombsShopDisplay', 'displays')) if d)
+            return sum(1 for d in self.obj_array(self.lv.g.ptr(disp, 'CatacombsShopDisplay', 'displays')) if d)
         except Exception:
-            slots = len(seen)
-        sig = (slots, tuple(seen), self.state.get('rerolls') or 0)
-        now = time.time()
-        if getattr(self, '_shelf_sig', None) != sig:
-            self._shelf_sig, self._shelf_since = sig, now
-            return False
-        if now - self._shelf_since < SHOP_SETTLE:
-            return False
-        if getattr(self, '_shelf_logged', None) != sig:
-            self._shelf_logged = sig
-            log.info('shop: shelf settled (%d displays, %d dice): %s', slots, sig[2], ', '.join(seen) or 'empty')
-        return True
+            return len(seen)
+
+    def shelf_plan(self, cur, ids, ctx, items, seen):
+        """(reroll advice or None, [(item id, build archetype or None)] to buy) for a settled shelf. Logged."""
+        rr = self.shop_reroll_advice(cur, ids, ctx, [i for _, i in items], seen) if seen else None
+        rows = rr['buys'] if rr else B.shop_buys(B.shop_rows(self.cat, ids, ctx, [i for _, i in items]), ctx)
+        buys = [(r['id'], r.get('build')) for r in rows]
+        runes = {i: self.rune_verdict(i, ids, ctx) for _, i in items
+                 if self.cat.items[i]['typeName'] == 'rune' and self.opt('runes')}
+        log.info('shop: plan for this shelf (%s): %s%s%s', ', '.join(seen) or 'empty',
+                 'buy ' + ', '.join(i for i, _ in buys) if buys else 'buy nothing',
+                 ', then reroll' if rr and rr['reroll'] else '',
+                 '; runes: ' + ', '.join(t for t, _ in runes.values()) if runes else '')
+        return rr, buys, runes
 
     def shelf_hint(self, items, d, w, h):
         """' ↘ bottom right' ...: where the display `d` is on screen relative to the other shelf displays."""
@@ -1547,30 +1660,36 @@ class Esp:
             return ''
         return '  ' + word if word else ''
 
-    def best_buy(self, ids, ctx, items):
-        """Rating row of the best item worth its price (builder.worth_buying: build items, or enough value per
-        gold), or None."""
-        if not items:
-            return None
-        offer_ids = tuple(i for _, i in items)
-        rows = self.memo('shop_rows', (self.build_key(ids, ctx), offer_ids), lambda: {
-            r['id']: r for r in B.shop_rows(self.cat, ids, ctx, list(offer_ids))})
-        # value per gold, build items first among the affordable (they bring the build online)
-        top = max(rows.values(), key=lambda r: (r['worth'], bool(r['build']) and r['value'] > 0,
-                                                r['vper1000'] or -1e9))
-        return top if top['worth'] else None
-
-    def shop_advice_line(self, rr, top, w, h):
-        """Top-of-screen line: reroll (B.shop_reroll says a fresh shop is better, or a build item is likely), or
-        skip when nothing is worth buying; nothing when there is a starred item to buy."""
+    def shop_advice_line(self, rr, todo, w, h, planned=False):
+        """The shop's one instruction, on one plaque at the top: the action with the items NAMED and where they
+        are ('Buy Red Mare ↘ bottom right, then reroll', 'Reroll the shop', 'Buy Red Mare ↘ bottom right', 'Nothing
+        worth buying: skip', 'Done here' once the planned buys are made), then why in a few words (the gear hunted
+        for, or that your gold buys more), then the odds with a die: '⚄ 85% in 5 rerolls'.
+        todo: [(item id, where, build archetype or None)] still to buy from the shelf's plan; planned: the plan
+        had buys at all."""
         k = max(0.75, min(2.0, h / 1080.0))
-        if rr and rr['reroll']:                          # a short action, then the reason in smaller text
-            act = '↻ Buy ★ first, then reroll' if rr['buy_first'] and top else '↻ Reroll the shop'
-            return [('text', w / 2, h * 0.07, act, YEL, int(22 * k)),
-                    ('text', w / 2, h * 0.07 + 42 * k, rr['why'], WHITE, int(15 * k))]
-        if not top:
-            return [('text', w / 2, h * 0.11, '✖ Nothing worth buying here: skip', RED, int(18 * k))]
-        return []
+        name = ', '.join(self.cat.name(i) + (where or '') for i, where, _ in todo)
+        build = next((b for _, _, b in todo if b), None)
+        lines = []
+        if rr and rr['reroll']:
+            lines.append(('Buy %s, then reroll' % name if todo else '↻ Reroll the shop', P_GOLD, 24))
+            if rr.get('hunt') and rr.get('hope'):
+                lines.append(('Hunting %s gear: %s' % (rr['hunt'], ', '.join(rr['hope'])), P_PARCH, 15))
+                lines.append(('⚄ %.0f%% in %d reroll%s' % (rr['p_hunt'] * 100, rr['dice'], '' if rr['dice'] == 1 else 's'),
+                              P_LABEL, 14))
+            elif rr.get('rich'):
+                lines.append(('Nothing here is worth it, and your gold buys more', P_PARCH, 15))
+            else:
+                lines.append(('A new shop is likely better', P_PARCH, 15))
+        elif todo:
+            lines.append(('★ Buy %s' % name, P_GREEN, 24))
+            if build:
+                lines.append(('Feeds your %s build' % build, P_PARCH, 15))
+        elif planned:
+            lines.append(('✔ Done here', P_GREEN, 20))
+        else:
+            lines.append(('✖ Nothing worth buying: skip', P_RED, 20))
+        return [('plaque', w / 2, h * 0.025, [(t, c, max(8, int(s * k)), True) for t, c, s in lines])]
 
     def cups_shapes(self, deal, kind, ids, ctx, w, h):
         """Cups game: a starred name above the cup holding the best gem (only when the cups differ)."""
@@ -1642,15 +1761,13 @@ class Esp:
         # pool model (R.RandomItemIDsFromPool): banning a weak rune raises the chance of strong ones on gates
         unlocked, banned, favored = self.rune_pool_state()
         done = set(banned) | set(favored)                # already banned / favored: nothing more to say about them
-        found = [(p, i) for p, i in found if i not in done]      # (pages are all covered once `found` runs empty)
-        pool = [i for _, i in found]
-        if getattr(self, '_ban_room', (None,))[0] != cur:         # a new visit: remember how many bans there were
-            self._ban_room = (cur, len(banned))
-        can_ban = len(banned) <= self._ban_room[1]                 # one ban per visit: after it, no second suggestion
-        verdict = self.memo('banwall', (self.build_key(ids, ctx), tuple(pool), tuple(banned), tuple(favored),
-                                        len(unlocked), can_ban),
-                            lambda: self.banwall_verdict(ids, ctx, pool, unlocked, banned, can_ban))
-        return self.banwall_marks(found, verdict, can_ban, w, h)
+        # the plan (Encounter) is made ONCE per visit (this wall, its pages incl. acted-on ones) and kept
+        pool = [i for _, i in found if i not in done]
+        plan = self.encounter('rune wall').get((cur, tuple(i for _, i in found)),
+                                               lambda: self.banwall_verdict(ids, ctx, pool, unlocked, banned))
+        found = [(p, i) for p, i in found if i not in done]      # acted on: no chip any more
+        verdict = {i: plan[i] for _, i in found if i in plan}
+        return self.banwall_marks(found, verdict, 'ban' not in (a for a, _ in plan.values()), w, h)
 
     def banwall_marks(self, found, verdict, can_ban, w, h):
         """Every uncovered page gets a chip above it (Favor / Ban / Leave, RUNE_ACTION), and one summary at a fixed
@@ -1682,22 +1799,24 @@ class Esp:
             y += (size * 1.9 + 6) * k
         return out
 
-    def banwall_verdict(self, ids, ctx, pool, unlocked, banned, can_ban=True):
-        """{rune id: (action, name)} for EVERY page: 'favor' the best rune for the next floor (as long as one
-        helps; after it is favored the next one is suggested), 'ban' the ONE rune per visit whose removal raises the
-        expected gate value most (never the favored one, only if banning gains anything), 'leave' the rest.
-        Logged with the numbers behind it."""
+    def banwall_verdict(self, ids, ctx, pool, unlocked, banned):
+        """The whole plan for a wall visit, {rune id: (action, name)} for EVERY page, decided up front: 'favor' up
+        to max_favor runes worth at least favor_min (config "wall"), 'ban' the ONE rune whose removal raises the
+        expected gate value most (ties: the weakest rune; never a favored one, only if banning gains anything),
+        'leave' the rest. Logged with the numbers behind it."""
         if not pool:
             return {}
+        cfg = dict({'max_favor': 2, 'favor_min': 15}, **(A.config().get('wall') or {}))
         adv, _ = B.ban_advice(self.cat, ids, ctx, unlocked, banned, candidates=pool)
         adv = {r['id']: r for r in adv}
         rows = {r['id']: r for r in B.rune_plan(self.cat, ids, ctx, pool=pool)}
-        fav = max(pool, key=lambda i: rows[i]['value'] or 0)
-        fav = fav if (rows[fav]['value'] or 0) > 0 else None
-        ban = max((i for i in pool if i in adv and i != fav), key=lambda i: adv[i]['ban_gain'], default=None)
-        ban = ban if can_ban and ban and adv[ban]['ban_gain'] > 0 else None
-        verdict = {i: ('favor' if i == fav else 'ban' if i == ban else 'leave', rows[i]['name']) for i in pool}
-        log.info('rune wall: %s', '; '.join('%s %s (value %.0f, ban gain %.1f, %s)' % (
+        val = lambda i: rows[i]['value'] or 0
+        favs = [i for i in sorted(pool, key=val, reverse=True) if val(i) >= cfg['favor_min']][:cfg['max_favor']]
+        ban = max((i for i in pool if i in adv and i not in favs), key=lambda i: (adv[i]['ban_gain'], -val(i)),
+                  default=None)
+        ban = ban if ban and adv[ban]['ban_gain'] > 0 else None
+        verdict = {i: ('favor' if i in favs else 'ban' if i == ban else 'leave', rows[i]['name']) for i in pool}
+        log.info('rune wall plan: %s', '; '.join('%s %s (value %.0f, ban gain %.1f, %s)' % (
             verdict[i][0], rows[i]['name'], rows[i]['value'] or 0, adv[i]['ban_gain'] if i in adv else 0,
             rows[i].get('why', '')) for i in pool))
         return verdict
@@ -1729,14 +1848,25 @@ class Esp:
         if cur and not nat.lay:
             nat.discover(cur)
         room_tr = nat.transform_of(cur) if cur else 0       # the room manager is the root of the room hierarchy
+        # which room an object belongs to never changes: cached, and checked BEFORE the label (most secrets are in
+        # other rooms, and a label costs several string reads); labels are re-read at most once a second
+        rooms = self.__dict__.setdefault('_secret_rooms', {})
+        if len(rooms) > 5000:
+            rooms.clear()
+        tick, sig = int(time.time()), self.pickup_sig()      # labels: re-read each second, and at once on a pickup
         for cls, col, obj in self.secrets:
             if not g.q(obj + 0x10):
                 continue
-            label = self.secret_label(cls, obj)
-            if not label:
-                continue
             tr = nat.transform_of(obj)
-            if room_tr and not U.is_descendant(nat, tr, room_tr):
+            if room_tr:
+                inside = rooms.get((obj, room_tr))
+                if inside is None:
+                    inside = rooms[(obj, room_tr)] = U.is_descendant(nat, tr, room_tr)
+                if not inside:
+                    continue
+            label = self.memo('secret_label_%x' % obj, (tick, sig),
+                              lambda cls=cls, obj=obj: self.secret_label(cls, obj))
+            if not label:
                 continue
             pos = nat.position(obj)
             p = U.project(cw[0], cw[1], fov, w, h, pos) if pos else None
@@ -1819,10 +1949,18 @@ class Esp:
             return 'locked: needs %s' % UNIQUE_NAMES.get(need, 'item %s' % need).split(':')[0]
         return cls
 
+    def pickup_sig(self):
+        """What a pickup changes, from the run state read every frame (items, gold, marks, rerolls, teeth): the
+        secret caches refresh the moment it changes, so a taken treasure's label goes at once."""
+        st = self.state or {}
+        return (len(st.get('items') or ()), st.get('gold'), st.get('marks'), st.get('rerolls'), st.get('teeth'))
+
     def treasure_data(self):
-        """GameSave.treasureSpotData: spot GameObject name -> (treasure kind, obtained). Refreshed every 2 s."""
-        now = time.time()
-        if now - getattr(self, '_td_t', 0) > 2:
+        """GameSave.treasureSpotData: spot GameObject name -> (treasure kind, obtained). Re-read when a pickup
+        changed the run state (pickup_sig), else every 2 s (a pickup that changes none of it, like a lore page)."""
+        now, sig = time.time(), self.pickup_sig()
+        if now - getattr(self, '_td_t', 0) > 2 or sig != getattr(self, '_td_sig', None):
+            self._td_sig = sig
             g = self.lv.g
             sf = g.q(g.static('Data', 'saveFile'))
             gs = g.ptr(sf, 'SaveFile', 'currentGameSave') if sf else 0
@@ -1834,29 +1972,38 @@ class Esp:
         return self._td
 
     def state_save_ints(self, field):
-        """A list of ints from the save file (cached for a second: every secret object asks every frame)."""
+        """A list of ints from the save file (cached for a second, or until a pickup changes the run state: every
+        secret object asks every frame)."""
         def read():
             g = self.lv.g
             sf = g.q(g.static('Data', 'saveFile'))
             return set(g.list_i32(g.ptr(sf, 'SaveFile', field))) if sf else set()
-        return self.memo('save_ints_' + field, int(time.time()), read)
+        return self.memo('save_ints_' + field, (int(time.time()), self.pickup_sig()), read)
 
     def scan_secrets(self):
+        """One background pass over the game heap per catacomb visit: the secret objects and the cameras (the
+        camera fallback) together. Timed in the log: about 2 s for a 3 GB heap."""
+        t0 = time.time()
         try:
             g = self.lv.g
             g.find_klasses_by_name(list(SECRET_CLASSES) + ['Camera'], full_scan=True, namespaces={'Camera': 'UnityEngine'})
-            if 'Camera' in g.klasses:
-                self.cameras = HS.live_components(g, [g.klasses['Camera']]).get(g.klasses['Camera'], [])
-            ks = {g.klasses[n]: n for n in SECRET_CLASSES if n in g.klasses}
+            t1 = time.time()
+            ks = {g.klasses[n]: n for n in list(SECRET_CLASSES) + ['Camera'] if n in g.klasses}
             res = HS.live_components(g, list(ks))
             found = []
             for k, objs in res.items():
+                if ks[k] == 'Camera':
+                    self.cameras = objs
+                    continue
                 _, col = SECRET_CLASSES[ks[k]]
                 for o in objs:
                     g.learn(o)
                     found.append((ks[k], col, o))
             self.secrets = found
+            log.info('secrets: %d found in %.1fs (classes %.1fs, heap pass %.1fs): %s', len(found), time.time() - t0,
+                     t1 - t0, time.time() - t1, ', '.join(sorted({n for n, _, _ in found})) or 'none')
         except Exception:
+            log.warning('secrets: scan failed after %.1fs', time.time() - t0, exc_info=True)
             self.secrets = []
 
     def find_camera(self):
