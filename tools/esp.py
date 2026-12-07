@@ -1,6 +1,6 @@
 """KORRIDOR in-game overlay (read-only).
 
-Level: danger marks on enemies that can one-shot you and a gem-coloured chevron on priests, floor hazards, troll blasts near key targets, the player's HP ring, the gate check mark and the rune gate reroll plaque.
+Level: danger marks on enemies that can one-shot you or cost most of your HP, floor hazards, the player's HP ring, the gate check mark and the rune gate reroll plaque.
 No boss advice.
 Catacombs: shop advice (what to buy, which gem to give), ban wall advice, secret objects.
 Everything is a list of shape tuples drawn by overlay.Overlay.draw (the shape kinds are listed in overlay.py).
@@ -71,14 +71,7 @@ class Encounter:
 
 
 CAM_FOV_OFF = 0x170                 # native Camera fieldOfView (Unity 6000.2, checked against screenshots)
-# values of key targets (priests: see priest_value - a permanent stat gem outranks a pack of marks)
-# the game's gem colours (its gem bar: red damage, orange fire rate, green regen, white armor, yellow holy)
-GEM_COLOUR = {'gem_damage': '#ff4a3a', 'gem_reload': '#ff9a3a', 'gem_regen': '#6dff3a', 'gem_armor': '#f2efe6',
-              'gem_holy': '#ffd84a'}
-KILL_VALUE = {'Priest': 2.0, 'Priest_Monk': 2.0, 'Priest_Preacher': 2.0, 'Priest_Teleport': 2.0}
-TROLL_RADIUS = 3.0                  # TrollExplosion.range is 2.0-4.5 depending on the troll (approximate)
 PLAYER_HALF = 0.4                   # the player's half width on the floor, metres (the HP ring's radius)
-KEY_NAMES = ('GoldenImp', 'MarkImp')
 GEM_BY_INDEX = ['gem_damage', 'gem_reload', 'gem_regen', 'gem_armor', 'gem_holy']      # gem id numbers in cups / deals
 
 # --- overlay tuning (distances in metres ahead of the player, sizes in screen pixels) --------------------------------
@@ -92,9 +85,8 @@ HEAVY_SIZE = (5.0, 8.0, 0.14)       # heavy-hit triangle, the same
 MAX_WARNINGS = 3                    # only the nearest threats get a triangle: a crowd of them hid the game
 HEAVY_HP_SHARE = 0.6                # heavy-hit (orange) triangles only below this share of max HP
 RING_SHOW_SHARE = 0.6               # the HP ring only below this share of max HP (the game shows HP big already)
+WARNING_LIFT = 26                   # the warning triangle floats this far above the enemy's head, px
 WARNING_RAISE = 0.25                # the warning triangle floats this much higher above the head (share of its height)
-CHEVRON_LIFT = 26                   # key-target chevrons float this far above the enemy's head
-CHEVRON_SIZE = (3.5, 9.0, 0.15)     # chevron half-width in px: min, max, share of the enemy's height on screen
 GATE_RANGE = 28.0                   # the gate check mark appears when the gate is this close
 TREASURE_RING, TREASURE_LIFT, TREASURE_PULSE = 22, 64, 1.2   # px ring radius, label height above it, s
 SECRET_LABEL_RANGE = 14.0           # a secret object's text appears when it is this close (metres from the camera)
@@ -104,7 +96,7 @@ GATE_TEXT_LIFT = 40                 # the gate mark and its word float this many
 GATE_WORD_SIZE = 12                 # the gate's word: plain text (under overlay.PLATE_MIN_SIZE: no plaque)
 GREEN, RED, YEL, WHITE, DIM, CYAN = '#6dff3a', '#ff3b30', '#ffb000', '#f2efe6', '#8d9199', '#2fd8ff'
 # feature switches: name -> default (overridden by config/overlay.json, edited by hand)
-DEFAULT_OPTS = dict(panel=True, danger=True, hitbox=True, targets=True, hazards=True,
+DEFAULT_OPTS = dict(panel=True, danger=True, hitbox=True, hazards=True,
                     gates=True, runepick=True, runes=True, shop=True, secrets=True, update=True)
 # rune favor / ban / leave: one word per action, always the same colour and symbol (never colour alone); 'leave'
 # is small and dim so the two actions stand out: (chip text, colour, size at 1080p)
@@ -152,7 +144,7 @@ ROW_TONE = {'Pivot': O.P_GREEN, 'Seek': O.P_GOLD, 'Risk': O.P_RED, 'Commit': O.P
 # row text colour: what to take reads bright, the weakness in a muted red
 ROW_TEXT = {'Risk': '#d9776a'}
 PANEL_MAX_RIGHT = 0.26             # the panel never reaches past this share of the width (the track is beyond)
-PANEL_FEATURES = (('danger', 'danger marks'), ('targets', 'key targets'),
+PANEL_FEATURES = (('danger', 'danger marks'),
                   ('hazards', 'hazards'), ('gates', 'gate advice'), ('runepick', 'rune pick'),
                   ('runes', 'rune favor/ban'))
 CUP_NAMES = {0: 'damage', 1: 'fire rate', 2: 'regen', 3: 'armor', 4: 'holy'}
@@ -185,16 +177,6 @@ def _num_list(g, ptr, idx):
 
 
 KEY_RUNE_FIT = 0.45                 # archetypes.fit of a core rune (0.48-1.0); support / flexible runes stay below
-
-
-def is_priest(e):
-    """A priest (it drops a gem): the only target that keeps its own mark."""
-    return bool(e.get('item')) or e['name'].startswith('Priest')
-
-
-def is_key(e):
-    """Targets worth running for: priests (gem), golden imps (gold), mark imps (+HP)."""
-    return bool(e.get('item')) or e['name'] in KEY_NAMES or e['name'].startswith('Priest')
 
 
 def key_rune(row):
@@ -918,7 +900,7 @@ class Esp:
 
     @staticmethod
     def markers_wanted(epi_left):
-        """Markers on the game world (danger, hazards, chevrons, HP ring, gates): not during Epiphany, the altar's
+        """Markers on the game world (danger, hazards, HP ring, gates): not during Epiphany, the altar's
         few seconds of all-out shooting; the panel and the demon stay."""
         return not epi_left > 0
 
@@ -949,8 +931,7 @@ class Esp:
         return t if t and 0 < t < 60 else 0.0
 
     def hazard_shapes(self, fr, w, h):
-        """Floor hazards (outline; telegraphed strikes with their seconds) and the troll blast radius when key
-        targets stand in it (no boss advice)."""
+        """Floor hazards (outline; telegraphed strikes with their seconds)."""
         P = self.projector(fr, w, h)
         out = []
         hazards = fr.get('hazards') or []
@@ -963,13 +944,6 @@ class Esp:
                 out.append(self.box(a, b, col, 2))
                 if hz['kind'] != 'zone':
                     out.append(('text', (a[0] + b[0]) / 2, min(a[1], b[1]) - 8, '%.1f' % hz.get('at', 0), col, 11))
-        # troll blast: only if key targets are inside (and key targets are being marked)
-        for e in (fr['enemies'] if self.opt('hazards') and self.opt('targets') else []):
-            if e.get('troll'):
-                x, z = e['pos'][0], e['pos'][2]
-                if any(is_key(o) and (o['pos'][0] - x) ** 2 + (o['pos'][2] - z) ** 2 <= TROLL_RADIUS ** 2
-                       for o in fr['enemies'] if o is not e):
-                    out += self.circle(P, x, z, TROLL_RADIUS, YEL, 2)
         return out
 
     # ---------------------------------------------------------------- gates
@@ -1057,48 +1031,30 @@ class Esp:
             return 'heavy'
         return None
 
-    @staticmethod
-    def key_chevron(cx, ty, s_, col):
-        return ('poly', [cx - s_, ty - 1.7 * s_, cx, ty - 0.7 * s_, cx + s_, ty - 1.7 * s_,
-                         cx + s_, ty - s_, cx, ty, cx - s_, ty - s_], col, '#0b0d10', 1, '')
-
     def guide_shapes(self, fr, w, h, hp_now=None, armor=0.0, boss_fight=False, hp_max=None):
-        """Markers above enemies. Danger: a pulsing red caution triangle on every enemy that can one-shot you, a still
-        orange triangle on one whose hit costs a heavy share of your HP (see `threat`). They are warnings, not
-        targets: no pointers, a different shape from the priest chevron.
-        Priests (Key targets setting) get a chevron in the colour of the gem they drop; imps get none. Not at the
-        boss.
+        """The only marks on enemies: a pulsing red caution triangle on one that can one-shot you, a still orange one
+        on one whose hit costs HEAVY_HIT_SHARE of your HP (see `threat`). Priests and imps get nothing: the game
+        marks them itself.
         Quiet by design: small triangles, only the MAX_WARNINGS nearest, orange ones only below HEAVY_HP_SHARE of max HP
         (hp_max unknown: shown). None during Epiphany (markers_wanted)."""
-        danger, loot = self.opt('danger'), self.opt('targets') and not boss_fight
-        if not (danger or loot):
+        if not self.opt('danger'):
             return []
         out, P, pz = [], self.projector(fr, w, h), fr['player'][2]
         hurt = not hp_max or hp_now is None or hp_now < HEAVY_HP_SHARE * hp_max
         near = [e for e in fr['enemies'] if not e.get('boss') and pz - 0.5 <= e['pos'][2] <= pz + 30]
         levels = {}
-        for i, e in enumerate(near if danger else []):
+        for i, e in enumerate(near):
             lv = self.threat(e, pz, hp_now, armor)
             if lv and (lv == 'deadly' or hurt):
                 levels[i] = lv
         keep = set(sorted(levels, key=lambda i: near[i]['pos'][2])[:MAX_WARNINGS])
-        for i, e in enumerate(near):
-            x, y, z = e['pos']
-            level = levels.get(i) if i in keep else None
-            key = loot and is_priest(e)                  # imps: no mark
+        for i in sorted(keep):
+            x, y, z = near[i]['pos']
             base, top = P((x, y, z)), P((x, y + 1.1, z))
-            if not (level or key) or not base or not top:
+            if not base or not top:
                 continue
             hh = max(10, base[1] - top[1])
-            cx, ty = top[0], top[1] - CHEVRON_LIFT
-            if key:
-                lo, hi, share = CHEVRON_SIZE
-                s_ = min(hi, max(lo, hh * share))
-                col = GEM_COLOUR.get(e.get('item'), '#ffd84a')
-                out.append(self.key_chevron(cx, ty, s_, col))
-                ty -= 2.2 * s_                                   # a warning goes above the key marker
-            if level:
-                out += self.warning_shapes(level, cx, ty, top[1], hh)
+            out += self.warning_shapes(levels[i], top[0], top[1] - WARNING_LIFT, top[1], hh)
         return out
 
     def warning_shapes(self, level, cx, ty, head_y, hh):
@@ -1135,10 +1091,6 @@ class Esp:
         """One 'path' shape through the projected points (None = behind the camera, skipped)."""
         pts = [p for p in pts if p]
         return [('path', [c for p in pts for c in p], col, width)] if len(pts) > 1 else []
-
-    def circle(self, P, x, z, r, col, width):
-        return self.polyline([P((x + r * math.cos(a), 0, z + r * math.sin(a)))
-                              for a in [i * math.pi / 12 for i in range(25)]], col, width)
 
     def ring_ready(self, st_, now=None):
         """The player ring waits RING_DELAY seconds into a level: at the start the camera is still settling (stage

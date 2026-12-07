@@ -1,4 +1,4 @@
-"""Overlay drawing logic without the game: markers for key targets / one-shot enemies, memo cache, box helper.
+"""Overlay drawing logic without the game: warnings on dangerous enemies, memo cache, box helper.
 python -m unittest discover tests"""
 import os
 import sys
@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import esp  # noqa: E402
 
 RED, GOLD = esp.RED, '#ffd84a'
-GEM_RED = esp.GEM_COLOUR['gem_damage']
+GEM_RED = '#ff4a3a'                          # the old priest chevron colour (damage gem)
 
 
 def make_esp(**opts):
@@ -105,36 +105,23 @@ class GuideShapes(unittest.TestCase):
         out = make_esp().guide_shapes(frame(enemy(hp=9999, boss=True)), 1000, 800, hp_now=400)
         self.assertEqual(out, [])
 
-    def test_key_targets_are_on_by_default_and_can_be_turned_off(self):
-        priest = enemy(name='Priest', item='gem_damage')
-        self.assertEqual(len(polys(make_esp().guide_shapes(frame(priest), 1000, 800), GEM_RED)), 1)
-        self.assertEqual(make_esp(targets=False).guide_shapes(frame(priest), 1000, 800), [])
-
     def test_every_feature_is_on_by_default(self):
         self.assertEqual([k for k, v in esp.DEFAULT_OPTS.items() if not v], [])
 
-    def test_key_target_gets_gold_chevron_when_enabled_but_not_at_the_boss(self):
-        priest = enemy(name='Priest', item='gem_damage')
-        self.assertEqual(len(polys(make_esp(targets=True).guide_shapes(frame(priest), 1000, 800), GEM_RED)), 1)
-        self.assertEqual(make_esp(targets=True).guide_shapes(frame(priest), 1000, 800, boss_fight=True), [])
+    def test_priests_and_imps_get_no_mark(self):
+        """The game marks them itself; the chevrons were noise. Only a dangerous hit gets a mark."""
+        crowd = frame(enemy('Priest', item='gem_damage'), enemy('GoldenImp'), enemy('MarkImp'))
+        self.assertEqual(make_esp().guide_shapes(crowd, 1000, 800, hp_now=400), [])
+        self.assertNotIn('targets', esp.DEFAULT_OPTS)
 
-    def test_chevrons_are_half_size(self):
-        """In combat the chevrons took too much room: half the old size (largest 36 px wide, now 18; smallest 14,
-        now 7)."""
-        def width(z):
-            chev = polys(make_esp().guide_shapes(frame(enemy(name='Priest', item='gem_damage', z=z)), 1000, 800), GEM_RED)
-            xs = chev[0][1][0::2]
-            return max(xs) - min(xs)
-        self.assertEqual(width(5.0), 18)                        # close: capped
+    def test_a_deadly_priest_gets_the_warning_only(self):
+        out = make_esp().guide_shapes(frame(enemy('Priest', item='gem_damage', hp=500)), 1000, 800, hp_now=400)
+        self.assertEqual((len(polys(out, GEM_RED)), len(badges(out))), (0, 1))
+
+    def test_no_troll_blast_ring(self):
         e = make_esp()
-        e.projector = lambda fr, w, h: (lambda p: (p[0] * 100 + 500, 800 - p[1] * 10))   # far: a short enemy
-        chev = polys(e.guide_shapes(frame(enemy(name='Priest', item='gem_damage')), 1000, 800), GEM_RED)
-        self.assertEqual(max(chev[0][1][0::2]) - min(chev[0][1][0::2]), 7)
-
-    def test_key_target_that_is_also_deadly_gets_both_marks(self):
-        priest = enemy(name='Priest', item='gem_damage', hp=500)
-        out = make_esp(targets=True).guide_shapes(frame(priest), 1000, 800, hp_now=400)
-        self.assertEqual((len(polys(out, GEM_RED)), len(badges(out))), (1, 1))
+        troll = dict(enemy('Troll', z=6.0), troll=True)
+        self.assertEqual(e.hazard_shapes(frame(troll, enemy('Priest', item='gem_damage', z=6.5)), 1000, 800), [])
 
     def test_danger_switch_turns_the_warning_off(self):
         out = make_esp(danger=False).guide_shapes(frame(enemy(hp=500)), 1000, 800, hp_now=400)
@@ -1011,22 +998,12 @@ class ShelfPlace(unittest.TestCase):
 
 
 class NoLaneMark(unittest.TestCase):
-    """The floor lane marker was more noise than help: gone, and its Mark imps switch with it (nothing else used it).
-    Only priests keep a mark (gem colour)."""
+    """The floor lane marker was more noise than help: gone, and its Mark imps switch with it (nothing else used it)."""
 
     def test_no_lane_marker(self):
         self.assertFalse(hasattr(esp.Esp, 'lane_shapes'))
         self.assertFalse(hasattr(esp, 'LANES'))
         self.assertNotIn('markimp', esp.DEFAULT_OPTS)
-
-    def test_imps_get_no_chevron_of_their_own(self):
-        out = make_esp(danger=False).guide_shapes(frame(enemy('MarkImp', hp=5), enemy('GoldenImp', hp=5)),
-                                                  1000, 800, hp_now=400)
-        self.assertEqual(out, [])
-
-    def test_a_priest_keeps_a_mark_in_its_gem_colour(self):
-        out = make_esp(danger=False).guide_shapes(frame(enemy('Priest', item='gem_regen')), 1000, 800)
-        self.assertEqual(len(polys(out, esp.GEM_COLOUR['gem_regen'])), 1)
 
 
 class Threat(unittest.TestCase):

@@ -22,7 +22,7 @@ console window it runs in and to `logs\debug.txt`.
 
 | Feature | Reliability |
 |---|---|
-| Key enemy markers (priests and the gem they drop) | Reliable: read straight from the game |
+| Danger marks (enemies whose hit kills you or costs most of your HP) | Reliable: read straight from the game |
 | Catacomb secrets (hidden spots, treasures, levers, doors) | Reliable |
 | Build advice (gates, rune pick, favor/ban wall, shop, gems) | Based on build archetypes that players reported winning with; not proven |
 
@@ -95,12 +95,13 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
 * **The demon:** a horned paperclip on the panel's edge who says the one thing worth acting on. In a fight that is
   only a key rune on the gate ahead or a gate worth rerolling. In the catacombs: the shop, the gem handover,
   treasures and news about your build. Otherwise he stays quiet.
-* **Enemies:** small red triangles on enemies that can kill you in one hit (only the 3 nearest), orange ones on
-  heavy hitters once you are below 60% HP; a small mark on priests in the colour of the gem they drop.
-* **Hazards:** fire on the floor, arrows, troll blast radius.
+* **Enemies:** the only marks are warnings: small red triangles on enemies that can kill you in one hit, orange
+  ones on enemies whose hit costs 75% of your HP or more (once you are below 60% HP); only the 3 nearest. Priests
+  and imps get no mark: the game shows them.
+* **Hazards:** fire on the floor, arrows.
 * **Player ring:** below 60% HP, a ring under the hero whose colour and arc show your HP.
 * **During the Epiphany** only the info panel and the demon stay; every marker on the game world (warnings,
-  hazards, chevrons, the HP ring, gate marks) is hidden.
+  hazards, the HP ring, gate marks) is hidden.
 * **Gates:** a check mark over the gate to take, labelled with the build it feeds in one word ("Holy", "Plague"),
   or "Off-build", "Trap", "Lesser evil", as small text beside it; when neither is better, a small "Either" plaque. The full reason is in the log. On a rune gate, if you have reroll dice and a fresh gate is clearly better, a
   "Reroll this gate" plaque says why.
@@ -123,7 +124,7 @@ Every part is on by default. To turn one off, create `config\overlay.json` and p
 {"secrets": false, "runes": false}
 ```
 
-Keys: `panel`, `danger`, `hitbox`, `targets`, `hazards`, `gates`, `runepick`, `runes`, `shop`,
+Keys: `panel`, `danger`, `hitbox`, `hazards`, `gates`, `runepick`, `runes`, `shop`,
 `secrets`, `update`. `"overlay": false` turns the whole overlay off.
 
 ## Rune advice
