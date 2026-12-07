@@ -41,8 +41,7 @@ def gate_choice(cat, ids, ctx, options):
 def rune_pool(cat, ids, unlocked=(), banned=()):
     """{rune id: draw weight} of the runes a gate can show now."""
     S = C.totals(cat, ids)
-    has_holy = any(k.startswith('holy') and v > 0 for k, v in S.items())
-    has_blood = any(k.startswith(('bloodlust', 'bloodbile', 'bloodbat')) and v > 0 for k, v in S.items())
+    has_holy, has_blood = C.has_holy(S), C.has_blood(S)        # Player.HasHoly() / HasBloodEffect()
     pool = {}
     for iid, it in cat.items.items():
         if it['typeName'] != 'rune' or iid in banned:

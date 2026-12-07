@@ -119,6 +119,17 @@ class GateReroll(unittest.TestCase):
         self.assertIsNone(AD.gate_reroll(self.cat, [], ctx(0), ['rune_strength', 'gem_armor'], 3))
 
 
+class RunePool(unittest.TestCase):
+    def test_a_holy_extra_without_a_holy_effect_does_not_open_holy_runes(self):
+        """Player.HasHoly() needs a holy effect (catalog.HOLY_ON); holy cooldown alone does nothing."""
+        cat = Cat()
+        cat.items['rune_holyfervor']['requirementName'] = 'holy'
+        cat.items['trinket_cd'] = dict(id='trinket_cd', typeName='trinket', bonuses=[dict(type='holyCooldown', amount=20)])
+        cat.items['trinket_bash'] = dict(id='trinket_bash', typeName='trinket', bonuses=[dict(type='holyBashAmount', amount=1)])
+        self.assertNotIn('rune_holyfervor', AD.rune_pool(cat, ['trinket_cd']))
+        self.assertIn('rune_holyfervor', AD.rune_pool(cat, ['trinket_bash']))
+
+
 class Bans(unittest.TestCase):
     def test_ban_targets_a_diluting_rune(self):
         adv, _ = AD.ban_advice(Cat(), HOLY, ctx(1, permanent=HOLY), candidates=['rune_holybash', 'rune_strength'])

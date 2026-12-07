@@ -1515,8 +1515,12 @@ class Esp:
         """advice.shop_plan for the shelf in front of you (what to buy, and whether to reroll for build gear), with
         the shop's pool when you have dice. Each new plan is logged ('shop: ...')."""
         dice = self.state.get('rerolls') or 0
-        pool, k = self.shop_pool(cur, seen or shelf) if dice > 0 else ([], 3)
-        info = AD.shop_plan(self.cat, ids, ctx, shelf, pool, k, dice)
+        try:
+            pool, k = self.shop_pool(cur, seen or shelf) if dice > 0 else ([], 3)
+            info = AD.shop_plan(self.cat, ids, ctx, shelf, pool, k, dice)
+        except Exception:
+            log_once('shop plan')                    # no advice for this shelf; cups, gems and the panel still show
+            return dict(buys=[], reroll=False, hunt=None, hope=[], p_build=0.0, p_hunt=0.0, dice=int(dice), why='')
         log.info('shop: %s%s (%d dice, pool of %d for %d per shelf, gear chance %.0f%% per reroll, %.0f%% with all '
                  'dice); %s', 'buy ' + ', '.join(r['id'] for r in info['buys']) if info['buys'] else 'buy nothing',
                  ', then reroll' if info['reroll'] else '', dice, len(pool), k, info['p_build'] * 100,

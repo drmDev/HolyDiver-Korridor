@@ -143,10 +143,11 @@ def fit(cat, ids, ctx, rune, cfg=None, commit=None):
 
 
 def build_value(cat, ids, ctx, iid, next_floor=False, cfg=None, commit=None):
-    """What `iid` is worth to the build: dict(id, name, value, why, archetype, build, fit). value is 0-100, None = nothing to
-    say (not build gear, unknown id); build = the name of what it feeds (an archetype, or an owned rune whose extension it
-is). next_floor=True: judged on what persists, one floor later (the permanent pick
-    after the boss, bans for the next floor)."""
+    """What `iid` is worth to the build: dict(id, name, value, why, archetype, build, fit).
+
+    value is 0-100, None = nothing to say (not build gear, unknown id); build = the name of what it feeds (an
+    archetype, or an owned rune whose extension it is). next_floor=True: judged on what persists, one floor later
+    (the permanent pick after the boss, bans for the next floor)."""
     cfg = cfg or config()
     build = persistent(cat, ids, ctx) if next_floor else list(ids)
     c = dict(ctx, stage=(ctx.get('stage', 0) or 0) + 1) if next_floor else ctx

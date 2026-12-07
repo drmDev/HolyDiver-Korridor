@@ -277,6 +277,19 @@ class ShelfPlan(unittest.TestCase):
         self.assertEqual((buys, runes), ([], {}))
 
 
+class ShopPlanGuard(unittest.TestCase):
+    def test_a_failing_plan_is_logged_and_means_no_advice(self):
+        """An error in the shop advice drops the advice, not the whole shop frame (cups, gems, the panel)."""
+        e = make_esp()
+        e.state = {'rerolls': 0}
+        e.cat = types.SimpleNamespace(items={})
+        real = esp.AD.shop_plan
+        esp.AD.shop_plan = lambda *a: 1 / 0
+        self.addCleanup(setattr, esp.AD, 'shop_plan', real)
+        info = e.shop_plan(1, [], {}, ['t_a'])
+        self.assertEqual((info['buys'], info['reroll']), ([], False))
+
+
 class ShopPool(unittest.TestCase):
     def test_pool_from_game_files_when_the_live_read_is_empty(self):
         e = make_esp()
@@ -339,7 +352,7 @@ class FollowTheAdvice(unittest.TestCase):
         def advice(cur, ids, ctx, shelf_ids, seen=()):             # naive: always 'buy the first unbought one'
             calls.append(tuple(shelf_ids))
             return dict(reroll=True, buys=[dict(id=i, build=None) for i in shelf_ids[:2]], hunt=None, hope=[],
-                        rich=False, dice=e.state['rerolls'])
+                        dice=e.state['rerolls'])
         e.shop_plan = advice
 
         def title(ids):
@@ -379,7 +392,7 @@ class FollowTheAdvice(unittest.TestCase):
         shelf = [('d1', 't_a')]
         e.shelf_items = lambda disp: list(shelf)
         e.shop_plan = lambda cur, ids, ctx, s, seen=(): dict(reroll=True, buys=[], hunt=None, hope=[],
-                                                                      rich=False, dice=3)
+                                                                      dice=3)
         e.shelf_shapes(1, [], {}, 1920, 1080)
         clock[0] += esp.SHOP_SETTLE + 0.1
         self.assertTrue(e.shelf_shapes(1, [], {}, 1920, 1080))
@@ -525,7 +538,7 @@ class ShopPlaque(unittest.TestCase):
         e = make_esp()
         e.cat = types.SimpleNamespace(name=lambda i: 'Red Mare')
         rr = dict(reroll=True, buy_first=True, hunt='Holy cooldown engine', hope=['Collapse Gem', 'Wooden Die'],
-                  p_hunt=0.85, dice=5, rich=False)
+                  p_hunt=0.85, dice=5)
         out = e.shop_advice_line(rr, [('t_mare', '  ↘ bottom right', None)], 1920, 1080, planned=True)
         self.assertEqual(len(out), 1)
         self.assertEqual([t for t, *_ in out[0][3]], ['Buy Red Mare  ↘ bottom right, then reroll',

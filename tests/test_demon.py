@@ -104,5 +104,14 @@ class Art(unittest.TestCase):
         self.assertEqual(img.getpixel((5, 5)), (200, 0, 0, 255))
 
 
+class ShopLines(unittest.TestCase):
+    def test_skip_and_reroll_talk_about_build_gear_not_value(self):
+        """The mod judges build gear only: 'Rubbish', 'Junk' or 'keep your gold' claim a value it no longer weighs."""
+        for kind in ('shop_skip', 'shop_reroll'):
+            for line in DM.LINES[kind]:
+                self.assertFalse(any(w in line.lower() for w in ('rubbish', 'junk', 'gold')), line)
+                self.assertTrue(any(w in line.lower() for w in ('gear', 'build')), line)
+
+
 if __name__ == '__main__':
     unittest.main()
