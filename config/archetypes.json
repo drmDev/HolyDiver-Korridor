@@ -1,5 +1,5 @@
 {
-  "_about": "Build archetypes (tools/archetypes.py): every piece of advice decides from build value, 0-100. From the 'Winning Build Archetypes & Rune Pivot Points' write-up: only archetypes with a reported success; Revenge stacking and endgame elemental scaling are left out as unproven, Onde is unassigned. A rune is worth its archetype fit x 100. A trinket or gem that is build gear (the archetype's trinkets, bonuses, gems and gem multipliers, the extension trinket of a core or owned rune) is worth gear; a gem one less per place it comes later in the archetype's gems list, and a support rune likewise in its support list (best first). Anything else gets no advice. An archetype's short is the one word the gate and panel show (Plague for Plague propagation); core_label names its core runes as one group on the panel (Holy runes). Edit and press F5 in the game.",
+  "_about": "Build archetypes (tools/archetypes.py): every piece of advice decides from build value, 0-100. From the 'Winning Build Archetypes & Rune Pivot Points' write-up: only archetypes with a reported success; Revenge stacking and endgame elemental scaling are left out as unproven, Onde is unassigned. A rune is worth its archetype fit x 100. A trinket or gem that is build gear (the archetype's trinkets, bonuses, gems and gem multipliers, the extension trinket of a core or owned rune) is worth gear; a gem one less per place it comes later in the archetype's gems list, and a support rune likewise in its support list (best first). Anything else gets no advice. An archetype's short is the one word the gate and panel show (Elemental for Elemental spread); core_label names its core runes as one group on the panel (Holy runes). Edit and press F5 in the game.",
   "gear": 50,
   "risky": {"_about": "Runes that trade max HP for damage (Hystery: +50% fire rate, Passion: +8 damage and +20%, both -30% max HP). They count against any build (value, as a fit). A rune gate offering one of them leaves one real option, so its reroll margin is multiplied by reroll_margin_factor.", "runes": ["rune_hystery", "rune_passion"], "value": -0.6, "reroll_margin_factor": 0.5},
   "wall": {"_about": "Rune ban wall: the whole plan is made once when you arrive and kept until you leave (it never changes as you act). Favor at most max_favor runes, each worth at least favor_min (build value: a core rune is 57 or more, a support rune 25-40); favoring more only dilutes the ones that matter. Ban the one rune whose removal helps most, ties going to the weakest rune.", "max_favor": 2, "favor_min": 20},
@@ -46,15 +46,6 @@
       "trinkets": ["trinket_hppermark", "trinket_hppermarksmall", "trinket_holycdmaxhp", "trinket_holycdweight"],
       "next": "Holy runes, Holy CDR, armor",
       "risk": "off-build runes"
-    },
-    "plague": {
-      "name": "Plague propagation",
-      "short": "Plague",
-      "evidence": 0.8,
-      "core": ["rune_plague"],
-      "support": ["rune_pierce", "rune_lightning", "rune_sidecannons", "rune_echo", "rune_portals", "rune_shadow"],
-      "next": "Pierce, Lightning, Spread",
-      "risk": "weak boss damage"
     },
     "portal": {
       "name": "Portal + Shadow",
@@ -108,17 +99,18 @@
                            "without_why": "Holy Laser wants Plague or Spread first"}
       }
     },
-    "fire": {
-      "name": "Flamethrower",
-      "short": "Fire",
+    "status": {
+      "name": "Status",
+      "short": "Status",
+      "core_label": "Fire · Plague · Aura",
       "evidence": 0.8,
-      "_about": "Player guidance (2026-12): Fire's stacking burn with Aura's wider spread and pierce to ignite crowds; Noise and Radius widen coverage, Pierce adds lane coverage; burn scales with hit frequency, so fire rate is the gear. Focus is left out: it narrows the spread (-1 noise). Fire Gem (combustion) is gear as Fire's extension.",
-      "core": ["rune_fire", "rune_aura"],
-      "support": ["rune_noise", "rune_radius", "rune_pierce", "rune_reload", "rune_onde"],
+      "_about": "One build for damage over time, like one Holy build: Fire (stacking burn) and Plague (propagation) want the same thing, many hits on many enemies. Game code: Lightning's hits add fire and plague and chain to more enemies; side cannons (Spread) fire real bullets, which carry fire; one bullet can carry both. Aura widens the spread and pierces (player guidance: the core pairing with Fire). Noise and Radius widen coverage, Pierce adds lane coverage; burn scales with hit frequency, so fire rate is the gear. Focus is left out: it narrows the spread. Replaces 'Plague propagation' (write-up) and 'Flamethrower' (player guidance).",
+      "core": ["rune_fire", "rune_plague", "rune_aura"],
+      "support": ["rune_sidecannons", "rune_lightning", "rune_noise", "rune_radius", "rune_pierce", "rune_echo", "rune_reload", "rune_onde"],
       "gems": ["gem_reload"],
       "bonuses": ["fireRate", "fireRateMultiplier", "goldToFireRate"],
-      "next": "Fire, Aura, Noise, fire rate",
-      "risk": "weak single-target damage on bosses"
+      "next": "Fire, Plague, Aura, Spread, Lightning",
+      "risk": "weak boss damage"
     }
   }
 }

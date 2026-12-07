@@ -158,14 +158,14 @@ class Ranking(unittest.TestCase):
         self.assertNotIn('Portal', pivot)                                      # too early on the first floor
         lean = A.describe(self.cat, ['rune_plague'], ctx(1))                   # one floor rune: leaning
         self.assertEqual(lean['state'], 'leaning')
-        self.assertEqual(lean['rows'][0], ('Commit', 'Plague', False))
+        self.assertEqual(lean['rows'][0], ('Commit', 'Fire · Plague · Aura', False))
         d = A.describe(self.cat, ['rune_holybash'], ctx(1, permanent=['rune_holybash']))
         self.assertEqual((d['state'], d['name'], d['strength']), ('committed', 'Holy', 1))
         self.assertEqual(d['rows'], [('Seek', 'Holy runes · Holy CDR · Armor', False),    # one Holy build
                                      ('Risk', 'Off-build runes', True)])
         lean = A.describe(self.cat, ['rune_holycollapse'], ctx(1))
         self.assertEqual((lean['name'], lean['rows'][0]), ('Holy', ('Commit', 'Holy runes', False)))
-        self.assertEqual(A.describe(self.cat, ['rune_plague'], ctx(1))['name'], 'Plague')   # the short name
+        self.assertEqual(A.describe(self.cat, ['rune_plague'], ctx(1))['name'], 'Status')   # the short name
 
 class RiskyRunes(unittest.TestCase):
     """Hystery and Passion cut max HP by 30%: they always count against the build."""
@@ -247,7 +247,7 @@ class ShortLabel(unittest.TestCase):
         cfg = A.config()
         for key, a in cfg['archetypes'].items():
             self.assertTrue(a.get('short') and ' ' not in a['short'], key)
-        self.assertEqual(cfg['archetypes']['plague']['short'], 'Plague')
+        self.assertEqual(cfg['archetypes']['elemental']['short'], 'Elemental')
 
     def test_other_labels(self):
         self.assertEqual(self.short(self.HOLY, 'rune_strength'), 'Off-build')
@@ -262,8 +262,10 @@ class ShortLabel(unittest.TestCase):
                     self.assertLessEqual(len(self.short(ids, iid)), 12, iid)
 
 
-class FireBuild(unittest.TestCase):
-    """Flamethrower (player guidance, 2026-12): Fire + Aura at the core, Noise / Radius / Pierce and fire rate after."""
+class StatusBuild(unittest.TestCase):
+    """One Status build (Fire and Plague, like one Holy build): both are damage over time that wants many hits on many
+    enemies. Game code: Lightning's hits add fire and plague and chain on; side cannons fire real bullets, which carry
+    fire. So Spread and Lightning lead its support, then Noise, Radius, Pierce (player guidance)."""
 
     def setUp(self):
         self.cat = Cat()
@@ -280,24 +282,29 @@ class FireBuild(unittest.TestCase):
     def value(self, iid):
         return A.build_value(self.cat, self.FIRE, ctx(1, permanent=self.FIRE), iid)
 
-    def test_a_permanent_fire_rune_commits_the_fire_build(self):
-        d = A.describe(self.cat, self.FIRE, ctx(1, permanent=self.FIRE))
-        self.assertEqual((d['state'], d['name']), ('committed', 'Fire'))
+    def test_fire_or_plague_commits_one_status_build(self):
+        for rune in ('rune_fire', 'rune_plague'):
+            d = A.describe(self.cat, [rune], ctx(1, permanent=[rune]))
+            self.assertEqual((d['state'], d['name']), ('committed', 'Status'), rune)
 
-    def test_aura_is_fire_core_and_noise_comes_before_pierce(self):
-        aura, noise, pierce = self.value('rune_aura'), self.value('rune_noise'), self.value('rune_pierce')
-        self.assertEqual((aura['short'], noise['short'], pierce['short']), ('Fire', 'Fire', 'Fire'))
-        self.assertGreater(aura['value'], noise['value'])
-        self.assertGreater(noise['value'], pierce['value'])
-        self.assertGreater(pierce['value'], self.value('rune_strength')['value'])
+    def test_with_fire_plague_and_aura_are_core_and_spread_leads_the_support(self):
+        rows = {r: self.value(r) for r in ('rune_plague', 'rune_aura', 'rune_sidecannons', 'rune_lightning',
+                                           'rune_noise', 'rune_pierce', 'rune_strength')}
+        self.assertTrue(all(rows[r]['short'] == 'Status' for r in rows if r != 'rune_strength'))
+        self.assertGreater(rows['rune_plague']['value'], rows['rune_sidecannons']['value'])
+        self.assertGreater(rows['rune_aura']['value'], rows['rune_sidecannons']['value'])
+        self.assertGreater(rows['rune_sidecannons']['value'], rows['rune_lightning']['value'])
+        self.assertGreater(rows['rune_lightning']['value'], rows['rune_noise']['value'])
+        self.assertGreater(rows['rune_noise']['value'], rows['rune_pierce']['value'])
+        self.assertGreater(rows['rune_pierce']['value'], rows['rune_strength']['value'])
 
     def test_fire_rate_gear_and_gem(self):
-        self.assertEqual(self.value('gem_reload')['short'], 'Fire')
-        self.assertEqual(self.value('trinket_firerate')['short'], 'Fire')
+        self.assertEqual(self.value('gem_reload')['short'], 'Status')
+        self.assertEqual(self.value('trinket_firerate')['short'], 'Status')
 
-    def test_an_open_build_can_pivot_into_fire(self):
+    def test_an_open_build_can_pivot_into_status(self):
         row = A.build_value(self.cat, [], ctx(1), 'rune_fire')
-        self.assertEqual((row['short'], row['archetype']), ('Fire', 'fire'))
+        self.assertEqual((row['short'], row['archetype']), ('Status', 'status'))
         self.assertGreater(row['value'], 0)
 
 

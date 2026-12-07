@@ -81,7 +81,7 @@ def fit(cat, ids, ctx, rune, cfg=None, commit=None):
 
 
 def short_name(a):
-    """An archetype's one-word name for the gate ('Plague' for Plague propagation): config "short", else its name."""
+    """An archetype's one-word name for the gate ('Elemental' for Elemental spread): config "short", else its name."""
     return a.get('short') or a['name']
 
 
