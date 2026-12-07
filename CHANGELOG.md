@@ -2,6 +2,15 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9005
+- **Build advice only.** The stat model (damage, fire rate, kills per second, value per gold) is gone. Every piece of advice comes from what an item is worth to your build: its runes, and the trinkets, bonuses and gems that go with them. A choice with nothing for your build gets no star or check mark.
+- Gates always say something: a check mark over the half that feeds your build, or "Either is fine" with the reason (and "no need to reroll" while you hold dice) when neither is better, so a free choice never reads as a reroll hint. A neutral half beats a rune that works against your build ("avoid Hystery: ..."). The gate texts float higher, clear of the game's own gate labels.
+- During the Epiphany only what can kill you stays: warning triangles, floor hazards and the low-HP warning. Chevrons and rings are hidden.
+- Key-target chevrons are half the size.
+- The boss auto-slow banner and the other centre plaques sit higher, at two shared heights.
+- Shop: the plaque says skip, or reroll to hunt build gear; the demon's shop lines talk about build gear.
+- Gem handover never offers a gem you cannot pay with.
+
 ## 0.9004
 - The info panel and the demon show in every catacomb room and at the permanent rune pick, not only in shops. In a treasure room the demon now points at the treasure instead of saying it to nobody.
 - The panel and the demon step aside during the Epiphany.
