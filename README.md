@@ -132,7 +132,7 @@ Keys: `panel`, `danger`, `hitbox`, `hazards`, `gates`, `runepick`, `runes`, `sho
 
 The helper coaches one build: Holy. Every recommendation is what an option adds to your holy damage per second,
 worked out from the game's own formulas (`docs/FORMULAS.md`) for what you hold right now: Holy Bash, Bullet,
-Collapse, Hammer and Laser, the cooldown and fervor gems and items, Echo and Shadow, and what holy fervor adds to
+Collapse, Cleanse and Laser, the cooldown and fervor gems and items, Echo and Shadow, and what holy fervor adds to
 your gun.
 
 * **Gates:** take the half that adds the most. A rune gate where neither rune helps Holy: reroll it while you have dice.
@@ -146,7 +146,7 @@ your gun.
   its item adds more than the gems it costs.
 * Each recommendation shows a few words of why ("Starts Holy", "+45% holy", "Nothing for Bash"); the log has
   the numbers.
-* Single target only: Hammer's area, the laser beam hitting a whole line and side cannons are not counted, so
+* Single target only: Cleanse's area, the laser beam hitting a whole line and side cannons are not counted, so
   Holy Laser is valued low.
 * Every decision is logged in `logs\debug.txt` (lines starting with `gate:`, `rune pick:`, `rune wall plan:`
   and `shop:`).

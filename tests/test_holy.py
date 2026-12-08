@@ -97,7 +97,7 @@ class Gain(unittest.TestCase):
     def test_cooldown_at_the_floor_gains_nothing(self):
         g = gain(['rune_holyhammer', 't_cd400'], 't_cd60')
         self.assertAlmostEqual(g['value'], 0.0, places=6)
-        self.assertEqual(g['short'], 'Nothing for Hammer')
+        self.assertEqual(g['short'], 'Nothing for Cleanse')
 
     def test_duration_without_fervor_gains_nothing(self):
         self.assertAlmostEqual(gain(['rune_holybash'], 't_dur15')['value'], 0.0, places=6)
@@ -105,7 +105,7 @@ class Gain(unittest.TestCase):
     def test_duration_at_the_floor_costs(self):
         g = gain(['rune_holybash', 'rune_holyhammer', 't_cd400'], 't_dur15')
         self.assertLess(g['value'], 0)
-        self.assertEqual(g['short'], 'Nothing for Bash, Hammer')
+        self.assertEqual(g['short'], 'Nothing for Bash, Cleanse')
 
     def test_armor_helps_only_bash(self):
         g = gain(['rune_holybash'], 'gem_armor')

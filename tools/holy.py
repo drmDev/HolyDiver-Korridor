@@ -4,15 +4,15 @@
 
 Two kinds of holy effect share one cooldown (Player.StartHoly fires them all):
   per activation (Bash, Bullet, Collapse): casts = 1 / HolyCooldown()
-  while fervor is on (Hammer, Laser, what fervor adds to the gun): uptime = min(1, duration / cooldown)
-Echo repeats every hit (x (1 + echo)); the shadow repeats Bash, Hammer and Laser hits (x (1 + shadow)).
+  while fervor is on (Cleanse, Laser, what fervor adds to the gun): uptime = min(1, duration / cooldown)
+Echo repeats every hit (x (1 + echo)); the shadow repeats Bash, Cleanse and Laser hits (x (1 + shadow)).
 
 Left out on purpose:
   - the boss fight's cooldown halving (bossBonusHolyCooldownReduction): it speeds up every effect alike;
-  - Epiphany's cooldown division; its +4000 Hammer damage per level counts only when ctx gives 'epiphany';
+  - Epiphany's cooldown division; its +4000 Cleanse damage per level counts only when ctx gives 'epiphany';
   - temporary buffs, bloodlust stacks, holy charges (no item gives holyCharges);
-  - the Hammer manager's on/off flag (assumed on);
-  - area: Hammer's radius, the laser beam's line, Bullet's pierce (one target);
+  - Cleanse's manager on/off flag (HolyHammerManager, assumed on);
+  - area: Cleanse's radius, the laser beam's line, Bullet's pierce (one target);
   - side cannons, burst and portal shots (the main cannon only)."""
 import os
 import sys
@@ -38,8 +38,10 @@ BONUS_TYPES = ('holyCooldown', 'holyFervorDuration', 'holyDamage', 'goldToHolyDa
                'maxHPFireRateMultiplier', 'armor', 'armorMultiplier', 'goldToArmor', 'maxHPPerLevel',
                'healthMultiplier', 'hpPerMark')
 
+# 'hammer' is Holy Cleanse: the game's code calls it holy hammer (rune_holyhammer, holyHammer); the words use its
+# in-game name
 PARTS = ('bash', 'bullet', 'collapse', 'hammer', 'laser', 'fervor')
-PART_WORDS = {'bash': 'Bash', 'bullet': 'Bullet', 'collapse': 'Collapse', 'hammer': 'Hammer', 'laser': 'Laser',
+PART_WORDS = {'bash': 'Bash', 'bullet': 'Bullet', 'collapse': 'Collapse', 'hammer': 'Cleanse', 'laser': 'Laser',
               'fervor': 'Fervor'}
 HELPS = 1e-9                           # an option helps when it adds more than this (holy damage per second)
 

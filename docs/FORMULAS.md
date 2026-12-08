@@ -34,6 +34,9 @@ MaxHolyCharges()    = round(T(holyCharges)) + 1        (no item in the current c
 ```
 
 ### One trigger for every holy rune
+
+Names: **Hammer is Holy Cleanse.** The game's code calls the rune holy hammer (`rune_holyhammer`, bonus
+`holyHammer`, `HolyHammerDamage()`); in game it is shown as Holy Cleanse, and the overlay says Cleanse.
 `HolyCooldownUpdate` counts one shared cooldown down; at 0 it adds a charge. `StartHoly` (from `HolyUpdate` on the
 holy key / auto-holy, and from Revive) spends a charge, restarts the cooldown and fires everything at once:
 ```
