@@ -80,5 +80,66 @@ class Effects(unittest.TestCase):
         self.assertIn('holyBashAmount', holy.BONUS_TYPES)
 
 
+def gain(ids, option, **kw):
+    return holy.gain(HolyCat(), ids, ctx(**kw), option)
+
+
+class Gain(unittest.TestCase):
+    def test_first_holy_rune_starts_holy(self):
+        g = gain([], 'rune_holybash')
+        self.assertGreater(g['value'], 0)
+        self.assertIsNone(g['pct'])
+        self.assertEqual((g['short'], g['why']), ('Starts Holy', 'Starts Holy'))
+
+    def test_second_bash_gains_more_than_first(self):
+        self.assertGreater(gain(['rune_holybash'], 'rune_holybash')['value'], gain([], 'rune_holybash')['value'])
+
+    def test_cooldown_at_the_floor_gains_nothing(self):
+        g = gain(['rune_holyhammer', 't_cd400'], 't_cd60')
+        self.assertAlmostEqual(g['value'], 0.0, places=6)
+        self.assertEqual(g['short'], 'Nothing for Hammer')
+
+    def test_duration_without_fervor_gains_nothing(self):
+        self.assertAlmostEqual(gain(['rune_holybash'], 't_dur15')['value'], 0.0, places=6)
+
+    def test_duration_at_the_floor_costs(self):
+        g = gain(['rune_holybash', 'rune_holyhammer', 't_cd400'], 't_dur15')
+        self.assertLess(g['value'], 0)
+        self.assertEqual(g['short'], 'Nothing for Bash, Hammer')
+
+    def test_armor_helps_only_bash(self):
+        g = gain(['rune_holybash'], 'gem_armor')
+        self.assertGreater(g['value'], 0)
+        self.assertEqual(g['grows'], ['Bash'])
+        self.assertAlmostEqual(gain(['rune_holylaser'], 'gem_armor')['value'], 0.0, places=6)
+
+    def test_giant_helps_only_collapse(self):
+        self.assertGreater(gain(['rune_holycollapse'], 'rune_giant')['value'], 0)
+        self.assertAlmostEqual(gain(['rune_holybash'], 'rune_giant')['value'], 0.0, places=6)
+
+    def test_echo_grows_every_held_part(self):
+        g = gain(['rune_holybash', 'rune_holylaser'], 'rune_echo')
+        self.assertEqual(g['grows'], ['Bash', 'Laser'])
+        self.assertEqual(g['short'], '+50% holy')
+        self.assertEqual(g['why'], '+50% holy: Bash, Laser')
+
+    def test_echo_alone_is_nothing(self):
+        self.assertEqual(gain([], 'rune_echo')['short'], 'Nothing for Holy')
+
+    def test_fervor_makes_damage_count(self):
+        self.assertAlmostEqual(gain([], 'gem_damage')['value'], 0.0, places=6)
+        self.assertGreater(gain(['rune_holyfervor'], 'gem_damage')['value'], 0)
+
+    def test_unknown_option(self):
+        g = gain(['rune_holybash'], 'no_such_item')
+        self.assertEqual((g['value'], g['why'], g['short']), (0.0, 'not in the catalog', ''))
+
+    def test_describe(self):
+        d = holy.describe(HolyCat(), [], ctx())
+        self.assertEqual((d['state'], d['name'], d['words']), ('none', 'No Holy', []))
+        d = holy.describe(HolyCat(), ['rune_holybash', 'rune_holylaser'], ctx())
+        self.assertEqual((d['state'], d['name'], d['words']), ('holy', 'Holy', ['Bash', 'Laser']))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -39,6 +39,9 @@ BONUS_TYPES = ('holyCooldown', 'holyFervorDuration', 'holyDamage', 'goldToHolyDa
                'healthMultiplier', 'hpPerMark')
 
 PARTS = ('bash', 'bullet', 'collapse', 'hammer', 'laser', 'fervor')
+PART_WORDS = {'bash': 'Bash', 'bullet': 'Bullet', 'collapse': 'Collapse', 'hammer': 'Hammer', 'laser': 'Laser',
+              'fervor': 'Fervor'}
+HELPS = 1e-9                           # an option helps when it adds more than this (holy damage per second)
 
 
 def _known(cat, ids):
@@ -114,3 +117,47 @@ def holy_dps(cat, ids, ctx):
     parts = {k: v * (1 + echo) for k, v in parts.items()}
     return dict(total=sum(parts.values()), parts=parts, cooldown=cooldown, uptime=uptime, casts=casts, echo=echo,
                 shadow=shadow)
+
+
+def held(cat, ids, ctx, dps=None):
+    """The words of the holy effects you have (parts above 0), in PART_WORDS order: ['Bash', 'Laser']."""
+    parts = (dps or holy_dps(cat, ids, ctx))['parts']
+    return [PART_WORDS[k] for k in PARTS if parts[k] > HELPS]
+
+
+def nothing_for(words):
+    """'Nothing for Holy' with no holy effect, else 'Nothing for Bash, Laser' (two at most)."""
+    return 'Nothing for ' + (', '.join(words[:2]) if words else 'Holy')
+
+
+def gain(cat, ids, ctx, option):
+    """What taking `option` adds to your holy damage per second: dict(id, name, kind, value, pct, before, after,
+    grows, why, short). value = after - before; pct = value / before (None with no holy damage yet); grows = the words
+    of the holy effects you already have that get bigger. short / why are the few words shown on the overlay and
+    written to the log: 'Starts Holy', '+45% holy' (why adds what grows: '+45% holy: Bash'), 'Nothing for Bash'."""
+    iid = C.norm_id(option)
+    kind = C.item_kind(cat, iid)
+    name = C.title(cat.name(iid)) if kind else iid
+    base = holy_dps(cat, ids, ctx)
+    row = dict(id=iid, name=name, kind=kind, value=0.0, pct=None, before=base['total'], after=base['total'],
+               grows=[], why='not in the catalog', short='')
+    if kind is None:
+        return row
+    after = holy_dps(cat, list(ids or ()) + [iid], ctx)
+    value = after['total'] - base['total']
+    grows = [PART_WORDS[k] for k in PARTS if base['parts'][k] > HELPS and after['parts'][k] > base['parts'][k] + HELPS]
+    pct = value / base['total'] if base['total'] > HELPS else None
+    if value > HELPS:
+        short = 'Starts Holy' if pct is None else '+%d%% holy' % round(pct * 100)
+        why = short + (': ' + ', '.join(grows) if grows and pct is not None else '')
+    else:
+        short = why = nothing_for(held(cat, ids, ctx, base))
+    row.update(value=value, pct=pct, after=after['total'], grows=grows, why=why, short=short)
+    return row
+
+
+def describe(cat, ids, ctx):
+    """The info panel's heading: dict(state 'holy' | 'none', name 'Holy' | 'No Holy', words, total)."""
+    d = holy_dps(cat, ids, ctx)
+    words = held(cat, ids, ctx, d)
+    return dict(state='holy' if words else 'none', name='Holy' if words else 'No Holy', words=words, total=d['total'])
