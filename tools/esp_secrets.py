@@ -138,9 +138,11 @@ class SecretsMixin:
         if cls == 'CatacombsPathUnlocker':
             return None if g.num(obj, cls, 'open', 'b') else 'lever: opens a passage'
         if cls == 'CatacombsDoor':
-            if not g.num(obj, cls, 'locked', 'b'):
-                return None
+            # CatacombsDoor.Locked() = locked && !saveFile.usedUniqueObjects.Contains(requiredObject): the field stays
+            # set after you open the door with its object, the used list is what changes
             need = g.num(obj, cls, 'requiredObject')
+            if not g.num(obj, cls, 'locked', 'b') or need in self.state_save_ints('usedUniqueObjects'):
+                return None
             return 'Locked: needs %s' % UNIQUE_NAMES.get(need, 'item %s' % need).split(':')[0].lower()
         return cls
 

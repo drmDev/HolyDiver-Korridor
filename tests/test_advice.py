@@ -85,7 +85,7 @@ class Fallback(unittest.TestCase):
 
     def test_no_lightning_without_holy(self):         # its weight costs gun damage
         f = self.fb(['rune_giant', 'rune_lightning'], ids=[])
-        self.assertEqual((f['id'], f['why']), ('rune_giant', 'Keeps the gun'))
+        self.assertEqual((f['id'], f['why']), ('rune_giant', 'Other slows the gun'))
 
     def test_never_portals_or_aura(self):
         self.assertEqual(self.fb(['rune_portals', 'rune_giant'])['why'], 'Skip Rune_portals')   # C.title of the test name

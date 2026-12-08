@@ -28,7 +28,7 @@ NEVER = ('aura', 'portals')            # never a fallback pick: Aura slows bulle
                                        # random lane (single target: about a quarter of the hits)
 CHAINS = 'lightning'                   # Lightning chains every hit, holy hits too, to nearby enemies (not to the one hit)
 FALLBACK_WORDS = ('Heal', 'Chains holy hits', 'More gun', 'More armor', 'More regen')
-LESS_LOSS = (None, None, 'Keeps the gun', 'Keeps armor', 'Keeps regen')
+LESS_LOSS = (None, None, 'Other slows the gun', 'Other costs armor', 'Other costs regen')
 
 
 def helps(row):
@@ -105,7 +105,7 @@ def fallback(cat, ids, ctx, options):
     """When Holy gives no answer (nothing helps, or a tie): dict(id, name, why) or None (still a free choice).
     The rules, in order, each only when the ones before it tie: below HURT_SHARE of max HP the biggest heal on
     pickup ('Heal'); Lightning while you have a holy effect ('Chains holy hits'); the most gun damage per second
-    ('More gun', or 'Keeps the gun' when the other costs some); then armor, then regen. Never Aura or Portals
+    ('More gun', or 'Other slows the gun' when it adds none and the other costs some); then armor, then regen. Never Aura or Portals
     (NEVER): beside one, the other option wins ('Skip Portals'); unknown ids are left out."""
     ctx = ctx or {}
     known = [C.norm_id(o) for o in dict.fromkeys(options) if C.norm_id(o) in cat.items]

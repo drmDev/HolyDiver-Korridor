@@ -455,6 +455,18 @@ class SecretLabels(unittest.TestCase):
         self.assertEqual(self.esp_with_trivia(['A1']).secret_label('CatacombsSecretTrivia', 0x10),
                          'Trivia S3: click')
 
+    def test_an_opened_door_is_not_labelled(self):
+        """The screenshot: 'Locked: needs fire' still over a door opened with the fire. CatacombsDoor.locked stays
+        set; the game's Locked() also asks whether the required object is in saveFile.usedUniqueObjects."""
+        e = make_esp()
+        e.lv = types.SimpleNamespace(g=types.SimpleNamespace(
+            num=lambda obj, cls, field, *a: {'locked': 1, 'requiredObject': 4}[field]))
+        used = set()
+        e.state_save_ints = lambda field: used if field == 'usedUniqueObjects' else set()
+        self.assertTrue(e.secret_label('CatacombsDoor', 0x10).startswith('Locked: needs'))
+        used.add(4)                                                       # clicked with the fire: the door opened
+        self.assertIsNone(e.secret_label('CatacombsDoor', 0x10))
+
 
 class ShelfPlan(unittest.TestCase):
     def test_an_item_the_catalog_does_not_know_does_not_break_the_plan(self):

@@ -256,6 +256,10 @@ def render_crowd(run, records):
         out.append('## Stage %s: %d samples over %d segments' % (stage, s['samples'], s['segments']))
         out.append('  '.join('%s %.2f (peak %d)' % (k, s['mean'][k], s['peak'][k]) for k in CR.COUNTS))
         out.append('HP ahead: mean %s, max HP mean %s' % (num(s['hp'], '%.0f'), num(s['maxhp'], '%.0f')))
+        out.append('Deaths near you per second: %s (over %.0f s) | bloodlust: %.2f stacks on average, on %.0f%% of '
+                   'the time' % (', '.join('within %s %.2f' % (k, v) for k, v in sorted(s['death_rate'].items(),
+                                                                                         key=lambda t: float(t[0])))
+                                 or 'n/a', s['secs'], s['bl'], 100 * s['bl_on']))
         total = sum(s['xs'].values()) or 1
         out.append('Enemies across the track (x: share): ' + ', '.join(
             '%g: %.0f%%' % (x, 100.0 * n / total) for x, n in sorted(s['xs'].items()) if n / total >= 0.01))

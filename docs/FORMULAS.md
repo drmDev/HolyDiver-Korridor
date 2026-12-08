@@ -180,6 +180,29 @@ type reaches Focus only on a hit that already killed the enemy (HP <= 0), so Bas
 whatever the game text says ("triggers on all sources of damage"). The calculator adds FocusDamage() to gun bullets,
 not to laser strikes.
 
+Blood (Player, OpponentBehavior.Die, read 2026-12-08; not yet in the calculator, docs/PLANS.md):
+```
+trigger      OpponentBehavior.Die (once per enemy, whatever killed it) -> TryStartBloodlust when the enemy is within
+             BloodlustRange() of the player: baseBloodlustRange 3.2 (HolyHammerSize() with holyHammerSizeIsBloodlustSize,
+             the Hammer Gem). Also GetItem (a blood item) and Revive (after StartHoly).
+gate         HasBloodEffect(): T(bloodlustReloadSpeedMultiplier) > 0, T(bloodlustRegenMultiplier) > 0,
+             BloodlustSideCannonsPairAmount() > 0, HasBloodBile() or Bloodbats() > 0. Bloodlust or Bloodshots alone
+             are enough.
+stacks       activeBloodlusts (List<float>, seconds left). Below max = round(T(bloodlustMaxStacks)) + 1: add
+             BloodlustDuration() = 1.2 * (1 + T(bloodlustDuration)/100), each its own timer; at max: every stack is
+             reset to full. Each trigger also makes the next shot instant (reload timer = ReloadTime()).
+fire rate    ReloadSpeedMultiplier: + T(bloodlustReloadSpeedMultiplier) * stacks (rune_bloodlust 200), in the same
+             sum as Holy Fervor's holyFervorReloadSpeedMultiplier.
+regen        x (1 + T(bloodlustRegenMultiplier)/100 * stacks).
+side cannons SideCannonsPairAmount() += round(T(bloodlustSideCannonsPairBonus)) * stacks (rune_bloodshots 2 pairs, its
+             gem +1). Every main shot, each bullet round(Damage() * 0.5), pair k angled +-k * step degrees,
+             SideCannonSpread S = max(0, 66 + T(sideCannonsSpread)), step S/4, S/6, S/9.96, S/14.24 for 1-4 pairs
+             (5+: S/(1.9 n)): Bloodshots +-11 and +-22 degrees. Against one target ahead they hit only up close.
+             RefreshSideCannons turns the lasers too (inferred): angled laser side cannons in a laser fervor.
+```
+Uptime comes from deaths within 3.2 of the player: the crowd sampler logs them (die3.2 per second) and the
+bloodlust stacks.
+
 **Weight divides fire rate**: +100% weight = you fire half as often. The Holy calculator counts it in what fervor
 adds to the gun and in the laser strikes (both scale with shots per second).
 

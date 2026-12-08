@@ -13,6 +13,13 @@ What a sample counts (world units; z grows ahead of the player, x across the lan
   hp / maxhp          mean current and max HP of the enemies ahead within 30 (for an overkill cap later)
   xs / px             where the enemies ahead / the player stand across the track (world x, rounded to 0.5): the
                       lanes show as peaks, so their width can be read off
+  bl                  bloodlust stacks (Player.activeBloodlusts, the frame's bl_stacks): mean and share of samples
+                      with one or more
+Checked every frame, not once a second:
+  die3.2 / die4 / die5  enemies that died within that distance of the player: gone from the frame, or back far away
+                      (the game reuses enemy objects). Any death within BloodlustRange() 3.2 starts a bloodlust
+                      (OpponentBehavior.Die -> Player.TryStartBloodlust), whatever killed it. An enemy that walks past
+                      and despawns also counts: the number is an upper bound.
 """
 import json
 import logging
@@ -25,6 +32,8 @@ PERIOD = 1.0                    # seconds between samples
 LANE_HALF = 0.6                 # half of Holy Bash's lane (holyBashWidth 1.2)
 RADII = (4, 5, 6)
 COUNTS = ('ahead15', 'ahead30', 'lane15', 'lane30') + tuple('near%d' % r for r in RADII)
+DEATH_RADII = (3.2, 4, 5)       # 3.2: Player.BloodlustRange (baseBloodlustRange)
+RESPAWN_JUMP = 8.0              # an enemy object seen again this much further along z was reused: the old one died
 
 
 def count(fr):
@@ -71,6 +80,10 @@ class CrowdSampler:
         self.reset()
 
     def reset(self):
+        self.seen = {}              # enemy ptr -> (x, z, player x, player z) on the last frame (deaths)
+        self.deaths = Counter()     # radius -> deaths within it
+        self.t0 = self.t1 = None    # first and last frame watched (deaths per second)
+        self.bl = []                # bloodlust stacks per sample
         self.n = 0
         self.sums = Counter()
         self.peaks = Counter()
@@ -84,6 +97,7 @@ class CrowdSampler:
         if key != self.key:
             self.flush()
             self.key = key
+        self.watch(fr, now)
         if now - self.last < PERIOD:
             return
         s = count(fr)
@@ -91,6 +105,7 @@ class CrowdSampler:
             return
         self.last = now
         self.n += 1
+        self.bl.append(fr.get('bl_stacks') or 0)
         for k in COUNTS:
             self.sums[k] += s[k]
             self.peaks[k] = max(self.peaks[k], s[k])
@@ -98,6 +113,28 @@ class CrowdSampler:
             self.hp.append((s['hp'], s['maxhp']))
         self.xs.update(s['xs'])
         self.px[s['px']] += 1
+
+    def watch(self, fr, now):
+        """Every frame: count the enemies that died near the player since the last frame (DEATH_RADII)."""
+        p = fr.get('player')
+        if not p:
+            return
+        cur = {}
+        for e in fr.get('enemies') or ():
+            if e.get('boss') or not e.get('pos') or e.get('ptr') is None:
+                continue
+            cur[e['ptr']] = (e['pos'][0], e['pos'][2], p[0], p[2])
+        for ptr, (x, z, px, pz) in self.seen.items():
+            again = cur.get(ptr)
+            if again is not None and abs(again[1] - z) < RESPAWN_JUMP:
+                continue                                      # still alive
+            dist = math.hypot(x - px, z - pz)
+            for r in DEATH_RADII:
+                if dist <= r:
+                    self.deaths[r] += 1
+        self.seen = cur
+        self.t0 = now if self.t0 is None else self.t0
+        self.t1 = now
 
     def flush(self):
         """Write the summed segment (nothing when it has no sample) and start over."""
@@ -109,7 +146,11 @@ class CrowdSampler:
                        hp=round(sum(h for h, _ in self.hp) / len(self.hp), 1) if self.hp else None,
                        maxhp=round(sum(m for _, m in self.hp) / len(self.hp), 1) if self.hp else None,
                        xs={str(x): n for x, n in sorted(self.xs.items())},
-                       px={str(x): n for x, n in sorted(self.px.items())})
+                       px={str(x): n for x, n in sorted(self.px.items())},
+                       secs=round((self.t1 or 0) - (self.t0 or 0), 1),
+                       deaths={'%g' % r: self.deaths[r] for r in DEATH_RADII},
+                       bl=round(sum(self.bl) / len(self.bl), 2) if self.bl else 0.0,
+                       bl_on=round(sum(1 for b in self.bl if b > 0) / len(self.bl), 2) if self.bl else 0.0)
             log.info('crowd %s', json.dumps(rec, separators=(',', ':')))
         self.reset()
 
@@ -120,7 +161,7 @@ def summary(records):
     out = {}
     for r in records:
         s = out.setdefault(r.get('stage'), dict(samples=0, segments=0, sums=Counter(), peak=Counter(), hp=[],
-                                                xs=Counter()))
+                                                xs=Counter(), secs=0.0, deaths=Counter(), bl=0.0, bl_on=0.0))
         n = r.get('samples') or 0
         s['samples'] += n
         s['segments'] += 1
@@ -131,9 +172,15 @@ def summary(records):
         if r.get('hp') is not None:
             s['hp'].append((r['hp'], r.get('maxhp') or r['hp'], n))
         s['xs'].update({float(x): c for x, c in (r.get('xs') or {}).items()})
+        s['secs'] += r.get('secs') or 0.0
+        s['deaths'].update(r.get('deaths') or {})
+        s['bl'] += (r.get('bl') or 0.0) * n
+        s['bl_on'] += (r.get('bl_on') or 0.0) * n
     for s in out.values():
         n = s['samples'] or 1
         s['mean'] = {k: s['sums'][k] / n for k in COUNTS}
+        s['death_rate'] = {k: c / s['secs'] for k, c in s['deaths'].items()} if s['secs'] > 0 else {}
+        s['bl'], s['bl_on'] = s['bl'] / n, s['bl_on'] / n
         w = sum(c for _, _, c in s['hp']) or 1
         s['hp'], s['maxhp'] = (sum(h * c for h, _, c in s['hp']) / w if s['hp'] else None,
                                sum(m * c for _, m, c in s['hp']) / w if s['hp'] else None)

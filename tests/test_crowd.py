@@ -12,8 +12,8 @@ import crowd as CR  # noqa: E402
 import run_report as RR  # noqa: E402
 
 
-def foe(x, z, hp=100.0, boss=False):
-    return dict(pos=(x, 0.0, z), hp=hp, maxhp=hp * 2, boss=boss)
+def foe(x, z, hp=100.0, boss=False, ptr=None):
+    return dict(pos=(x, 0.0, z), hp=hp, maxhp=hp * 2, boss=boss, ptr=ptr)
 
 
 def frame(*foes, player=(0.0, 0.0, 0.0)):
@@ -53,6 +53,25 @@ class Sampler(unittest.TestCase):
         rec = json.loads(cm.output[0].split('crowd ', 1)[1])
         self.assertEqual((rec['run'], rec['stage'], rec['segment'], rec['samples']), (1, 2, 7, 3))
         self.assertEqual((rec['mean']['lane15'], rec['peak']['ahead30'], rec['hp']), (1.0, 1, 100.0))
+
+    def test_deaths_near_the_player_every_frame(self):
+        """An enemy gone from the frame (or back far away: the object reused) died where it was last seen."""
+        c = CR.CrowdSampler()
+        c.sample(frame(foe(0, 2.0, ptr=1), foe(0, 4.5, ptr=2), foe(0, 20.0, ptr=3), foe(0, 3.0, ptr=4)), 1, 1, 1, 10.0)
+        c.sample(frame(foe(0, 3.0, ptr=4)), 1, 1, 1, 10.1)                 # 1, 2 and 3 died; 4 still alive
+        c.sample(frame(foe(0, 40.0, ptr=4)), 1, 1, 1, 10.2)                # 4 reused far away: it died at 3
+        self.assertEqual(dict(c.deaths), {3.2: 2, 4: 2, 5: 3})
+
+    def test_bloodlust_and_deaths_in_the_line(self):
+        c = CR.CrowdSampler()
+        with self.assertLogs('crowd', 'INFO') as cm:
+            c.sample(dict(frame(foe(0, 2.0, ptr=1)), bl_stacks=1), 1, 1, 1, 10.0)
+            c.sample(dict(frame(), bl_stacks=0), 1, 1, 1, 11.0)
+            c.flush()
+        rec = json.loads(cm.output[0].split('crowd ', 1)[1])
+        self.assertEqual((rec['deaths']['3.2'], rec['secs'], rec['bl'], rec['bl_on']), (1, 1.0, 0.5, 0.5))
+        s = CR.summary([rec])[1]
+        self.assertEqual((s['death_rate']['3.2'], s['bl_on']), (1.0, 0.5))
 
     def test_flush_without_samples_writes_nothing(self):
         c = CR.CrowdSampler()
