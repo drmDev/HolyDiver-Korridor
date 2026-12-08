@@ -92,9 +92,9 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
   one row, no stat words. The game speed sits big in its own compartment on the right (blue below 1x, parchment at 1x, gold
   above, orange from 2x; its edge lights up and fades when it changes). Shown in the corridor (Epiphany
   included) and at the permanent rune pick; never in a catacomb room (the room's plaque says what matters there).
-* **Advice plaques:** in the catacombs a plaque at the top of the screen, where the speed change shows, says what to
-  do in the shop ("Buy Red Mare, Reroll", "Skip", "Done") and, under it, which gems to keep ("Keep Holy, Armor
-  gems"; which ones to give is up to you). After a boss the permanent rune to take gets a gold ring with a few words of why ("Starts Holy") below it, clear of the rune's name.
+* **Advice plaques:** in a catacomb room one compact plaque on the far left, under the gold and dice counters, says
+  what to do there (the shop, the rune wall, which gems to keep: "Gems: keep Holy, Armor", which ones to give is up
+  to you, the Turks deal, "Treasure"). The middle of the screen stays clear, since treasure can be anywhere. After a boss the permanent rune to take gets a gold ring with a few words of why ("Starts Holy") below it, clear of the rune's name.
 * **Enemies:** the only marks are warnings: small red triangles on enemies that can kill you in one hit, orange
   ones on enemies whose hit costs 75% of your HP or more (once you are below 60% HP); only the 3 nearest. Priests
   and imps get no mark: the game shows them.
@@ -108,14 +108,15 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
 * **Permanent rune:** after a boss, a check mark on the rune to take and the reason.
 * **Rune wall:** every page says Favor, Ban or Leave, with a few words of why. The plan is made once when you
   arrive and does not change as you act on it.
-* **Shop:** one plaque at the top, every line naming what it is about. The shelf: "Shelf: buy Red Mare ↘, reroll",
+* **Shop:** the room plaque on the left, every line naming what it is about. The shelf: "Shelf: buy Red Mare ↘" and
+  "then reroll",
   "Shelf: reroll" (Holy gear is still in that shop), "Shelf: nothing for Holy" or "Shelf: done". The page seller:
   "Pages: favor Focus, Burst" (as big as the shelf line when a page is worth paying for, small for "skip"). And
   "Treasure" while the room holds some. The reasons are in the log.
   Also: which cup hides the gem that helps Holy most, whether the Turks deal is worth it, and which gems to keep
   when the merchant wants some.
-* **Secrets:** hidden spots in the current room (trivia pages, levers, doors, items). Treasure is not marked: when the room you are in still holds some, the plaque at the top of the
-  screen says "Treasure" ("Treasure x2" for two or more; under the shop's or rune wall's own lines) and finding it
+* **Secrets:** hidden spots in the current room (trivia pages, levers, doors, items). Treasure is not marked: when the room you are in still holds some, the room plaque on the left
+  says "Treasure" ("Treasure x2" for two or more; under the shop's or rune wall's own lines) and finding it
   is up to you.
 
 The overlay hides while the game is paused.
@@ -139,7 +140,8 @@ Collapse, Cleanse and Laser, the cooldown and fervor gems and items, Echo and Sh
 your gun.
 
 * **Gates:** take the half that adds the most. A rune gate where neither rune helps Holy: reroll it while you have dice.
-* **Permanent rune:** the rune that adds the most to what you keep past the boss.
+* **Permanent rune:** the rune that adds the most to what you keep past the boss, averaged over the stages still
+  ahead (the rune wall's favors too): a stronger hit that overkills now can pay on the tougher stages to come.
 * **Rune wall and page seller:** ban every rune that does nothing for Holy (the game has no ban limit): nothing for
   what you hold and nothing for the hits of any holy rune (gun runes such as fire rate are banned until you hold
   Holy Laser or Holy Fervor). Favor the ones that add +10% or more to your holy damage (a second holy rune counts:

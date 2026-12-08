@@ -4,7 +4,8 @@ Usage from other modules:
     ov = Overlay(root); ov.follow_game(); ov.draw(shapes)
 shapes: list of ('path', [x, y, ...], color, width) (a polyline, far cheaper than many lines) | ('rect', x0, y0, x1, y1, color, width) | ('line', x0, y0, x1, y1, color, width)
         | ('text', x, y, str, color, size) | ('circle', x, y, r, color, width)
-        | ('plaque', cx, y_top, [(str, color, size, serif), ...]): several centred lines in one framed plaque
+        | ('plaque', cx, y_top, [(str, color, size, serif), ...][, 'left']): several centred lines in one framed
+          plaque; with 'left', cx is the plaque's left edge instead of its centre
         | ('image', x, y, name, height, anchor): procedural / replaceable art (panel_art.Images)
         | ('plate', x0, y0, x1, y1, k, (sx0, sy0, sx1, sy1)): the info panel's iron plaque with its speed slot
 """
@@ -206,9 +207,10 @@ class Overlay:
         c.create_text(x0 + pad + 1, y + 1, text=text, fill=INK, font=f, anchor='w')
         c.create_text(x0 + pad, y, text=text, fill=col, font=f, anchor='w')
 
-    def plaque(self, cx, y, lines):
+    def plaque(self, cx, y, lines, anchor='center'):
         """Several centred lines on one plaque (a kicker, a headline, a reason): [(text, colour, size, serif)].
-        A bronze rule with a stud separates the first line when it is a small kicker."""
+        A bronze rule with a stud separates the first line when it is a small kicker. anchor 'left': cx is the left
+        edge (the catacomb room plaque on the far left)."""
         c = self.canvas
         lines = [(t, TONE.get(col, col), size, serif) for t, col, size, serif in lines if t]
         if not lines:
@@ -222,6 +224,8 @@ class Overlay:
         y0 = y
         y1 = y0 + 12 + sum(hs) + gap * (len(lines) - 1) + 12
         pad = 22 + max(size for _, _, size, _ in lines) * 0.4 + (y1 - y0) * 0.3     # room for the pointed ends
+        if anchor == 'left':
+            cx = cx + pad + tw / 2
         x0, x1 = cx - tw / 2 - pad, cx + tw / 2 + pad
         self.frame(x0, y0, x1, y1, max(lines, key=lambda l: l[2])[1])     # studs in the headline's colour
         yy = y0 + 12
@@ -304,7 +308,7 @@ class Overlay:
             elif kind in ('text', 'textl'):             # ('text'|'textl', x, y, str, color, size); textl is left-aligned
                 self.label(s[1], s[2], s[3], s[4], s[5], kind == 'textl')
             elif kind == 'plaque':                      # ('plaque', cx, y_top, [(str, color, size, serif), ...])
-                self.plaque(s[1], s[2], s[3])
+                self.plaque(s[1], s[2], s[3], s[4] if len(s) > 4 else 'center')
             elif kind == 'image':                       # ('image', x, y, name, height, anchor)
                 try:
                     self.image(*s[1:])

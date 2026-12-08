@@ -131,6 +131,12 @@ PLAQUE_TOP = 0.02                  # top edge of the top-centre plaque, share of
                                    # auto-slow / speed popup, rune gate reroll, shop, rune wall)
 WALL_LINE_SIZE = 16                 # the rune wall's one-line summary at the top edge (pt at 1080p)
 PLAQUE_SECOND = 0.17               # a second centre plaque under the shop plaque (gem handover, Turks deal)
+ROOM_LEFT = 0.045                  # a catacomb room's advice: one compact plaque on the far left (left edge, share of
+ROOM_TOP = 0.29                    # the width; top edge, share of the height), under the game's gold and dice and
+                                   # above its HP orb, where the info panel sits in the corridor. The middle of the
+                                   # screen stays clear: treasure can be anywhere there. esp.room_plaque gathers the
+                                   # room's PLAQUE_TOP / PLAQUE_SECOND plaques into it.
+ROOM_BIG, ROOM_SMALL = 17, 13      # its line sizes at 1080p: what to do, then notes
 RUNE_PICK_RING = 62                # px at 1080p: ring radius around the recommended rune
 RUNE_PICK_WHY_DY = 135             # px at 1080p: its why label below the ring centre, under the game's text box
 RING_DELAY = 10.0                  # seconds into a level before the player ring appears (the camera settles)

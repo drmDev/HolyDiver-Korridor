@@ -2,6 +2,10 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9039
+- **Room advice moved to one compact plaque on the far left.** In a catacomb room the shop line, page seller, "Treasure", the gem line and the Turks deal are one small plaque under the gold and dice counters, where the info panel sits in the corridor; the top-centre plaque hid treasure. Shorter lines: "Shelf: buy Red Mare ↘" + "then reroll", "Gems: keep Holy, Armor", "Turks: take X". Labels on objects (wall chips, shelf stars) stay where they are.
+- **The permanent rune and the wall's favors are judged over the stages ahead,** not the stage just finished: a rune kept for the run serves the tougher stages to come (Echo on a Bash build went from +0% to +28%).
+
 ## 0.9038
 - **Holy advice judges level combat, not one enemy.** Every "+X% holy" is now holy damage in an average level fight at your stage, from the crowds measured in a full run (`holy.CROWD`): Holy Bash hits the enemies within 15 in the lanes its width reaches (read from its code; the Bash Gem triples the width, to nearly the whole track), Collapse every enemy in each lane, Cleanse the ones within its radius, the laser your lane, Holy Bullet as many as it pierces, and Lightning chains every holy hit to more enemies. Damage past an enemy's HP does not count (a soft cap around the stage's mean HP; all of a cast's Bash hits on one enemy count as one blow), so early on reaching more enemies beats hitting harder. Bloodlust gets its measured uptime. The boss fight is left out.
 - **The Eyes of Saint X are priced:** the gems their priests will drop over the stages left (about 6 priests of a type per stage, measured).

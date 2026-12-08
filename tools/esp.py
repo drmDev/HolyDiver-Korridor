@@ -292,7 +292,26 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
             out += self.banwall_shapes(cur, ids, ctx, w, h)
         if not (cls == 'CatacombsInteractionManager_Shop' and self.opt('shop')):   # the shop adds its own notes
             out = self.room_notes(out, self.treasure_note(), w, h)
-        return self.declutter(out)
+        return self.declutter(self.room_plaque(out, w, h))
+
+    @staticmethod
+    def room_plaque(out, w, h):
+        """A catacomb room's plaques (the top one: shelf, wall, notes; the second: gems, Turks) as ONE compact plaque
+        on the far left (ROOM_LEFT, ROOM_TOP), lines in order, set small (ROOM_BIG for what to do, ROOM_SMALL for
+        the rest): a top-centre plaque hid treasure. Other shapes stay where they are."""
+        slots = (h * PLAQUE_TOP, h * PLAQUE_SECOND)
+        plaques = sorted((s for s in out if s[0] == 'plaque' and s[2] in slots), key=lambda s: slots.index(s[2]))
+        if not plaques:
+            return out
+        k = scale(h)
+        big = max(8, int(ROOM_BIG * k))
+        lines = []
+        for s in plaques:
+            for t, col, size, serif in s[3]:
+                lines.append((t, col, min(size, big) if size > 15 * k else min(size, max(8, int(ROOM_SMALL * k))),
+                              serif))
+        rest = [s for s in out if not (s[0] == 'plaque' and s[2] in slots)]
+        return rest + [('plaque', w * ROOM_LEFT, h * ROOM_TOP, lines, 'left')]
 
 
     def text_box(self, s):

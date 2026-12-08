@@ -38,7 +38,11 @@ def gain(cat, ids, ctx, option):
     """holy.gain, priced: an option that lowers your max HP (Passion, Hystery, the nails: healthMultiplier) helps
     only when its holy gain share is at least HP_PRICE x the share of max HP it takes. Then its words say both
     ('+35% holy, -30% HP'); otherwise its value is 0 ('Not worth -30% HP'; raw_value keeps what it would add)."""
-    row = holy.gain(cat, ids, ctx, option)
+    return _price(cat, ids, ctx, holy.gain(cat, ids, ctx, option))
+
+
+def _price(cat, ids, ctx, row):
+    """advice.gain's max HP price on a holy.gain row (see gain)."""
     if row['kind'] is None:
         return row
     before = holy.vitals(cat, ids, ctx)['hp']
@@ -61,9 +65,40 @@ def helps(row):
     return row['value'] > holy.HELPS
 
 
-def _ranked(cat, ids, ctx, options):
-    """holy.gain rows, best first; unknown ids last."""
-    rows = [gain(cat, ids, ctx, o) for o in options]
+def stages_ahead(ctx):
+    """The stages a pick made now serves: the next one to the last (a permanent rune or a wall page is chosen between
+    stages, with GameSave.currentStage still on the one just finished); the last stage itself at the end."""
+    st = int((ctx or {}).get('stage') or 0)
+    return list(range(min(st + 1, holy.STAGES - 1), holy.STAGES))
+
+
+def run_gain(cat, ids, ctx, option):
+    """gain for something you keep for the rest of the run (the permanent rune, a wall page): holy.gain averaged over
+    the stages ahead (stages_ahead), then priced. A hit that overkills the stage just finished can still pay on the
+    tougher stages to come. stages = the stages averaged."""
+    rows = [holy.gain(cat, ids, dict(ctx or {}, stage=s), option) for s in stages_ahead(ctx)]
+    first = rows[0]
+    if first['kind'] is None:
+        return first
+
+    def mean(key):
+        vals = [r.get(key) for r in rows]
+        return sum(vals) / len(vals) if all(v is not None for v in vals) else None
+    row = dict(first, value=mean('value'), before=mean('before'), after=mean('after'), stages=stages_ahead(ctx))
+    if 'single' in first:
+        row['single'] = mean('single')
+    row['grows'] = [w for w in holy.PART_WORDS.values() if any(w in r['grows'] for r in rows)]
+    row['pct'] = row['value'] / row['before'] if row['before'] > holy.HELPS else None
+    if row['value'] > holy.HELPS:
+        short = 'Starts Holy' if row['pct'] is None else '+%d%% holy' % round(row['pct'] * 100)
+        row.update(short=short, why=short + (': ' + ', '.join(row['grows'])
+                                             if row['grows'] and row['pct'] is not None else ''))
+    return _price(cat, ids, ctx, row)
+
+
+def _ranked(cat, ids, ctx, options, over_run=False):
+    """holy.gain rows, best first; unknown ids last. over_run: averaged over the stages ahead (run_gain)."""
+    rows = [(run_gain if over_run else gain)(cat, ids, ctx, o) for o in options]
     return sorted(rows, key=lambda r: (r['kind'] is None, -r['value']))
 
 
@@ -164,8 +199,9 @@ def gate_reroll(cat, ids, ctx, offered, dice):
 
 
 def rank_runes(cat, ids, ctx, options):
-    """The permanent pick after a boss: options best first, judged on what survives the boss."""
-    return _ranked(cat, persistent(cat, ids, ctx), ctx, options)
+    """The permanent pick after a boss: options best first, judged on what survives the boss over the stages it
+    serves (run_gain)."""
+    return _ranked(cat, persistent(cat, ids, ctx), ctx, options, over_run=True)
 
 
 def holy_kit(cat):
@@ -190,7 +226,7 @@ def wall_marks(cat, ids, ctx, pool):
     wide = None
     out = {}
     for i in pool:
-        row = gain(cat, keep, ctx, i)
+        row = run_gain(cat, keep, ctx, i)
         if row['kind'] is None:
             mark = 'leave'
         elif helps(row):

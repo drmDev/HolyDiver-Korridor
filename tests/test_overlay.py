@@ -423,6 +423,22 @@ class InfoPanel(unittest.TestCase):
             e.treasure_count = lambda: 0
             self.assertNotIn(('rule', 1, 2, 3, '#8c6a36'), e.catacombs_shapes([], {}, 1920, 1080), room)
 
+    def test_room_advice_is_one_compact_plaque_on_the_left(self):
+        """The shop's top plaque and the gem plaque under it become one plaque on the far left, small lines in
+        order; the middle of the screen stays clear (treasure can be anywhere there)."""
+        h = 1080
+        out = [('plaque', 960, h * esp.PLAQUE_TOP, [('Shelf: reroll', '#fff', 24, True), ('Treasure', '#fff', 15, True)]),
+               ('plaque', 960, h * esp.PLAQUE_SECOND, [('Gems: keep Holy', '#fff', 20, True)]),
+               ('text', 500, 500, '★', '#fff', 16)]
+        res = esp.Esp.room_plaque(out, 1920, h)
+        plaques = [s for s in res if s[0] == 'plaque']
+        self.assertEqual(len(plaques), 1)
+        p = plaques[0]
+        self.assertEqual((p[1], p[2], p[4]), (1920 * esp.ROOM_LEFT, h * esp.ROOM_TOP, 'left'))
+        self.assertEqual([l[0] for l in p[3]], ['Shelf: reroll', 'Treasure', 'Gems: keep Holy'])
+        self.assertTrue(all(l[2] <= esp.ROOM_BIG for l in p[3]))
+        self.assertIn(('text', 500, 500, '★', '#fff', 16), res)
+
     def test_treasure_on_the_room_plaque(self):
         e = self.catacombs('CatacombsInteractionManager_Something')
         e.treasure_count = lambda: 2
@@ -638,7 +654,7 @@ class FollowTheAdvice(unittest.TestCase):
 
         def title(ids):
             out = e.shelf_shapes(1, ids, {}, 1920, 1080)
-            return out and [s for s in out if s[0] == 'plaque'][0][3][0][0]
+            return out and ', '.join(l[0] for l in [s for s in out if s[0] == 'plaque'][0][3]).replace(', then ', ', ')
         self.assertFalse(title([]))                                         # arriving: the shelf settles first
         clock[0] += esp.SHOP_SETTLE + 0.1
         self.assertEqual(title([]), 'Shelf: buy Red Mare, Ochre Paint, reroll')
@@ -678,7 +694,7 @@ class FollowTheAdvice(unittest.TestCase):
 
         def title(ids):
             out = e.shelf_shapes(1, ids, {}, 1920, 1080)
-            return out and [s for s in out if s[0] == 'plaque'][0][3][0][0]
+            return out and ', '.join(l[0] for l in [s for s in out if s[0] == 'plaque'][0][3]).replace(', then ', ', ')
         title([])
         clock[0] += esp.SHOP_SETTLE + 0.1
         self.assertTrue(e.shop_only_one(1))
@@ -800,7 +816,7 @@ class ShopPlaque(unittest.TestCase):
                   why='Looking for Holy gear: Collapse Gem, Wooden Die')
         out = e.shop_advice_line(rr, [('t_mare', '  ↘', None)], 1920, 1080, planned=True)
         self.assertEqual(len(out), 1)
-        self.assertEqual([t for t, *_ in out[0][3]], ['Shelf: buy Red Mare  ↘, reroll'])   # the why goes to the log
+        self.assertEqual([t for t, *_ in out[0][3]], ['Shelf: buy Red Mare  ↘', 'then reroll'])   # the why goes to the log
         skip = e.shop_advice_line(None, [], 1920, 1080)
         self.assertEqual(skip[0][3][0][0], 'Shelf: nothing for Holy')
 
@@ -967,12 +983,12 @@ class GemList(unittest.TestCase):
 
     def test_keep_names_the_gems(self):
         out = self.esp_with_names().gem_suggest_shapes(['gem_holy', 'gem_armor'], 5, 1920, 1017)
-        self.assertEqual(plaque_lines(out), ['KEEP', 'Holy, Armor gems'])
+        self.assertEqual(plaque_lines(out), ['Gems: keep Holy, Armor'])
         self.assertEqual(out[0][1], 960.0)                                      # centred
 
     def test_give_any_when_nothing_to_keep(self):
         out = self.esp_with_names().gem_suggest_shapes([], 5, 1920, 1017)
-        self.assertEqual(plaque_lines(out), ['GIVE', 'Any 5 gems'])
+        self.assertEqual(plaque_lines(out), ['Gems: give any 5'])
 
     def test_no_gems_draws_nothing(self):
         self.assertEqual(self.esp_with_names().gem_suggest_shapes(None, 5, 1920, 1017), [])

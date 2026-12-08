@@ -13,7 +13,7 @@ import overlay as O  # noqa: E402
 from esp_common import (
     CUP_NAMES, DIM, GEMS_REQUIRED, GEM_BY_INDEX, GREEN, PLAQUE_SECOND,
     PLAQUE_TOP, P_BRONZE, P_GOLD, P_GREEN, P_PARCH, P_RED, RED, RUNE_ACTION, RUNE_PICK_FALLBACK,
-    RUNE_PICK_RING, RUNE_PICK_WHY_DY, SHOP_HOLD, SHOP_SETTLE, WALL_LINE_SIZE, item_id, kicker, log, log_once, scale, scaled,
+    RUNE_PICK_RING, RUNE_PICK_WHY_DY, SHOP_HOLD, SHOP_SETTLE, WALL_LINE_SIZE, item_id, log, log_once, scale, scaled,
     shelf_place
 )  # noqa: E402
 
@@ -168,10 +168,9 @@ class ShopMixin:
         k = scale(h)
         if keep:
             names = [re.sub(r'\s+gem$', '', C.title(self.cat.name(g)), flags=re.I) for g in keep]
-            line = (', '.join(names) + ' gems', P_GREEN, int(24 * k), True)
-            return [('plaque', w / 2, h * PLAQUE_SECOND, [kicker('KEEP', k), line])]
-        return [('plaque', w / 2, h * PLAQUE_SECOND, [kicker('GIVE', k),
-                                                      ('Any %d gems' % left, P_PARCH, int(22 * k), True)])]
+            return [('plaque', w / 2, h * PLAQUE_SECOND,
+                     [('Gems: keep %s' % ', '.join(names), P_GREEN, int(20 * k), True)])]
+        return [('plaque', w / 2, h * PLAQUE_SECOND, [('Gems: give any %d' % left, P_PARCH, int(15 * k), True)])]
 
     def rune_verdict(self, iid, ids, ctx):
         """(text, colour, why) for one revealed rune (page seller, shop shelf): the rune wall's mark
@@ -496,16 +495,18 @@ class ShopMixin:
         return '  ' + word.split()[0] if word else ''         # the arrow alone: '↘'
 
     def shop_advice_line(self, rr, todo, w, h, planned=False):
-        """The shop's one plaque at the top. Every line names what it is about: the shelf ('Shelf: buy Red Mare ↘,
-        reroll', 'Shelf: reroll', 'Shelf: buy Red Mare ↘', 'Shelf: nothing for Holy', 'Shelf: done' once the planned
+        """The shop's one plaque (moved to the far left with the room's other lines: esp.room_plaque). Every line
+        names what it is about: the shelf ('Shelf: buy Red Mare ↘' + 'then reroll', 'Shelf: reroll', 'Shelf: buy Red Mare ↘', 'Shelf: nothing for Holy', 'Shelf: done' once the planned
         buys are made), then the room's notes (note_lines: 'Pages: favor Focus', 'Treasure'). The plan's why
         ('Looking for Holy gear: ...') goes to the log only.
         todo: [(item id, where, unused)] still to buy from the shelf's plan; planned: the plan had buys at all."""
         k = scale(h)
         name = ', '.join(C.title(self.cat.name(i)) + (where or '') for i, where, _ in todo)
         lines = []
-        if rr and rr['reroll']:
-            lines.append(('Shelf: buy %s, reroll' % name if todo else 'Shelf: reroll', P_GOLD, 24))
+        if rr and rr['reroll'] and todo:            # two short lines: the room plaque on the left is narrow
+            lines += [('Shelf: buy %s' % name, P_GREEN, 24), ('then reroll', P_GOLD, 15)]
+        elif rr and rr['reroll']:
+            lines.append(('Shelf: reroll', P_GOLD, 24))
         elif todo:
             lines.append(('Shelf: buy %s' % name, P_GREEN, 24))
         elif planned:
@@ -557,12 +558,12 @@ class ShopMixin:
             return []
         iid = deal['pick']['id']
         k = scale(h)
-        head = kicker('TURKS', k)
         if deal['ok']:
-            return [('plaque', w / 2, h * PLAQUE_SECOND, [head, ('★ %s' % C.title(self.cat.name(iid)), P_GREEN, int(22 * k), True),
-                                                 ('%d× %s' % (need, C.title(self.cat.name(gem))), P_PARCH, int(15 * k), True),
-                                                 (deal['pick'].get('short') or '', P_PARCH, int(13 * k), True)])]
-        return [('plaque', w / 2, h * PLAQUE_SECOND, [head, ('✖ Skip', P_RED, int(20 * k), True)])]
+            return [('plaque', w / 2, h * PLAQUE_SECOND,
+                     [('Turks: take %s' % C.title(self.cat.name(iid)), P_GREEN, int(20 * k), True),
+                      ('for %d× %s · %s' % (need, C.title(self.cat.name(gem)), deal['pick'].get('short') or ''),
+                       P_PARCH, int(13 * k), True)])]
+        return [('plaque', w / 2, h * PLAQUE_SECOND, [('Turks: skip', P_RED, int(15 * k), True)])]
 
     def banwall_shapes(self, cur, ids, ctx, w, h):
         """Ban/favor advice above each uncovered page: favor the best rune for the next floor, ban the weakest."""

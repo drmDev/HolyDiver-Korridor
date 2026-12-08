@@ -247,3 +247,27 @@ class Gems(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class OverTheRun(unittest.TestCase):
+    """A pick kept for the rest of the run (the permanent rune, a wall page) is judged over the stages ahead."""
+
+    def test_stages_ahead(self):
+        self.assertEqual(AD.stages_ahead(ctx(stage=1)), [2, 3, 4, 5])
+        self.assertEqual(AD.stages_ahead(ctx(stage=5)), [5])
+
+    def test_run_gain_is_the_mean_over_the_stages_ahead(self):
+        cat, ids = HolyCat(), BASH + ['gem_armor'] * 30
+        c = ctx(stage=1, single=False)
+        r = AD.run_gain(cat, ids, c, 'rune_echo')
+        per = [AD.gain(cat, ids, dict(c, stage=s), 'rune_echo')['value'] for s in (2, 3, 4, 5)]
+        self.assertAlmostEqual(r['value'], sum(per) / 4, places=6)
+        self.assertEqual(r['stages'], [2, 3, 4, 5])
+        # Bash overkills the stage just finished; Echo pays on the tougher ones ahead
+        self.assertGreater(r['value'], AD.gain(cat, ids, c, 'rune_echo')['value'])
+
+    def test_the_permanent_pick_uses_it(self):
+        cat, ids = HolyCat(), BASH + ['gem_armor'] * 30
+        c = ctx(stage=1, single=False, permanent=BASH)
+        rows = AD.rank_runes(cat, ids, c, ['rune_echo'])
+        self.assertEqual(rows[0]['stages'], [2, 3, 4, 5])
