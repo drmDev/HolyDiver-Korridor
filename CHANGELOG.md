@@ -2,6 +2,18 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9030
+- **A Holy coach.** The helper now steers every run toward a Holy build, and all of its advice comes from one calculator built on the game's own holy formulas (`tools/holy.py`, docs/FORMULAS.md Holy section): what an option adds to your holy damage per second, for what you hold right now (Holy Bash, Bullet, Collapse, Cleanse and Laser, the cooldown and fervor gems and items, Echo, Shadow, and what holy fervor adds to your gun). The build archetypes (`config/archetypes.json`), the survival rules and the damage gauge are gone.
+  - **Gates:** take the half that adds the most; a rune gate where neither rune helps Holy says reroll while you have dice.
+  - **Permanent rune:** the ring goes on the rune that adds most to what you keep past the boss, with a few words above it ("Starts Holy", "+40% holy"); the game shows the name.
+  - **Rune wall and page seller:** ban every rune that does nothing for any Holy build (the game has no ban limit), favor a rune that adds +10% or more to your holy damage (a second holy rune counts: all holy runes fire on one trigger), leave the rest.
+  - **Shop, cups, gem handover, Turks deal:** buy the Holy gear you can pay for and reroll for the Holy gear the shop still holds; the cup with the gem that helps most; hand over the gems Holy misses least.
+  - Every plaque shows a few words of why ("+20% holy", "Nothing for Cleanse"); the log and `run_report` have the numbers and the holy breakdown (damage per effect, cooldown, fervor uptime).
+  - Single target only: Cleanse's area and the laser beam's line are not counted, so Holy Laser is valued low.
+- **Cleanse, not Hammer.** The game's code calls Holy Cleanse "holy hammer"; the overlay now says Cleanse.
+- **A smaller info panel.** The heading is "Holy" (gold) or "No Holy"; the plate is as wide as its content (282 px at 1080p, was 358) with no empty stretch after the heading, and treasure in a catacomb room is a gold star ("x2" beside it for two or more) instead of the word.
+- **Selfcheck** warns when a game update drops a bonus type the Holy calculator reads.
+
 ## 0.9029
 - **F1 shows one short plaque.** The press showed "+3 / asking the game..." at once, then the result replaced it with a long line ("added · the counter catches up next wave"), so the plaque appeared at one size and jumped to another. Nothing shows at the press now; the plaque appears once, when the game has the Rosaries, and says **+3 / added** (**+0 / no room** when the list is full, **F1 / in a run only** outside a run).
 
