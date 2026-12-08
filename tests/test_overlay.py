@@ -1443,7 +1443,7 @@ class DecisionRecords(unittest.TestCase):
         self.patch(esp.AD, 'wall_marks', lambda cat, ids, ctx, pool: {i: dict(mark=marks[i], row=dict(
             id=i, name=i[5:].upper(), value=1.0, short='s', why='w')) for i in pool})
         with self.assertLogs('decide', 'INFO') as cm:
-            v = e.banwall_verdict([], {}, ['rune_a', 'rune_b', 'rune_c'], [], [])
+            v = e.banwall_verdict([], {}, ['rune_a', 'rune_b', 'rune_c'])
         rec = self.records(cm)
         self.assertEqual([(r['kind'], r['id'], r['mark']) for r in rec], [('favor', 'rune_a', 'favor'),
                                                                           ('ban', 'rune_b', 'ban')])

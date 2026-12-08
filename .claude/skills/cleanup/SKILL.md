@@ -12,7 +12,7 @@ Unity IL2CPP game KORRIDOR and draws a tkinter overlay. The goal is less complex
 
 Scope: $ARGUMENTS
 (If empty, the whole of `tools/`, `tests/` and the docs, with the hot spots first: `tools/esp.py`,
-`tools/archetypes.py`, `tools/build_helper.py`, `tools/advice.py`.)
+`tools/holy.py`, `tools/advice.py`, `tools/build_helper.py`.)
 
 ## 1. Read before touching anything
 
@@ -29,7 +29,7 @@ Order of value, highest first:
 
 1. **Duplication.** The same logic in several places: id normalizing, item-kind checks, totals over held items,
    shape-tuple building in `esp.py`, repeated encounter/settle boilerplate. Reuse what exists before writing a
-   helper: `catalog.norm_id`, `catalog.item_kind`, `catalog.totals`, `catalog.gem_of_bonus`, `esp.log_once`,
+   helper: `catalog.norm_id`, `catalog.item_kind`, `catalog.totals`, `holy.gain`, `esp.log_once`,
    `esp.Encounter` / `self.encounter(name, settle)`, `paths.ROOT` / `paths.BUNDLE`.
 2. **Dead code.** Functions, options, config keys and branches nothing reaches. Check with Grep across `tools/`,
    `tests/`, `config/`, `kh.bat` and `make_release.py` (the `TOOLS` whitelist) before calling anything dead. Leftovers
@@ -59,8 +59,8 @@ Never "simplify" these away. If one seems wrong, report it instead of changing i
   game updates shift fields. Offsets and formulas are not guesses; leave them and their source comments.
 - **Logging** required by `AGENTS.md`: memory discovery, memory writes, per-frame errors via `log_once`, rune and shop
   advice lines with numbers, startup lines. A cleanup may shorten a log call, never drop one of these.
-- **Strategy pattern in `archetypes.py`:** questions are `Strategy` methods with defaults, answered from
-  `config/archetypes.json`; special builds are subclasses in `STRATEGY_CLASSES`. Keep that shape.
+- **Holy calculator in `holy.py`:** its terms follow `docs/FORMULAS.md` (Holy section) one for one; every decision
+  in `advice.py` comes from `holy.gain`. Keep the formulas and their source comments as they are.
 - **Frozen-exe paths:** `paths.ROOT`/`paths.BUNDLE`, and `update_data.rebuild()` running steps in-process (no
   `python.exe` in the frozen build).
 - **Overlay defaults:** every feature in `esp.DEFAULT_OPTS` stays on by default (a test enforces it).

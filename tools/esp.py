@@ -153,7 +153,7 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
         raw = [i for i in run.get('items') or [] if i]
         ctx = dict(gold=run.get('gold', 0), marks=run.get('marks', 0) or 0, stage=run.get('stage', 0) or 0,
                    teeth=run.get('teeth', 0) or 0,
-                   hp=run.get('hp') or 0,                              # current HP: below half the Regen gem is a potion
+                   hp=run.get('hp') or 0,                              # current HP: the [full HP] bonuses count only at max HP
                    permanent=frozenset(C.norm_id(i) for i in raw if i.endswith('-permanent')))
         return [C.norm_id(i) for i in raw], ctx
 

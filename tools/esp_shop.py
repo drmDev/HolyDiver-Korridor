@@ -150,8 +150,8 @@ class ShopMixin:
         return out
 
     def cheapest_gem(self, ids, ctx, left):
-        """The gem type to hand over (advice.gems_to_hand_over: never the build's own gems while others cover it,
-        then the biggest pile). None when you hold no gems."""
+        """The gem type to hand over (advice.gems_to_hand_over: a pile big enough, then the gem whose loss costs the
+        least holy damage, then the bigger pile). None when you hold no gems."""
         gem = AD.gems_to_hand_over(self.cat, ids, ctx, left)
         log.info('shop: gems suggested %d x %s (held: %s)', left, gem, ', '.join(
             '%s %d' % (g, n) for g, n in Counter(self.gem_ids(ids)).most_common())
@@ -467,7 +467,8 @@ class ShopMixin:
         return [('plaque', w / 2, h * PLAQUE_TOP, scaled(lines, k))]
 
     def cups_shapes(self, deal, kind, ids, ctx, w, h):
-        """Cups game: a starred name above the cup holding the build gem worth most; nothing when no cup holds one."""
+        """Cups game: a starred name above the cup holding the gem that adds most to Holy (advice.pick_gem); nothing
+        when no cup holds one that helps."""
         g = self.lv.g
         cups = []
         for cup in self.obj_array(g.ptr(deal, kind, 'cups')):
@@ -484,9 +485,9 @@ class ShopMixin:
         return out
 
     def turks_shapes(self, deal, kind, ids, ctx, w, h):
-        """Turks deal: one line at a fixed spot (the displays' own positions do not sit on the items) with the best
-        build-gear item and the gems it costs, or that your build's gems are not worth paying (advice.turks_deal).
-        Nothing when no offer is build gear or you hold too few of the gem."""
+        """Turks deal: one line at a fixed spot (the displays' own positions do not sit on the items) with the offer
+        that adds most to Holy, the gems it costs and its few words of why, or that the gems are worth more than it
+        (advice.turks_deal). Nothing when no offer helps Holy or you hold too few of the gem."""
         g = self.lv.g
         dm = g.ptr(deal, kind, 'dealMaker')
         dmc = (g.learn(dm) or 'CatacombsDealMaker') if dm else None
@@ -531,13 +532,12 @@ class ShopMixin:
                     found.append((p, iid))
         if not found:
             return []
-        # pool model (R.RandomItemIDsFromPool): banning a weak rune raises the chance of strong ones on gates
-        unlocked, banned, favored = self.rune_pool_state()
+        _, banned, favored = self.rune_pool_state()
         done = set(banned) | set(favored)                # already banned / favored: nothing more to say about them
         # the plan (Encounter) is made ONCE per visit (this wall, its pages incl. acted-on ones) and kept
         pool = [i for _, i in found if i not in done]
         plan = self.encounter('rune wall').get((cur, tuple(i for _, i in found)),
-                                               lambda: self.banwall_verdict(ids, ctx, pool, unlocked, banned))
+                                               lambda: self.banwall_verdict(ids, ctx, pool))
         found = [(p, i) for p, i in found if i not in done]      # acted on: no chip any more
         verdict = {i: plan[i] for _, i in found if i in plan}
         return self.banwall_marks(found, verdict, 'ban' not in (v[0] for v in plan.values()), w, h)
@@ -569,7 +569,7 @@ class ShopMixin:
         out.append(('plaque', w / 2, h * PLAQUE_TOP, [('  '.join(parts), col, size, True)]))
         return out
 
-    def banwall_verdict(self, ids, ctx, pool, unlocked, banned):
+    def banwall_verdict(self, ids, ctx, pool):
         """The whole plan for a wall visit, {rune id: (action, name, why)} for EVERY page, decided up front from
         advice.wall_marks: 'ban' every rune that does not help Holy (the game has no ban limit), 'favor' one that
         grows a holy effect you have, 'leave' the rest. Logged with the numbers behind it."""

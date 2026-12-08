@@ -4,7 +4,8 @@ Automatic, no game files leave the machine:
   1. every (Class, field) the code reads from memory still exists in the game metadata (scanned from tools/*.py);
   2. catalog sanity: items, shops, boss patterns, catacomb map;
   3. what changed against the previous catalog (items added / removed / repriced / rebalanced);
-  4. what the Holy calculator cannot see: bonus types it reads (holy.BONUS_TYPES) that no item has any more;
+  4. what the Holy calculator cannot see: bonus types it reads (holy.BONUS_TYPES) that the game's BonusType
+     enum no longer has;
   5. (optional) the running game: memory reading works (state, save, a level when you are in one).
 Result: logs/selfcheck.txt + a short summary for the helper's status line. `python tools/selfcheck.py [--live]`
 """
@@ -132,7 +133,7 @@ def run(live=False):
     try:
         gaps = holy_gaps(cat)
         if gaps:
-            warns.append('bonus types the Holy advice reads that no item has any more: ' + ', '.join(gaps))
+            warns.append('bonus types the Holy advice reads that the game no longer has: ' + ', '.join(gaps))
     except Exception as ex:
         warns.append('holy check failed: %s' % ex)
     # 5. the running game
