@@ -182,7 +182,7 @@ class HotkeyFeedbackAndLocate(unittest.TestCase):
         r.request(3)
         r.step(dict(started=True, state='play', items=['trinket_revive'] * 3))
         self.assertEqual(said[0][0], '+3')
-        self.assertIn('next wave', said[0][1])             # the game's counter lags during play
+        self.assertEqual(said[0][1], 'added')               # two words, no sentence
 
     def test_the_item_is_searched_as_soon_as_a_run_is_on(self):
         class R(BH.Rosary):

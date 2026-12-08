@@ -475,19 +475,12 @@ class RosaryPlaque(unittest.TestCase):
     def test_a_new_event_shows_a_plaque_that_then_fades(self):
         e = make_esp()
         self.assertEqual(e.rosary_popup({'rosary_event': (0, '', '')}, 1920, 1080, now=100.0), [])   # first look
-        out = e.rosary_popup({'rosary_event': (1, '+3', 'asking the game…')}, 1920, 1080, now=101.0)
+        out = e.rosary_popup({'rosary_event': (1, '+3', 'added')}, 1920, 1080, now=101.0)
         self.assertEqual(out[0][0], 'plaque')
         self.assertIn('+3', [t[0] for t in out[0][3]])
-        again = e.rosary_popup({'rosary_event': (1, '+3', 'asking the game…')}, 1920, 1080, now=101.5)
+        again = e.rosary_popup({'rosary_event': (1, '+3', 'added')}, 1920, 1080, now=101.5)
         self.assertTrue(again)                                                       # still up
         self.assertEqual(e.rosary_popup({'rosary_event': (1, '+3', 'x')}, 1920, 1080, now=101.0 + esp.ROSARY_POPUP + 1), [])
-
-    def test_the_added_line_replaces_the_asking_line(self):
-        e = make_esp()
-        e.rosary_popup({'rosary_event': (0, '', '')}, 1920, 1080, now=100.0)
-        e.rosary_popup({'rosary_event': (1, '+3', 'asking the game…')}, 1920, 1080, now=101.0)
-        out = e.rosary_popup({'rosary_event': (2, '+3', 'added')}, 1920, 1080, now=101.4)
-        self.assertIn('added', [t[0] for t in out[0][3]])
 
     def test_no_mod_no_plaque(self):
         self.assertEqual(make_esp().rosary_popup(None, 1920, 1080, now=1.0), [])

@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9029
+- **F1 shows one short plaque.** The press showed "+3 / asking the game..." at once, then the result replaced it with a long line ("added · the counter catches up next wave"), so the plaque appeared at one size and jumped to another. Nothing shows at the press now; the plaque appears once, when the game has the Rosaries, and says **+3 / added** (**+0 / no room** when the list is full, **F1 / in a run only** outside a run).
+
 ## 0.9028
 - **No nails, ever.** Every nail costs max HP, and that is too big a price whatever it gives. Any trinket with a max HP cost (Wooden, Glass, Bloody, the True Nail...) now has no build value: the shop never says buy it, never counts it as gear to hunt for or to sell for, and the reason says "costs max HP: never worth it". It was gear when it named the build (the True Nail for Holy, the Bloody Nail for Blood). The Bile, Hystery and Passion gems and runes keep their own rules.
 

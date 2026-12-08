@@ -148,3 +148,16 @@ class ShutdownStopsEveryThread(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class F1ShowsOneResult(unittest.TestCase):
+    def test_pressing_f1_shows_nothing_until_there_is_a_result(self):
+        """The plaque said 'asking the game' at the press and 'added' later: two sizes in a row, a visible jump. Now one
+        plaque, with the result, in two words."""
+        k = writer()
+        k.f1_hits, k.rosary_event = 0, (0, '', '')
+        k.rosary = types.SimpleNamespace(ptr=None)
+        k.f1_pressed()
+        self.assertEqual((k.f1_hits, k.rosary_event), (1, (0, '', '')))
+        k.tell('+3', 'added')
+        self.assertEqual(k.rosary_event, (1, '+3', 'added'))

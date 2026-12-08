@@ -344,9 +344,9 @@ class Rosary:
         self.granted = self.granted or (auto > 0 and added >= auto)
         hot = min(self.extra, max(0, added - auto))               # of the added ones, the F1 ones
         if hot:
-            self.report('+%d' % hot, 'added' + (' · the counter catches up next wave' if st.get('state') == 'play' else ''))
+            self.report('+%d' % hot, 'added')
         elif self.extra and not added:
-            self.report('+0', 'no room in the item list')
+            self.report('+0', 'no room')
         self.extra = max(0, self.extra - max(0, added - auto))
         if added == need:
             self.note = 'Rosary: +%d' % added + (' (takes effect when the next level loads)' if st.get('state') == 'play' else '')
@@ -484,9 +484,9 @@ class GameWriter:
 
     # ------------------------------------------------------------------ actions
     def f1_pressed(self):
-        """Key thread: F1 was pressed in the game. Logged and shown at once (the plaque), the tick does the work."""
+        """Key thread: F1 was pressed in the game. Logged; the tick does the work and the plaque shows once, with the
+        result (an early 'asking the game' plaque that the result then replaced and resized flickered)."""
         self.f1_hits += 1
-        self.tell('+3', 'asking the game…' if self.rosary.ptr else 'searching the game…')
         logging.getLogger('mod').info('F1 pressed (Rosary item %s)', 'known' if self.rosary.ptr else 'not located yet')
 
     def tell(self, big, small):
@@ -500,7 +500,7 @@ class GameWriter:
             self.msg = 'F1: +3 Rosaries requested'
         else:
             self.msg = 'F1: only during a run'
-            self.tell('F1', 'only during a run')
+            self.tell('F1', 'in a run only')
 
     def overlay_info(self):
         """What the in-game info panel shows from the mod."""
