@@ -395,7 +395,9 @@ class StatusBuild(unittest.TestCase):
         holy = (['rune_holybash', 'rune_onde'], ctx(2, permanent=['rune_holybash']))
         self.assertIsNone(A.build_value(self.cat, *holy, 'trinket_wooden')['value'])
         self.assertIsNone(A.build_value(self.cat, *holy, 'trinket_bile')['value'])        # owned rune's extension
-        self.assertEqual(A.build_value(self.cat, *holy, 'trinket_holycdmaxhp')['value'], A.config()['gear'])
+        row = A.build_value(self.cat, *holy, 'trinket_holycdmaxhp')                  # the True Nail too: no nails at all
+        self.assertIsNone(row['value'])
+        self.assertIn('max HP', row['why'])
 
     def test_a_holy_build_pays_nothing_for_weight(self):
         holy = ['rune_holybash']
@@ -1517,9 +1519,9 @@ class HolyAffinityAnyBuild(unittest.TestCase):
     def test_an_item_with_no_holy_effect_is_still_nothing(self):
         self.assertIsNone(self.value(['rune_holylaser'], 'trinket_fireonly')['value'])
 
-    def test_the_max_hp_cost_is_still_a_trade(self):
-        """A holy item that costs max HP names holy itself (the True Nail), so it is still worth it; a plain cost is not."""
-        self.assertIsNotNone(self.value(['rune_holylaser'], 'trinket_holycdmaxhp')['value'])
+    def test_the_max_hp_cost_is_never_worth_it(self):
+        """No nail is ever bought, the True Nail (holy cooldown) included: the max HP is too big a price."""
+        self.assertIsNone(self.value(['rune_holylaser'], 'trinket_holycdmaxhp')['value'])
 
     def test_a_holy_support_rune_is_valued_beside_a_holy_weapon(self):
         """Holy Fervor lists in no build but the Holy one: with Holy Laser it adds to the holy effect you have."""

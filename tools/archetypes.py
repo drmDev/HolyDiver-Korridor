@@ -774,6 +774,9 @@ def build_value(cat, ids, ctx, iid, next_floor=False, cfg=None, build=None):
         f, why, key, short = rune_fit(iid, b)
         row.update(value=f * 100, why=why, short=short, archetype=key, fit=f,
                    build=b.strategies[key].name if key else None)
+    elif kind == 'trinket' and _cuts_hp(cat.items.get(iid) or {}):
+        # the nails: every one costs max HP, and that is too big a price whatever it gives (like the risky runes)
+        row.update(why='costs max HP: never worth it')            # no value: nothing to buy, never a gear to hunt
     else:
         row.update(_item_row(b, iid, kind))
     return row

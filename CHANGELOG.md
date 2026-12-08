@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9028
+- **No nails, ever.** Every nail costs max HP, and that is too big a price whatever it gives. Any trinket with a max HP cost (Wooden, Glass, Bloody, the True Nail...) now has no build value: the shop never says buy it, never counts it as gear to hunt for or to sell for, and the reason says "costs max HP: never worth it". It was gear when it named the build (the True Nail for Holy, the Bloody Nail for Blood). The Bile, Hystery and Passion gems and runes keep their own rules.
+
 ## 0.9027
 - **Hurt: the Regen gem first.** Verified in the game's code (docs/FORMULAS.md, Healing on pickup): picking up a Regen gem heals `min(5 x Regen(), MaxHP - hp)` at once, Regen() already counting that gem, so it is a health potion on top of the regen you keep. Below half your max HP (`survival.hurt_below`, from the run's current HP, now in the advice context) the Regen gem is worth `survival.swing` (12) more than the Armor gem, whatever the build, and the reason says how much it heals ("you are at 31% of your max HP and it heals about 90 at once"). Not applied to what persists next floor, nor when the HP is unknown. The gate's advice refreshes as your HP moves (coarsely, every 250 HP).
 

@@ -206,7 +206,7 @@ class ShopPlan(unittest.TestCase):
 
     def test_a_rich_purse_rolls_whatever_the_odds(self):
         """The screenshot: 7860 gold, 'Leave.' With 2000 gold or more banked and two dice, roll."""
-        pool = ['t_filler%d' % n for n in range(20)] + ['trinket_holycdmaxhp']
+        pool = ['t_filler%d' % n for n in range(20)] + ['trinket_hppermarksmall']
         r = plan(['t_femurs'], pool, 2, cat=Shop(fillers=20), gold=7860)
         self.assertLess(r['p_hunt'], 0.35)
         self.assertTrue(r['reroll'])

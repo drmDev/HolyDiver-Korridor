@@ -110,8 +110,8 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
 * **Rune wall and page seller:** every page says Favor, Ban or Leave. The plan is made once when you arrive (at
   most 4 favors and one ban) and does not change as you act on it.
 * **Shop:** one plaque says what to do and where: buy your build's gear, reroll to hunt for it, or skip. Valuable
-  gear up to 1000 gold out of reach is still suggested, with a note to sell teeth and gems first. Items that cost
-  max HP (the nails) are only suggested when they name your build (the True Nail for Holy). With dice
+  gear up to 1000 gold out of reach is still suggested, with a note to sell teeth and gems first. The nails (any trinket that costs
+  max HP, the True Nail included) are never suggested. With dice
   it names the gear still in that shop and your odds of finding it. With 2000 gold or more left after buying, even
   one die says reroll, whatever the odds (unless the shop holds no gear for your build at all). Also: which cup hides one of your build's gems,
   whether the Turks deal is worth it, and which gems to hand over (never your build's own while others will do).
