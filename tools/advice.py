@@ -323,14 +323,8 @@ def gems_to_give(cat, ids, ctx, count, cap=GEM_CAP):
     for _ in range(min(count, sum(have.values()))):
         left = [g for g in have if have[g] > taken[g]]
         under = [g for g in left if taken[g] < cap] or left
-        base = holy.holy_dps(cat, rest, ctx)['total']
-
-        def cost(g):
-            less = list(rest)
-            less.remove(g)
-            return (round(base - holy.holy_dps(cat, less, ctx)['total'], 6),
-                    _fallback_key(cat, rest, ctx, g, False, False), -(have[g] - taken[g]))
-        g = min(under, key=cost)
+        g = min(under, key=lambda g: (round(gem_loss(cat, rest, ctx, g), 6),
+                                      _fallback_key(cat, rest, ctx, g, False, False), -(have[g] - taken[g])))
         rest.remove(g)
         taken[g] += 1
     order = list(dict.fromkeys(g for g in taken))

@@ -199,32 +199,24 @@ def holy_dps(cat, ids, ctx):
     burst = max(0, round(T['burst']))                                  # Player.Burst
     focus = round(T['focus'] * dm) if T['focus'] > 0 else 0           # Player.FocusDamage, per bullet on the front enemy
 
+    crowd = crowd_at(ctx)
+    stacks = bloodlust_stacks(T, crowd)                                # 0 for the single-target number
+
     def shots(fervors):
         """Main-gun bullets per second with `fervors` active fervor timers: each cycle is one shot plus Burst()
-        repeats, ReloadTime() + Burst() x BurstDelay() long (both are base / ReloadSpeed())."""
+        repeats, ReloadTime() + Burst() x BurstDelay() long (both are base / ReloadSpeed()). The mean bloodlust
+        stacks add T(bloodlustReloadSpeedMultiplier) each to the additive sum, beside Holy Fervor's
+        (Player.ReloadSpeedMultiplier)."""
         weight = max(0.0, T['weight'])
         divider = 1 + (weight + T['holyWeight'] * fervors) / 100.0
         mult = 1 + (T['fireRate'] + gold_k * T['goldToFireRate'] + T['holyFervorReloadSpeedMultiplier'] * fervors
+                    + T['bloodlustReloadSpeedMultiplier'] * stacks
                     + (T['maxHPFireRateMultiplier'] if full else 0)) / 100.0
         speed = mult * (1 + T['fireRateMultiplier'] / 100.0) / divider
         return speed * (1 + burst) / (P['baseReloadTime'] + P['baseBurstDelay'] * burst)
 
     lanes = COLLAPSE_LANES_LESS if T['holyCollapseLessReduction'] > 0 else COLLAPSE_LANES
-    crowd = crowd_at(ctx)
     if crowd:
-        stacks = bloodlust_stacks(T, crowd)
-        if stacks:
-            base_shots = shots
-
-            def shots(fervors):
-                """With the mean bloodlust stacks: + T(bloodlustReloadSpeedMultiplier) x stacks in the additive fire
-                rate sum, beside Holy Fervor's (Player.ReloadSpeedMultiplier)."""
-                plain = base_shots(fervors)
-                weight = max(0.0, T['weight'])
-                mult = 1 + (T['fireRate'] + gold_k * T['goldToFireRate']
-                            + T['holyFervorReloadSpeedMultiplier'] * fervors
-                            + (T['maxHPFireRateMultiplier'] if full else 0)) / 100.0
-                return plain * (mult + T['bloodlustReloadSpeedMultiplier'] * stacks / 100.0) / mult
         parts = _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, uptime, echo, shadow,
                              burst, focus, damage, shots, lanes)
         return dict(total=sum(parts.values()), parts=parts, cooldown=cooldown, uptime=uptime, casts=casts, echo=echo,

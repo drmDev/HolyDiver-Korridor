@@ -236,24 +236,6 @@ def scale(h):
     return max(0.75, min(2.0, h / 1080.0))
 
 
-def stat_parts(word):
-    """'−Weight' -> ('Weight', False): a panel stat's name and whether to go up (False: go down, less)."""
-    return (word[1:], False) if word.startswith('−') else (word, True)
-
-
-def fit_stats(stats, weight_word, row_w, room):
-    """The stat words of the panel's one line that fit `room` (row_w(items) = their width): the rest are dropped from
-    the end. The weight word always shows: the stats make room for it, then it goes last."""
-    def fit(items):
-        while len(items) > 1 and row_w(items) > room:
-            items = items[:-1]
-        return items
-    if not weight_word:
-        return fit(stats)
-    line = fit(stats + [weight_word]) if stats else [weight_word]
-    return line if weight_word in line else line[:-1] + [weight_word]
-
-
 def kicker(text, k):
     """The small caps heading line of a plaque (a plaque line: text, colour, size, serif)."""
     return (text, P_LABEL, max(8, int(11 * k)), False)

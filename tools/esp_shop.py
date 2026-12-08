@@ -362,16 +362,11 @@ class ShopMixin:
         return [('Treasure' if n == 1 else 'Treasure x%d' % n, False)] if n else []
 
     def room_notes(self, out, notes, w, h):
-        """A catacomb room's notes ('Treasure') under its top plaque's lines (the rune wall's 'Done'), or on a top
-        plaque of their own in a room with no advice."""
+        """A catacomb room's notes ('Treasure') as a top plaque after the room's own: esp.room_plaque merges them
+        under its lines (the rune wall's 'Done')."""
         if not notes:
             return out
-        lines = scaled(self.note_lines(notes), scale(h))
-        top = h * PLAQUE_TOP
-        for i, s in enumerate(out):
-            if s[0] == 'plaque' and s[2] == top:
-                return out[:i] + [s[:3] + (list(s[3]) + lines,) + s[4:]] + out[i + 1:]
-        return out + [('plaque', w / 2, top, lines)]
+        return out + [('plaque', w / 2, h * PLAQUE_TOP, scaled(self.note_lines(notes), scale(h)))]
 
     def ban_pages_note(self, deal, kind, ids, ctx):
         """Vendor deal 'pay gold, then favor or ban a rune': one short note for the shop plaque, (text, actionable),

@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9041
+- **Code cleanup, no change in behavior.** Removed unused panel helpers, the gem handover reuses the gem cost function, room notes join the room plaque directly, and Bloodlust's fire rate is part of the main fire-rate sum.
+
 ## 0.9040
 - **The gem handover names what to give, spread out.** "Gems: give 3 Regen, 1 Fire Rate, 1 Damage": one gem at a time, the one whose loss costs Holy least, at most 3 of one kind while you hold another (regen adds no holy damage but keeps you alive, so its cost is spread). Planned once on arrival and ticked off as you give.
 - **V hides or shows the overlay** (F7 still works); the mod keeps running. A catacomb room's plaque ends with "[V]: Hide".

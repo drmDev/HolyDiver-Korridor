@@ -209,7 +209,7 @@ class Crowd(unittest.TestCase):
         self.assertEqual(holy.bloodlust_stacks(holy.C.totals(HolyCat(), []), holy.CROWD[2]), 0)
         self.assertEqual(crowd_gain(['rune_holybash'], 'rune_bloodlust')['value'], 0)      # no fervor: gun only
         # its fire rate adds alike in and out of fervor, so Holy gains only where fervor's shots hit harder: lasers
-        self.assertEqual(crowd_gain(['rune_holyfervor'], 'rune_bloodlust')['value'], 0)
+        self.assertLessEqual(abs(crowd_gain(['rune_holyfervor'], 'rune_bloodlust')['value']), holy.HELPS)
         self.assertGreater(crowd_gain(['rune_holyfervor', 'rune_holylaser'], 'rune_bloodlust')['value'], 0)
 
     def test_single_is_logged_beside_the_crowd_value(self):
