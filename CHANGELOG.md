@@ -2,6 +2,11 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9031
+- **When nothing helps Holy, a fallback pick.** A gate with no Holy option (or a tie) now shows a gold mark (never the green of Holy advice) on the half to take, with a few words: **Heal** below half your max HP (a Regen gem heals 5 x your regen at once), **Chains holy hits** for Lightning while you have a holy effect, **More gun** for the most gun damage per second (a Damage gem beats a Fire Rate gem), then more armor, then more regen. Aura and Portals are never picked ("Skip Portals"). The reroll plaque names it ("Else: Damage Gem"); the cups game takes it when no gem helps; the gem handover breaks ties with it. The shop and the rune wall's bans do not use it. `run_report` shows the pick and the rule that decided it.
+- **Holy Bullet hits harder than counted.** Read from the game's code: after a Holy cast every bullet of the next shot carries Holy Bullet's damage, burst repeats and the shadow's copies included (it was counted as one bullet). With the Burst rune Holy Bullet is worth three times as much, so the rune wall no longer bans Burst.
+- **Lightning is never banned:** it chains every holy hit (Bash, Collapse, Cleanse, Laser, Holy Bullet) to nearby enemies. docs/FORMULAS.md now has what Lightning, Aura and Portals do with Holy.
+
 ## 0.9030
 - **A Holy coach.** The helper now steers every run toward a Holy build, and all of its advice comes from one calculator built on the game's own holy formulas (`tools/holy.py`, docs/FORMULAS.md Holy section): what an option adds to your holy damage per second, for what you hold right now (Holy Bash, Bullet, Collapse, Cleanse and Laser, the cooldown and fervor gems and items, Echo, Shadow, and what holy fervor adds to your gun). The build archetypes (`config/archetypes.json`), the survival rules and the damage gauge are gone.
   - **Gates:** take the half that adds the most; a rune gate where neither rune helps Holy says reroll while you have dice.

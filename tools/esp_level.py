@@ -92,14 +92,17 @@ class LevelMixin:
             return None, None
         ahead.sort(key=lambda x: x['pos'][2])
         gate = ahead[0]
-        key = (gate['left'], gate['right'], tuple(sorted(Counter(ids).items())), ctx['stage'], ctx.get('permanent'))
+        key = (gate['left'], gate['right'], tuple(sorted(Counter(ids).items())), ctx['stage'], ctx.get('permanent'),
+               AD.hurt(self.cat, ids, ctx))                 # below half HP the fallback heals first
 
         def choose():
             rows = AD.gate_choice(self.cat, ids, ctx, [gate['left'], gate['right']])
+            fb = rows[0].get('fallback') if rows else None
             log.info('gate: %s', '; '.join('%s %s%s' % (
                 r.get('name') or r['id'], ('+%.2f holy/s' % r['value']) if r.get('value') is not None else 'no value',
                 ' (%s)' % r['why'] if r.get('why') else '') for r in rows)
-                     + ('; either is fine: %s' % rows[0]['either'] if rows and rows[0].get('either') else ''))
+                     + ('; %s' % rows[0]['either'] if rows and rows[0].get('either') else '')
+                     + ('; fallback: %s (%s)' % (fb['name'], fb['why']) if fb else ''))
             return rows
         rows = self.memo('gate', key, choose)
         self.gate_reroll = self.reroll_advice(gate, ids, ctx, key)
@@ -108,6 +111,7 @@ class LevelMixin:
             'gate', (gate['left'], gate['right'], ctx['stage']),
             options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'), before=r.get('before'), after=r.get('after')) for r in rows],
             either=rows[0].get('either') if rows else None,
+            fallback=rows[0].get('fallback') if rows else None,
             reroll=dict(advised=rr['reroll'], dice=rr['dice'], best=rr['best']['name'], best_value=rr['best']['value'],
                         why=rr['why'])
             if rr else None)
@@ -151,7 +155,9 @@ class LevelMixin:
         if info.get('why'):
             lines.append((info['why'], P_PARCH, 14))
         best = (rows or [None])[0]
-        if best and not best.get('pick', True):              # a tie: no half is better than the other
+        if best and best.get('fallback') and not best.get('pick', True):
+            lines.append(('Else: %s' % best['fallback']['name'], P_DIM, 12))
+        elif best and not best.get('pick', True):            # a tie: no half is better than the other
             lines.append(('Else: either', P_DIM, 12))
         elif best and best.get('name'):
             lines.append(('Else: %s' % best['name'], P_DIM, 12))
@@ -292,16 +298,21 @@ class LevelMixin:
         if gate['pos'][2] - fr['player'][2] > GATE_RANGE:      # only when you are close to it
             return []
         P = self.projector(fr, w, h)
+        pick, col, mark = rows[0], GREEN, '✔'
         if not rows[0].get('pick', rows[0].get('value') is not None):
-            return self.either_shapes(fr, gate, rows[0], P)
-        spot = self.gate_spot(P, gate, -1.75 if rows[0]['id'] == gate['left'] else 1.75)
+            fb = rows[0].get('fallback')
+            if not fb or fb['id'] not in (C.norm_id(gate['left']), C.norm_id(gate['right'])):
+                return self.either_shapes(fr, gate, rows[0], P)
+            # nothing for Holy: the fallback's half in gold, so it never reads as Holy advice
+            pick, col, mark = dict(id=fb['id'], short=fb['why']), P_GOLD, '•'
+        spot = self.gate_spot(P, gate, -1.75 if pick['id'] == C.norm_id(gate['left']) else 1.75)
         if not spot:
             return []
         px_, py_ = spot
-        out = [('badge', px_, py_, 11, GREEN, '✔')]
-        label = rows[0].get('short') or ''                # a few words ('+40% holy'); why goes to the log
+        out = [('badge', px_, py_, 11, col, mark)]
+        label = pick.get('short') or ''                  # a few words ('+40% holy', 'More gun'); why goes to the log
         if label and not self.reroll_on(fr, gate):       # the reroll plaque says it when it shows
-            out.append(('textl', px_ + 16, py_, label[:1].upper() + label[1:], GREEN, GATE_WORD_SIZE))
+            out.append(('textl', px_ + 16, py_, label[:1].upper() + label[1:], col, GATE_WORD_SIZE))
         return out
 
     def either_shapes(self, fr, gate, row, P):

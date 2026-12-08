@@ -118,7 +118,9 @@ def has_holy(S):
 def vitals(cat, ids, ctx):
     """Max HP and armor from the game's formulas (docs/FORMULAS.md), for the danger marks and the HP ring:
     MaxHP() = (baseHP + maxHPPerLevel*(stage+1) + HPPerMark*marks + teeth*10) * max(1e-5, 1 + healthMultiplier/100)
-    Armor() = round((armor + gold/1000*goldToArmor) * (1 + armorMultiplier/100))"""
+    Armor() = round((armor + gold/1000*goldToArmor) * (1 + armorMultiplier/100))
+    Regen() = max(0, baseRegen + regen + gold/1000*goldToRegen) * (1 + regenMultiplier/100) / (1 + regenSlow/100)
+              (the level multiplier, bloodlust and holy regen left out; advice.fallback's pickup heal)"""
     P = cat.settings
     S = totals(cat, ids)
     gold_k = (ctx.get('gold', 0) or 0) / 1000.0
@@ -126,4 +128,6 @@ def vitals(cat, ids, ctx):
     hp_per_mark = max(1, P['baseHPPerMark'] + S['hpPerMark'])
     hp = (P['baseHP'] + S['maxHPPerLevel'] * ((ctx.get('stage', 0) or 0) + 1) + hp_per_mark * (ctx.get('marks', 0) or 0)
           + 10 * (ctx.get('teeth', 0) or 0)) * max(1e-5, 1 + S['healthMultiplier'] / 100)
-    return dict(hp=hp, armor=armor)
+    regen = (max(0.0, P.get('baseRegen', 12.0) + S['regen'] + S['goldToRegen'] * gold_k)
+             * (1 + S['regenMultiplier'] / 100) / (1 + S['regenSlow'] / 100))
+    return dict(hp=hp, armor=armor, regen=regen)

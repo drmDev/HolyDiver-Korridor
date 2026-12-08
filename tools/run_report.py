@@ -161,7 +161,11 @@ def render_decision(d):
     if kind == 'gate':
         out += options_lines(d.get('options'))
         opts = d.get('options') or []
-        if opts:
+        fb = d.get('fallback')
+        if fb:
+            out.append('Advised: %s (%s; fallback: %s, by %s)' % (fb.get('name') or fb.get('id'), d.get('either'),
+                                                                   fb.get('why'), fb.get('rule')))
+        elif opts:
             out.append('Advised: %s%s' % (opts[0].get('name') or opts[0].get('id'),
                                           ' (either is fine: %s)' % d['either'] if d.get('either') else ''))
         r = d.get('reroll')

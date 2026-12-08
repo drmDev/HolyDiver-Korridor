@@ -19,7 +19,7 @@ def cat(**items):
 
 class Vitals(unittest.TestCase):
     def test_vitals_base_hp_and_armor(self):
-        self.assertEqual(C.vitals(cat(), [], {}), dict(hp=600.0, armor=0))
+        self.assertEqual(C.vitals(cat(), [], {}), dict(hp=600.0, armor=0, regen=12.0))
 
     def test_vitals_marks_and_health_multiplier(self):
         c = cat(trinket_big=[('healthMultiplier', 50)])

@@ -13,7 +13,8 @@ Left out on purpose:
   - temporary buffs, bloodlust stacks, holy charges (no item gives holyCharges);
   - Cleanse's manager on/off flag (HolyHammerManager, assumed on);
   - area: Cleanse's radius, the laser beam's line, Bullet's pierce (one target);
-  - side cannons, burst and portal shots (the main cannon only)."""
+  - side cannons and portal shots (the main cannon only); burst counts only for Holy Bullet (each bullet of the shot
+    carries it), not for the gun's rate."""
 import os
 import sys
 import types
@@ -22,7 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog as C  # noqa: E402
 
 DEFAULTS = dict(baseHolyCooldown=14.0, baseHolyDuration=3.0, baseDamage=6, baseReloadTime=0.2, baseHP=600,
-                baseHPPerMark=10)
+                baseHPPerMark=10, baseRegen=12.0)
 MIN_COOLDOWN = 0.5                     # Player.HolyCooldown: maxss 0.5
 COLLAPSE_LANES = (1.0, 0.5, 0.25)      # LevelManager.HolyCollapseCoroutine: walls in, x1, x0.5, x0.25
 COLLAPSE_LANES_LESS = (1.0, 0.75, 0.5)  # with HolyCollapseHasLessReduction
@@ -36,7 +37,7 @@ BONUS_TYPES = ('holyCooldown', 'holyFervorDuration', 'holyDamage', 'goldToHolyDa
                'baseDamage', 'damageMultiplier', 'maxHPDamageMultiplier', 'weight', 'weightDamage',
                'baseDamagePerArmor', 'goldToDamage', 'fireRate', 'goldToFireRate', 'fireRateMultiplier',
                'maxHPFireRateMultiplier', 'armor', 'armorMultiplier', 'goldToArmor', 'maxHPPerLevel',
-               'healthMultiplier', 'hpPerMark')
+               'healthMultiplier', 'hpPerMark', 'burst')
 
 # 'hammer' is Holy Cleanse: the game's code calls it holy hammer (rune_holyhammer, holyHammer); the words use its
 # in-game name
@@ -60,16 +61,22 @@ def _settings(cat):
     return dict(DEFAULTS, **(getattr(cat, 'settings', None) or {}))
 
 
+def vitals(cat, ids, ctx):
+    """catalog.vitals (max HP, armor, regen) with the base numbers filled in where cat.settings lacks them."""
+    return C.vitals(types.SimpleNamespace(items=cat.items, settings=_settings(cat)), _known(cat, ids), ctx or {})
+
+
 def holy_dps(cat, ids, ctx):
-    """dict(total, parts={bash, bullet, collapse, hammer, laser, fervor}, cooldown, uptime, casts, echo, shadow):
+    """dict(total, parts={bash, bullet, collapse, hammer, laser, fervor}, cooldown, uptime, casts, echo, shadow, gun):
     single-target holy damage per second of `ids`. Each part already carries its shadow and echo factors, so the
-    total is the sum of the parts."""
+    total is the sum of the parts. gun = the main gun's damage per second outside fervor (Damage() x shots per
+    second), for advice.fallback when nothing helps Holy."""
     ctx = ctx or {}
     ids = _known(cat, ids)
     P = _settings(cat)
     T = C.totals(cat, ids)
     gold_k = (ctx.get('gold', 0) or 0) / 1000.0
-    vit = C.vitals(types.SimpleNamespace(items=cat.items, settings=P), ids, ctx)
+    vit = vitals(cat, ids, ctx)
     hp = ctx.get('hp')
     full = hp is not None and hp >= vit['hp']                           # the [full HP] bonuses
     holy_dmg = T['holyDamage'] + gold_k * T['goldToHolyDamage']        # Player.HolyDamage
@@ -108,7 +115,10 @@ def holy_dps(cat, ids, ctx):
     parts = dict.fromkeys(PARTS, 0.0)
     parts['bash'] = round(T['holyBashAmount']) * vit['armor'] * BASH_ARMOR * casts * (1 + shadow)
     if T['holyBulletDamage'] > 0:
-        parts['bullet'] = round(holy_dmg + T['holyBulletDamage'] * dm) * casts
+        # SpendHolyBullet flags the next shot: every bullet (or laser strike) of it, burst repeats included, adds
+        # HolyBulletDamage() on top of its own damage; the shadow's copies add x ShadowDamageMultiplier
+        bullets = 1 + max(0, round(T['burst']))
+        parts['bullet'] = round(holy_dmg + T['holyBulletDamage'] * dm) * bullets * casts * (1 + shadow)
     parts['collapse'] = (round(T['holyCollapseDamageMultiplier'] / 100.0 * vit['hp'] * dm) * sum(lanes) / len(lanes)
                          * casts)
     parts['hammer'] = hammer_dmg * dm * uptime * (1 + shadow)          # one hit a second while fervor is on
@@ -118,7 +128,7 @@ def holy_dps(cat, ids, ctx):
         parts['fervor'] = max(0.0, damage(1) * shots(1) - damage(0) * shots(0)) * uptime
     parts = {k: v * (1 + echo) for k, v in parts.items()}
     return dict(total=sum(parts.values()), parts=parts, cooldown=cooldown, uptime=uptime, casts=casts, echo=echo,
-                shadow=shadow)
+                shadow=shadow, gun=damage(0) * shots(0))
 
 
 def held(cat, ids, ctx, dps=None):

@@ -174,6 +174,18 @@ class GateMark(unittest.TestCase):
         out = make_esp().gate_shapes(frame(), self.gate(5), rows, 1000, 800)
         self.assertEqual(out[1][3], '+40% holy')
 
+    def test_a_fallback_pick_is_gold_not_green(self):
+        """Nothing for Holy but the fallback has a pick: its half gets a gold mark and its words, never the green
+        check of Holy advice; the reroll plaque names it as the else."""
+        rows = [dict(self.NO_PICK[0], fallback=dict(id='b', name='B', why='More gun')), self.NO_PICK[1]]
+        e = make_esp()
+        e.state = {'rerolls': 0}
+        badge, word = e.gate_shapes(frame(), self.gate(5), rows, 1000, 800)
+        self.assertEqual((badge[0], badge[4], word[3], word[4]), ('badge', esp.P_GOLD, 'More gun', esp.P_GOLD))
+        e.state = {'rerolls': 2}
+        e.gate_reroll = dict(reroll=True, why='Nothing for Bash', hope=[], dice=2)
+        self.assertEqual(plaque_lines(e.reroll_shapes(frame(), self.gate(5), 1000, 800, rows))[-1], 'Else: B')
+
     def test_when_a_reroll_is_advised_the_plaque_speaks_alone(self):
         e = make_esp()
         e.state = {'rerolls': 2}

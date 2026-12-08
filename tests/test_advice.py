@@ -49,29 +49,83 @@ class Gates(unittest.TestCase):
         self.assertEqual(rows[0]['id'], 'rune_holybash')        # Collapse is a floor rune: Giant feeds nothing next floor
 
 
+class Fallback(unittest.TestCase):
+    """When Holy gives no answer: heal when hurt, Lightning with a holy effect, more gun, armor, regen; never Aura or
+    Portals."""
+    def setUp(self):
+        self.cat = HolyCat()
+
+    def fb(self, options, ids=BASH, **kw):
+        return AD.fallback(self.cat, ids, ctx(**kw), options)
+
+    def test_gate_without_holy_gets_a_fallback(self):
+        rows = AD.gate_choice(self.cat, ['rune_holyhammer'], ctx(), ['gem_damage', 'gem_armor'])
+        self.assertEqual((rows[0]['pick'], rows[0]['fallback']['id']), (False, 'gem_damage'))
+
+    def test_damage_beats_fire_rate(self):            # +1 of base 6 damage beats +5% fire rate
+        self.assertEqual(self.fb(['gem_reload', 'gem_damage'], ids=[])['id'], 'gem_damage')
+        self.assertEqual(self.fb(['gem_reload', 'gem_damage'], ids=[])['why'], 'More gun')
+
+    def test_armor_before_regen_when_healthy(self):
+        self.assertEqual(self.fb(['gem_regen', 'gem_armor'], ids=[], hp=600)['id'], 'gem_armor')
+
+    def test_regen_gem_when_hurt(self):               # it heals 5 x Regen() at once
+        f = self.fb(['gem_armor', 'gem_regen'], ids=[], hp=200)
+        self.assertEqual((f['id'], f['why']), ('gem_regen', 'Heal'))
+
+    def test_regen_gem_heal(self):                    # 5 x (12 + 6), x2 with the gem buff, capped at what is missing
+        self.assertEqual(AD.pickup_heal(self.cat, [], ctx(hp=100), 'gem_regen'), 90)
+        self.assertEqual(AD.pickup_heal(self.cat, ['t_regenbuff'], ctx(hp=100), 'gem_regen'), 180)
+        self.assertEqual(AD.pickup_heal(self.cat, [], ctx(hp=590), 'gem_regen'), 10)
+        self.assertEqual(AD.pickup_heal(self.cat, [], ctx(hp=100), 'gem_armor'), 0)
+
+    def test_lightning_with_a_holy_effect(self):
+        f = self.fb(['rune_giant', 'rune_lightning'])
+        self.assertEqual((f['id'], f['why']), ('rune_lightning', 'Chains holy hits'))
+
+    def test_no_lightning_without_holy(self):         # its weight costs gun damage
+        f = self.fb(['rune_giant', 'rune_lightning'], ids=[])
+        self.assertEqual((f['id'], f['why']), ('rune_giant', 'Keeps the gun'))
+
+    def test_never_portals_or_aura(self):
+        self.assertEqual(self.fb(['rune_portals', 'rune_giant'])['why'], 'Skip Rune_portals')   # C.title of the test name
+        self.assertEqual(self.fb(['rune_aura', 'rune_giant'])['id'], 'rune_giant')
+        self.assertIsNone(self.fb(['rune_aura', 'rune_portals']))
+
+    def test_a_real_tie_stays_free(self):
+        self.assertIsNone(self.fb(['rune_giant', 'rune_shadow'], ids=[]))
+
+
 class Wall(unittest.TestCase):
+    def test_wall_never_bans_lightning(self):
+        m = AD.wall_marks(HolyCat(), BASH, ctx(), ['rune_lightning'])['rune_lightning']
+        self.assertEqual((m['mark'], m['row']['short']), ('leave', 'Chains holy hits'))
+
+    def test_wall_leaves_burst_for_holy_bullet(self):   # every bullet of the flagged shot carries Holy Bullet
+        self.assertEqual(AD.wall_marks(HolyCat(), BASH, ctx(), ['rune_burst'])['rune_burst']['mark'], 'leave')
+
     def test_wall_bans_favors_and_leaves(self):
-        marks = AD.wall_marks(HolyCat(), BASH, ctx(permanent=BASH), ['rune_holybash', 'rune_holycollapse', 'rune_burst'])
+        marks = AD.wall_marks(HolyCat(), BASH, ctx(permanent=BASH), ['rune_holybash', 'rune_holycollapse', 'rune_aura'])
         self.assertEqual({i: m['mark'] for i, m in marks.items()},
-                         {'rune_holybash': 'favor', 'rune_holycollapse': 'favor', 'rune_burst': 'ban'})
+                         {'rune_holybash': 'favor', 'rune_holycollapse': 'favor', 'rune_aura': 'ban'})
 
     def test_wall_favors_only_a_real_share(self):              # favor from +10% holy; a new holy rune counts too
         ham = ['rune_holyhammer']
         marks = AD.wall_marks(HolyCat(), ham, ctx(permanent=ham),
-                              ['rune_echo', 'rune_holybullet', 'rune_holylaser', 'rune_holycollapse', 'rune_burst'])
+                              ['rune_echo', 'rune_holybullet', 'rune_holylaser', 'rune_holycollapse', 'rune_aura'])
         self.assertEqual({i: m['mark'] for i, m in marks.items()},
                          {'rune_echo': 'favor', 'rune_holybullet': 'favor', 'rune_holylaser': 'leave',
-                          'rune_holycollapse': 'leave', 'rune_burst': 'ban'})
+                          'rune_holycollapse': 'leave', 'rune_aura': 'ban'})
 
     def test_wall_before_any_holy_rune(self):
-        marks = AD.wall_marks(HolyCat(), [], ctx(), ['rune_holybash', 'rune_holylaser', 'rune_echo', 'rune_burst'])
+        marks = AD.wall_marks(HolyCat(), [], ctx(), ['rune_holybash', 'rune_holylaser', 'rune_echo', 'rune_aura'])
         self.assertEqual({i: m['mark'] for i, m in marks.items()},
-                         {'rune_holybash': 'leave', 'rune_holylaser': 'leave', 'rune_echo': 'leave', 'rune_burst': 'ban'})
+                         {'rune_holybash': 'leave', 'rune_holylaser': 'leave', 'rune_echo': 'leave', 'rune_aura': 'ban'})
 
     def test_wall_never_bans_what_helps_a_holy_build(self):    # a ban lasts the run: Echo and Giant feed holy runes
-        marks = AD.wall_marks(HolyCat(), BASH, ctx(), ['rune_echo', 'rune_shadow', 'rune_giant', 'rune_burst'])
+        marks = AD.wall_marks(HolyCat(), BASH, ctx(), ['rune_echo', 'rune_shadow', 'rune_giant', 'rune_aura'])
         self.assertEqual({i: m['mark'] for i, m in marks.items()},
-                         {'rune_echo': 'leave', 'rune_shadow': 'leave', 'rune_giant': 'leave', 'rune_burst': 'ban'})
+                         {'rune_echo': 'leave', 'rune_shadow': 'leave', 'rune_giant': 'leave', 'rune_aura': 'ban'})
 
     def test_wall_leaves_a_rune_the_catalog_does_not_know(self):
         self.assertEqual(AD.wall_marks(HolyCat(), BASH, ctx(), ['no_such_rune'])['no_such_rune']['mark'], 'leave')
@@ -120,8 +174,8 @@ class Gems(unittest.TestCase):
     def test_cups_pick_the_best_gem(self):
         self.assertEqual(AD.pick_gem(self.cat, BASH, ctx(), ['gem_regen', 'gem_armor', 'gem_holy']), 'gem_armor')
 
-    def test_cups_without_a_helping_gem(self):
-        self.assertIsNone(AD.pick_gem(self.cat, BASH, ctx(), ['gem_regen', 'gem_reload']))
+    def test_cups_without_a_helping_gem_take_the_fallback(self):   # fire rate: more gun than regen
+        self.assertEqual(AD.pick_gem(self.cat, BASH, ctx(), ['gem_regen', 'gem_reload']), 'gem_reload')
 
     def test_hand_over_the_cheapest_gem(self):
         ids = BASH + ['gem_armor'] * 3 + ['gem_regen'] * 3
@@ -129,6 +183,12 @@ class Gems(unittest.TestCase):
 
     def test_hand_over_a_pile_big_enough(self):
         ids = BASH + ['gem_armor'] * 3 + ['gem_regen'] * 1
+        self.assertEqual(AD.gems_to_hand_over(self.cat, ids, ctx(), 3), 'gem_armor')
+
+    def test_hand_over_what_the_fallback_values_least(self):   # neither feeds Cleanse: keep the damage gem
+        ids = ['rune_holyhammer'] + ['gem_damage'] * 3 + ['gem_regen'] * 3
+        self.assertEqual(AD.gems_to_hand_over(self.cat, ids, ctx(), 3), 'gem_regen')
+        ids = ['rune_holyhammer'] + ['gem_damage'] * 3 + ['gem_armor'] * 3
         self.assertEqual(AD.gems_to_hand_over(self.cat, ids, ctx(), 3), 'gem_armor')
 
     def test_no_gems_to_hand_over(self):

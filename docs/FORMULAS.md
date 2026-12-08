@@ -70,11 +70,14 @@ Holy Laser    while fervor: PlayerWeapon.Fire, when HolyEffectOn() and HolyLaser
               Each strike's damage = Damage() + T(holyLaser) (PlayerLaser.damage, read in Strike); the beam hits every
               enemy along it (hitOpponents). Single target, the laser adds T(holyLaser) per shot over the bullet it
               replaces: a copy adds +1 damage per shot. Its real worth is the beam (every enemy in the line, instantly).
-              The charged holy bullet (SpendHolyBullet runs before the laser check) waits for the next cannon shot.
               Burst: Player.Burst runs after the shot and later Fire calls repeat it (lasers included).
-Holy Bullet   per activation: one bullet, HolyBulletDamage() = round(HolyDamage() + T(holyBulletDamage) * DamageMultiplier()),
-              pierce HolyBulletPierce() = T(holyBulletPierce) (rune: 800 damage, pierce 2). Copies: linear (more damage,
-              still one bullet).
+Holy Bullet   per activation: SpendHolyBullet flags the next shot (PlayerWeapon +0x55, cleared only when a new shot
+              starts, not on burst repeats). Every bullet of that shot adds HolyBulletDamage() =
+              round(HolyDamage() + T(holyBulletDamage) * DamageMultiplier()) to its own damage (BulletBehavior.Setup):
+              the main cannon, each burst repeat, portal repeats, side cannons (SideCannonHolyBulletDamage) and the
+              shadow's copies (x ShadowDamageMultiplier). During a laser fervor each laser strike of that shot adds it
+              instead (PlayerLaser.Strike). Rune: 800 damage, pierce 2; pierce = Pierce() + 3 + HolyBulletPierce().
+              Copies: linear. The calculator counts the main cannon x (1 + Burst()) x (1 + shadow).
 Holy Bash     per activation: HolyBashAmount() = round(T(holyBashAmount)) hits (PlayerEffects.SingleHolyBash, a lane in
               front, holyBashRange 15, holyBashWidth 1.2), each HolyBashDamage() = Armor() * 3 (x ShadowDamageMultiplier
               for shadow copies). Not x DamageMultiplier. The rune also gives +30 armor, +30% armor multiplier, so copies
@@ -112,9 +115,28 @@ shadowHasArmor  trinket_extensionshadow: Player.ShadowHasArmor() = T(shadowHasAr
 holyArmor       HolyArmorMultiplier() = T(holyArmor)/100; no catalog item gives it: counted 0.
 holyPierce, holyBulletPierce, holyMovespeed: pierce and movement, no single-target damage: counted 0.
 holyWeight      in WeightDivider() while a fervor is on: part of the fervor fire rate (the gun and lasers).
-Holy Bullet and the shadow: BulletBehavior.Setup(_fromSide, _shadow) builds every bullet; whether the shadow's copy
-                carries the charged holy bullet's damage was not read: counted without the shadow.
 ```
+
+### Lightning, Aura and Portals with Holy (read 2026-12-08)
+```
+Lightning  LightningBounces() = int T(lightning). OpponentsManager.ChainLightning(target, damage, bounces) runs on every
+           bullet hit (the Holy Bullet too), every laser strike, and in HandleNonBulletDamage for DamageType 8 (Cleanse)
+           and 9 (Bash, Collapse); not for shadow (17), echo (14) or lightning (4) hits. No chance roll. Each bounce
+           picks a random live enemy not hit yet, never the first target, within 4.2 in x and z of the last link, and
+           deals the full damage of the triggering hit as lightning (4). trinket_extensionlightning: x (1 + T/100) per
+           bounce, compounding. Single target: 0 (the first target is excluded); in a crowd it multiplies every holy
+           hit. Weight 25.
+Aura       Every bullet (Holy Bullet included): hit size (AuraMultiplier + 1) / 2 (AuraMultiplier = 1 + 1/2 + .. + 1/n),
+           speed / auraReduction, auraReduction grows by dt * AuraMultiplier * 12 a second (8 with AuraTravelsFurther),
+           pooled past 30: reach about 11 units at bullet speed 40 (about 17 with the extension); enemies beyond
+           22 - 2 * Aura are ignored. Pierce +3 (adds to Holy Bullet pierce; never the same enemy twice). Lasers: not
+           read. Single target: 0, and a far target can be out of reach. Weight 30.
+Portals    Every bullet and every laser strike (holy laser and Holy Bullet included) leaves from a random portal
+           (PlayerCannon.Fire, PlayerLaser.Strike). The rune itself gives fireRateMultiplier 50 and no extra shots;
+           PortalExtraBullets() (trinket_extensionportals) repeats the whole volley or laser pass, each from a new
+           random lane. Single target in one lane of six: about 1.5/6 = 0.25x the hits (0.5x with the extension).
+```
+advice.fallback never picks Aura or Portals; the rune wall never bans Lightning.
 
 DamageMultiplier scales Bullet, Collapse, Hammer and (through Damage()) Laser, not Bash. HolyDamage scales the gun,
 Laser and Bullet, only while a fervor is on.
@@ -160,7 +182,9 @@ Speed() = 4 * (acceleration) * (1 + T(moveSpeed)/100 ...)
 Weight barely slows movement (factor 0.085) but cuts fire rate hard.
 
 ## Not read from the code
-* The effects of lightning, aura, portals and other special runes: their logic lives in other classes.
+* The effects of the other special runes (lightning, aura and portals: see the Holy section): their logic lives in
+  other classes.
+* Regen()'s level multiplier: advice.fallback's pickup heal leaves it out (x1).
 
 ## Healing on pickup (Player.GetItem / GainMark)
 

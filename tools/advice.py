@@ -2,13 +2,15 @@
 single-target holy damage per second of what you hold right now (docs/FORMULAS.md). An option that adds nothing does
 not help Holy. A row is a holy.gain dict (id, name, value, pct, grows, why, short); shop rows add price and currency.
 
-  gate             take the biggest gain; nothing helps: no pick ('No Holy option')
+  gate             take the biggest gain; nothing helps or a tie: the fallback's pick, else no pick
+  fallback         when Holy gives no answer: heal below half HP, Lightning with a holy effect, more gun damage,
+                   more armor, more regen; never Aura or Portals
   rune gate reroll with dice, reroll when no offered rune helps
   permanent pick   the biggest gain on what survives the boss
   rune wall        ban what does nothing for Holy, favor what adds +10% or more, leave the rest
   shop             buy what helps, best first, while the purse pays; reroll for helping gear the pool still holds
-  cups             the gem with the biggest gain
-  gem handover     the gem whose loss costs the least holy damage
+  cups             the gem with the biggest gain; none helps: the fallback's pick
+  gem handover     the gem whose loss costs the least holy damage, then the one the fallback values least
   Turks deal       the best helping offer; ok when it adds more than the gems cost"""
 import os
 import sys
@@ -20,6 +22,13 @@ import holy  # noqa: E402
 
 
 FAVOR_SHARE = 0.10                     # the rune wall favors a rune that adds this share of your holy damage or more
+HURT_SHARE = 0.5                       # the fallback heals first below this share of max HP
+REGEN_GEM_HEAL = 5                     # Player.GetItem: a regen gem heals 5 x Regen() at once (x2 with regenGemBuff)
+NEVER = ('aura', 'portals')            # never a fallback pick: Aura slows bullets until they vanish, Portals fire from a
+                                       # random lane (single target: about a quarter of the hits)
+CHAINS = 'lightning'                   # Lightning chains every hit, holy hits too, to nearby enemies (not to the one hit)
+FALLBACK_WORDS = ('Heal', 'Chains holy hits', 'More gun', 'More armor', 'More regen')
+LESS_LOSS = (None, None, 'Keeps the gun', 'Keeps armor', 'Keeps regen')
 
 
 def helps(row):
@@ -50,7 +59,71 @@ def gate_choice(cat, ids, ctx, options):
     top['pick'] = helps(top) and clear
     if not top['pick']:
         top['either'] = 'No Holy option' if not helps(top) else 'Same for Holy'
+        tied = [r['id'] for r in rows if r['kind'] is not None and r['value'] >= top['value'] - holy.HELPS]
+        top['fallback'] = fallback(cat, ids, ctx, tied)
     return rows
+
+
+def pickup_heal(cat, ids, ctx, iid):
+    """HP taking `iid` heals at once (docs/FORMULAS.md, Healing on pickup): a regen gem 5 x Regen() (with the gem;
+    x2 with regenGemBuff), more max HP heals by the increase (healthMultiplier scales current HP instead). 0 when
+    ctx has no current HP."""
+    hp = (ctx or {}).get('hp')
+    if hp is None:
+        return 0.0
+    before, after = holy.vitals(cat, ids, ctx), holy.vitals(cat, list(ids) + [iid], ctx)
+    S, T = C.totals(cat, [C.norm_id(iid)]), C.totals(cat, [C.norm_id(i) for i in ids])
+    heal = 0.0
+    if C.item_kind(cat, C.norm_id(iid)) == 'gem' and S['regen'] > 0:
+        heal = REGEN_GEM_HEAL * after['regen'] * (2 if T['regenGemBuff'] > 0 else 1)
+    if S['healthMultiplier']:
+        heal += hp * (after['hp'] / before['hp'] - 1) if before['hp'] > 0 else 0.0
+    else:
+        heal += max(0.0, after['hp'] - before['hp'])
+    return max(0.0, min(heal, after['hp'] - hp))
+
+
+def hurt(cat, ids, ctx):
+    """Below HURT_SHARE of max HP (False when ctx has no current HP): the fallback heals first."""
+    hp = (ctx or {}).get('hp')
+    top = holy.vitals(cat, ids, ctx)['hp']
+    return hp is not None and top > 0 and hp < HURT_SHARE * top
+
+
+def _fallback_key(cat, ids, ctx, iid, hurt, chains):
+    """What `iid` adds, rule by rule (FALLBACK_WORDS order): heal on pickup (only when hurt), Lightning (only with a
+    holy effect), gun damage per second, armor, regen."""
+    after = list(ids) + [iid]
+    base_v, new_v = holy.vitals(cat, ids, ctx), holy.vitals(cat, after, ctx)
+    gun = holy.holy_dps(cat, after, ctx)['gun'] - holy.holy_dps(cat, ids, ctx)['gun']
+    return (round(pickup_heal(cat, ids, ctx, iid), 6) if hurt else 0.0,
+            1.0 if chains and C.totals(cat, [C.norm_id(iid)])[CHAINS] > 0 else 0.0,
+            round(gun, 6), round(new_v['armor'] - base_v['armor'], 6), round(new_v['regen'] - base_v['regen'], 6))
+
+
+def fallback(cat, ids, ctx, options):
+    """When Holy gives no answer (nothing helps, or a tie): dict(id, name, why) or None (still a free choice).
+    The rules, in order, each only when the ones before it tie: below HURT_SHARE of max HP the biggest heal on
+    pickup ('Heal'); Lightning while you have a holy effect ('Chains holy hits'); the most gun damage per second
+    ('More gun', or 'Keeps the gun' when the other costs some); then armor, then regen. Never Aura or Portals
+    (NEVER): beside one, the other option wins ('Skip Portals'); unknown ids are left out."""
+    ctx = ctx or {}
+    known = [C.norm_id(o) for o in dict.fromkeys(options) if C.norm_id(o) in cat.items]
+    never = [o for o in known if any(C.totals(cat, [o])[t] > 0 for t in NEVER)]
+    fine = [o for o in known if o not in never]
+    if not fine or len(set(known)) < 2:
+        return None
+    name = lambda i: C.title(cat.name(i))                                     # noqa: E731
+    if len(fine) == 1:
+        return dict(id=fine[0], name=name(fine[0]), why='Skip ' + name(never[0]), rule='never')
+    low, chains = hurt(cat, ids, ctx), bool(holy.held(cat, ids, ctx))
+    keyed = sorted(((_fallback_key(cat, ids, ctx, o, low, chains), o) for o in fine), reverse=True)
+    (top, best), (second, _) = keyed[0], keyed[1]
+    if top == second:
+        return None
+    rule = next(i for i in range(len(top)) if top[i] != second[i])
+    why = FALLBACK_WORDS[rule] if top[rule] > 0 else LESS_LOSS[rule]
+    return dict(id=best, name=name(best), why=why, rule=FALLBACK_WORDS[rule])
 
 
 def gate_reroll(cat, ids, ctx, offered, dice):
@@ -75,7 +148,8 @@ def holy_kit(cat):
 def wall_marks(cat, ids, ctx, pool):
     """{rune id: dict(mark, row)} for every page of a rune wall or page seller. A ban lasts the run, so 'ban' only a
     rune that adds nothing to what you hold nor to a holy effect of the widest Holy build (holy_kit; what fervor
-    adds to the gun does not count there, or every damage rune would help): it does nothing for Holy.
+    adds to the gun does not count there, or every damage rune would help): it does nothing for Holy. Lightning
+    (CHAINS) is never banned: it chains holy hits to the crowd around the target.
     'favor' one that adds FAVOR_SHARE (+10%) or more to the holy damage of what you keep past the boss (a new holy
     rune counts: they all fire on the one trigger), 'leave' the rest (a smaller gain, or no holy damage yet to
     compare with) and any rune the catalog does not know."""
@@ -88,6 +162,9 @@ def wall_marks(cat, ids, ctx, pool):
             mark = 'leave'
         elif helps(row):
             mark = 'favor' if row['pct'] is not None and row['pct'] >= FAVOR_SHARE else 'leave'
+        elif C.totals(cat, [row['id']])[CHAINS] > 0:
+            mark = 'leave'                       # no single-target damage, but it chains every holy hit in a crowd
+            row = dict(row, why='Chains holy hits', short='Chains holy hits')
         else:
             if wide is None:
                 wide = list(ids) + holy_kit(cat)
@@ -146,18 +223,24 @@ def gem_loss(cat, ids, ctx, gem, n=1):
 
 
 def pick_gem(cat, ids, ctx, gems):
-    """The cups game: the gem with the biggest gain, None when none of them helps."""
+    """The cups game: the gem with the biggest gain; when none of them helps, the fallback's pick (None when it has
+    none either)."""
     rows = [r for r in _ranked(cat, ids, ctx, sorted(set(gems))) if helps(r)]
-    return rows[0]['id'] if rows else None
+    if rows:
+        return rows[0]['id']
+    fb = fallback(cat, ids, ctx, sorted(set(gems)))
+    return fb['id'] if fb else None
 
 
 def gems_to_hand_over(cat, ids, ctx, count):
     """The one gem type to hand a vendor that wants `count` gems: a pile big enough first, then the gem whose loss
-    costs the least holy damage, then the bigger pile. None when you hold no gems."""
+    costs the least holy damage, then the one the fallback values least (gun damage, armor, regen), then the bigger
+    pile. None when you hold no gems."""
     have = Counter(i for i in ids if C.item_kind(cat, i) == 'gem')
     if not have:
         return None
-    return min(have, key=lambda g: (have[g] < count, gem_loss(cat, ids, ctx, g), -have[g]))
+    return min(have, key=lambda g: (have[g] < count, round(gem_loss(cat, ids, ctx, g), 6),
+                                    _fallback_key(cat, ids, ctx, g, False, False), -have[g]))
 
 
 def turks_deal(cat, ids, ctx, offers, gem, need):
