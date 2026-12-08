@@ -1,0 +1,92 @@
+"""The crowd sampler (tools/crowd.py): what one frame counts, one line per segment, and the per-stage summary
+run_report --crowd prints. No game needed."""
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import crowd as CR  # noqa: E402
+import run_report as RR  # noqa: E402
+
+
+def foe(x, z, hp=100.0, boss=False):
+    return dict(pos=(x, 0.0, z), hp=hp, maxhp=hp * 2, boss=boss)
+
+
+def frame(*foes, player=(0.0, 0.0, 0.0)):
+    return dict(player=player, enemies=list(foes))
+
+
+class Count(unittest.TestCase):
+    def test_counts_by_reach_lane_and_radius(self):
+        s = CR.count(frame(foe(0.0, 3.0), foe(0.3, 12.0), foe(2.0, 10.0), foe(0.0, 25.0), foe(-1.0, -2.0),
+                           foe(0.0, 4.0, boss=True)))
+        self.assertEqual((s['ahead15'], s['ahead30'], s['lane15'], s['lane30']), (3, 4, 2, 3))
+        self.assertEqual((s['near4'], s['near5'], s['near6']), (2, 2, 2))       # the one at z 3 and the one behind
+        self.assertEqual(s['hp'], 100.0)
+        self.assertEqual(s['maxhp'], 200.0)
+        self.assertEqual(sorted(s['xs']), [0.0, 0.0, 0.5, 2.0])                  # 0.3 rounds to the half unit
+
+    def test_counts_relative_to_the_player(self):
+        s = CR.count(frame(foe(3.5, 104.0), player=(3.4, 0.0, 100.0)))
+        self.assertEqual((s['lane15'], s['near5'], s['px']), (1, 1, 3.5))
+
+    def test_nobody_ahead(self):
+        s = CR.count(frame())
+        self.assertEqual((s['ahead30'], s['hp']), (0, None))
+
+    def test_no_player_no_sample(self):
+        self.assertIsNone(CR.count(dict(enemies=[])))
+
+
+class Sampler(unittest.TestCase):
+    def test_one_line_per_segment_once_a_second(self):
+        c = CR.CrowdSampler()
+        with self.assertLogs('crowd', 'INFO') as cm:
+            for t in (0.0, 0.5, 1.0, 2.0):                      # 0.5 is too soon: three samples
+                c.sample(frame(foe(0.0, 5.0)), 1, 2, 7, 100.0 + t)
+            c.sample(frame(), 1, 2, 8, 103.0)                    # a new segment writes the old one
+        self.assertEqual(len(cm.output), 1)
+        rec = json.loads(cm.output[0].split('crowd ', 1)[1])
+        self.assertEqual((rec['run'], rec['stage'], rec['segment'], rec['samples']), (1, 2, 7, 3))
+        self.assertEqual((rec['mean']['lane15'], rec['peak']['ahead30'], rec['hp']), (1.0, 1, 100.0))
+
+    def test_flush_without_samples_writes_nothing(self):
+        c = CR.CrowdSampler()
+        with self.assertNoLogs('crowd', 'INFO'):
+            c.flush()
+
+
+class Report(unittest.TestCase):
+    def test_summary_weights_segments_by_samples(self):
+        recs = [dict(stage=1, samples=3, mean=dict(dict.fromkeys(CR.COUNTS, 0), lane15=1.0), peak={}, hp=100, maxhp=200,
+                     xs={'0.0': 3}),
+                dict(stage=1, samples=1, mean=dict(dict.fromkeys(CR.COUNTS, 0), lane15=5.0), peak={'lane15': 6}, hp=500,
+                     maxhp=600, xs={'1.5': 1})]
+        s = CR.summary(recs)[1]
+        self.assertEqual((s['samples'], s['segments'], s['mean']['lane15'], s['peak']['lane15']), (4, 2, 2.0, 6))
+        self.assertEqual((s['hp'], s['maxhp']), (200.0, 300.0))
+
+    def test_run_report_crowd(self):
+        rec = dict(run=1, stage=2, segment=3, samples=5, mean=dict.fromkeys(CR.COUNTS, 1.5),
+                   peak=dict.fromkeys(CR.COUNTS, 4), hp=80.0, maxhp=120.0, xs={'0.0': 5}, px={'0.0': 5})
+        lines = ['2026-12-08 12:00:00 INFO     helper   decision log: run 1 started',
+                 '2026-12-08 12:00:05 INFO     crowd    crowd ' + json.dumps(rec),
+                 '2026-12-08 12:00:06 INFO     decide   decide ' + json.dumps(dict(seq=1, run=1, kind='gate', stage=2))]
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'debug.txt')
+            with open(p, 'w', encoding='utf-8') as f:
+                f.write('\n'.join(lines) + '\n')
+            entries, _ = RR.parse_log([p])
+            runs = [r for r in RR.group_runs(entries) if r.decisions]
+            text = RR.render_crowd(runs[-1], RR.crowd_for(entries, runs[-1], runs))
+        self.assertIn('## Stage 2: 5 samples over 1 segments', text)
+        self.assertIn('lane15 1.50 (peak 4)', text)
+        self.assertIn('0: 100%', text)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -619,23 +619,23 @@ class FollowTheAdvice(unittest.TestCase):
             return out and [s for s in out if s[0] == 'plaque'][0][3][0][0]
         self.assertFalse(title([]))                                         # arriving: the shelf settles first
         clock[0] += esp.SHOP_SETTLE + 0.1
-        self.assertEqual(title([]), 'Buy Red Mare, Ochre Paint, Reroll')
-        self.assertEqual(title(['t_mare']), 'Buy Ochre Paint, Reroll')            # bought one: ticked off
-        self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll')           # never 'buy Wooden Die'
+        self.assertEqual(title([]), 'Shelf: buy Red Mare, Ochre Paint, reroll')
+        self.assertEqual(title(['t_mare']), 'Shelf: buy Ochre Paint, reroll')            # bought one: ticked off
+        self.assertEqual(title(['t_mare', 't_paint']), 'Shelf: reroll')           # never 'buy Wooden Die'
         self.assertEqual(len(calls), 1)
         # reroll: the die goes first, then the displays refill one by one. Until the new shelf is planned the last
         # advice stays word for word (in game the plaque vanished, which read as 'nothing to do
         # here' just before 'Buy it')
         e.state['rerolls'] = 4
-        self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll')
+        self.assertEqual(title(['t_mare', 't_paint']), 'Shelf: reroll')
         shelf[:] = [('d1', 't_x')]
         clock[0] += 0.5
-        self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll')
+        self.assertEqual(title(['t_mare', 't_paint']), 'Shelf: reroll')
         shelf[:] = [('d1', 't_x'), ('d2', 't_y'), ('d3', 't_z')]
         clock[0] += 0.5
-        self.assertEqual(title(['t_mare', 't_paint']), '↻ Reroll')
+        self.assertEqual(title(['t_mare', 't_paint']), 'Shelf: reroll')
         clock[0] += esp.SHOP_SETTLE + 0.1
-        self.assertEqual(title(['t_mare', 't_paint']), 'Buy X, Y, Reroll')        # the new shelf's plan
+        self.assertEqual(title(['t_mare', 't_paint']), 'Shelf: buy X, Y, reroll')        # the new shelf's plan
         self.assertEqual(len(calls), 2)
 
     def test_a_one_item_shop_is_done_after_one_buy(self):
@@ -660,9 +660,9 @@ class FollowTheAdvice(unittest.TestCase):
         title([])
         clock[0] += esp.SHOP_SETTLE + 0.1
         self.assertTrue(e.shop_only_one(1))
-        self.assertTrue(title([]).startswith('★ Buy'))
-        self.assertEqual(title(['t_iron']), '✔ Done')
-        self.assertEqual(title(['t_x']), '✔ Done')                       # an item off the plan counts too
+        self.assertTrue(title([]).startswith('Shelf: buy'))
+        self.assertEqual(title(['t_iron']), 'Shelf: done')
+        self.assertEqual(title(['t_x']), 'Shelf: done')                       # an item off the plan counts too
 
     def test_stale_shop_advice_is_not_held_forever(self):
         clock = self.clock()
@@ -697,10 +697,10 @@ class FollowTheAdvice(unittest.TestCase):
         # naive: ban the first page not banned yet, leave the rest (would 'ban Onde' right after Strength)
         first = lambda: next(p for p in ['rune_strength', 'rune_onde'] if p not in state['banned'])
         e.rune_verdict = lambda i, ids, ctx: ('✖ Ban ' + i, '#f00') if i == first() else ('Leave ' + i, '#888')
-        lines = lambda: [t for t, *_ in e.ban_pages_shapes(7, 'CatacombsDeal_BanPages', [], {}, 1920, 1080)[0][3]]
-        self.assertEqual(lines(), ['PAGES', 'Ban Strength', 'Skip Onde'])
+        note = lambda: e.ban_pages_note(7, 'CatacombsDeal_BanPages', [], {})
+        self.assertEqual(note(), ('Pages: ban Strength · skip Onde', True))
         state['banned'] = ['rune_strength']
-        self.assertEqual(lines(), ['PAGES', 'Skip Onde'])          # Onde never flips to ban
+        self.assertEqual(note(), ('Pages: skip Onde', False))      # Onde never flips to ban
 
     def test_page_verdicts_come_from_the_wall_marks(self):
         """A page seller page gets the rune wall's mark (advice.wall_marks) and its few words of why."""
@@ -779,19 +779,24 @@ class ShopPlaque(unittest.TestCase):
                   why='Looking for Holy gear: Collapse Gem, Wooden Die')
         out = e.shop_advice_line(rr, [('t_mare', '  ↘', None)], 1920, 1080, planned=True)
         self.assertEqual(len(out), 1)
-        self.assertEqual([t for t, *_ in out[0][3]], ['Buy Red Mare  ↘, Reroll',
-                                                      'Looking for Holy gear: Collapse Gem, Wooden Die'])
+        self.assertEqual([t for t, *_ in out[0][3]], ['Shelf: buy Red Mare  ↘, reroll'])   # the why goes to the log
         skip = e.shop_advice_line(None, [], 1920, 1080)
-        self.assertEqual(skip[0][3][0][0], '✖ Skip')
+        self.assertEqual(skip[0][3][0][0], 'Shelf: nothing for Holy')
 
-    def test_the_reason_is_under_the_action(self):
+    def test_the_room_notes_are_under_the_action(self):
+        """Treasure and the page seller are short notes on the one top plaque, not plaques of their own."""
         e = make_esp()
         e.cat = types.SimpleNamespace(name=lambda i: 'Bash Gem')
+        e._shop_notes = [('Treasure', False), ('Pages: skip Focus, Burst', False)]
         rr = dict(reroll=False, buys=[dict(id='t_bash')], why='Holy gear here')
         out = e.shop_advice_line(rr, [('t_bash', '  ↘', None)], 1920, 1080, planned=True)
-        self.assertEqual([t for t, *_ in out[0][3]], ['★ Buy Bash Gem  ↘', 'Holy gear here'])
+        self.assertEqual([t for t, *_ in out[0][3]], ['Shelf: buy Bash Gem  ↘', 'Treasure · Pages: skip Focus, Burst'])
+        e._shop_notes = [('Treasure', False), ('Pages: favor Focus, Burst', True)]   # a page to pay for: its own line
+        out = e.shop_advice_line(None, [], 1920, 1080)
+        self.assertEqual([t for t, *_ in out[0][3]], ['Shelf: nothing for Holy', 'Pages: favor Focus, Burst', 'Treasure'])
+        e._shop_notes = []
         done = e.shop_advice_line(rr, [], 1920, 1080, planned=True)
-        self.assertEqual([t for t, *_ in done[0][3]], ['✔ Done'])
+        self.assertEqual([t for t, *_ in done[0][3]], ['Shelf: done'])
 
 
 class RerollLine(unittest.TestCase):

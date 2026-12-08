@@ -13,8 +13,9 @@ Left out on purpose:
   - temporary buffs, bloodlust stacks, holy charges (no item gives holyCharges);
   - Cleanse's manager on/off flag (HolyHammerManager, assumed on);
   - area: Cleanse's radius, the laser beam's line, Bullet's pierce (one target);
-  - side cannons and portal shots (the main cannon only); burst counts only for Holy Bullet (each bullet of the shot
-    carries it), not for the gun's rate."""
+  - side cannons and portal shots (the main cannon only);
+  - Focus on holy hits (the game only reaches it on a hit that already killed): it counts on gun bullets only.
+Burst counts in the gun's bullets per second (the burst delay adds to the reload: PlayerWeapon.FireUpdate)."""
 import os
 import sys
 import types
@@ -23,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog as C  # noqa: E402
 
 DEFAULTS = dict(baseHolyCooldown=14.0, baseHolyDuration=3.0, baseDamage=6, baseReloadTime=0.2, baseHP=600,
-                baseHPPerMark=10, baseRegen=12.0)
+                baseHPPerMark=10, baseRegen=12.0, baseBurstDelay=0.066)
 MIN_COOLDOWN = 0.5                     # Player.HolyCooldown: maxss 0.5
 COLLAPSE_LANES = (1.0, 0.5, 0.25)      # LevelManager.HolyCollapseCoroutine: walls in, x1, x0.5, x0.25
 COLLAPSE_LANES_LESS = (1.0, 0.75, 0.5)  # with HolyCollapseHasLessReduction
@@ -37,7 +38,7 @@ BONUS_TYPES = ('holyCooldown', 'holyFervorDuration', 'holyDamage', 'goldToHolyDa
                'baseDamage', 'damageMultiplier', 'maxHPDamageMultiplier', 'weight', 'weightDamage',
                'baseDamagePerArmor', 'goldToDamage', 'fireRate', 'goldToFireRate', 'fireRateMultiplier',
                'maxHPFireRateMultiplier', 'armor', 'armorMultiplier', 'goldToArmor', 'maxHPPerLevel',
-               'healthMultiplier', 'hpPerMark', 'burst')
+               'healthMultiplier', 'hpPerMark', 'burst', 'focus')
 
 # 'hammer' is Holy Cleanse: the game's code calls it holy hammer (rune_holyhammer, holyHammer); the words use its
 # in-game name
@@ -103,13 +104,18 @@ def holy_dps(cat, ids, ctx):
             base += round(vit['armor'] / T['baseDamagePerArmor'])
         return max(1, round(base * dm + gold_k * T['goldToDamage'] + holy_dmg * fervors))
 
+    burst = max(0, round(T['burst']))                                  # Player.Burst
+    focus = round(T['focus'] * dm) if T['focus'] > 0 else 0           # Player.FocusDamage, per bullet on the front enemy
+
     def shots(fervors):
-        """Main-gun shots per second: 1 / ReloadTime() with `fervors` active fervor timers."""
+        """Main-gun bullets per second with `fervors` active fervor timers: each cycle is one shot plus Burst()
+        repeats, ReloadTime() + Burst() x BurstDelay() long (both are base / ReloadSpeed())."""
         weight = max(0.0, T['weight'])
         divider = 1 + (weight + T['holyWeight'] * fervors) / 100.0
         mult = 1 + (T['fireRate'] + gold_k * T['goldToFireRate'] + T['holyFervorReloadSpeedMultiplier'] * fervors
                     + (T['maxHPFireRateMultiplier'] if full else 0)) / 100.0
-        return mult * (1 + T['fireRateMultiplier'] / 100.0) / divider / P['baseReloadTime']
+        speed = mult * (1 + T['fireRateMultiplier'] / 100.0) / divider
+        return speed * (1 + burst) / (P['baseReloadTime'] + P['baseBurstDelay'] * burst)
 
     lanes = COLLAPSE_LANES_LESS if T['holyCollapseLessReduction'] > 0 else COLLAPSE_LANES
     parts = dict.fromkeys(PARTS, 0.0)
@@ -117,18 +123,20 @@ def holy_dps(cat, ids, ctx):
     if T['holyBulletDamage'] > 0:
         # SpendHolyBullet flags the next shot: every bullet (or laser strike) of it, burst repeats included, adds
         # HolyBulletDamage() on top of its own damage; the shadow's copies add x ShadowDamageMultiplier
-        bullets = 1 + max(0, round(T['burst']))
-        parts['bullet'] = round(holy_dmg + T['holyBulletDamage'] * dm) * bullets * casts * (1 + shadow)
+        parts['bullet'] = round(holy_dmg + T['holyBulletDamage'] * dm) * (1 + burst) * casts * (1 + shadow)
     parts['collapse'] = (round(T['holyCollapseDamageMultiplier'] / 100.0 * vit['hp'] * dm) * sum(lanes) / len(lanes)
                          * casts)
     parts['hammer'] = hammer_dmg * dm * uptime * (1 + shadow)          # one hit a second while fervor is on
     if fervor_on:
         # lasers replace the gun's bullets in fervor: each strike is Damage() + T(holyLaser), the bullet was Damage()
+        # plus Focus; a laser strike gets no Focus (OpponentBehavior.HandleLaserDamage)
+        laser_on = T['holyLaser'] > 0
         parts['laser'] = T['holyLaser'] * shots(1) * uptime * (1 + shadow)
-        parts['fervor'] = max(0.0, damage(1) * shots(1) - damage(0) * shots(0)) * uptime
+        parts['fervor'] = max(0.0, (damage(1) + (0 if laser_on else focus)) * shots(1)
+                              - (damage(0) + focus) * shots(0)) * uptime
     parts = {k: v * (1 + echo) for k, v in parts.items()}
     return dict(total=sum(parts.values()), parts=parts, cooldown=cooldown, uptime=uptime, casts=casts, echo=echo,
-                shadow=shadow, gun=damage(0) * shots(0))
+                shadow=shadow, gun=(damage(0) + focus) * shots(0))
 
 
 def held(cat, ids, ctx, dps=None):

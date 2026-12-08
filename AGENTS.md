@@ -19,7 +19,7 @@ files; the existing ones (`shop_debug.txt`, `overlay_errors.txt`,
 **How to log.**
 - `log = logging.getLogger('<area>')` at module level; areas in use: `helper` (startup, game attach, run events),
   `mod` (difficulty, Rosaries, memory writes), `overlay` (esp.py, esp_*.py), `runes` (the rune gate reroll advice),
-  `reload` (the F5 supervisor), `decide` (the decision log, see below). Never `print()`.
+  `reload` (the F5 supervisor), `decide` (the decision log, see below), `crowd` (the crowd sampler). Never `print()`.
 - `log.info` for events: something started, changed or was decided (attached to the game, state play -> boss,
   item gained, difficulty applied, value written). `log.warning` for a recoverable problem; `log.error` /
   `log.exception` for a failure, always with the traceback (`exc_info=True` or `log.exception` inside `except`).
@@ -46,6 +46,10 @@ advice and rating code (runes, shop, key targets) where a wrong result needs exp
   New advice of that kind calls `Esp.log_decision(kind, key, **fields)` next to its prose line (`key` names the
   encounter, never the player's progress). `python tools/run_report.py` turns the log into a timeline of one run
   (`--list`, `--run N`, `--raw`, `--log PATH`): that is what to paste when a decision needs questioning.
+* The crowd sampler (`crowd {json}` lines, `tools/crowd.py`): one line per segment of level combat (not the boss
+  fight, not Epiphany) with the mean and peak number of enemies ahead, in the player's lane and near the player, their
+  HP, and where enemies stand across the track. `python tools/run_report.py --crowd` averages them per stage. It
+  measures crowds for the Holy calculator and changes no advice.
 * Overlay errors (each distinct error once, with a traceback), shop state, an available update.
 
 ## Developer docs

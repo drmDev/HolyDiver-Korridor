@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import holy as H  # noqa: E402
 import advice as AD  # noqa: E402
 import catalog as C  # noqa: E402
+import crowd as CR  # noqa: E402
 import decisions as DEC  # noqa: E402
 import live as L  # noqa: E402
 import overlay as O  # noqa: E402
@@ -40,6 +41,7 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
         self.enabled = True
         self.state = {}
         self.boss_names = {n for n, hp in self.cat.enemies.items() if hp and hp[0] >= 10000} | {'Bernard Cross'}
+        self.crowd = CR.CrowdSampler()      # crowd.py: enemies around the player, logged per segment
         self.gate_reroll = None              # advice.gate_reroll for the rune gate ahead (reroll_advice)
         self.secrets = []              # [(label, color, obj)] found by a background heap scan
         self.treasures = []            # [obj] CatacombsTreasureSpot objects of the same heap scan (counted, never marked)
@@ -178,6 +180,7 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
             self.ov.show(False)                    # the pause menu sits on top of the corridor: keep it clean
             return
         if not playing:
+            self.crowd_flush()
             self._level_since = None                 # the next level starts its own clock
             shapes = self.catacombs_shapes(ids, ctx, r[2], r[3])
             shapes += self.speed_shapes(r[2], r[3])           # 'Speed back to x2' after the boss (win screen, rune pick)
@@ -197,6 +200,7 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
         except Exception:
             log_once('epiphany timer')
             epi_left = 0.0
+        self.crowd_sample(fr, run, ctx, epi_left)
         hp_now = run.get('hp') or vit['hp']          # low HP: the pulsing ring and screen edge say it (player_shapes);
         # no boss advice (strikes, spawns, walls, "move here"): the overlay does not read the boss pattern
         gate, gate_rows = self.gate_advice(fr, ids, ctx, run.get('segment') or 0)
@@ -218,6 +222,26 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
         shapes += self.speed_shapes(r[2], r[3])
         self.ov.draw(shapes)
 
+
+    def crowd_sample(self, fr, run, ctx, epi_left, now=None):
+        """The crowd sampler (crowd.py, logging only): level combat only; the boss fight and Epiphany end the
+        segment being summed."""
+        try:
+            if run.get('state') == 'play' and not epi_left > 0:
+                sampler = self.__dict__.setdefault('crowd', CR.CrowdSampler())
+                sampler.sample(fr, DEC.current_run(), ctx.get('stage'), run.get('segment') or 0,
+                               time.time() if now is None else now)
+            else:
+                self.crowd_flush()
+        except Exception:
+            log_once('crowd sampler')
+
+    def crowd_flush(self):
+        try:
+            if 'crowd' in self.__dict__:
+                self.crowd.flush()
+        except Exception:
+            log_once('crowd sampler (flush)')
 
     def catacombs_shapes(self, ids, ctx, w, h):
         """Off the corridor: the rune pick, or a catacomb room (shop, rune wall, treasure rooms...). The info panel

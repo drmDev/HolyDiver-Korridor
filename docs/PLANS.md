@@ -43,3 +43,20 @@ The game has a Steam leaderboard (`EndGameUI`); runs that used extra lives must 
 1. A first (with B/C later) or straight to B?
 2. Existing F-key conventions or a separate launcher with its own `.bat`, or a new F-key next to F4?
 3. Lives reset only on a new run, or also after a boss kill?
+
+## Holy advice for level crowds, not one target
+
+The Holy calculator (`tools/holy.py`) counts single-target damage, which is the boss case; most of a run is level
+combat against groups. Plan:
+
+1. **Measure** (started: `tools/crowd.py`, `run_report --crowd`): once a second of level combat, count the enemies
+   ahead within 15 / 30, in the player's lane, within radius 4 / 5 / 6, their HP, and where they stand across the
+   track. One or two full runs.
+2. **Read the missing code facts:** lane width, Cleanse's size in those units (HolyHammerSize() + 3), whether Collapse
+   hits every enemy in a lane, the laser's length, Holy Bullet's real pierce count.
+3. **Change the measure** to holy damage per second against a level crowd: each part times the enemies it typically
+   reaches (Bash its lane, Collapse lane weights x enemies per lane, Cleanse its radius, Laser its line, Holy Bullet
+   pierce + 1 capped by its lane, Lightning +1 per bounce, Portals spread over the lanes, Aura's pierce and short
+   reach). One table of constants, documented in docs/FORMULAS.md; the single-target number stays in the log.
+4. **Drop the special cases** (advice.NEVER, CHAINS, Lightning's never-ban); the fallback keeps its survival rules.
+5. Later, maybe: an overkill cap from the typical enemy HP per stage.

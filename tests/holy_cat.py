@@ -15,6 +15,7 @@ ITEMS = {
     'rune_shadow': ('rune', [('shadowDamageMultiplier', 33)]),
     'rune_giant': ('rune', [('maxHPPerLevel', 600)]),
     'rune_burst': ('rune', [('burst', 1), ('baseDamage', 2)]),
+    'rune_focus': ('rune', [('focus', 15), ('fireRate', 30)]),
     'rune_lightning': ('rune', [('lightning', 1), ('weight', 25)]),
     'rune_aura': ('rune', [('aura', 1), ('pierce', 3), ('weight', 30)]),
     'rune_portals': ('rune', [('portals', 1), ('fireRateMultiplier', 50)]),

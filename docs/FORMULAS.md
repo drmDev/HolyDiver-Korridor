@@ -157,6 +157,29 @@ ReloadSpeed() = 1 * ReloadSpeedMultiplier() * (1 + T(fireRateMultiplier)/100) / 
                 * [tutorial 1.3] * [boss fight 3.5]
 ReloadTime()  = 0.2 / ReloadSpeed()         (shots per second = 1 / ReloadTime)
 ```
+Burst (PlayerWeapon.FireUpdate / Fire, read 2026-12-08):
+```
+Burst()      = round(T(burst))
+BurstDelay() = baseBurstDelay 0.066 / ReloadSpeed()
+```
+One timer: a shot waits ReloadTime(), then Burst() repeats each wait BurstDelay(); the next shot waits for the
+repeats (they add to the cycle, never cut off). Bullets per second = (1 + Burst()) * ReloadSpeed() /
+(0.2 + 0.066 * Burst()): the Burst rune (2) gives x1.81 before its weight 80. Every repeat is a full Fire(): every
+cannon, portal repeats, shadow copies, the same damage; the Holy Bullet flag carries to the repeats; in a laser
+fervor each repeat strikes every laser again. (Below one frame per ReloadTime() a frame can fire twice: ignored.)
+
+Focus (Player.FocusDamage, OpponentsManager.PickFocusTarget, OpponentBehavior, read 2026-12-08):
+```
+FocusDamage() = round(T(focus) * DamageMultiplier())        (rune_focus: 15; copies add)
+```
+Every frame the focus target is the opponent in your weapon lane (slotID == PlayerMovement.CurrentWeaponSlot; wide
+enemies count where they overlap it) with the lowest z: the front one. Every bullet that hits it with damage > 0
+(HandleBulletDamage: main cannon, burst and portal repeats, side cannons, the Holy Bullet) adds a hit of
+FocusDamage() as DamageType focus (11); Echo repeats it. Laser strikes do not (HandleLaserDamage). Every other damage
+type reaches Focus only on a hit that already killed the enemy (HP <= 0), so Bash, Collapse and Cleanse gain nothing,
+whatever the game text says ("triggers on all sources of damage"). The calculator adds FocusDamage() to gun bullets,
+not to laser strikes.
+
 **Weight divides fire rate**: +100% weight = you fire half as often. The Holy calculator counts it in what fervor
 adds to the gun and in the laser strikes (both scale with shots per second).
 

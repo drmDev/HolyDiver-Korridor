@@ -10,8 +10,8 @@ import catalog as C  # noqa: E402
 import decisions as DEC  # noqa: E402
 import overlay as O  # noqa: E402
 from esp_common import (
-    CUP_NAMES, DIM, GEMS_REQUIRED, GEM_BY_INDEX, GREEN, PAGE_SELLER_X, PAGE_SELLER_Y, PLAQUE_SECOND,
-    PLAQUE_TOP, P_BRONZE, P_DIM, P_GOLD, P_GREEN, P_PARCH, P_RED, RED, RUNE_ACTION, RUNE_PICK_FALLBACK,
+    CUP_NAMES, DIM, GEMS_REQUIRED, GEM_BY_INDEX, GREEN, PLAQUE_SECOND,
+    PLAQUE_TOP, P_BRONZE, P_GOLD, P_GREEN, P_PARCH, P_RED, RED, RUNE_ACTION, RUNE_PICK_FALLBACK,
     RUNE_PICK_RING, SHOP_HOLD, SHOP_SETTLE, WALL_LINE_SIZE, item_id, kicker, log, log_once, scale, scaled,
     shelf_place
 )  # noqa: E402
@@ -296,9 +296,11 @@ class ShopMixin:
         return info
 
     def shop_object_shapes(self, cur, ids, ctx, w, h):
-        """Marks on the shop shelves, the cups game and the hidden second shop (Turks deal)."""
+        """Marks on the shop shelves, the cups game and the hidden second shop (Turks deal). The page seller and
+        treasure in the room are short notes on the shop's one top plaque (shop_notes), never a plaque of their own
+        beside the game's UI."""
         g = self.lv.g
-        out = self.shelf_shapes(cur, ids, ctx, w, h)
+        out, notes = [], []
         for deal in self.obj_array(g.ptr(cur, 'CatacombsInteractionManager_Shop', 'deals')):
             if not deal or not g.q(deal + 0x10):
                 continue
@@ -308,16 +310,45 @@ class ShopMixin:
             elif kind == 'CatacombsDeal_Turks':
                 out += self.turks_shapes(deal, kind, ids, ctx, w, h)
             elif kind == 'CatacombsDeal_BanPages' and self.opt('runes'):
-                out += self.ban_pages_shapes(deal, kind, ids, ctx, w, h)
+                note = self.ban_pages_note(deal, kind, ids, ctx)
+                if note:
+                    notes.append(note)
+        self._shop_notes = self.treasure_note() + notes
+        self._shop_line = False
+        out = self.shelf_shapes(cur, ids, ctx, w, h) + out
+        if self._shop_notes and not self._shop_line:          # no shelf instruction yet: the notes alone on top
+            out.append(('plaque', w / 2, h * PLAQUE_TOP, scaled(self.note_lines(self._shop_notes), scale(h))))
         return out
 
-    def ban_pages_shapes(self, deal, kind, ids, ctx, w, h):
-        """Vendor deal 'pay gold, then favor or ban a rune': one small plaque on the right side of the room (clear of
-        the vendor in the middle and of the shop plaque on top) with a line per page: 'Pay to ban Damocles' (the
-        page is hidden until you pay, so it says what paying gets) or 'Noise: not worth paying for'. Nothing for
-        runes already banned or favored."""
+    @staticmethod
+    def note_lines(notes):
+        """Plaque lines for the room's notes [(text, actionable)]: a note that asks for something ('Pages: favor
+        Focus') gets its own line as big as the shelf's; the rest ('Treasure', 'Pages: skip Noise') share one small
+        line."""
+        lines = [(t, P_GOLD, 20) for t, act in notes if act]
+        minor = [t for t, act in notes if not act]
+        if minor:
+            lines.append((' · '.join(minor), P_PARCH, 15))
+        return lines
+
+    def treasure_note(self):
+        """[('Treasure', False)] (a note: shop_object_shapes) while the room still holds treasure (the info panel, which shows it elsewhere, is hidden in
+        the shop), else []."""
+        if not self.opt('treasure'):
+            return []
+        try:
+            return [('Treasure', False)] if self.treasure_count() else []
+        except Exception:
+            log_once('treasure count (shop)')
+            return []
+
+    def ban_pages_note(self, deal, kind, ids, ctx):
+        """Vendor deal 'pay gold, then favor or ban a rune': one short note for the shop plaque, (text, actionable),
+        grouped by what to do ('Pages: ban Noise · favor Echo · skip Focus, Burst'; the page is hidden until you pay,
+        so it says what paying gets); actionable when a page is worth paying for. None when every page is banned or
+        favored already. The reasons go to the log."""
         g = self.lv.g
-        lines = []
+        groups = {'ban': [], 'favor': [], 'skip': []}
         unlocked, banned, favored = self.rune_pool_state()
         done = set(banned) | set(favored)
         pages = []
@@ -335,20 +366,14 @@ class ShopMixin:
         for iid in pages:
             if iid in done or iid not in plan:
                 continue
-            txt, col = plan[iid][:2]
-            why = plan[iid][2] if len(plan[iid]) > 2 else ''
-            name = C.title(self.cat.name(iid)) + (' · %s' % why if why else '')
-            if txt.startswith(RUNE_ACTION['leave'][0]):
-                lines.append(('Skip %s' % name, P_DIM))
-            else:                                        # the page is hidden until you pay: say what paying gets
-                act = 'ban' if txt.startswith(RUNE_ACTION['ban'][0]) else 'favor'
-                lines.append(('%s %s' % ('Ban' if act == 'ban' else 'Favor', name), P_RED if act == 'ban' else P_GREEN))
-        if not lines:
-            return []
-        k = scale(h)
-        return [('plaque', w * PAGE_SELLER_X, h * PAGE_SELLER_Y,
-                 [kicker('PAGES', k)]
-                 + [(t, c, max(8, int(17 * k)), True) for t, c in lines])]
+            txt = plan[iid][0]
+            act = ('skip' if txt.startswith(RUNE_ACTION['leave'][0]) else
+                   'ban' if txt.startswith(RUNE_ACTION['ban'][0]) else 'favor')
+            groups[act].append(C.title(self.cat.name(iid)))
+        parts = ['%s %s' % (act, ', '.join(names)) for act, names in groups.items() if names]
+        if not parts:
+            return None
+        return 'Pages: ' + ' · '.join(parts), bool(groups['ban'] or groups['favor'])
 
     def shelf_items(self, disp):
         """[(display object, item id)] for the items currently on the shop shelves."""
@@ -447,23 +472,24 @@ class ShopMixin:
         return '  ' + word.split()[0] if word else ''         # the arrow alone: '↘'
 
     def shop_advice_line(self, rr, todo, w, h, planned=False):
-        """The shop's one instruction, on one plaque at the top: the action with the items NAMED and where they
-        are ('Buy Red Mare ↘, Reroll', '↻ Reroll', '★ Buy Red Mare ↘', '✖ Skip', '✔ Done' once the planned buys
-        are made), and under it the plan's few words of why ('Holy gear here', 'Looking for Holy gear: ...').
+        """The shop's one plaque at the top. Every line names what it is about: the shelf ('Shelf: buy Red Mare ↘,
+        reroll', 'Shelf: reroll', 'Shelf: buy Red Mare ↘', 'Shelf: nothing for Holy', 'Shelf: done' once the planned
+        buys are made), then the room's notes (note_lines: 'Pages: favor Focus', 'Treasure'). The plan's why
+        ('Looking for Holy gear: ...') goes to the log only.
         todo: [(item id, where, unused)] still to buy from the shelf's plan; planned: the plan had buys at all."""
         k = scale(h)
         name = ', '.join(C.title(self.cat.name(i)) + (where or '') for i, where, _ in todo)
         lines = []
         if rr and rr['reroll']:
-            lines.append(('Buy %s, Reroll' % name if todo else '↻ Reroll', P_GOLD, 24))     # nothing under it
+            lines.append(('Shelf: buy %s, reroll' % name if todo else 'Shelf: reroll', P_GOLD, 24))
         elif todo:
-            lines.append(('★ Buy %s' % name, P_GREEN, 24))
+            lines.append(('Shelf: buy %s' % name, P_GREEN, 24))
         elif planned:
-            lines.append(('✔ Done', P_GREEN, 20))
+            lines.append(('Shelf: done', P_GREEN, 20))
         else:
-            lines.append(('✖ Skip', P_RED, 20))
-        if (todo or (rr and rr['reroll'])) and rr and rr.get('why'):
-            lines.append((rr['why'], P_PARCH, 15))
+            lines.append(('Shelf: nothing for Holy', P_PARCH, 20))
+        lines += self.note_lines(getattr(self, '_shop_notes', None) or [])
+        self._shop_line = True
         return [('plaque', w / 2, h * PLAQUE_TOP, scaled(lines, k))]
 
     def cups_shapes(self, deal, kind, ids, ctx, w, h):

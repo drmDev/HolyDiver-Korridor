@@ -2,6 +2,11 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9033
+- **Crowd sampler (logging only).** Most of a run is level combat against groups, and the Holy calculator still counts one target. To change that from real numbers, the helper now measures crowds: once a second of level combat (not the boss fight, not Epiphany) it counts the enemies ahead, in your lane and around you, their HP, and where they stand across the track, and logs one `crowd` line per segment. `python tools/run_report.py --crowd` prints the averages per stage: play a full run and paste it. No advice changes yet (docs/PLANS.md).
+- **Burst and Focus are counted, from the game's code.** Burst's repeats are full shots, and the burst delay lengthens the firing cycle: the rune gives 1.81 times the bullets per second before its weight. Focus adds 15 x your damage multiplier to every bullet that hits the front enemy in your lane, laser strikes excluded (and despite the game's text, never holy hits). With Holy Fervor both now add to your holy damage (Focus about +24%, Burst about +11% in one stage-4 build) instead of showing "Nothing".
+- **One clear shop plaque.** Every line says what it is about: "Shelf: buy Sienese Scales ↓, reroll", "Shelf: nothing for Holy", "Shelf: done"; then "Pages: favor Focus, Burst" (as big as the shelf line when a page is worth paying for) and "Treasure". The page seller's separate plaque, which covered the game's UI, is gone, and "Looking for Holy gear: ..." is in the log only.
+
 ## 0.9032
 - **No info panel in the shop or at the rune wall.** There only the advice for what to do shows (the shelf stars, ban and favor marks, the gems to give); the Holy heading, Rosaries and speed plate are hidden. The speed and Rosary popups still appear. The other catacomb rooms keep the panel and its treasure star.
 

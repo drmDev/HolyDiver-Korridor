@@ -126,8 +126,6 @@ SHOP_HOLD = 6.0                    # seconds the last shop advice stays up while
 SHOP_SETTLE = 1.2                  # seconds the shelf (items, dice) must stay unchanged before advice shows: a
                                    # reroll takes a die first, then refills the displays one by one
 RUNE_PICK_FALLBACK = 5.0           # seconds after the rune choice opens when canChoose is not seen
-PAGE_SELLER_X, PAGE_SELLER_Y = 0.80, 0.52    # page seller plaque: centre x and top, shares of the window (right side,
-                                             # under the inventory, above the stats)
 SPEED_BANNER = 3.5                 # seconds the boss auto-slow announcement stays up
 PLAQUE_TOP = 0.02                  # top edge of the top-centre plaque, share of the height: one per scene (boss
                                    # auto-slow / speed popup, rune gate reroll, shop, rune wall)

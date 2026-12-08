@@ -106,14 +106,16 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
   beside it; when neither is better, a small "Either" plaque. The full reason is in the log. On a rune gate where
   neither rune helps Holy and you have reroll dice, a "Reroll" plaque says why.
 * **Permanent rune:** after a boss, a check mark on the rune to take and the reason.
-* **Rune wall and page seller:** every page says Favor, Ban or Leave, with a few words of why. The plan is made once
-  when you arrive and does not change as you act on it.
-* **Shop:** one plaque says what to do and where: buy the Holy gear you can pay for, reroll to look for the Holy
-  gear still in that shop (it names it), or skip, with a few words of why under it. Also: which cup hides the gem
-  that helps Holy most, whether the Turks deal is worth it, and which gems to hand over (the ones Holy misses
-  least).
+* **Rune wall:** every page says Favor, Ban or Leave, with a few words of why. The plan is made once when you
+  arrive and does not change as you act on it.
+* **Shop:** one plaque at the top, every line naming what it is about. The shelf: "Shelf: buy Red Mare ↘, reroll",
+  "Shelf: reroll" (Holy gear is still in that shop), "Shelf: nothing for Holy" or "Shelf: done". The page seller:
+  "Pages: favor Focus, Burst" (as big as the shelf line when a page is worth paying for, small for "skip"). And
+  "Treasure" while the room holds some. The reasons are in the log.
+  Also: which cup hides the gem that helps Holy most, whether the Turks deal is worth it, and which gems to hand
+  over (the ones Holy misses least). The info panel is hidden in the shop and at the rune wall.
 * **Secrets:** hidden spots in the current room (trivia pages, levers, doors, items). Treasure is not marked: when the room you are in still holds some, the info panel shows a gold
-  star ("x2" beside it for two or more) and finding it is up to you.
+  star ("x2" beside it for two or more; in the shop the plaque says "Treasure") and finding it is up to you.
 
 The overlay hides while the game is paused.
 

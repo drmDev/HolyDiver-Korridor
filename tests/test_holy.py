@@ -48,6 +48,20 @@ class Effects(unittest.TestCase):
     def test_fervor_adds_to_the_gun(self):  # gun 6 x 5 = 30/s, in fervor 6 x 20 = 120/s: (120-30) x 3/14
         self.assertAlmostEqual(dps(['rune_holyfervor'])['parts']['fervor'], 90 * 3 / 14, places=2)
 
+    def test_burst_adds_bullets_and_its_delay(self):   # cycle (0.2 + 0.066) for 2 bullets; damage 6 + 2
+        out, inn = 2 / 0.266, 4 * 2 / 0.266
+        self.assertAlmostEqual(dps(['rune_holyfervor', 'rune_burst'])['parts']['fervor'], 8 * (inn - out) * 3 / 14,
+                               places=2)
+
+    def test_holy_bullet_rides_every_burst_bullet(self):
+        self.assertAlmostEqual(dps(['rune_holybullet', 'rune_burst'])['parts']['bullet'], 800 * 2 / 14, places=2)
+
+    def test_focus_on_every_bullet(self):             # +15 per bullet; +30 fire rate: 6.5 and 21.5 bullets/s
+        self.assertAlmostEqual(dps(['rune_holyfervor', 'rune_focus'])['parts']['fervor'], 21 * 15 * 3 / 14, places=2)
+
+    def test_focus_lost_on_laser_strikes(self):       # in fervor 6 x 21.5 = 129 < 21 x 6.5 = 136.5 outside: nothing
+        self.assertEqual(dps(['rune_holyfervor', 'rune_holylaser', 'rune_focus'])['parts']['fervor'], 0.0)
+
     def test_echo_multiplies_every_part(self):
         self.assertAlmostEqual(dps(['rune_holybash', 'rune_echo'])['total'], 117 / 14 * 1.5, places=2)
 

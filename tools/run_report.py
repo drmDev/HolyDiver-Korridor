@@ -16,6 +16,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import crowd as CR  # noqa: E402
 import paths  # noqa: E402
 
 LINE = re.compile(r'^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (\w+)\s+(\S+)\s+(.*)$')   # build_helper.LOG_FORMAT
@@ -223,6 +224,44 @@ def render(run, raw=None, skipped=0):
     return '\n'.join(out).rstrip() + '\n'
 
 
+def crowd_for(entries, run, runs):
+    """The crowd records (crowd.py) of a run: `crowd` lines made in a run, from its start (or first decision) to the
+    next run's."""
+    def first(r):
+        return r.start_i if r.start_i is not None else (r.decisions[0]['_i'] if r.decisions else None)
+    lo = first(run) or 0
+    later = [first(r) for r in runs if first(r) is not None and first(r) > lo]
+    hi = min(later) if later else float('inf')
+    out = []
+    for e in entries:
+        if e['area'] == 'crowd' and e['text'].startswith('crowd ') and lo <= e['i'] < hi:
+            try:
+                d = json.loads(e['text'][len('crowd '):])
+            except ValueError:
+                continue
+            if d.get('run') is not None:              # an F5 reload gives the same run a new id: the window decides
+                out.append(d)
+    return out
+
+
+def render_crowd(run, records):
+    """Per stage: the mean (and peak) enemies each holy effect would reach, their HP, and where enemies stand across
+    the track (the lanes). What to paste for the crowd measurements."""
+    out = ['# Crowd: ' + summary(run)]
+    if not records:
+        out.append('No crowd records in this run (it needs version 0.9033 or later, and level combat).')
+        return '\n'.join(out) + '\n'
+    for stage, s in sorted(CR.summary(records).items(), key=lambda t: (t[0] is None, t[0] or 0)):
+        out.append('')
+        out.append('## Stage %s: %d samples over %d segments' % (stage, s['samples'], s['segments']))
+        out.append('  '.join('%s %.2f (peak %d)' % (k, s['mean'][k], s['peak'][k]) for k in CR.COUNTS))
+        out.append('HP ahead: mean %s, max HP mean %s' % (num(s['hp'], '%.0f'), num(s['maxhp'], '%.0f')))
+        total = sum(s['xs'].values()) or 1
+        out.append('Enemies across the track (x: share): ' + ', '.join(
+            '%g: %.0f%%' % (x, 100.0 * n / total) for x, n in sorted(s['xs'].items()) if n / total >= 0.01))
+    return '\n'.join(out) + '\n'
+
+
 def default_logs():
     base = os.path.join(paths.ROOT, 'logs')
     return [p for p in (os.path.join(base, 'debug.txt.1'), os.path.join(base, 'debug.txt')) if os.path.exists(p)]
@@ -233,6 +272,7 @@ def main(argv=None):
     ap.add_argument('--list', action='store_true', help='list the runs in the log')
     ap.add_argument('--run', type=int, help='the run number --list shows (default: the latest)')
     ap.add_argument('--raw', action='store_true', help="also the run's `run:` and items lines")
+    ap.add_argument('--crowd', action='store_true', help='the crowd measurements of the run, per stage')
     ap.add_argument('--log', action='append', metavar='PATH', help='a log file to read (repeatable)')
     args = ap.parse_args(argv)
     try:
@@ -264,6 +304,9 @@ def main(argv=None):
     else:
         numbered = [r for r in runs if r.game_id is not None]
         picked = (numbered or runs)[-1]
+    if args.crowd:
+        sys.stdout.write(render_crowd(picked, crowd_for(entries, picked, runs)))
+        return 0
     sys.stdout.write(render(picked, raw_for(entries, picked, runs) if args.raw else None, skipped))
     return 0
 
