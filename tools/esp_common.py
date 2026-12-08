@@ -162,6 +162,8 @@ def blend(a, b, t):
     """The colour t (0..1) of the way from hex colour a to hex colour b."""
     ca, cb = (tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in (a, b))
     return '#%02x%02x%02x' % tuple(round(x + (y - x) * min(1.0, max(0.0, t))) for x, y in zip(ca, cb))
+PANEL_HIDDEN_IN = ('CatacombsInteractionManager_Shop', 'CatacombsInteractionManager_BanWall')   # rooms where only
+                                   # the advice shows, never the info panel
 PANEL_LEFT = 0.045                 # panel's left edge, share of the width (the game's thin bar is left of it)
 MIN_PANEL_H = 72                    # px at 1080p: the least the plate is tall (the speed compartment needs it)
 PANEL_TOP = 0.37                   # panel's top edge, share of the height: under the gold counter, so the middle of the

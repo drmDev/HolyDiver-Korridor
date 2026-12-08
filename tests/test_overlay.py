@@ -390,7 +390,8 @@ class InfoPanel(unittest.TestCase):
         self.assertGreater(tl, tr * 1.2)
         self.assertGreater(br, bl * 1.2)
 
-    def test_panel_shows_in_the_shop(self):
+    def test_no_panel_in_the_shop(self):
+        """The shop shows only what to do: its advice, not the Holy heading and the Rosaries."""
         e = make_esp()
         e.state = {}
         e.lv = types.SimpleNamespace(singleton=lambda name: 1,
@@ -401,7 +402,7 @@ class InfoPanel(unittest.TestCase):
         e.secret_shapes = lambda w, h: []
         e.declutter = lambda out: out
         out = e.catacombs_shapes([], {}, 1920, 1080)
-        self.assertIn(('rule', 1, 2, 3, '#8c6a36'), out)
+        self.assertNotIn(('rule', 1, 2, 3, '#8c6a36'), out)
         self.assertIn('★ Candelabra', [s[3] for s in out if s[0] == 'text'])
 
     def catacombs(self, room, **state):
@@ -415,12 +416,13 @@ class InfoPanel(unittest.TestCase):
         e.declutter = lambda out: out
         return e
 
-    def test_panel_shows_in_every_catacomb_room(self):
-        """The screenshot: a treasure room with a 'gold bonus' ring, but no panel, so the panel was missing.
-        The panel belongs in every room, not only the shop."""
-        for room in (None, 'CatacombsInteractionManager_BanWall', 'CatacombsInteractionManager_Something'):
+    def test_panel_shows_in_the_other_catacomb_rooms(self):
+        """A treasure room keeps the panel (its treasure star); the shop and the rune wall show only their advice."""
+        for room in (None, 'CatacombsInteractionManager_Something'):
             out = self.catacombs(room).catacombs_shapes([], {}, 1920, 1080)
             self.assertIn(('rule', 1, 2, 3, '#8c6a36'), out, room)
+        out = self.catacombs('CatacombsInteractionManager_BanWall').catacombs_shapes([], {}, 1920, 1080)
+        self.assertNotIn(('rule', 1, 2, 3, '#8c6a36'), out)
 
     def test_panel_shows_at_the_permanent_rune_pick(self):
         e = self.catacombs(None, state='choosePermanentRune')

@@ -220,12 +220,14 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
 
 
     def catacombs_shapes(self, ids, ctx, w, h):
-        """Off the corridor: the rune pick, or a catacomb room (shop, rune wall, treasure rooms...). The info panel,
-        shows in all of them, on top of the room's own advice."""
+        """Off the corridor: the rune pick, or a catacomb room (shop, rune wall, treasure rooms...). The info panel
+        shows on top of the room's own advice, except in the shop and at the rune wall (PANEL_HIDDEN_IN): there only
+        the advice for what to do."""
+        self._room_cls = None
         out = self.catacomb_room_shapes(ids, ctx, w, h)
         if out is None:                              # not in the catacombs (menus, win screen): nothing at all
             return []
-        if self.opt('panel'):                        # the same panel as in the corridor: what the build looks for
+        if self.opt('panel') and self._room_cls not in PANEL_HIDDEN_IN:
             try:
                 out = out + self.info_panel_shapes(None, ids, ctx, w, h)
             except Exception:
@@ -255,7 +257,7 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
             self.secrets, self.treasures, self.secret_scene = [], [], None
             return None
         cur = g.ptr(cm, 'CatacombsManager', 'currentInteractionManager')
-        cls = g.learn(cur) if cur else None
+        cls = self._room_cls = g.learn(cur) if cur else None
         out = []
         if self.opt('secrets'):
             out += self.secret_shapes(w, h)

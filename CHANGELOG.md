@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9032
+- **No info panel in the shop or at the rune wall.** There only the advice for what to do shows (the shelf stars, ban and favor marks, the gems to give); the Holy heading, Rosaries and speed plate are hidden. The speed and Rosary popups still appear. The other catacomb rooms keep the panel and its treasure star.
+
 ## 0.9031
 - **When nothing helps Holy, a fallback pick.** A gate with no Holy option (or a tie) now shows a gold mark (never the green of Holy advice) on the half to take, with a few words: **Heal** below half your max HP (a Regen gem heals 5 x your regen at once), **Chains holy hits** for Lightning while you have a holy effect, **More gun** for the most gun damage per second (a Damage gem beats a Fire Rate gem), then more armor, then more regen. Aura and Portals are never picked ("Skip Portals"). The reroll plaque names it ("Else: Damage Gem"); the cups game takes it when no gem helps; the gem handover breaks ties with it. The shop and the rune wall's bans do not use it. `run_report` shows the pick and the rule that decided it.
 - **Holy Bullet hits harder than counted.** Read from the game's code: after a Holy cast every bullet of the next shot carries Holy Bullet's damage, burst repeats and the shadow's copies included (it was counted as one bullet). With the Burst rune Holy Bullet is worth three times as much, so the rune wall no longer bans Burst.
