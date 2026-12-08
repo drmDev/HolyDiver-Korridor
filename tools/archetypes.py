@@ -792,10 +792,53 @@ def _split_value(b, split, iid):
     return b.cfg['gear'] - split['rank'] - (0.0 if iid == split['better'] else split['gap'])
 
 
+def armor_vs_damage(b):
+    """(x, note) or None: the Armor gem against the Damage gem for a build whose damage scales with armor (config
+    damage.armor_scaling: Holy Bash hits for armor x 3, Damocles likewise). One more Armor gem raises your armor by
+    its amount x (1 + armor %) over the armor you have, and so those runes' damage by the same share, times their
+    share of your damage (n spells = n / (1 + n)); one more Damage gem raises the gun and Holy Laser by 1 / base
+    damage (catalog.offense_gains, base_damage_share). A 4x ratio is the whole swing (x = +-1, positive: armor
+    leads). growth: armor keeps multiplying (Bash's +30% armor, Damocles, the Manuscript), so its gain counts that much more
+    than the first look; lean: points (of x) in favour of armor, fading to nothing as your armor reaches `lot`, so armor
+    leads until you have a lot of it. None without
+    such a rune in your items or without the game's base numbers."""
+    cfg = (b.cfg.get('damage') or {}).get('armor_scaling')
+    o = b.cfg.get('survival')
+    if not cfg or not o or not getattr(b.cat, 'settings', None):
+        return None
+    held = [i for i in b.ids if i in cfg['runes']]
+    if not held:
+        return None
+    sources = b.cfg['damage']['source_runes']
+    share = min(1.0, len(held) / (1.0 + sum(1 for i in b.ids if i in sources)))
+    amount = next((bn['amount'] for bn in _bonuses(b.cat, o['armor_gem']) if bn['type'] == 'armor'), 10.0)
+    S = C.totals(b.cat, b.ids)
+    have = max(1.0, C.vitals(b.cat, b.ids, b.ctx)['armor'])
+    armor_gain = amount * (1 + S['armorMultiplier'] / 100.0) / have * share * cfg['growth']
+    dmg, _rate = C.offense_gains(b.cat, b.ids, b.cfg['offense']['dmg_gem'], b.cfg['offense']['rate_gem'], 0)
+    gun = C.base_damage_share(b.ids, sources, cfg.get('gun_runes', ()))
+    dmg_gain = max(1e-9, dmg * gun)
+    lean = cfg['lean'] * max(0.0, 1.0 - have / cfg['lot'])        # until you have a lot of armor
+    x = max(-1.0, min(1.0, math.log(max(1e-6, armor_gain / dmg_gain), 4) + lean))
+    return x, ('armor is damage here (Holy Bash hits for armor x 3, Damocles scales with it) and you have %d: one more Armor gem '
+               'adds %s to those hits, a Damage gem %s' % (have, _pct(armor_gain / max(share, 1e-9)), _pct(dmg_gain)))
+
+
 def _balanced_gem(b, iid):
     """(value, why) for a gem of one of the two balanced pairs, or None. The damage / fire rate pair (offense_split)
     gains damage_boost when your damage is low; the regen / armor pair (survival_split) loses `demote` while nothing
     pressing needs survival."""
+    s = b.strategy
+    o = b.cfg.get('survival') or {}
+    if s and iid == o.get('armor_gem') and armor_vs_damage(b):          # armor is damage here: set against the Damage gem
+        x, note = armor_vs_damage(b)
+        dmg = _balanced_gem_pair(b, b.cfg['offense']['dmg_gem'])
+        if dmg:
+            return dmg[0] + b.cfg['damage']['armor_scaling']['swing'] * x, 'feeds your %s build: %s' % (s.name, note)
+    return _balanced_gem_pair(b, iid)
+
+
+def _balanced_gem_pair(b, iid):
     s = b.strategy
     for key, gems, split_of, why_of, adjust in (
             ('offense', ('dmg_gem', 'rate_gem'), offense_split, _offense_why, lambda sp: damage_boost(b)),

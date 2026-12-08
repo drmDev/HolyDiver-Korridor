@@ -1346,6 +1346,40 @@ class HolyArmor(unittest.TestCase):
         self.assertIn('armor', man['why'])
 
 
+class HolyArmorGem(unittest.TestCase):
+    """The screenshot (level 4, Holy Bash and Holy Laser, 403 armor): a gate of +1 damage or +10 armor said Damage.
+    Holy Bash hits for armor x 3 and Damocles scales with armor, so until you have a lot of armor the Armor gem is the
+    Holy build's damage gem."""
+
+    def setUp(self):
+        self.cat = Cat()
+        self.cat.settings = dict(baseHP=600, baseHPPerMark=10, baseDamage=6)
+        self.cat.enemies = {}
+        self.cat.items['gem_armor'] = dict(self.cat.items['gem_armor'], bonuses=[{'type': 'armor', 'amount': 10.0}])
+        self.cat.items['gem_damage'] = dict(self.cat.items['gem_damage'], bonuses=[{'type': 'baseDamage', 'amount': 1.0}])
+        self.cat.items['gem_reload'] = dict(id='gem_reload', typeName='gem', unlockable=False, rare=False,
+                                            requirementName=None, bonuses=[{'type': 'fireRate', 'amount': 5.0}])
+        self.cat.items['trinket_armor'] = dict(id='trinket_armor', typeName='trinket', unlockable=False, rare=False,
+                                               requirementName=None, bonuses=[{'type': 'armor', 'amount': 400.0}])
+        self.cat.items['trinket_dmg'] = dict(id='trinket_dmg', typeName='trinket', unlockable=False, rare=False,
+                                             requirementName=None, bonuses=[{'type': 'baseDamage', 'amount': 25.0}])
+        self.c = ctx(3, permanent=['rune_holybash', 'rune_holylaser'])
+
+    def vals(self, ids):
+        v = lambda i: A.build_value(self.cat, ids, self.c, i)
+        return v('gem_armor'), v('gem_damage')
+
+    def test_armor_leads_until_you_have_a_lot(self):
+        armor, dmg = self.vals(['rune_holybash', 'rune_holylaser', 'trinket_armor', 'trinket_dmg'])
+        self.assertGreater(armor['value'], dmg['value'])
+        self.assertIn('armor is damage', armor['why'])
+
+    def test_damage_leads_again_with_a_lot_of_armor(self):
+        self.cat.items['trinket_armor']['bonuses'] = [{'type': 'armor', 'amount': 5000.0}]
+        armor, dmg = self.vals(['rune_holybash', 'rune_holylaser', 'trinket_armor', 'trinket_dmg'])
+        self.assertLess(armor['value'], dmg['value'])
+
+
 class HolyAffinityAnyBuild(unittest.TestCase):
     """In game (0.9016): with Holy Laser (then its own Laser build) or Holy Hammer (then no build) a Holy cooldown trinket and the
     Holy gem were never recommended, because an item was gear only for the build in focus and only that build's own
