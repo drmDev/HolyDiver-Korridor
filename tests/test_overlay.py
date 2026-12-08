@@ -339,10 +339,11 @@ class InfoPanel(unittest.TestCase):
                 self.assertGreater(icon[0][1], num[0][1])                 # the number, then the icon
 
     def test_no_rosaries_says_the_key(self):
-        self.assertEqual(esp.Esp.rosary_status(0, True), ('0 · F1 +3', esp.P_RED))
-        self.assertEqual(esp.Esp.rosary_status(0, False), ('0', esp.P_RED))
         out = panel_esp(HOLY, dict(speed=1.0)).info_panel_shapes(None, [], {}, 1920, 1080)
-        self.assertIn('F1', [s[3] for s in out if s[0] == 'textp'])
+        texts = {s[3]: s for s in out if s[0] == 'textp'}
+        self.assertEqual((texts['0'][4], texts['F1'][4]), (esp.P_RED, esp.P_RED))
+        out = panel_esp(HOLY).info_panel_shapes(None, [], {}, 1920, 1080)        # no mod: the key does nothing
+        self.assertNotIn('F1', [s[3] for s in out if s[0] == 'textp'])
 
     def test_the_keys_are_hinted_small(self):
         """F1 (adds Rosaries) by the Rosary count and + - (game speed) in the speed slot: small, in the label colour, there
@@ -1278,31 +1279,51 @@ class TreasureNote(unittest.TestCase):
     def words(self, shapes):
         return [s[3] for s in shapes if s[0] == 'textp']
 
-    def test_a_room_with_treasure_says_so(self):
-        self.assertIn('Treasure', self.words(self.panel(1)))
-        self.assertIn('Treasure x2', self.words(self.panel(2)))
+    def stars(self, shapes):
+        return [s for s in shapes if s[0] == 'poly' and s[2] == esp.P_GOLD]
+
+    def test_a_room_with_treasure_shows_a_star_not_a_word(self):
+        one, two = self.panel(1), self.panel(2)
+        self.assertEqual((len(self.stars(one)), len(self.stars(two))), (1, 1))
+        self.assertFalse([w for w in self.words(one) + self.words(two) if 'Treasure' in w])
+        self.assertNotIn('x1', self.words(one))
+        self.assertIn('x2', self.words(two))                             # the count only when there is more than one
 
     def test_nothing_when_there_is_none_or_it_is_not_known_yet(self):
         for count in (0, None):
-            self.assertFalse([w for w in self.words(self.panel(count)) if w.startswith('Treasure')])
+            self.assertFalse(self.stars(self.panel(count)))
 
     def test_not_in_the_corridor_and_it_can_be_turned_off(self):
-        self.assertFalse([w for w in self.words(self.panel(2, frame())) if w.startswith('Treasure')])
-        self.assertFalse([w for w in self.words(self.panel(2, treasure=False)) if w.startswith('Treasure')])
+        self.assertFalse(self.stars(self.panel(2, frame())))
+        self.assertFalse(self.stars(self.panel(2, treasure=False)))
         self.assertTrue(esp.DEFAULT_OPTS['treasure'])
 
     def test_a_gold_star_sits_between_the_build_and_the_rosaries(self):
-        """One small word on the heading row, not a row of its own: the plate keeps its size."""
-        out = self.panel(1)
-        star = next(s for s in out if s[0] == 'poly' and s[2] == esp.P_GOLD)
+        """On the heading row, not a row of its own: the plate keeps its size."""
+        out = self.panel(2)
+        star = self.stars(out)[0]
         name = next(s for s in out if s[0] == 'textp' and s[3] == 'Holy')
-        word = next(s for s in out if s[0] == 'textp' and s[3] == 'Treasure')
-        three = next((s for s in out if s[0] == 'textp' and s[3] == '0'), None) or             next(s for s in out if s[0] == 'image' and s[3] == 'icon_rosary')
+        count = next(s for s in out if s[0] == 'textp' and s[3] == 'x2')
+        rosary = next(s for s in out if s[0] == 'image' and s[3] == 'icon_rosary')
         self.assertLess(name[1], star[1][0])
-        self.assertLess(star[1][0], word[1])
-        self.assertLess(word[1], three[1])
-        self.assertEqual(word[2], name[2])                               # the same row
+        self.assertLess(star[1][0], count[1])
+        self.assertLess(count[1], rosary[1])
+        self.assertEqual(count[2], name[2])                              # the same row
         self.assertEqual(plate_of(out)[1:5], plate_of(self.panel(0))[1:5])
+
+    def test_no_wide_gap_between_the_heading_and_the_rosaries(self):
+        """The screenshot: a wide empty stretch after 'Holy'. The plate is only as wide as its widest content
+        ('No Holy', or 'Holy' with the treasure star and its count), still one width for every state."""
+        out = self.panel(0)
+        e_measure = lambda t, size: len(t) * size * 0.5
+        name = next(s for s in out if s[0] == 'textp' and s[3] == 'Holy')
+        rosary_x = min(s[1] for s in out if s[0] == 'textp' and s[3] not in ('Holy',) and s[1] > name[1])
+        self.assertLessEqual(rosary_x - (name[1] + e_measure('Holy', name[5])), 80)
+        e = serif_esp(NONE)
+        e.opts = dict(esp.DEFAULT_OPTS)
+        e.treasure_count = lambda: 0
+        e.ov = types.SimpleNamespace(measure=lambda t, size, style=True: len(t) * size * 0.5)
+        self.assertEqual(plate_of(e.info_panel_shapes(None, [], {}, 1920, 1080))[1:5], plate_of(out)[1:5])
 
     def test_a_failing_count_is_logged_not_raised(self):
         e = serif_esp(HOLY)

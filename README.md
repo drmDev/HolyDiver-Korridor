@@ -113,7 +113,7 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
   that helps Holy most, whether the Turks deal is worth it, and which gems to hand over (the ones Holy misses
   least).
 * **Secrets:** hidden spots in the current room (trivia pages, levers, doors, items). Treasure is not marked: when the room you are in still holds some, the info panel shows a gold
-  star and "Treasure" (or "Treasure x2") and finding it is up to you.
+  star ("x2" beside it for two or more) and finding it is up to you.
 
 The overlay hides while the game is paused.
 

@@ -1,4 +1,4 @@
-"""The info panel and its popups: build words, Rosaries, game speed (a plaque of single words)."""
+"""The info panel and its popups: the Holy heading, Rosaries, game speed (a plaque of single words)."""
 import math
 import os
 import sys
@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import holy as H  # noqa: E402
 import overlay as O  # noqa: E402
 from esp_common import (
-    MIN_PANEL_H, PANEL_LEFT, PANEL_MAX_RIGHT, PANEL_TEXT_W, PANEL_TOP, PLAQUE_TOP, P_AMBER, P_CYAN, P_GOLD, P_GREEN,
+    MIN_PANEL_H, PANEL_LEFT, PANEL_MAX_RIGHT, PANEL_TOP, PLAQUE_TOP, P_AMBER, P_CYAN, P_GOLD, P_GREEN,
     P_BRASS, P_LABEL, P_PARCH, P_RED, ROSARY_POPUP, SPEED_BANNER, SPEED_POPUP, blend, kicker, log,
     log_once, scale, speed_color
 )  # noqa: E402
@@ -25,7 +25,7 @@ def star(cx, cy, r, ri):
 
 
 class PanelMixin:
-    """The info panel and its popups: build words, Rosaries, game speed (a plaque of single words)."""
+    """The info panel and its popups: the Holy heading, Rosaries, game speed (a plaque of single words)."""
 
     def speed_shapes(self, w, h):
         """The speed and Rosary plaques (speed_plaques), an error logged once and the frame goes on."""
@@ -36,19 +36,19 @@ class PanelMixin:
             return []
 
     def panel_model(self, ids, ctx):
-        """What the info panel says, by importance: the heading (holy.describe: 'Holy' or 'No Holy'), then a small status line (Rosaries, game speed) and the keys. No
-        difficulty: it does not change a decision during a run."""
+        """What the info panel says: the heading (holy.describe: 'Holy' or 'No Holy'), the Rosary count (None until
+        the mod has set the run's Rosaries: no stale 0 or partial count), the game speed and whether the mod's keys
+        work (the F1 and + / - hints). No difficulty: it does not change a decision during a run."""
         mod = self.mod()
-        m = dict(build=None, status=[], speed=None, off=None, keys=bool(mod))   # keys: the F1 and + / - hints
+        m = dict(build=None, rosaries=None, speed=None, keys=bool(mod))
         try:
             m['build'] = self.memo('panel_build', self.build_key(ids, ctx), lambda: H.describe(self.cat, ids, ctx))
         except Exception:
             log_once('info panel: holy heading')
-        revives = sum(1 for i in ids if i.split('-')[0] == 'trinket_revive')
-        if not (mod and mod.get('rosary_pending')):   # hidden until the mod has set the run's Rosaries (no stale 0 or partial count)
-            m['status'].append(self.rosary_status(revives, bool(mod)))
+        if not (mod and mod.get('rosary_pending')):
+            m['rosaries'] = sum(1 for i in ids if i.split('-')[0] == 'trinket_revive')
         if mod and 'speed' in mod:
-            m['speed'] = self.speed_status(mod)                     # on the heading line, 1x too: it costs no row
+            m['speed'] = self.speed_status(mod)
         return m
 
     def speed_plaques(self, mod, w, h, now=None):
@@ -83,14 +83,6 @@ class PanelMixin:
             return []
         k = scale(h)
         return [('plaque', w / 2, h * PLAQUE_TOP, [(t, c, max(8, int(s * k)), serif) for t, c, s, serif in b[1]])]
-
-    @staticmethod
-    def rosary_status(revives, mod=True):
-        """('3', colour): the Rosary count (the panel draws the rosary icon after it): green, amber at the last one,
-        red at none (with the key that adds 3)."""
-        if revives:
-            return ('%d' % revives, P_GREEN if revives > 1 else P_AMBER)
-        return ('0 · F1 +3' if mod else '0', P_RED)
 
     @staticmethod
     def speed_status(mod):
@@ -138,12 +130,6 @@ class PanelMixin:
         return [('plaque', w / 2, h * PLAQUE_TOP, [kicker('SPEED', k),
                                                        ('%gx' % pop[1], speed_color(pop[1]), int(30 * k), True)])]
 
-    @staticmethod
-    def compact_panel(m):
-        """The panel everywhere (fight and catacomb rooms): the heading only (no rune or stat words: the runes are on
-        the gate and the wall). The Rosary count always shows."""
-        return dict(m)
-
     def speed_flash(self, now=None):
         """How far a speed change announcement has faded, 0 (just now) to 1, or None when there is none (the + / -
         popup or the boss auto-slow banner): the panel's speed compartment lights up with it and fades back to its
@@ -159,14 +145,11 @@ class PanelMixin:
         """The info panel, left of the track under the gold counter (Info panel setting). Fixed screen position, so
         the game's screen shake does not move it; sizes are points at 1080p, scaled with the window height.
 
-        Unga bunga: an iron plaque you read at a glance. The heading is 'Holy' (display face, gold) or 'No Holy'
-        (parchment) before the first holy effect, with the Rosary count, its icon and the F1 hint at its
-        right end; between them a gold star and "Treasure" in the catacombs when some is left in the room. No stat words and no rune
-        names here: the runes are on the gate and the wall. Icons were tried: the game's rune and gem pictures did
-        not say what they were. The game speed sits big in its own compartment at the right end (colour by speed, lit and fading while
-        a change is announced). The Rosary count and the speed are set in the numeral face (Cinzel). The version is
-        in the log, not on the panel.
-        The plaque itself has no sentences."""
+        An iron plaque read at a glance, one row: the heading ('Holy' in gold, 'No Holy' in parchment), a gold star
+        in a catacomb room that still holds treasure ('x2' beside it for two or more), the Rosary count with its
+        icon and the F1 hint, and the game speed big in its own compartment. No sentences, no rune names. The plate
+        is as wide as its widest content ('No Holy', or 'Holy' with the star and its count) and keeps that one width
+        in every state."""
         k = scale(h)
         now = time.time() if now is None else now
         x0 = round(w * PANEL_LEFT)
@@ -174,99 +157,70 @@ class PanelMixin:
         if right - x0 < 170 * k:
             log_once('info panel: window too narrow (%dx%d, x0=%.0f)' % (w, h, x0))
             return []
-        m = self.compact_panel(self.panel_model(ids, ctx))
-        ov = getattr(self, 'ov', None)
+        m = self.panel_model(ids, ctx)
         treasure = None                                     # catacomb rooms only (no frame): treasure still to take here
         if fr is None and self.opt('treasure'):
             try:
                 treasure = self.treasure_count() or None
             except Exception:
                 log_once('treasure count (panel)')
+        tw = self.panel_text_w
 
-        def text_w(text, size, style):
-            """Width in px as drawn: measured with the overlay's real font (style True = the bold serif, False the
-            bold sans, or 'display'); a generous estimate when there is no overlay (tests)."""
-            if ov is not None:
-                try:
-                    return ov.measure(text, size, style)
-                except Exception:
-                    log_once('info panel: text measure')
-            return len(text) * size * {'display': 0.5, 'numeral': 0.78, True: 0.68}.get(style, 0.6)   # Pirata One is condensed
-
-        b = m['build']
         # ---- sizes (1080p points x k)
-        pad = 12 * k
-        rpad = 8 * k                                        # the compartment's inset from the plate's right edge
-        top = 9 * k                                         # air above the heading and under the last line (centred)
-        hs = int(26 * k)                                    # heading
-        head_h = hs * 1.3
-        ws = int(14 * k)                                    # the treasure word
-        line_h = ws * 1.5
-        slot_w = 78 * k                                     # the speed compartment
-        num = int(22 * k)                                   # the Rosary count (numeral face)
-        ricon = int(24 * k)
-        hint_size = max(9, int(11 * k))                     # the key hints: F1 by the Rosaries, + - in the slot (9 pt
-                                                            # at least: smaller read as specks at 720p)
-
-        name = ''
-        col = P_PARCH
-        if b:
-            name = b['name']                                # 'Holy' (gold) or 'No Holy' (parchment)
-            col = P_GOLD if b['state'] == 'holy' else P_PARCH
-        rosary = self.rosary_block(m, text_w, num, ricon, hint_size, k)
-        rx = 0
-
-        room = min(right - x0 - pad - slot_w - 10 * k - rpad, PANEL_TEXT_W * k)    # the widest the left part may get
-        x1 = round(x0 + pad + room + 10 * k + slot_w + rpad)    # one width whatever the content: the plate never changes shape
+        pad, gap, rpad = 12 * k, 10 * k, 8 * k              # rpad: the speed compartment's inset from the plate's edge
+        slot_w = 78 * k
+        hs, num, ricon, ts = int(26 * k), int(22 * k), int(24 * k), int(14 * k)   # heading, count, icon, star count
+        hint_size = max(9, int(11 * k))                     # the key hints (9 pt at least: smaller are specks at 720p)
+        r = 9 * k                                           # the treasure star
+        rosary_w = tw('00', num, 'numeral') + 3 * k + ricon + 4 * k + tw('F1', hint_size, False)
+        star_w = 2 * r + 4 * k + tw('x9', ts, True)
+        left = max(tw('No Holy', hs, 'display'), tw('Holy', hs, 'display') + gap + star_w) + gap + rosary_w
+        left = min(left, right - x0 - pad - gap - slot_w - rpad)
+        x1 = round(x0 + pad + left + gap + slot_w + rpad)
         y0 = round(h * PANEL_TOP)
-        y1 = round(y0 + max(head_h + 2 * top, MIN_PANEL_H * k))    # tall enough for the speed compartment
+        y1 = round(y0 + max(hs * 1.3 + 18 * k, MIN_PANEL_H * k))    # tall enough for the speed compartment
         slot = (x1 - rpad - slot_w, y0 + rpad, x1 - rpad, y1 - rpad)
         out = [('plate', x0, y0, x1, y1, round(k, 3), slot)]
+        cy = (y0 + y1) / 2                                  # one row, centred on the plate
 
-        xt = x0 + pad
-        cy = (y0 + y1) / 2                                      # the heading, treasure and Rosaries centred on the plate
-        if name:
-            out.append(('textp', xt, cy, name, col, hs, 'display'))
-        if rosary:                                          # '3' then the rosary, at the heading's right end
-            count, hint, rcol, hcol, rw = rosary
-            rx = slot[0] - 10 * k - rw
-            out.append(('textp', rx, cy, count, rcol, num, 'numeral'))
-            ix = rx + text_w(count, num, 'numeral') + 3 * k
+        b = m['build']
+        name_end = x0 + pad
+        if b:
+            out.append(('textp', x0 + pad, cy, b['name'], P_GOLD if b['state'] == 'holy' else P_PARCH, hs, 'display'))
+            name_end += tw(b['name'], hs, 'display')
+        rx = slot[0] - gap - rosary_w                       # the Rosaries start at one spot: a new digit moves nothing
+        if m['rosaries'] is not None:
+            n = m['rosaries']
+            col = P_GREEN if n > 1 else P_AMBER if n == 1 else P_RED
+            out.append(('textp', rx, cy, str(n), col, num, 'numeral'))
+            ix = rx + tw(str(n), num, 'numeral') + 3 * k
             out.append(('image', ix, cy, 'icon_rosary', ricon, 'w'))    # gold: the game's brown one vanishes on iron
-            if hint:
-                out.append(('textp', ix + ricon + 4 * k, cy, hint, hcol, hint_size))
-
-        if treasure:                                        # a gold star and 'Treasure': the player does the finding
-            edge = (rx if rosary else slot[0] - 10 * k) - 14 * k        # right end: just left of the Rosaries
-            label = 'Treasure' if treasure == 1 else 'Treasure x%d' % treasure
-            tw = text_w(label, ws, True)
-            r = 8 * k
-            name_end = xt + (text_w(name, hs, 'display') if name else 0) + 12 * k
-            if edge - tw - 2 * r - 6 * k < name_end:                    # no room beside a long name: the star, with the count
-                label = 'x%d' % treasure if treasure > 1 else ''
-                tw = text_w(label, ws, True) if label else 0
-            sx = edge - tw - (6 * k if label else 0) - r
-            out.append(('poly', star(sx, cy, r, r * 0.45), P_GOLD, O.INK, max(1, round(k)), ''))
-            if label:
-                out.append(('textp', edge - tw, cy, label, P_GOLD, ws, 'serif'))
-
+            if m['keys']:                                   # F1 adds 3: small and dim, red with none left
+                out.append(('textp', ix + ricon + 4 * k, cy, 'F1', P_RED if n == 0 else P_LABEL, hint_size))
+        if treasure:                                        # the player does the finding: just say there is some
+            label = 'x%d' % treasure if treasure > 1 else ''
+            edge = rx - gap
+            sx = edge - (tw(label, ts, True) + 4 * k if label else 0) - r
+            if sx - r < name_end + gap and label:           # no room beside 'No Holy': the star alone
+                label, sx = '', edge - r
+            if sx - r >= name_end:
+                out.append(('poly', star(sx, cy, r, r * 0.45), P_GOLD, O.INK, max(1, round(k)), ''))
+                if label:
+                    out.append(('textp', sx + r + 4 * k, cy, label, P_GOLD, ts, 'serif'))
         if m['speed']:
             out += self.speed_slot_shapes(m['speed'], slot, k, hint_size, now)
         return out
 
-    @staticmethod
-    def rosary_block(m, text_w, num, ricon, hint_size, k):
-        """(count, hint, count colour, hint colour, width) of the panel's Rosary count with its F1 hint, or None when
-        the panel has no Rosary status. The width counts the rosary icon after the number."""
-        if not m['status']:
-            return None
-        text, rcol = m['status'][0]
-        count, rest = (text.split(' · ', 1) + [''])[:2]      # '0 · F1 +3': the key that adds 3
-        rest = rest.split(' ')[0]                            # 'F1'
-        # the key that adds Rosaries, always there with the mod: small and dim, red with none left
-        hint, hcol = (rest, rcol) if rest else ('F1', P_LABEL) if m.get('keys') else ('', rcol)
-        return (count, hint, rcol, hcol, text_w(count, num, 'numeral') + 3 * k + ricon
-                + (4 * k + text_w(hint, hint_size, False) if hint else 0))
+    def panel_text_w(self, text, size, style):
+        """Width in px as drawn: measured with the overlay's real font (style 'display', 'numeral', True = the bold
+        serif, False the bold sans); a generous estimate when there is no overlay (tests)."""
+        ov = getattr(self, 'ov', None)
+        if ov is not None:
+            try:
+                return ov.measure(text, size, style)
+            except Exception:
+                log_once('info panel: text measure')
+        return len(text) * size * {'display': 0.5, 'numeral': 0.78, True: 0.68}.get(style, 0.6)   # Pirata One is condensed
 
     def speed_slot_shapes(self, speed, slot, k, hint_size, now):
         """The speed compartment: the number big in its speed colour (numeral face), the chevrons at its top right, the
