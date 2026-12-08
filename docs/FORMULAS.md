@@ -59,9 +59,15 @@ per-activation effects then fire less often.
 
 ### Holy damage sources (each is a separate source of damage, read from Player / PlayerWeapon / PlayerEffects)
 ```
-Holy Laser    while fervor: HolyLaserStrikes() = T(holyLaser) lasers; PlayerWeapon.Fire strikes once per laser on EVERY
-              shot (also portal extra bullets and shadow copies), each strike = Damage() + T(holyLaser)
-              -> +1 gun's worth of shot damage per laser, times fervor uptime. Copies: linear.
+Holy Laser    while fervor: PlayerWeapon.Fire, when HolyEffectOn() and HolyLaserStrikes() = T(holyLaser) > 0, calls
+              PlayerLaser.Strike on every laser of PlayerWeapon.lasers (one per cannon: the main cannon and each side
+              cannon, set up beside them in RefreshSideCannons), again per portal extra bullet, and on the shadow's
+              lasers, and then SKIPS PlayerCannon.Fire: during fervor the lasers REPLACE the gun's bullets.
+              Each strike's damage = Damage() + T(holyLaser) (PlayerLaser.damage, read in Strike); the beam hits every
+              enemy along it (hitOpponents). Single target, the laser adds T(holyLaser) per shot over the bullet it
+              replaces: a copy adds +1 damage per shot. Its real worth is the beam (every enemy in the line, instantly).
+              The charged holy bullet (SpendHolyBullet runs before the laser check) waits for the next cannon shot.
+              Burst: Player.Burst runs after the shot and later Fire calls repeat it (lasers included).
 Holy Bullet   per activation: one bullet, HolyBulletDamage() = round(HolyDamage() + T(holyBulletDamage) * DamageMultiplier()),
               pierce HolyBulletPierce() = T(holyBulletPierce) (rune: 800 damage, pierce 2). Copies: linear (more damage,
               still one bullet).
@@ -93,6 +99,18 @@ Shadow  ShadowDamageMultiplier() = T(shadowDamageMultiplier)/100 (rune: 33). The
 ```
 DamageType enum: bullet 0, melee 1, revenge 2, fire 3, lightning 4, laser 5, bile 6, scar 7, holyHammer 8, holyBash 9,
 plague 10, focus 11, damocles 12, troll 13, echo 14, gold 15, bloodbat 16, shadow 17.
+
+The other holy bonuses in the catalog (read 2026-12-08):
+```
+widerHolyBash   trinket_extensionholybash: a wider bash lane (PlayerEffects.SingleHolyBash, WiderHolyBash): area only,
+                no single-target damage: counted 0.
+shadowHasArmor  trinket_extensionshadow: Player.ShadowHasArmor() = T(shadowHasArmor); no holy damage effect: counted 0.
+holyArmor       HolyArmorMultiplier() = T(holyArmor)/100; no catalog item gives it: counted 0.
+holyPierce, holyBulletPierce, holyMovespeed: pierce and movement, no single-target damage: counted 0.
+holyWeight      in WeightDivider() while a fervor is on: part of the fervor fire rate (the gun and lasers).
+Holy Bullet and the shadow: BulletBehavior.Setup(_fromSide, _shadow) builds every bullet; whether the shadow's copy
+                carries the charged holy bullet's damage was not read: counted without the shadow.
+```
 
 DamageMultiplier scales Bullet, Collapse, Hammer and (through Damage()) Laser, not Bash. HolyDamage scales the gun,
 Laser and Bullet, only while a fervor is on.
