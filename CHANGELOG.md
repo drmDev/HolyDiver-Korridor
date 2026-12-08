@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9020
+- **The L.33 Manuscript is a damage item.** Level 4 Holy shelf (Manuscript, Hand of Saint Ladislas, 2750 each): the advice was the Hand and reroll, because the Manuscript counted as "survival only". It converts armor to base damage (Damage() adds Armor() / 30), and Holy stacks armor (Holy Bash gives armor and armor %), so from level 2 it is damage gear like the others, and in a build that wants armor it is worth `damage.armor_boost` (12) more than a plain damage item. It now comes first on that shelf.
+
 ## 0.9019
 - **The info panel is one row.** The line of stat words under the build name (the up and down triangles, Fire Rate, Weight...) is gone: the panel says the focused build, the Rosary count with its icon and the F4 key, and the game speed. The heading is a little larger and centred on the plate; the "Treasure here" line still appears under it in the catacombs. The plate keeps a minimum height for the speed compartment.
 

@@ -328,6 +328,10 @@ class Strategy:
         if mech and any(bn['type'] in mech for bn in bonuses):
             return V['mechanic_bonus'], "it is the build's own mechanic"
         if b.damage_gear(iid):
+            if 'armor' in self.wanted and any(bn['type'] == 'baseDamagePerArmor' and bn['amount'] > 0
+                                              for bn in _bonuses(b.cat, iid)):
+                return (b.cfg['damage']['gear_boost'] + b.cfg['damage']['armor_boost'],
+                        'your armor becomes damage, and this build stacks armor')
             return b.cfg['damage']['gear_boost'], 'it adds damage: from level 2 runs are won on damage'
         if b.late() and bonuses and all(bn['type'] in SURVIVAL_BONUSES for bn in bonuses):
             return -b.cfg['damage']['late_gems'], 'survival only: from level 2 runs are won on damage'
@@ -508,10 +512,11 @@ class Build:
 
     def damage_gear(self, iid):
         """True for an item that adds damage or fire rate (OFFENSE_BONUSES) once damage leads (Build.late): gear for
-        every build, listed by none. An item that costs max HP is a trade, not gear (Strategy.is_gear)."""
+        every build, listed by none (the L.33 Manuscript counts: armor / 30 is base damage, FORMULAS.md). An item that costs max HP is a trade, not gear (Strategy.is_gear)."""
         it = self.cat.items.get(iid) or {}
         return self.late() and not _cuts_hp(it) and any(
-            bn['amount'] > 0 and bn['type'] in OFFENSE_BONUSES for bn in it.get('bonuses', ()))
+            bn['amount'] > 0 and (bn['type'] in OFFENSE_BONUSES or bn['type'] == 'baseDamagePerArmor')
+            for bn in it.get('bonuses', ()))
 
     def affinity(self, iid):
         """(family, config entry) when `iid` feeds an effect your items already have (config "affinity"), else None:

@@ -1328,6 +1328,24 @@ class HolyArmor(unittest.TestCase):
 
 
 
+    def test_manuscript_beats_a_plain_damage_trinket_for_holy_at_level_4(self):
+        """The screenshot (level 4, Holy Bash, 5463 gold, both 2750): the shelf said Hand of Saint Ladislas and
+        reroll, the L.33 Manuscript only 'survival only'. 30 armor is 1 base damage and Holy stacks armor (Bash
+        gives armor and armor %), so the Manuscript is the damage item for Holy and comes first."""
+        self.cat.items['trinket_damageperarmor'] = dict(id='trinket_damageperarmor', typeName='trinket',
+                                                        bonuses=[{'type': 'baseDamagePerArmor', 'amount': 30.0}],
+                                                        unlockable=False, rare=False, requirementName=None)
+        self.cat.items['trinket_damagemultiplier'] = dict(id='trinket_damagemultiplier', typeName='trinket',
+                                                          bonuses=[{'type': 'damageMultiplier', 'amount': 25.0}],
+                                                          unlockable=False, rare=False, requirementName=None)
+        c = ctx(3, permanent=['rune_holybash'])
+        val = lambda i: A.build_value(self.cat, ['rune_holybash'], c, i)
+        man, hand = val('trinket_damageperarmor'), val('trinket_damagemultiplier')
+        self.assertGreater(man['value'], hand['value'])
+        self.assertNotIn('survival only', man['why'])
+        self.assertIn('armor', man['why'])
+
+
 class HolyAffinityAnyBuild(unittest.TestCase):
     """In game (0.9016): with Holy Laser (then its own Laser build) or Holy Hammer (then no build) a Holy cooldown trinket and the
     Holy gem were never recommended, because an item was gear only for the build in focus and only that build's own
