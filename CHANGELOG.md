@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9021
+- **Treasure is a gold star on the heading row.** The "Treasure here" line under the build name is gone (the plate is one row now): in a catacomb room that still holds treasure a gold star and the word "Treasure" ("Treasure x2" for two) sit between the build name and the Rosaries. With a long build name there is no room for the word: the star stays, with "x2" when there are several. The text part of the panel is a little wider (250 px at 1080p) to make room.
+
 ## 0.9020
 - **The L.33 Manuscript is a damage item.** Level 4 Holy shelf (Manuscript, Hand of Saint Ladislas, 2750 each): the advice was the Hand and reroll, because the Manuscript counted as "survival only". It converts armor to base damage (Damage() adds Armor() / 30), and Holy stacks armor (Holy Bash gives armor and armor %), so from level 2 it is damage gear like the others, and in a build that wants armor it is worth `damage.armor_boost` (12) more than a plain damage item. It now comes first on that shelf.
 

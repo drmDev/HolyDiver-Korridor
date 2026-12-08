@@ -115,8 +115,8 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
   it names the gear still in that shop and your odds of finding it. With 2000 gold or more left after buying, even
   one die says reroll, whatever the odds (unless the shop holds no gear for your build at all). Also: which cup hides one of your build's gems,
   whether the Turks deal is worth it, and which gems to hand over (never your build's own while others will do).
-* **Secrets:** hidden spots in the current room (trivia pages, levers, doors, items). Treasure is not marked: when the room you are in still holds some, the info panel says
-  "Treasure here" (or "Treasure x2") and finding it is up to you.
+* **Secrets:** hidden spots in the current room (trivia pages, levers, doors, items). Treasure is not marked: when the room you are in still holds some, the info panel shows a gold
+  star and "Treasure" (or "Treasure x2") and finding it is up to you.
 
 The overlay hides while the game is paused.
 

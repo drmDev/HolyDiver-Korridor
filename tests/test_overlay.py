@@ -327,7 +327,7 @@ class InfoPanel(unittest.TestCase):
         out = panel_esp(STATUS, dict(speed=1.0)).info_panel_shapes(None, ['trinket_revive'] * 3, {}, 1920, 1080)
         p = plate_of(out)
         self.assertLessEqual(p[4] - p[2], 120)
-        self.assertLessEqual(p[3] - p[1], 330)
+        self.assertLessEqual(p[3] - p[1], 360)
 
     def test_panel_sits_high_enough(self):
         self.assertLessEqual(esp.PANEL_TOP, 0.37)
@@ -1290,13 +1290,14 @@ class TreasureNote(unittest.TestCase):
         e = serif_esp(STATUS)
         e.opts = dict(esp.DEFAULT_OPTS, **opts)
         e.treasure_count = lambda: count
+        e.ov = types.SimpleNamespace(measure=lambda t, size, style=True: len(t) * size * 0.5)     # a real font's width
         return e.info_panel_shapes(frame_, [], {}, 1920, 1080)
 
     def words(self, shapes):
         return [s[3] for s in shapes if s[0] == 'textp']
 
     def test_a_room_with_treasure_says_so(self):
-        self.assertIn('Treasure here', self.words(self.panel(1)))
+        self.assertIn('Treasure', self.words(self.panel(1)))
         self.assertIn('Treasure x2', self.words(self.panel(2)))
 
     def test_nothing_when_there_is_none_or_it_is_not_known_yet(self):
@@ -1308,9 +1309,18 @@ class TreasureNote(unittest.TestCase):
         self.assertFalse([w for w in self.words(self.panel(2, treasure=False)) if w.startswith('Treasure')])
         self.assertTrue(esp.DEFAULT_OPTS['treasure'])
 
-    def test_the_plaque_grows_by_one_row_for_it(self):
-        with_note, without = plate_of(self.panel(1)), plate_of(self.panel(0))
-        self.assertGreater(with_note[4], without[4])
+    def test_a_gold_star_sits_between_the_build_and_the_rosaries(self):
+        """One small word on the heading row, not a row of its own: the plate keeps its size."""
+        out = self.panel(1)
+        star = next(s for s in out if s[0] == 'poly' and s[2] == esp.P_GOLD)
+        name = next(s for s in out if s[0] == 'textp' and s[3] == 'Status')
+        word = next(s for s in out if s[0] == 'textp' and s[3] == 'Treasure')
+        three = next((s for s in out if s[0] == 'textp' and s[3] == '0'), None) or             next(s for s in out if s[0] == 'image' and s[3] == 'icon_rosary')
+        self.assertLess(name[1], star[1][0])
+        self.assertLess(star[1][0], word[1])
+        self.assertLess(word[1], three[1])
+        self.assertEqual(word[2], name[2])                               # the same row
+        self.assertEqual(plate_of(out)[1:5], plate_of(self.panel(0))[1:5])
 
     def test_a_failing_count_is_logged_not_raised(self):
         e = serif_esp(STATUS)

@@ -1,4 +1,5 @@
 """The info panel and its popups: build words, Rosaries, game speed (a plaque of single words)."""
+import math
 import os
 import sys
 import time
@@ -11,6 +12,16 @@ from esp_common import (
     P_BRASS, P_LABEL, P_PARCH, P_RED, ROSARY_POPUP, SPEED_BANNER, SPEED_POPUP, blend, kicker, log,
     log_once, scale, speed_color
 )  # noqa: E402
+
+
+def star(cx, cy, r, ri):
+    """A five-point star's outline (flat x, y list), outer radius r, inner radius ri, one point up."""
+    pts = []
+    for i in range(10):
+        a = math.radians(-90 + 36 * i)
+        rr = r if i % 2 == 0 else ri
+        pts += [cx + rr * math.cos(a), cy + rr * math.sin(a)]
+    return pts
 
 
 class PanelMixin:
@@ -154,7 +165,7 @@ class PanelMixin:
 
         Unga bunga: an iron plaque you read at a glance. The build name is the heading (display face; gold
         committed, amber leaning with a '?', parchment open) with the Rosary count, its icon and the F4 hint at its
-        right end; a "Treasure here" line under it in the catacombs when some is left. No stat words and no rune
+        right end; between them a gold star and "Treasure" in the catacombs when some is left in the room. No stat words and no rune
         names here: the runes are on the gate and the wall. Icons were tried: the game's rune and gem pictures did
         not say what they were. The game speed sits big in its own compartment at the right end (colour by speed, lit and fading while
         a change is announced). The Rosary count and the speed are set in the numeral face (Cinzel). The version is
@@ -193,7 +204,7 @@ class PanelMixin:
         top = 9 * k                                         # air above the heading and under the last line (centred)
         hs = int(26 * k)                                    # heading
         head_h = hs * 1.3
-        ws = int(15 * k)                                    # the word lines
+        ws = int(14 * k)                                    # the treasure word
         line_h = ws * 1.5
         slot_w = 78 * k                                     # the speed compartment
         num = int(22 * k)                                   # the Rosary count (numeral face)
@@ -207,17 +218,17 @@ class PanelMixin:
             name = 'Open' if b['state'] == 'open' else b['name'] + ('?' if b['state'] == 'leaning' else '')
             col = {'committed': P_GOLD, 'leaning': P_AMBER}.get(b['state'], P_PARCH)
         rosary = self.rosary_block(m, text_w, num, ricon, hint_size, k)
+        rx = 0
 
         room = min(right - x0 - pad - slot_w - 10 * k - rpad, PANEL_TEXT_W * k)    # the widest the left part may get
         x1 = round(x0 + pad + room + 10 * k + slot_w + rpad)    # one width whatever the content: the plate never changes shape
         y0 = round(h * PANEL_TOP)
-        content = head_h + (line_h if treasure else 0)          # the heading, and the treasure line when there is one
-        y1 = round(y0 + max(content + 2 * top, MIN_PANEL_H * k))    # tall enough for the speed compartment
+        y1 = round(y0 + max(head_h + 2 * top, MIN_PANEL_H * k))    # tall enough for the speed compartment
         slot = (x1 - rpad - slot_w, y0 + rpad, x1 - rpad, y1 - rpad)
         out = [('plate', x0, y0, x1, y1, round(k, 3), slot)]
 
         xt = x0 + pad
-        cy = (y0 + y1) / 2 - (line_h / 2 if treasure else 0)    # the heading (and Rosaries) centred on the plate
+        cy = (y0 + y1) / 2                                      # the heading, treasure and Rosaries centred on the plate
         if name:
             out.append(('textp', xt, cy, name, col, hs, 'display'))
         if rosary:                                          # '3' then the rosary, at the heading's right end
@@ -229,12 +240,19 @@ class PanelMixin:
             if hint:
                 out.append(('textp', ix + ricon + 4 * k, cy, hint, hcol, hint_size))
 
-        if treasure:                                        # a gold diamond and 'Treasure here': the player does the finding
-            ly = cy + head_h / 2 + line_h / 2
-            d = ws * 0.36
-            out.append(('poly', [xt + d, ly - d, xt + 2 * d, ly, xt + d, ly + d, xt, ly], P_GOLD, O.INK, max(1, round(k)), ''))
-            out.append(('textp', xt + 2 * d + 6 * k, ly, 'Treasure here' if treasure == 1 else 'Treasure x%d' % treasure,
-                        P_GOLD, ws, 'serif'))
+        if treasure:                                        # a gold star and 'Treasure': the player does the finding
+            edge = (rx if rosary else slot[0] - 10 * k) - 14 * k        # right end: just left of the Rosaries
+            label = 'Treasure' if treasure == 1 else 'Treasure x%d' % treasure
+            tw = text_w(label, ws, True)
+            r = 8 * k
+            name_end = xt + (text_w(name, hs, 'display') if name else 0) + 12 * k
+            if edge - tw - 2 * r - 6 * k < name_end:                    # no room beside a long name: the star, with the count
+                label = 'x%d' % treasure if treasure > 1 else ''
+                tw = text_w(label, ws, True) if label else 0
+            sx = edge - tw - (6 * k if label else 0) - r
+            out.append(('poly', star(sx, cy, r, r * 0.45), P_GOLD, O.INK, max(1, round(k)), ''))
+            if label:
+                out.append(('textp', edge - tw, cy, label, P_GOLD, ws, 'serif'))
 
         if m['speed']:
             out += self.speed_slot_shapes(m['speed'], slot, k, hint_size, now)

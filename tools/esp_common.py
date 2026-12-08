@@ -164,7 +164,7 @@ def blend(a, b, t):
     ca, cb = (tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in (a, b))
     return '#%02x%02x%02x' % tuple(round(x + (y - x) * min(1.0, max(0.0, t))) for x, y in zip(ca, cb))
 PANEL_LEFT = 0.045                 # panel's left edge, share of the width (the game's thin bar is left of it)
-PANEL_TEXT_W = 220                  # px at 1080p: the panel's text width, the same for every build (the plate never resizes)
+PANEL_TEXT_W = 250                  # px at 1080p: the panel's text width, the same for every build (the plate never resizes)
 MIN_PANEL_H = 72                    # px at 1080p: the least the plate is tall (the speed compartment needs it)
 PANEL_TOP = 0.37                   # panel's top edge, share of the height: under the gold counter, so the middle of the
                                    # left wall stays free
