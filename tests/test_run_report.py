@@ -175,19 +175,26 @@ class Output(Case):
     def test_shop_favor_and_rune_pick_render(self):
         p = self.write('a.txt', start('05:00:00', 1),
                        decide('05:00:01', seq=1, run=1, kind='shop', stage=1, gold=900,
-                              options=[dict(id='t_a', name='Red Mare', value=55.0, why='build gear', price=300,
-                                            currency='gold', buy=True, sell=False),
+                              options=[dict(id='t_a', name='Red Mare', value=5.5, why='+20% holy: Bash', price=300,
+                                            currency='gold', buy=True),
                                        dict(id='t_b', name='Paint', value=None, why='', price=90, currency='gold')],
-                              buys=['t_a'], reroll=True, dice=2, p_build=0.4, p_hunt=0.6, hunt='Holy',
-                              hope=['Goliath'], why='cheap'),
-                       decide('05:00:02', seq=2, run=1, kind='favor', stage=1, id='rune_x', name='Haste', value=60.0,
-                              ban_gain=0.0, gate_average=45.0, favor_min=20, why='core', verdict={'Haste': 'favor'}),
-                       decide('05:00:03', seq=3, run=1, kind='rune_pick', stage=1, advised='Holy Bash', alt=None,
-                              options=[dict(id='rune_h', name='Holy Bash', value=60.0, why='core')]))
+                              buys=['t_a'], reroll=True, dice=2, hope=['Goliath'],
+                              why='Looking for Holy gear: Goliath'),
+                       decide('05:00:02', seq=2, run=1, kind='favor', stage=1, id='rune_x', name='Haste', value=6.0,
+                              mark='favor', why='+40% holy: Bash', verdict={'Haste': 'favor', 'Scar': 'ban'}),
+                       decide('05:00:03', seq=3, run=1, kind='rune_pick', stage=1, advised='Holy Bash',
+                              options=[dict(id='rune_h', name='Holy Bash', value=6.0, why='+40% holy: Bash')]),
+                       decide('05:00:04', seq=4, run=1, kind='gate', stage=1,
+                              options=[dict(id='rune_b', name='Burst', value=0.0, why='Nothing for Bash')],
+                              reroll=dict(advised=True, dice=2, best='Burst', best_value=0.0, why='Nothing for Bash')))
         _, out, _ = self.report('--log', p)
-        for want in ('Buy: Red Mare', 'Red Mare 55.0 (build gear) 300 gold', 'Paint n/a', 'Reroll: yes', 'Goliath',
-                     'Favor Haste', 'Advised: Holy Bash', 'Outcome: none seen'):
+        for want in ('Buy: Red Mare', 'Red Mare 5.5 (+20% holy: Bash) 300 gold', 'Paint n/a', 'Reroll: yes (dice 2)',
+                     'Why: Looking for Holy gear: Goliath', 'Favor Haste (+6.00 holy/s) +40% holy: Bash',
+                     'Plan for the wall: Haste favor, Scar ban', 'Advised: Holy Bash',
+                     'Reroll: yes (dice 2; best here Burst +0.00 holy/s) Nothing for Bash', 'Outcome: none seen'):
             self.assertIn(want, out)
+        for gone in ('ban gain', 'margin', 'odds', 'Hunting', 'favor from'):
+            self.assertNotIn(gone, out)
 
 
 if __name__ == '__main__':

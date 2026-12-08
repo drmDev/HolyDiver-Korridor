@@ -5,7 +5,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import archetypes as A  # noqa: E402
+import holy as H  # noqa: E402
 import overlay as O  # noqa: E402
 from esp_common import (
     MIN_PANEL_H, PANEL_LEFT, PANEL_MAX_RIGHT, PANEL_TEXT_W, PANEL_TOP, PLAQUE_TOP, P_AMBER, P_CYAN, P_GOLD, P_GREEN,
@@ -36,15 +36,14 @@ class PanelMixin:
             return []
 
     def panel_model(self, ids, ctx):
-        """What the info panel says, by importance: the build (archetypes.describe: state, name, rows of runes to
-        seek and risks), then a small status line (Rosaries, game speed) and the keys. No
+        """What the info panel says, by importance: the heading (holy.describe: 'Holy' or 'No Holy'), then a small status line (Rosaries, game speed) and the keys. No
         difficulty: it does not change a decision during a run."""
         mod = self.mod()
         m = dict(build=None, status=[], speed=None, off=None, keys=bool(mod))   # keys: the F1 and + / - hints
         try:
-            m['build'] = self.memo('panel_build', self.build_key(ids, ctx), lambda: A.describe(self.cat, ids, ctx))
+            m['build'] = self.memo('panel_build', self.build_key(ids, ctx), lambda: H.describe(self.cat, ids, ctx))
         except Exception:
-            log_once('info panel: build archetype')
+            log_once('info panel: holy heading')
         revives = sum(1 for i in ids if i.split('-')[0] == 'trinket_revive')
         if not (mod and mod.get('rosary_pending')):   # hidden until the mod has set the run's Rosaries (no stale 0 or partial count)
             m['status'].append(self.rosary_status(revives, bool(mod)))
@@ -141,12 +140,9 @@ class PanelMixin:
 
     @staticmethod
     def compact_panel(m):
-        """The panel everywhere (fight and catacomb rooms): the build name and its first two stat priorities, one
-        word each (the panel draws nothing else of the build). The Rosary count always shows."""
-        m = dict(m)
-        if m.get('build'):
-            m['build'] = dict(m['build'], stats=list(m['build'].get('stats') or ())[:2])
-        return m
+        """The panel everywhere (fight and catacomb rooms): the heading only (no rune or stat words: the runes are on
+        the gate and the wall). The Rosary count always shows."""
+        return dict(m)
 
     def speed_flash(self, now=None):
         """How far a speed change announcement has faded, 0 (just now) to 1, or None when there is none (the + / -
@@ -163,8 +159,8 @@ class PanelMixin:
         """The info panel, left of the track under the gold counter (Info panel setting). Fixed screen position, so
         the game's screen shake does not move it; sizes are points at 1080p, scaled with the window height.
 
-        Unga bunga: an iron plaque you read at a glance. The build name is the heading (display face; gold
-        committed, amber leaning with a '?', parchment open) with the Rosary count, its icon and the F1 hint at its
+        Unga bunga: an iron plaque you read at a glance. The heading is 'Holy' (display face, gold) or 'No Holy'
+        (parchment) before the first holy effect, with the Rosary count, its icon and the F1 hint at its
         right end; between them a gold star and "Treasure" in the catacombs when some is left in the room. No stat words and no rune
         names here: the runes are on the gate and the wall. Icons were tried: the game's rune and gem pictures did
         not say what they were. The game speed sits big in its own compartment at the right end (colour by speed, lit and fading while
@@ -215,8 +211,8 @@ class PanelMixin:
         name = ''
         col = P_PARCH
         if b:
-            name = 'Open' if b['state'] == 'open' else b['name'] + ('?' if b['state'] == 'leaning' else '')
-            col = {'committed': P_GOLD, 'leaning': P_AMBER}.get(b['state'], P_PARCH)
+            name = b['name']                                # 'Holy' (gold) or 'No Holy' (parchment)
+            col = P_GOLD if b['state'] == 'holy' else P_PARCH
         rosary = self.rosary_block(m, text_w, num, ricon, hint_size, k)
         rx = 0
 

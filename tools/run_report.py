@@ -161,33 +161,25 @@ def render_decision(d):
                                           ' (either is fine: %s)' % d['either'] if d.get('either') else ''))
         r = d.get('reroll')
         if r:
-            out.append('Reroll: %s (dice %s; best here %s %s; a fresh gate averages %s; margin %s; %s chance of better) %s' % (
-                'yes' if r.get('advised') else 'no', r.get('dice'), r.get('best'), num(r.get('best_value'), '%.0f'),
-                num(r.get('expected'), '%.0f'), num(r.get('margin'), '%.0f'),
-                num(None if r.get('p_better') is None else r['p_better'] * 100, '%.0f%%'), r.get('why') or ''))
+            out.append('Reroll: %s (dice %s; best here %s %s holy/s) %s' % (
+                'yes' if r.get('advised') else 'no', r.get('dice'), r.get('best'), num(r.get('best_value'), '%+.2f'),
+                r.get('why') or ''))
     elif kind == 'rune_pick':
         out += options_lines(d.get('options'))
-        out.append('Advised: %s%s' % (d.get('advised'), ' or %s' % d['alt'] if d.get('alt') else ''))
+        out.append('Advised: %s' % d.get('advised'))
     elif kind in ('favor', 'ban'):
-        out.append('%s %s: value %s, ban gain %s, gate average %s, favor from %s%s' % (
-            kind.capitalize(), d.get('name') or d.get('id'), num(d.get('value'), '%.0f'), num(d.get('ban_gain')),
-            num(d.get('gate_average')), d.get('favor_min'), ' (%s)' % d['why'] if d.get('why') else ''))
+        out.append('%s %s (%s holy/s) %s' % (kind.capitalize(), d.get('name') or d.get('id'),
+                                             num(d.get('value'), '%+.2f'), d.get('why') or ''))
         if d.get('verdict'):
             out.append('Plan for the wall: ' + ', '.join('%s %s' % (n, a) for n, a in d['verdict'].items()))
     elif kind == 'shop':
         for o in d.get('options') or []:
-            out.append('- %s %s%s %s %s%s%s' % (o.get('name') or o.get('id'), num(o.get('value')),
-                                                 ' (%s)' % o['why'] if o.get('why') else '', num(o.get('price'), '%d'),
-                                                 o.get('currency') or 'gold', ' | buy' if o.get('buy') else '',
-                                                 ' (sell teeth and gems first)' if o.get('sell') else ''))
+            out.append('- %s %s%s %s %s%s' % (o.get('name') or o.get('id'), num(o.get('value')),
+                                               ' (%s)' % o['why'] if o.get('why') else '', num(o.get('price'), '%d'),
+                                               o.get('currency') or 'gold', ' | buy' if o.get('buy') else ''))
         names = {o.get('id'): o.get('name') or o.get('id') for o in d.get('options') or []}
         out.append('Buy: ' + (', '.join(names.get(i, i) for i in d.get('buys') or []) or 'nothing'))
-        out.append('Reroll: %s (dice %s; build gear odds %s per reroll, %s with all dice)' % (
-            'yes' if d.get('reroll') else 'no', d.get('dice'),
-            num(None if d.get('p_build') is None else d['p_build'] * 100, '%.0f%%'),
-            num(None if d.get('p_hunt') is None else d['p_hunt'] * 100, '%.0f%%')))
-        if d.get('hunt'):
-            out.append('Hunting %s gear: %s' % (d['hunt'], ', '.join(d.get('hope') or [])))
+        out.append('Reroll: %s (dice %s)' % ('yes' if d.get('reroll') else 'no', d.get('dice')))
         if d.get('why'):
             out.append('Why: ' + d['why'])
     out.append('Outcome: %s' % (d.get('outcome') or 'none seen'))

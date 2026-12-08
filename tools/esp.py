@@ -12,7 +12,8 @@ import tkinter as tk
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import archetypes as A  # noqa: E402
+import holy as H  # noqa: E402
+import advice as AD  # noqa: E402
 import catalog as C  # noqa: E402
 import decisions as DEC  # noqa: E402
 import live as L  # noqa: E402
@@ -79,16 +80,18 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
 
     def decision_context(self, ids, ctx):
         """What a decision was made in, for the decision log (decisions.record fields): stage (as the run lines show
-        it, from 1), gold, marks, dice, the build the panel names, and what the build holds (runes and trinkets
+        it, from 1), gold, marks, dice, the panel's heading ('Holy' / 'No Holy') and holy damage per second, and what
+        the build holds (runes and trinkets
         by name, 40 at most; the gems only as a count: there are dozens)."""
         perm = ctx.get('permanent') or ()
         held = Counter()
         for i in ids:
             if C.item_kind(self.cat, i) in ('rune', 'trinket'):
                 held[C.title(self.cat.name(i)) + (' (permanent)' if i in perm else '')] += 1
-        d = A.describe(self.cat, ids, ctx)
+        d = H.describe(self.cat, ids, ctx)
         return dict(stage=(ctx.get('stage') or 0) + 1, gold=ctx.get('gold'), marks=ctx.get('marks'),
-                    rerolls=(getattr(self, 'state', None) or {}).get('rerolls'), build=d['name'], build_state=d['state'],
+                    rerolls=(getattr(self, 'state', None) or {}).get('rerolls'), build=d['name'],
+                    holy_dps=round(d['total'], 2),
                     owned=['%s x%d' % (n, c) if c > 1 else n for n, c in held.most_common(40)],
                     gems=len(self.gem_ids(ids)))
 
@@ -242,8 +245,8 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
             if why:
                 return []
             opts = [C.norm_id(i) for i in rc['items'] if i]
-            rows = self.memo('rune_pick', (self.build_key(ids, ctx), tuple(opts)), lambda: A.rank_runes(
-                self.cat, ids, ctx, opts, next_floor=True))      # it is for the NEXT floor and stays: by build
+            rows = self.memo('rune_pick', (self.build_key(ids, ctx), tuple(opts)), lambda: AD.rank_runes(
+                self.cat, ids, ctx, opts))      # it is for the NEXT floor and stays: judged on what persists
             return self.rune_picker_labels(rows, w, h)
         cm = self.lv.singleton('CatacombsManager')
         if not cm:

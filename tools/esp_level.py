@@ -92,13 +92,12 @@ class LevelMixin:
             return None, None
         ahead.sort(key=lambda x: x['pos'][2])
         gate = ahead[0]
-        key = (gate['left'], gate['right'], tuple(sorted(Counter(ids).items())), ctx['stage'], ctx.get('permanent'),
-               int((ctx.get('hp') or 0) // 250))     # the HP, coarsely: below half the Regen gem leads (hurt_heal)
+        key = (gate['left'], gate['right'], tuple(sorted(Counter(ids).items())), ctx['stage'], ctx.get('permanent'))
 
         def choose():
             rows = AD.gate_choice(self.cat, ids, ctx, [gate['left'], gate['right']])
             log.info('gate: %s', '; '.join('%s %s%s' % (
-                r.get('name') or r['id'], ('%.1f' % r['value']) if r.get('value') is not None else 'no value',
+                r.get('name') or r['id'], ('+%.2f holy/s' % r['value']) if r.get('value') is not None else 'no value',
                 ' (%s)' % r['why'] if r.get('why') else '') for r in rows)
                      + ('; either is fine: %s' % rows[0]['either'] if rows and rows[0].get('either') else ''))
             return rows
@@ -110,31 +109,28 @@ class LevelMixin:
             options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why')) for r in rows],
             either=rows[0].get('either') if rows else None,
             reroll=dict(advised=rr['reroll'], dice=rr['dice'], best=rr['best']['name'], best_value=rr['best']['value'],
-                        expected=rr['expected'], margin=rr['margin'], p_better=rr['p_better'], why=rr['why'])
+                        why=rr['why'])
             if rr else None)
         return gate, rows
 
     def reroll_advice(self, gate, ids, ctx, key):
-        """advice.gate_reroll for a rune gate while you have reroll dice, computed once per gate, build and dice count
-        (the whole rune pool is ranked). Every new decision is logged ('runes: reroll ...')."""
+        """advice.gate_reroll for a rune gate while you have reroll dice (reroll when neither rune helps Holy),
+        computed once per gate, build and dice count. Every new decision is logged ('runes: reroll ...')."""
         dice = self.state.get('rerolls') or 0
         if dice <= 0 or C.item_kind(self.cat, gate['left']) != 'rune' or C.item_kind(self.cat, gate['right']) != 'rune':
             return None
 
         def advise():
             try:
-                unlocked, banned, _ = self.rune_pool_state()
-                info = AD.gate_reroll(self.cat, ids, ctx, [gate['left'], gate['right']], dice, unlocked, banned)
+                info = AD.gate_reroll(self.cat, ids, ctx, [gate['left'], gate['right']], dice)
             except Exception:
                 log_once('gate reroll advice')
                 return None
             if info:
                 logging.getLogger('runes').info(
-                    'runes: reroll %s at gate %s / %s (%d dice): best here %s %.0f, fresh gate %.0f avg, margin %.0f, '
-                    '%.0f%% chance of better, best in pool %s; %s', 'YES' if info['reroll'] else 'no',
-                    self.cat.name(gate['left']), self.cat.name(gate['right']), dice, info['best']['name'],
-                    info['best']['value'], info['expected'], info['margin'], info['p_better'] * 100,
-                    ', '.join(info['hope']), info['why'])
+                    'runes: reroll %s at gate %s / %s (%d dice): best here %s +%.2f holy/s; %s',
+                    'YES' if info['reroll'] else 'no', self.cat.name(gate['left']), self.cat.name(gate['right']),
+                    dice, info['best']['name'], info['best']['value'], info['why'])
             return info
         return self.memo('reroll', (key, dice), advise)
 
@@ -144,14 +140,16 @@ class LevelMixin:
         return bool(info and info['reroll'] and gate and gate['pos'][2] - fr['player'][2] <= GATE_RANGE)
 
     def reroll_shapes(self, fr, gate, w, h, rows=None):
-        """One plaque at the top when rerolling the rune gate ahead beats taking either rune: the action, the
-        reason, what a new gate could bring with the dice left, and the fallback pick if you keep your dice (the
-        gate's check mark marks it; its own reason line steps aside while this shows)."""
+        """One plaque at the top when neither rune of the gate ahead helps Holy and you have dice: the action, its
+        few words of why ('Nothing for Bash'), and the fallback pick if you keep your dice (the gate's check mark
+        marks it; its own reason line steps aside while this shows)."""
         if not self.reroll_on(fr, gate):
             return []
         info = self.gate_reroll
         k = scale(h)
-        lines = [('↻ Reroll', P_GOLD, 22)]                  # just the word: the reason is in the log
+        lines = [('↻ Reroll', P_GOLD, 22)]
+        if info.get('why'):
+            lines.append((info['why'], P_PARCH, 14))
         best = (rows or [None])[0]
         if best and not best.get('pick', True):              # a tie: no half is better than the other
             lines.append(('Else: either', P_DIM, 12))

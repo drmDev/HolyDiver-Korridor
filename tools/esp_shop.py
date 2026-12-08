@@ -109,40 +109,33 @@ class ShopMixin:
         return self.rune_pick_marks(rows, spots, w, h)
 
     def rune_pick_marks(self, rows, spots, w, h):
-        """The recommended permanent rune (rows from archetypes.rank_runes, best first). Which rune matters most:
-        a gold sigil ring around it (bronze and gold rings, four diamond studs) with its name on a plaque above,
-        and one framed plaque in the open floor between the runes and the player (the runes float in the upper
-        half, the player stands low). No plaque in the middle of the screen. When another build's core rune is about as good
-        (advice.pick_alternative: early in an open run), both are ringed. Nothing is drawn over the other runes.
-        Each new recommendation is logged once."""
-        best = next((r for r in rows if r.get('value') is not None), None)
+        """The recommended permanent rune (rows from advice.rank_runes, best first): the best one that helps Holy
+        gets a gold sigil ring (bronze and gold rings, four diamond studs) with its name above and its few words of
+        why under the name. Nothing when no rune helps; nothing is drawn over the other runes. Each new
+        recommendation is logged once."""
+        best = next((r for r in rows if (r.get('value') or 0) > AD.holy.HELPS), None)
         if not best:
             return []
-        alt = AD.pick_alternative(rows)
-        picks = [best] + ([alt] if alt else [])
         k = scale(h)
         out = []
-        marked = []
-        for pick in picks:
-            p = spots.get(pick['id'])
-            if p:
-                out += self.rune_pick_ring(p, pick['name'], k)
-            marked.append('%s at %.0f,%.0f' % (pick['name'], p[0], p[1]) if p else '%s: position unknown' % pick['name'])
-        key = (tuple(r['id'] for r in rows), best['id'], alt and alt['id'])
+        p = spots.get(best['id'])
+        if p:
+            out += self.rune_pick_ring(p, best['name'], k, best.get('short'))
+        marked = '%s at %.0f,%.0f' % (best['name'], p[0], p[1]) if p else '%s: position unknown' % best['name']
+        key = (tuple(r['id'] for r in rows), best['id'])
         if getattr(self, '_rune_pick_logged', None) != key:
             self._rune_pick_logged = key
-            log.info('rune pick: take %s (%s)%s; offered %s; marked on screen: %s', best['name'], best.get('why'),
-                     '; or %s (%s, %.0f vs %.0f)' % (alt['name'], alt.get('why'), alt['value'], best['value'])
-                     if alt else '', ', '.join(r['name'] for r in rows), '; '.join(marked))
-            self.log_decision('rune_pick', key, advised=best['name'], alt=alt['name'] if alt else None,
+            log.info('rune pick: take %s (+%.2f holy/s, %s); offered %s; marked on screen: %s', best['name'],
+                     best['value'], best.get('why'), ', '.join(r['name'] for r in rows), marked)
+            self.log_decision('rune_pick', key, advised=best['name'],
                               options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'))
                                        for r in rows])
         return out
 
     @staticmethod
-    def rune_pick_ring(p, name, k):
-        """The gold sigil ring around a recommended permanent rune (bronze and gold rings, four diamond studs) and
-        its name above it."""
+    def rune_pick_ring(p, name, k, why=None):
+        """The gold sigil ring around a recommended permanent rune (bronze and gold rings, four diamond studs), its
+        name above it and its few words of why under the name."""
         r = RUNE_PICK_RING * k
         out = [('circle', p[0], p[1], r, O.INK, int(10 * k)), ('circle', p[0], p[1], r, P_BRONZE, int(6 * k)),
                ('circle', p[0], p[1], r, P_GOLD, max(2, int(2 * k))),
@@ -152,6 +145,8 @@ class ShopMixin:
             out += [('poly', O.diamond(sx, sy, 11 * k), O.INK, '', 0, ''),
                     ('poly', O.diamond(sx, sy, 8 * k), P_GOLD, P_BRONZE, 1, '')]
         out.append(('text', p[0], p[1] - r - 30 * k, name, P_GOLD, int(18 * k)))
+        if why:
+            out.append(('text', p[0], p[1] - r - 12 * k, why, P_PARCH, int(14 * k)))
         return out
 
     def cheapest_gem(self, ids, ctx, left):
@@ -173,27 +168,22 @@ class ShopMixin:
                                              ('%d %s' % (left, C.title(self.cat.name(gem))), P_GREEN, int(24 * k), True)])]
 
     def rune_verdict(self, iid, ids, ctx):
-        """(text, colour) for one revealed rune (page seller, shop shelf): favor it when it is worth wall.favor_min
-        to the build, as on the rune wall (favoring only makes it show up more often: any build rune is worth it,
-        not only one that beats an average gate), ban it when banning raises next floor's gates and it is weak,
-        else leave it. Logged with the numbers."""
+        """(text, colour, why) for one revealed rune (page seller, shop shelf): the rune wall's mark
+        (advice.wall_marks: ban what does not help Holy, favor what grows a holy effect you have, leave the rest)
+        and its few words of why. Logged with the numbers."""
         name = C.title(self.cat.name(iid))
         try:
-            unlocked, banned, _ = self.rune_pool_state()
-            favor_min = AD.favor_min(self.cat, ids, ctx)
-            adv, base = AD.ban_advice(self.cat, ids, ctx, unlocked, banned, candidates=[iid])
-            value = (AD.rune_plan(self.cat, ids, ctx, pool=[iid])[0]['value'] or 0)
-            gain = adv[0]['ban_gain'] if adv else 0.0
-            act = ('favor' if value >= favor_min else 'ban' if gain > 1 and value < base * 0.6 else 'leave')
-            log.info('rune verdict: %s %s (value %.0f, favor from %d, ban gain %.1f, gate average %.1f)',
-                     act, name, value, favor_min, gain, base)
+            m = AD.wall_marks(self.cat, ids, ctx, [iid])[C.norm_id(iid)]
+            act, row = m['mark'], m['row']
+            log.info('rune verdict: %s %s (+%.2f holy/s, %s)', act, name, row['value'], row.get('why'))
             if act != 'leave':
-                self.log_decision(act, (iid, 'verdict', (ctx or {}).get('stage')), id=iid, name=name, value=value,
-                                  ban_gain=gain, gate_average=base, favor_min=favor_min)
-            return '%s %s' % (RUNE_ACTION[act][0], name), {'favor': GREEN, 'ban': RED, 'leave': DIM}[act]
+                self.log_decision(act, (iid, 'verdict', (ctx or {}).get('stage')), id=iid, name=name,
+                                  value=row['value'], mark=act, why=row.get('why'))
+            return ('%s %s' % (RUNE_ACTION[act][0], name), {'favor': GREEN, 'ban': RED, 'leave': DIM}[act],
+                    row.get('short') or '')
         except Exception:
             log_once('rune advice')
-        return '%s %s' % (RUNE_ACTION['leave'][0], name), DIM
+        return '%s %s' % (RUNE_ACTION['leave'][0], name), DIM, ''
 
     def save_file(self):
         """The game's SaveFile object (static Data.saveFile), 0 when there is none yet."""
@@ -291,19 +281,18 @@ class ShopMixin:
         return self._only_one
 
     def shop_plan(self, cur, ids, ctx, shelf, seen=()):
-        """advice.shop_plan for the shelf in front of you (what to buy, and whether to reroll for build gear), with
+        """advice.shop_plan for the shelf in front of you (what to buy, and whether to reroll for Holy gear), with
         the shop's pool when you have dice. Each new plan is logged ('shop: ...')."""
         dice = self.state.get('rerolls') or 0
         try:
-            pool, k = self.shop_pool(cur, seen or shelf) if dice > 0 else ([], 3)
-            info = AD.shop_plan(self.cat, ids, ctx, shelf, pool, k, dice, only_one=self.shop_only_one(cur))
+            pool = self.shop_pool(cur, seen or shelf)[0] if dice > 0 else []
+            info = AD.shop_plan(self.cat, ids, ctx, shelf, pool, dice, only_one=self.shop_only_one(cur))
         except Exception:
             log_once('shop plan')                    # no advice for this shelf; cups, gems and the panel still show
-            return dict(buys=[], reroll=False, hunt=None, hope=[], p_build=0.0, p_hunt=0.0, dice=int(dice), why='')
-        log.info('shop: %s%s (%d dice, pool of %d for %d per shelf, gear chance %.0f%% per reroll, %.0f%% with all '
-                 'dice); %s', 'buy ' + ', '.join(r['id'] for r in info['buys']) if info['buys'] else 'buy nothing',
-                 ', then reroll' if info['reroll'] else '', dice, len(pool), k, info['p_build'] * 100,
-                 info['p_hunt'] * 100, info['why'])
+            return dict(buys=[], reroll=False, hope=[], dice=int(dice), why='')
+        log.info('shop: %s%s (%d dice, pool of %d); %s',
+                 'buy ' + ', '.join(r['id'] for r in info['buys']) if info['buys'] else 'buy nothing',
+                 ', then reroll' if info['reroll'] else '', dice, len(pool), info['why'])
         return info
 
     def shop_object_shapes(self, cur, ids, ctx, w, h):
@@ -346,8 +335,9 @@ class ShopMixin:
         for iid in pages:
             if iid in done or iid not in plan:
                 continue
-            txt, col = plan[iid]
-            name = C.title(self.cat.name(iid))
+            txt, col = plan[iid][:2]
+            why = plan[iid][2] if len(plan[iid]) > 2 else ''
+            name = C.title(self.cat.name(iid)) + (' · %s' % why if why else '')
             if txt.startswith(RUNE_ACTION['leave'][0]):
                 lines.append(('Skip %s' % name, P_DIM))
             else:                                        # the page is hidden until you pay: say what paying gets
@@ -424,29 +414,26 @@ class ShopMixin:
             return len(seen)
 
     def shelf_plan(self, cur, ids, ctx, items, seen):
-        """(shop plan, [(item id, build name)] to buy, rune verdicts) for a settled shelf. Logged."""
+        """(shop plan, [(item id, None)] to buy, rune verdicts) for a settled shelf. Logged."""
         rr = self.shop_plan(cur, ids, ctx, [i for _, i in items], seen)
-        buys = [(r['id'], r.get('build')) for r in rr['buys']]
+        buys = [(r['id'], None) for r in rr['buys']]
         runes = {i: self.rune_verdict(i, ids, ctx) for _, i in items
                  if C.item_kind(self.cat, i) == 'rune' and self.opt('runes')}
         log.info('shop: plan for this shelf (%s): %s%s%s', ', '.join(seen) or 'empty',
-                 'buy ' + ', '.join(r['id'] + (' (short: sell first)' if r.get('sell') else '') for r in rr['buys'])
-                 if buys else 'buy nothing',
+                 'buy ' + ', '.join(r['id'] for r in rr['buys']) if buys else 'buy nothing',
                  ', then reroll' if rr and rr['reroll'] else '',
-                 '; runes: ' + ', '.join(t for t, _ in runes.values()) if runes else '')
+                 '; runes: ' + ', '.join(v[0] for v in runes.values()) if runes else '')
         buy_ids = [i for i, _ in buys]
         try:
             rows = AD.offer_rows(self.cat, ids, ctx, list(seen))
         except Exception:
             log_once('decision log: shop rows')
             rows = [dict(id=i) for i in seen]
-        sells = {r['id'] for r in rr['buys'] if r.get('sell')}
         self.log_decision('shop', (cur, tuple(seen), rr.get('dice')), buys=buy_ids, reroll=bool(rr.get('reroll')),
-                          dice=rr.get('dice'), p_build=rr.get('p_build'), p_hunt=rr.get('p_hunt'),
-                          hunt=rr.get('hunt'), hope=rr.get('hope'), why=rr.get('why'),
+                          dice=rr.get('dice'), hope=rr.get('hope'), why=rr.get('why'),
                           options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'),
-                                        price=r.get('price'), currency=r.get('currency'), buy=r['id'] in buy_ids,
-                                        sell=r['id'] in sells) for r in rows])
+                                        price=r.get('price'), currency=r.get('currency'), buy=r['id'] in buy_ids)
+                                   for r in rows])
         return rr, buys, runes
 
     def shelf_hint(self, items, d, w, h):
@@ -462,14 +449,10 @@ class ShopMixin:
     def shop_advice_line(self, rr, todo, w, h, planned=False):
         """The shop's one instruction, on one plaque at the top: the action with the items NAMED and where they
         are ('Buy Red Mare ↘, Reroll', '↻ Reroll', '★ Buy Red Mare ↘', '✖ Skip', '✔ Done' once the planned buys
-        are made). Nothing under a reroll: the odds are not shown.
-        todo: [(item id, where, build archetype or None)] still to buy from the shelf's plan; planned: the plan
-        had buys at all."""
+        are made), and under it the plan's few words of why ('Holy gear here', 'Looking for Holy gear: ...').
+        todo: [(item id, where, unused)] still to buy from the shelf's plan; planned: the plan had buys at all."""
         k = scale(h)
         name = ', '.join(C.title(self.cat.name(i)) + (where or '') for i, where, _ in todo)
-        build = next((b for _, _, b in todo if b), None)
-        left = {i for i, _, _ in todo}
-        short = any(r.get('sell') and r['id'] in left for r in (rr or {}).get('buys', ()))   # bought on credit
         lines = []
         if rr and rr['reroll']:
             lines.append(('Buy %s, Reroll' % name if todo else '↻ Reroll', P_GOLD, 24))     # nothing under it
@@ -479,8 +462,8 @@ class ShopMixin:
             lines.append(('✔ Done', P_GREEN, 20))
         else:
             lines.append(('✖ Skip', P_RED, 20))
-        if todo and short:                           # the purse is short: what to sell is the player's choice
-            lines.append(('Sell teeth and gems first', P_PARCH, 15))
+        if (todo or (rr and rr['reroll'])) and rr and rr.get('why'):
+            lines.append((rr['why'], P_PARCH, 15))
         return [('plaque', w / 2, h * PLAQUE_TOP, scaled(lines, k))]
 
     def cups_shapes(self, deal, kind, ids, ctx, w, h):
@@ -526,7 +509,8 @@ class ShopMixin:
         head = kicker('TURKS', k)
         if deal['ok']:
             return [('plaque', w / 2, h * PLAQUE_SECOND, [head, ('★ %s' % C.title(self.cat.name(iid)), P_GREEN, int(22 * k), True),
-                                                 ('%d× %s' % (need, C.title(self.cat.name(gem))), P_PARCH, int(15 * k), True)])]
+                                                 ('%d× %s' % (need, C.title(self.cat.name(gem))), P_PARCH, int(15 * k), True),
+                                                 (deal['pick'].get('short') or '', P_PARCH, int(13 * k), True)])]
         return [('plaque', w / 2, h * PLAQUE_SECOND, [head, ('✖ Skip', P_RED, int(20 * k), True)])]
 
     def banwall_shapes(self, cur, ids, ctx, w, h):
@@ -556,14 +540,15 @@ class ShopMixin:
                                                lambda: self.banwall_verdict(ids, ctx, pool, unlocked, banned))
         found = [(p, i) for p, i in found if i not in done]      # acted on: no chip any more
         verdict = {i: plan[i] for _, i in found if i in plan}
-        return self.banwall_marks(found, verdict, 'ban' not in (a for a, _ in plan.values()), w, h)
+        return self.banwall_marks(found, verdict, 'ban' not in (v[0] for v in plan.values()), w, h)
 
     def banwall_marks(self, found, verdict, can_ban, w, h):
-        """Every uncovered page gets a chip above it (Favor / Ban / Leave, RUNE_ACTION), and one small line at the top
-        edge sums it up out of the way ('★ Haste  ✖ Scar', or '✔ Done'), for pages off screen.
-        found: [(page object, rune id)]; verdict: {rune id: (action, rune name)} from banwall_verdict."""
+        """Every uncovered page gets a chip above it (Favor / Ban / Leave, RUNE_ACTION) with its few words of why
+        under it, and one small line at the top edge sums it up out of the way ('★ Haste  ✖ Scar', or '✔ Done'), for
+        pages off screen. found: [(page object, rune id)]; verdict: {rune id: (action, rune name, why)} from
+        banwall_verdict."""
         k = scale(h)
-        acts = [a for a, _ in verdict.values()]
+        acts = [v[0] for v in verdict.values()]
         size = max(8, int(WALL_LINE_SIZE * k))
         if 'favor' not in acts and 'ban' not in acts:
             return [('plaque', w / 2, h * PLAQUE_TOP, [('✔ Done', P_GREEN, size, True)])]
@@ -572,9 +557,12 @@ class ShopMixin:
             if iid in verdict:
                 text, col, csize = RUNE_ACTION[verdict[iid][0]]
                 out += self.obj_label(p, text, col, int(csize * k), w, h, dy=1.0)
+                why = verdict[iid][2] if len(verdict[iid]) > 2 else ''
+                if why:
+                    out += self.obj_label(p, why, P_PARCH, max(8, int(12 * k)), w, h, dy=0.8)
         parts = []                                       # one small line at the top edge: the chips say the rest
         for act in ('favor', 'ban'):
-            names = [n for a, n in verdict.values() if a == act]
+            names = [v[1] for v in verdict.values() if v[0] == act]
             if names:
                 parts.append('%s %s' % (RUNE_ACTION[act][0].split()[0], ', '.join(names)))
         col = RUNE_ACTION['favor'][1] if 'favor' in acts else RUNE_ACTION['ban'][1]
@@ -582,31 +570,20 @@ class ShopMixin:
         return out
 
     def banwall_verdict(self, ids, ctx, pool, unlocked, banned):
-        """The whole plan for a wall visit, {rune id: (action, name)} for EVERY page, decided up front: 'favor' up
-        to max_favor runes worth at least favor_min (config "wall"), 'ban' the ONE rune whose removal raises the
-        expected gate value most (ties: the weakest rune; never a favored one or one the build wants (worth favor_min or more), only if banning gains anything),
-        'leave' the rest. Logged with the numbers behind it."""
+        """The whole plan for a wall visit, {rune id: (action, name, why)} for EVERY page, decided up front from
+        advice.wall_marks: 'ban' every rune that does not help Holy (the game has no ban limit), 'favor' one that
+        grows a holy effect you have, 'leave' the rest. Logged with the numbers behind it."""
         if not pool:
             return {}
-        cfg = AD.wall_config()
-        adv, _ = AD.ban_advice(self.cat, ids, ctx, unlocked, banned, candidates=pool)
-        adv = {r['id']: r for r in adv}
-        rows = {r['id']: r for r in AD.rune_plan(self.cat, ids, ctx, pool=pool)}
-        val = lambda i: rows[i]['value'] or 0
-        fmin = AD.favor_min(self.cat, ids, ctx)
-        favs = [i for i in sorted(pool, key=val, reverse=True) if val(i) >= fmin][:cfg['max_favor']]
-        ban = max((i for i in pool if i in adv and i not in favs and val(i) < fmin),
-                  key=lambda i: (adv[i]['ban_gain'], -val(i)),
-                  default=None)
-        ban = ban if ban and adv[ban]['ban_gain'] > 0 else None
-        verdict = {i: ('favor' if i in favs else 'ban' if i == ban else 'leave', rows[i]['name']) for i in pool}
-        log.info('rune wall plan: %s', '; '.join('%s %s (value %.0f, ban gain %.1f, %s)' % (
-            verdict[i][0], rows[i]['name'], rows[i]['value'] or 0, adv[i]['ban_gain'] if i in adv else 0,
-            rows[i].get('why', '')) for i in pool))
-        names = {rows[i]['name']: verdict[i][0] for i in pool}
-        for i in pool:
-            if verdict[i][0] != 'leave':
-                self.log_decision(verdict[i][0], (i, 'wall', (ctx or {}).get('stage')), id=i, name=rows[i]['name'],
-                                  value=rows[i]['value'] or 0, ban_gain=adv[i]['ban_gain'] if i in adv else 0.0,
-                                  favor_min=fmin, why=rows[i].get('why', ''), verdict=names)
+        marks = AD.wall_marks(self.cat, ids, ctx, pool)
+        marks = {i: marks.get(C.norm_id(i)) or marks[i] for i in pool}
+        verdict = {i: (m['mark'], m['row']['name'], m['row'].get('short') or '') for i, m in marks.items()}
+        log.info('rune wall plan: %s', '; '.join('%s %s (+%.2f holy/s, %s)' % (
+            m['mark'], m['row']['name'], m['row']['value'], m['row'].get('why', '')) for m in marks.values()))
+        names = {m['row']['name']: m['mark'] for m in marks.values()}
+        for i, m in marks.items():
+            if m['mark'] != 'leave':
+                self.log_decision(m['mark'], (i, 'wall', (ctx or {}).get('stage')), id=i, name=m['row']['name'],
+                                  value=m['row']['value'], mark=m['mark'], why=m['row'].get('why', ''),
+                                  verdict=names)
         return verdict

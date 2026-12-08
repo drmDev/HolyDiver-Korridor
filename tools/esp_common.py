@@ -16,7 +16,6 @@ import tkinter as tk
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import archetypes as A  # noqa: E402
 import advice as AD  # noqa: E402
 import catalog as C  # noqa: E402
 import decisions as DEC  # noqa: E402
