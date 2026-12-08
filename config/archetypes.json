@@ -11,7 +11,7 @@
     "gear_boost": 10,
     "armor_boost": 12,
     "armor_scaling": {"_about": "Runes whose damage is armor (Holy Bash: armor x 3; Damocles: scales with armor). While you hold one, the Armor gem is set against the Damage gem by what one more of each adds (archetypes.armor_vs_damage): armor leads until you have a lot of it. swing: points of a 4x difference. gun_runes: spells that scale with base damage (Holy Laser). growth: armor keeps multiplying (Bash +30% armor, Damocles, the Manuscript), so its gain counts that much more; lean (in log4 steps) and lot: a push toward armor that fades to nothing at `lot` armor, so armor leads until you have a lot.", "runes": ["rune_holybash", "rune_damocles"], "swing": 12, "gun_runes": ["rune_holylaser"], "growth": 2.0, "lean": 0.5, "lot": 800},
-    "holy_more": 0.8, "late_need": 1.0, "late_gems": 15, "late_rune_min": 0.7, "late_rune_cut": 0.3},
+    "holy_more": 0.8, "late_need": 1.0, "late_gems": 15, "late_rune_min": 0.7, "holy_rune_min": 0.75, "late_rune_cut": 0.3},
   "_spare_gems": "Gems handed to a vendor first (least useful first), after the build's own gems are kept and before the size of the pile counts. Armor: the least useful gem for any build that does not list it.",
   "spare_gems": ["gem_armor"],
   "risky": {"_about": "Runes that trade max HP for damage (Hystery: +50% fire rate, Passion: +8 damage and +20%, both -30% max HP). They count against any build (value, as a fit). A rune gate offering one of them leaves one real option, so its reroll margin is multiplied by reroll_margin_factor.", "runes": ["rune_hystery", "rune_passion"], "value": -0.6, "reroll_margin_factor": 0.5},

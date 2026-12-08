@@ -595,11 +595,19 @@ def rune_fit(rune, b):
 def _late_adjust(rune, b, v, why, short):
     """(value, why, short) after the damage-first rule (Build.late, config damage.late_rune_min / late_rune_cut): a rune
     that adds damage (base damage, damage multiplier, fire rate) is worth at least late_rune_min whatever build it
-    belongs to, pivot and weight included; a rune that is only survival (Goliath) loses late_rune_cut."""
+    belongs to, pivot and weight included; a rune that is only survival (Goliath) loses late_rune_cut. A holy rune with a
+    holy effect in your items (Player.HasHoly) is worth more than holy_rune_min (just above the damage floor, in the order of its own value)."""
     if not b.late():
         return v, why, short
     d = b.cfg['damage']
     types = {bn['type'] for bn in _bonuses(b.cat, rune) if bn['amount'] > 0}
+    if types & set(BONUS_FAMILIES['holy']) and C.has_holy(C.totals(b.cat, b.ids)):
+        # going Holy: every holy rune adds to it (they share the cooldown, the fervor and the gear), so it never loses
+        # to the damage floor of a rune from another build (Strength over Holy Fervor)
+        if v >= d['holy_rune_min']:
+            return v, why, short
+        return (d['holy_rune_min'] + 0.1 * max(0.0, v), why + '; you are going Holy: take every holy rune', 'Holy')
+        # (above the floor of the other builds' damage runes, and still in order among the holy ones)
     if types & OFFENSE_BONUSES:
         if v < d['late_rune_min']:
             return d['late_rune_min'], why + '; from level 2 runs are won on damage', 'Damage'

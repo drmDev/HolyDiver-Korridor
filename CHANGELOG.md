@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9023
+- **Going Holy, take every holy rune.** A level 4 gate of Strength and Holy Fervor advised Strength: from level 2 any rune that adds damage is floored at 70, and Holy Fervor (57) sat under it. A holy rune (any holy bonus: fervor, cooldown, bash, laser, hammer...) with a holy effect in your items now lands just above that floor (`damage.holy_rune_min`, 75, plus a tenth of its own value so holy runes keep their order), labelled **Holy**: "you are going Holy: take every holy rune". A holy rune already worth more is unchanged.
+
 ## 0.9022
 - **Holy wants armor over damage until it has a lot.** A level 4 gate of +1 damage or +10 armor advised Damage in a Holy run with 403 armor. Holy Bash hits for armor x 3 and Damocles scales with armor, so while you hold one of them the Armor gem is set against the Damage gem by what one more of each adds (`archetypes.armor_vs_damage`): the armor gem's relative gain on the armor-scaling share of your damage (counted twice: Bash's +30% armor, Damocles and the Manuscript keep multiplying it) against the Damage gem's gain on the gun and Holy Laser, plus a push toward armor that fades to nothing at 800 armor (`damage.armor_scaling`: growth, lean, lot, swing). The late-level survival cut no longer applies to it in that case. With a lot of armor the Damage gem leads again. The reason says how much armor you have and what each gem adds.
 

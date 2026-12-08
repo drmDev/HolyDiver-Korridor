@@ -1346,6 +1346,24 @@ class HolyArmor(unittest.TestCase):
         self.assertIn('armor', man['why'])
 
 
+class HolyTakesEveryHolyRune(unittest.TestCase):
+    """The log (level 4, Holy Bash and Holy Laser owned): Strength 70 (the damage floor) against Holy Fervor 57 said
+    Strength. Going Holy, every holy rune adds to it: Holy Fervor wins."""
+
+    def test_holy_fervor_beats_strength_at_level_4(self):
+        cat = Cat()
+        cat.items['rune_holyfervor'] = dict(cat.items['rune_holyfervor'],
+                                            bonuses=[{'type': 'holyFervorDuration', 'amount': 20.0}])
+        cat.items['rune_holybash'] = dict(cat.items['rune_holybash'], bonuses=[{'type': 'holyBashAmount', 'amount': 10.0}])
+        cat.items['rune_strength'] = dict(cat.items['rune_strength'], bonuses=[{'type': 'baseDamage', 'amount': 10.0}])
+        perm = ['rune_holybash', 'rune_holylaser']
+        b = A.Build(cat, perm, ctx(3, permanent=perm))
+        fervor = A.rune_fit('rune_holyfervor', b)
+        strength = A.rune_fit('rune_strength', b)
+        self.assertGreater(fervor[0], strength[0])
+        self.assertEqual(fervor[3], 'Holy')
+
+
 class HolyArmorGem(unittest.TestCase):
     """The screenshot (level 4, Holy Bash and Holy Laser, 403 armor): a gate of +1 damage or +10 armor said Damage.
     Holy Bash hits for armor x 3 and Damocles scales with armor, so until you have a lot of armor the Armor gem is the
