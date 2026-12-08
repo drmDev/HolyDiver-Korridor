@@ -1149,7 +1149,7 @@ class RunePick(unittest.TestCase):
         self.assertTrue(rings and all(s[1:3] == (300, 400) for s in rings))     # around the best rune only
         self.assertFalse([s for s in out if s[0] == 'plaque'])                 # no plaque mid-screen
         texts = [s for s in out if s[0] == 'text']
-        self.assertEqual([s[3] for s in texts], ['Holy Bash'])               # one label: the name; why goes to the log
+        self.assertEqual([s[3] for s in texts], ['+80% holy'])               # one label: why (the game shows the name)
         k = esp.scale(800)
         self.assertLessEqual(texts[0][2], 400 - esp.RUNE_PICK_RING * k - 40 * k)   # clear of the ring and its stud
 
