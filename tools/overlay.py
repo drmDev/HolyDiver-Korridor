@@ -40,7 +40,8 @@ FONT_FAMILIES = ('Bahnschrift SemiBold Condensed', 'Bahnschrift', 'Segoe UI')
 SERIF_FAMILIES = ('Palatino Linotype', 'Book Antiqua', 'Constantia', 'Georgia')
 # the aggressive display face (assets/fonts, SIL OFL, loaded privately for this process): 'display' for headlines
 # (build name, plaque headlines)
-FONT_FILES = {'display': ('PirataOne-Regular.ttf', 'Pirata One')}
+# 'numeral': Cinzel (variable font, bold instance) for the panel's numbers: classical lining figures that read at a glance
+FONT_FILES = {'display': ('PirataOne-Regular.ttf', 'Pirata One'), 'numeral': ('Cinzel-VariableFont.ttf', 'Cinzel')}
 PLATE_MIN_SIZE = 14           # smaller text stays plain (it sits on top of other marks)
 _fonts = {}
 
@@ -126,8 +127,10 @@ class Overlay:
         self.family = next((f for f in FONT_FAMILIES if f in fams), 'Segoe UI')
         self.serif = next((f for f in SERIF_FAMILIES if f in fams), self.family)
         # display falls back to the serif when the bundled font is missing
-        self.styles = {'display': loaded.get('display') if loaded.get('display') in fams else self.serif}
-        log.info('overlay fonts: sans %s, serif %s, display %s', self.family, self.serif, self.styles['display'])
+        self.styles = {'display': loaded.get('display') if loaded.get('display') in fams else self.serif,
+                       'numeral': loaded.get('numeral') if loaded.get('numeral') in fams else self.family}
+        log.info('overlay fonts: sans %s, serif %s, display %s, numeral %s', self.family, self.serif,
+                 self.styles['display'], self.styles['numeral'])
         self.images = None                  # panel_art.Images, made on the first 'image' shape
 
     def font(self, size, serif=False):
@@ -136,7 +139,7 @@ class Overlay:
         if key not in _fonts:
             styles = getattr(self, 'styles', {})
             if isinstance(serif, str) and serif in styles:
-                fam, weight = styles[serif], 'normal'            # the display faces are heavy already
+                fam, weight = styles[serif], 'bold' if serif == 'numeral' else 'normal'   # the display face is heavy already
             else:
                 fam, weight = (getattr(self, 'serif', self.family) if serif else self.family), 'bold'
             _fonts[key] = tkfont.Font(root=self.win, family=fam, size=size, weight=weight)
@@ -294,7 +297,7 @@ class Overlay:
                 c.create_line(s[1], s[2], s[3], s[2], fill=s[4], width=1)
             elif kind == 'textp':                       # ('textp', x, y, str, color, size[, 'serif'][, anchor])
                 style = s[6] if len(s) > 6 else None                       # plain text at any size, with a shadow
-                f = self.font(s[5], style if style == 'display' else style == 'serif')
+                f = self.font(s[5], style if style in ('display', 'numeral') else style == 'serif')
                 anchor = s[7] if len(s) > 7 else 'w'
                 c.create_text(s[1] + 1, s[2] + 1, text=s[3], fill=INK, font=f, anchor=anchor)
                 c.create_text(s[1], s[2], text=s[3], fill=s[4], font=f, anchor=anchor)

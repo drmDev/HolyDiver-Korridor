@@ -20,9 +20,9 @@ TOOLS = ['build_helper', 'catalog', 'advice', 'archetypes', 'gamespeed', 'panel_
          'extract_catalog', 'extract_text', 'player_settings', 'unity_assets', 'version', 'paths']
 DOCS = ['README.md', 'CHANGELOG.md']
 CONFIG = ['config/archetypes.json', 'config/update.json', 'config/difficulty.ini', 'config/speed.ini']
-ASSETS = ['assets/fonts/PirataOne-Regular.ttf', 'assets/fonts/OFL-PirataOne.txt']   # overlay display font (SIL OFL,
-                                                                                    # licence shipped alongside)
-ASSETS += ['assets/panel/%s.png' % n for n in ('icon_rosary', 'icon_speed', 'icon_weight')]   # the panel's icons
+ASSETS = ['assets/fonts/PirataOne-Regular.ttf', 'assets/fonts/OFL-PirataOne.txt',   # overlay display font (SIL OFL,
+          'assets/fonts/Cinzel-VariableFont.ttf', 'assets/fonts/OFL-Cinzel.txt']      # licence shipped alongside) and numerals
+ASSETS += ['assets/panel/%s.png' % n for n in ('icon_rosary', 'icon_speed', 'icon_weight', 'panel_frame', 'speed_frame')]   # the panel's icons
                                                                                     # (panel_art.SHIPPED)
 FILES = ['kh.bat', 'install.bat', 'requirements.txt'] + DOCS + CONFIG + ASSETS
 EMPTY_DIRS = ['logs', 'dump', 'data']

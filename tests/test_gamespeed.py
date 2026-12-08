@@ -141,7 +141,9 @@ class PanelLine(unittest.TestCase):
 
     def test_normal_speed_is_quiet(self):
         self.assertEqual(self.esp.Esp.speed_status(dict(speed=1.0)), ('1x', self.esp.P_PARCH))
-        self.assertEqual(self.esp.Esp.speed_status(dict(speed=1.25)), ('1.25x', self.esp.P_CYAN))
+        self.assertEqual(self.esp.Esp.speed_status(dict(speed=1.25)), ('1.25x', self.esp.P_FAST))
+        self.assertEqual(self.esp.Esp.speed_status(dict(speed=0.5)), ('0.5x', self.esp.P_SLOW))
+        self.assertEqual(self.esp.Esp.speed_status(dict(speed=2.0)), ('2x', self.esp.P_FASTER))
 
     def test_boss_auto_slow_and_error(self):
         out = self.esp.Esp.speed_status(dict(speed=1.0, speed_auto_slow=True, speed_after=2.5))

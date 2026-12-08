@@ -146,13 +146,29 @@ HOTKEY_VK = 0x76                    # F7: show / hide the overlay in game
 P_BRONZE = O.P_BRONZE
 P_GOLD, P_AMBER, P_PARCH, P_LABEL, P_DIM = O.P_GOLD, O.P_AMBER, O.P_PARCH, O.P_LABEL, O.P_DIM
 P_GREEN, P_RED, P_CYAN = O.P_GREEN, O.P_RED, O.P_CYAN
+P_BRASS = '#9a7a3c'                # the speed compartment's resting line: antique bronze
+P_SLOW, P_FAST, P_FASTER = '#7fb6e6', P_GOLD, '#ff7a2a'     # game speed: below 1x cool blue, above it gold, orange from 2x
+
+
+def speed_color(sp):
+    """The speed's colour: cool blue below 1x, parchment at 1x, gold above it, orange from 2x, red from 3x."""
+    if sp < 0.995:
+        return P_SLOW
+    if sp < 1.005:
+        return P_PARCH
+    return P_FAST if sp < 2 else P_FASTER if sp < 3 else P_RED
+
+
+def blend(a, b, t):
+    """The colour t (0..1) of the way from hex colour a to hex colour b."""
+    ca, cb = (tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in (a, b))
+    return '#%02x%02x%02x' % tuple(round(x + (y - x) * min(1.0, max(0.0, t))) for x, y in zip(ca, cb))
 PANEL_LEFT = 0.045                 # panel's left edge, share of the width (the game's thin bar is left of it)
 PANEL_TEXT_W = 220                  # px at 1080p: the panel's text width, the same for every build (the plate never resizes)
 PANEL_TOP = 0.37                   # panel's top edge, share of the height: under the gold counter, so the middle of the
                                    # left wall stays free
 ROSARY_POPUP = 2.5                 # seconds the 'ROSARIES +3' plaque stays after F4
 SPEED_POPUP = 1.4                  # seconds the 'SPEED 1.5x' popup stays after + / - changed the game speed
-P_HAIR_TEXT = '#6e5a4e'             # the version tag: there, but not read by accident
 PANEL_MAX_RIGHT = 0.26             # the panel never reaches past this share of the width (the track is beyond)
 CUP_NAMES = {0: 'Damage', 1: 'Fire Rate', 2: 'Regen', 3: 'Armor', 4: 'Holy'}
 SECRET_CLASSES = {'CatacombsSecretTrivia': ('trivia', '#ff9cf0'), 'CatacombsUniqueObject': ('item', '#ffd84a'),

@@ -2,6 +2,11 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9018
+- **The info panel is redrawn.** The game speed has its own framed compartment at the right (own bevel and bronze line), set in a new numeral face (Cinzel, bold: classical lining figures; licence in `assets/fonts`) at about 1.6x its old size; the Rosary count, now bigger and in the same face, has its rosary icon right beside it and the F4 reminder, dim, after that. The version number is gone from the panel (it is in the log). The plate keeps one size whatever the build says, the text is centred between equal margins and the plate is a little shorter.
+- **Speed colours.** Cool blue below 1x, parchment at 1x, gold above it, orange from 2x, red from 3x. A speed change lights the compartment's edge in the new colour and fades it back to bronze over the popup's 1.4 s; nothing animates otherwise.
+- **9-slice frames.** `assets/panel/panel_frame.png` and `speed_frame.png` are stretched to any window size with their corners kept; overwrite a PNG to change the look (keep its size, the corner size is in `panel_art.FRAMES`). `python tools/panel_art.py` re-exports them.
+
 ## 0.9017
 - **One Holy build for every holy rune.** Holy Laser and Holy Hammer join Holy Bash, Collapse and Bullet as core runes; the separate Laser DoT build is gone. Holy cooldown now counts for every holy cooldown trinket, weighted by the holy share of your damage, against what one more Damage or Fire Rate gem adds (`holy_gem`).
 - **Affinity:** when the game says you already have a holy effect (`Player.HasHoly`), holy gear and holy runes no build lists are worth taking whatever build is in focus (`affinity` in `config/archetypes.json`).

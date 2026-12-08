@@ -44,6 +44,22 @@ class Art(unittest.TestCase):
                 self.assertLessEqual(alphas, {0, 255}, name)
         self.assertEqual(PA.load('icon_rosary', 22).size, (22, 22))
 
+    def test_the_frames_are_nine_sliced_to_any_size(self):
+        """The plate is the panel frame 9-sliced to the window's size with the speed bay set in: hard alpha, the
+        corners kept, whatever the size or scale; the shipped frame PNGs match the generator."""
+        from PIL import Image
+        d = tempfile.mkdtemp()
+        for w, h, k in ((330, 74, 1.0), (440, 100, 1.33), (250, 56, 0.75)):
+            img = PA.draw_plate(w, h, k, (w - 86, 8, w - 8, h - 8), d)
+            self.assertEqual(img.size, (w, h))
+            self.assertLessEqual(set(img.getchannel('A').getdata()), {0, 255})
+            self.assertEqual(img.getpixel((0, 0))[3], 0)               # the cut corner is transparent
+            self.assertEqual(img.getpixel((w // 2, h // 2))[3], 255)
+        for name, (w, h, corner, style) in PA.FRAMES.items():
+            with Image.open(os.path.join(PA.ART_DIR, name + '.png')) as im:
+                self.assertEqual(im.size, (w, h), name)
+                self.assertLessEqual(set(im.getchannel('A').getdata()), {0, 255}, name)
+
     def test_no_demon_is_left(self):
         self.assertFalse([n for n in PA.GENERATORS if 'demon' in n])
         self.assertFalse(os.path.exists(os.path.join(ROOT, 'assets', 'demon')))

@@ -304,7 +304,7 @@ class InfoPanel(unittest.TestCase):
         self.assertNotIn('Antidisestablishment', ' '.join(texts))
 
     def test_speed_has_its_own_slot_big_and_lit_when_not_1x(self):
-        for sp, col in ((1.0, esp.P_DIM), (2.0, esp.P_CYAN)):
+        for sp, col in ((1.0, esp.P_PARCH), (2.0, esp.P_FASTER), (0.5, esp.P_SLOW)):
             out = panel_esp(STATUS, dict(speed=sp)).info_panel_shapes(None, [], {}, 1920, 1080)
             slot = plate_of(out)[6]
             num = next(s for s in out if s[0] == 'textp' and s[3] == '%gx' % sp)
@@ -314,11 +314,16 @@ class InfoPanel(unittest.TestCase):
             self.assertGreater(num[5], name[5])                         # bigger than the heading
 
     def test_the_slot_lights_while_a_speed_change_is_announced(self):
+        """The compartment's edge takes the speed colour when the speed changes and fades back to bronze."""
         e = panel_esp(STATUS, dict(speed=2.0))
-        lit = lambda out: [s for s in out if s[0] == 'poly' and s[3] == esp.P_CYAN]
+        lit = lambda out: [s[3] for s in out if s[0] == 'poly' and s[2] == '']
         self.assertFalse(lit(e.info_panel_shapes(None, [], {}, 1920, 1080, now=100.0)))
         e._speed_pop = (100.0, 2.0)
-        self.assertTrue(lit(e.info_panel_shapes(None, [], {}, 1920, 1080, now=100.5)))
+        start = lit(e.info_panel_shapes(None, [], {}, 1920, 1080, now=100.0))
+        late = lit(e.info_panel_shapes(None, [], {}, 1920, 1080, now=100 + esp.SPEED_POPUP * 0.9))
+        self.assertEqual(start, [esp.P_FASTER])
+        self.assertEqual(len(late), 1)
+        self.assertNotEqual(late, start)                                # faded toward the bronze
         self.assertFalse(lit(e.info_panel_shapes(None, [], {}, 1920, 1080, now=100 + esp.SPEED_POPUP + 1)))
 
     def test_boss_auto_slow_shows_the_speed_that_comes_back(self):
@@ -328,13 +333,20 @@ class InfoPanel(unittest.TestCase):
         self.assertIn('1x', texts)
         self.assertIn('→2.5x', texts)
 
-    def test_the_version_is_there_small(self):
+    def test_the_version_is_not_on_the_panel(self):
         out = panel_esp(STATUS).info_panel_shapes(None, [], {}, 1920, 1080)
-        v = [s for s in out if s[0] == 'textp' and s[3] == 'v' + esp.VERSION]
-        self.assertEqual(len(v), 1)
-        self.assertLessEqual(v[0][5], 9)
-        p = plate_of(out)
-        self.assertTrue(p[1] < v[0][1] <= p[3] and p[2] < v[0][2] < p[4])
+        self.assertFalse([s for s in out if s[0] == 'textp' and s[3] == 'v' + esp.VERSION])
+
+    def test_numbers_are_set_in_the_numeral_face(self):
+        out = panel_esp(STATUS, dict(speed=1.0)).info_panel_shapes(None, ['trinket_revive'] * 3, {}, 1920, 1080)
+        for text in ('3', '1x'):
+            s = next(s for s in out if s[0] == 'textp' and s[3] == text)
+            self.assertEqual(s[6], 'numeral', text)
+
+    def test_the_plate_height_does_not_depend_on_the_stat_row(self):
+        none = dict(state='open', name='Open build', strength=0, rows=[], seek=[], stats=[])
+        a, b = (plate_of(panel_esp(x).info_panel_shapes(None, [], {}, 1920, 1080)) for x in (none, STATUS))
+        self.assertEqual((a[2], a[4]), (b[2], b[4]))
 
     def test_nothing_runs_past_the_plate(self):
         wide = lambda text, size, style=True: len(text) * size * 0.72

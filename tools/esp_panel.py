@@ -6,11 +6,10 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import archetypes as A  # noqa: E402
 import overlay as O  # noqa: E402
-from version import __version__ as VERSION  # noqa: E402
 from esp_common import (
-    PANEL_LEFT, PANEL_MAX_RIGHT, PANEL_TEXT_W, PANEL_TOP, PLAQUE_TOP, P_AMBER, P_CYAN, P_DIM, P_GOLD, P_GREEN,
-    P_HAIR_TEXT, P_LABEL, P_PARCH, P_RED, ROSARY_POPUP, SPEED_BANNER, SPEED_POPUP, fit_stats, kicker, log,
-    log_once, scale, stat_parts
+    PANEL_LEFT, PANEL_MAX_RIGHT, PANEL_TEXT_W, PANEL_TOP, PLAQUE_TOP, P_AMBER, P_CYAN, P_GOLD, P_GREEN,
+    P_BRASS, P_LABEL, P_PARCH, P_RED, ROSARY_POPUP, SPEED_BANNER, SPEED_POPUP, blend, fit_stats, kicker, log,
+    log_once, scale, speed_color, stat_parts
 )  # noqa: E402
 
 
@@ -85,14 +84,15 @@ class PanelMixin:
 
     @staticmethod
     def speed_status(mod):
-        """The value of the panel's SPEED row and its colour: '1x' parchment at normal speed, cyan otherwise; the
-        boss auto-slow and a failure said briefly (+ / - change it: README and the log)."""
+        """The value of the panel's speed compartment and its colour (speed_color): '1x' parchment at normal speed,
+        cool below it, warming as it rises; the boss auto-slow and a failure said briefly (+ / - change it: README
+        and the log)."""
         if mod.get('speed_error'):
             return ('n/a', P_RED)
         sp = round(mod['speed'], 2)
         if mod.get('speed_auto_slow'):
-            return ('%gx → %gx' % (sp, round(mod['speed_after'], 2)), P_CYAN)
-        return ('%gx' % sp, P_PARCH if abs(sp - 1.0) < 1e-3 else P_CYAN)
+            return ('%gx → %gx' % (sp, round(mod['speed_after'], 2)), speed_color(sp))
+        return ('%gx' % sp, speed_color(sp))
 
     def rosary_popup(self, mod, w, h, now=None):
         """A small 'ROSARIES / +3' plaque for ROSARY_POPUP seconds after F4 (and again when they are added): the press
@@ -126,7 +126,7 @@ class PanelMixin:
             return []
         k = scale(h)
         return [('plaque', w / 2, h * PLAQUE_TOP, [kicker('SPEED', k),
-                                                       ('%gx' % pop[1], P_CYAN, int(30 * k), True)])]
+                                                       ('%gx' % pop[1], speed_color(pop[1]), int(30 * k), True)])]
 
     @staticmethod
     def compact_panel(m):
@@ -138,11 +138,15 @@ class PanelMixin:
         return m
 
     def speed_flash(self, now=None):
-        """True while a speed change is being announced (the + / - popup or the boss auto-slow banner): the panel's
-        speed slot lights up with it, so the eye learns where the speed lives."""
+        """How far a speed change announcement has faded, 0 (just now) to 1, or None when there is none (the + / -
+        popup or the boss auto-slow banner): the panel's speed compartment lights up with it and fades back to its
+        bronze, so the eye learns where the speed lives."""
         now = time.time() if now is None else now
         pop, ban = getattr(self, '_speed_pop', None), getattr(self, '_slow_banner', None)
-        return bool(pop and now - pop[0] <= SPEED_POPUP or ban and now - ban[0] <= SPEED_BANNER)
+        for ev, span in ((pop, SPEED_POPUP), (ban, SPEED_BANNER)):
+            if ev and now - ev[0] <= span:
+                return max(0.0, (now - ev[0]) / span)
+        return None
 
     def info_panel_shapes(self, fr, ids, ctx, w, h, now=None):
         """The info panel, left of the track under the gold counter (Info panel setting). Fixed screen position, so
@@ -154,8 +158,9 @@ class PanelMixin:
         ('▲ Holy'), red down for less; the build's weight is the last word of that line, text like the stats
         ('▲ Fire Rate  ▼ Weight': keep weight low; green up: heavy is fine), none when the build has no stance or is
         open. No rune names here: the runes are on the gate and the wall. Icons were tried: the game's rune and gem pictures did not say what they
-        were. The game speed sits big in its own slot at the right end, lit while a change is announced. The
-        version, tiny, under the slot.
+        were. The game speed sits big in its own compartment at the right end (colour by speed, lit and fading while
+        a change is announced). The Rosary count and the speed are set in the numeral face (Cinzel). The version is
+        in the log, not on the panel.
         The plaque itself has no sentences."""
         k = scale(h)
         now = time.time() if now is None else now
@@ -181,22 +186,22 @@ class PanelMixin:
                     return ov.measure(text, size, style)
                 except Exception:
                     log_once('info panel: text measure')
-            return len(text) * size * {'display': 0.5, True: 0.68}.get(style, 0.6)   # Pirata One is condensed
+            return len(text) * size * {'display': 0.5, 'numeral': 0.78, True: 0.68}.get(style, 0.6)   # Pirata One is condensed
 
         b = m['build']
         # ---- sizes (1080p points x k)
         pad = 12 * k
-        top = 8 * k                                         # air above the heading
+        rpad = 8 * k                                        # the compartment's inset from the plate's right edge
+        top = 9 * k                                         # air above the heading and under the last line (centred)
         hs = int(24 * k)                                    # heading
         head_h = hs * 1.3
         ws = int(15 * k)                                    # the word lines
         line_h = ws * 1.5
-        slot_w = 62 * k                                     # the speed slot
-        num = int(17 * k)                                   # the Rosary count
-        ricon = int(22 * k)
+        slot_w = 78 * k                                     # the speed compartment
+        num = int(22 * k)                                   # the Rosary count (numeral face)
+        ricon = int(24 * k)
         hint_size = max(9, int(11 * k))                     # the key hints: F4 by the Rosaries, + - in the slot (9 pt
                                                             # at least: smaller read as specks at 720p)
-        foot = 13 * k                                       # under the row: the version line
 
         name = ''
         col = P_PARCH
@@ -207,7 +212,7 @@ class PanelMixin:
         weight = b.get('weight') if b and b['state'] != 'open' else None     # 'light' / 'heavy': the last stat word
         rosary = self.rosary_block(m, text_w, num, ricon, hint_size, k)
 
-        room = min(right - x0 - 2 * pad - slot_w - 12 * k, PANEL_TEXT_W * k)    # the widest the left part may get
+        room = min(right - x0 - pad - slot_w - 10 * k - rpad, PANEL_TEXT_W * k)    # the widest the left part may get
         arrow = ws * 0.8                                     # a stat's direction triangle (side, px): big enough to read
         arrow_gap = 6 * k                                    # triangle to its word
         stat_gap = 20 * k                                    # between stats
@@ -217,11 +222,11 @@ class PanelMixin:
             return sum(text_w(stat_parts(w)[0], ws, True) + arrow + arrow_gap for w in items)                 + stat_gap * (len(items) - 1)
         stat_line = fit_stats(stats, weight_word, row_w, room)
         lines = [stat_line] if stat_line else []
-        left_w = room                           # one width whatever the content: the plate never changes shape
-        x1 = round(x0 + pad + left_w + 12 * k + slot_w + pad)
+        x1 = round(x0 + pad + room + 10 * k + slot_w + rpad)    # one width whatever the content: the plate never changes shape
         y0 = round(h * PANEL_TOP)
-        y1 = round(y0 + top + head_h + 2 * k + line_h * (len(lines) + (1 if treasure else 0)) + 8 * k + foot)   # air under the last line
-        slot = (x1 - pad - slot_w, y0 + pad, x1 - pad, y1 - foot)
+        rows = max(1, len(lines)) + (1 if treasure else 0)      # always a stat row: the plate keeps its height too
+        y1 = round(y0 + top + head_h + 2 * k + line_h * rows + top)
+        slot = (x1 - rpad - slot_w, y0 + rpad, x1 - rpad, y1 - rpad)
         out = [('plate', x0, y0, x1, y1, round(k, 3), slot)]
 
         xt = x0 + pad
@@ -231,8 +236,8 @@ class PanelMixin:
         if rosary:                                          # '3' then the rosary, at the heading's right end
             count, hint, rcol, hcol, rw = rosary
             rx = slot[0] - 10 * k - rw
-            out.append(('textp', rx, cy, count, rcol, num))
-            ix = rx + text_w(count, num, False) + 3 * k
+            out.append(('textp', rx, cy, count, rcol, num, 'numeral'))
+            ix = rx + text_w(count, num, 'numeral') + 3 * k
             out.append(('image', ix, cy, 'icon_rosary', ricon, 'w'))    # gold: the game's brown one vanishes on iron
             if hint:
                 out.append(('textp', ix + ricon + 4 * k, cy, hint, hcol, hint_size))
@@ -267,8 +272,6 @@ class PanelMixin:
 
         if m['speed']:
             out += self.speed_slot_shapes(m['speed'], slot, k, hint_size, now)
-        out.append(('textp', x1 - pad, y1 - foot / 2 - 1 * k, 'v' + VERSION, P_HAIR_TEXT, max(7, int(8 * k)), None,
-                    'e'))
         return out
 
     @staticmethod
@@ -282,25 +285,27 @@ class PanelMixin:
         rest = rest.split(' ')[0]                            # 'F4'
         # the key that adds Rosaries, always there with the mod: small and dim, red with none left
         hint, hcol = (rest, rcol) if rest else ('F4', P_LABEL) if m.get('keys') else ('', rcol)
-        return (count, hint, rcol, hcol, text_w(count, num, False) + 3 * k + ricon
+        return (count, hint, rcol, hcol, text_w(count, num, 'numeral') + 3 * k + ricon
                 + (4 * k + text_w(hint, hint_size, False) if hint else 0))
 
     def speed_slot_shapes(self, speed, slot, k, hint_size, now):
-        """The speed slot: the number big, lit (cyan) when it is not 1x; its chevrons on top; the keys under it
-        ('+  −', small, label colour) unless the boss auto-slow shows the speed that comes back there."""
+        """The speed compartment: the number big in its speed colour (numeral face), the chevrons at its top right, the
+        keys under it ('+  −', small, label colour) unless the boss auto-slow shows the speed that comes back there.
+        While a change is announced the compartment's edge takes the speed colour and fades back to bronze."""
         out = []
         value, scol = speed
         cur, after = (value.split(' → ') + [''])[:2]
         sx = (slot[0] + slot[2]) / 2
-        out.append(('image', sx, slot[1] + 9 * k, 'icon_speed', int(14 * k), 'center'))
-        big = int((26 if len(cur) <= 3 else 20 if len(cur) <= 4 else 16) * k)
+        out.append(('image', slot[2] - 12 * k, slot[1] + 11 * k, 'icon_speed', int(13 * k), 'center'))
+        big = int((30 if len(cur) <= 3 else 26 if len(cur) <= 4 else 20) * k)
         mid = (slot[1] + slot[3]) / 2 + 1 * k
-        out.append(('textp', sx, mid, cur, scol if scol != P_PARCH else P_DIM, big, None, 'center'))
+        out.append(('textp', sx, mid, cur, scol, big, 'numeral', 'center'))
         if after:                                           # the boss auto-slow: the speed that comes back
             out.append(('textp', sx, slot[3] - 8 * k, '→' + after, P_PARCH, int(11 * k), None, 'center'))
         else:
             out.append(('textp', sx, slot[3] - 7 * k, '+  −', P_LABEL, hint_size, None, 'center'))
-        if self.speed_flash(now):
+        fade = self.speed_flash(now)
+        if fade is not None:
             out.append(('poly', [slot[0], slot[1], slot[2], slot[1], slot[2], slot[3], slot[0], slot[3]], '',
-                        P_CYAN, max(1, int(2 * k)), ''))
+                        blend(scol, P_BRASS, fade), max(1, int(2 * k)), ''))
         return out

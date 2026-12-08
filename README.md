@@ -90,8 +90,8 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
 
 * **Info panel** (top left), an iron plaque read at a glance: your build's name ("Status", "Status?" while only
   leaning, "Open" with none) and your Rosary count (green, amber at the last one, red at none with the F4 key);
-  under it, in amber, the build's stat priorities, each with a green up or red down triangle ("▲ Fire Rate ▼ Weight": more fire rate, less weight). The game speed sits big in its own slot on the right (cyan when not 1x, lit
-  while a change is announced); the helper's version is the tiny text under it. Shown in the corridor (Epiphany
+  under it, in amber, the build's stat priorities, each with a green up or red down triangle ("▲ Fire Rate ▼ Weight": more fire rate, less weight). The game speed sits big in its own compartment on the right (blue below 1x, parchment at 1x, gold
+  above, orange from 2x; its edge lights up and fades when it changes). Shown in the corridor (Epiphany
   included), every catacomb room and the permanent rune pick.
 * **Advice plaques:** in the catacombs a plaque at the top of the screen, where the speed change shows, says what to
   do in the shop ("Buy Red Mare, Reroll", "Skip", "Done") and, under it, which gems to hand over ("Give 5 Armor
