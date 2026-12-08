@@ -5,7 +5,7 @@ not help Holy. A row is a holy.gain dict (id, name, value, pct, grows, why, shor
   gate             take the biggest gain; nothing helps: no pick ('No Holy option')
   rune gate reroll with dice, reroll when no offered rune helps
   permanent pick   the biggest gain on what survives the boss
-  rune wall        ban what does not help, favor what grows a holy effect you have, leave the rest
+  rune wall        ban what does nothing for Holy, favor what adds +10% or more, leave the rest
   shop             buy what helps, best first, while the purse pays; reroll for helping gear the pool still holds
   cups             the gem with the biggest gain
   gem handover     the gem whose loss costs the least holy damage
@@ -17,6 +17,9 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog as C  # noqa: E402
 import holy  # noqa: E402
+
+
+FAVOR_SHARE = 0.10                     # the rune wall favors a rune that adds this share of your holy damage or more
 
 
 def helps(row):
@@ -73,8 +76,9 @@ def wall_marks(cat, ids, ctx, pool):
     """{rune id: dict(mark, row)} for every page of a rune wall or page seller. A ban lasts the run, so 'ban' only a
     rune that adds nothing to what you hold nor to a holy effect of the widest Holy build (holy_kit; what fervor
     adds to the gun does not count there, or every damage rune would help): it does nothing for Holy.
-    'favor' one that grows a holy effect you keep past the boss, 'leave' the rest (it helps a holy effect you do not
-    have yet) and any rune the catalog does not know."""
+    'favor' one that adds FAVOR_SHARE (+10%) or more to the holy damage of what you keep past the boss (a new holy
+    rune counts: they all fire on the one trigger), 'leave' the rest (a smaller gain, or no holy damage yet to
+    compare with) and any rune the catalog does not know."""
     keep = persistent(cat, ids, ctx)
     wide = None
     out = {}
@@ -83,7 +87,7 @@ def wall_marks(cat, ids, ctx, pool):
         if row['kind'] is None:
             mark = 'leave'
         elif helps(row):
-            mark = 'favor' if row['grows'] else 'leave'
+            mark = 'favor' if row['pct'] is not None and row['pct'] >= FAVOR_SHARE else 'leave'
         else:
             if wide is None:
                 wide = list(ids) + holy_kit(cat)

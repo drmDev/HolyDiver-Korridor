@@ -138,7 +138,8 @@ your gun.
 * **Gates:** take the half that adds the most. A rune gate where neither rune helps Holy: reroll it while you have dice.
 * **Permanent rune:** the rune that adds the most to what you keep past the boss.
 * **Rune wall and page seller:** ban every rune that does nothing for Holy (the game has no ban limit), favor the
-  ones that grow a holy effect you already have, leave the holy runes you have not started yet.
+  ones that add +10% or more to your holy damage (a second holy rune counts: all holy runes fire together), leave
+  the rest.
 * **Shop:** buy what helps Holy, best first, while you can pay; with dice, reroll while the shop still holds Holy
   gear.
 * **Gems:** the cup with the gem that helps most; hand over the gems Holy misses least; take the Turks deal when

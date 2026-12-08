@@ -53,7 +53,15 @@ class Wall(unittest.TestCase):
     def test_wall_bans_favors_and_leaves(self):
         marks = AD.wall_marks(HolyCat(), BASH, ctx(permanent=BASH), ['rune_holybash', 'rune_holycollapse', 'rune_burst'])
         self.assertEqual({i: m['mark'] for i, m in marks.items()},
-                         {'rune_holybash': 'favor', 'rune_holycollapse': 'leave', 'rune_burst': 'ban'})
+                         {'rune_holybash': 'favor', 'rune_holycollapse': 'favor', 'rune_burst': 'ban'})
+
+    def test_wall_favors_only_a_real_share(self):              # favor from +10% holy; a new holy rune counts too
+        ham = ['rune_holyhammer']
+        marks = AD.wall_marks(HolyCat(), ham, ctx(permanent=ham),
+                              ['rune_echo', 'rune_holybullet', 'rune_holylaser', 'rune_holycollapse', 'rune_burst'])
+        self.assertEqual({i: m['mark'] for i, m in marks.items()},
+                         {'rune_echo': 'favor', 'rune_holybullet': 'favor', 'rune_holylaser': 'leave',
+                          'rune_holycollapse': 'leave', 'rune_burst': 'ban'})
 
     def test_wall_before_any_holy_rune(self):
         marks = AD.wall_marks(HolyCat(), [], ctx(), ['rune_holybash', 'rune_holylaser', 'rune_echo', 'rune_burst'])

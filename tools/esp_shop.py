@@ -169,7 +169,7 @@ class ShopMixin:
 
     def rune_verdict(self, iid, ids, ctx):
         """(text, colour, why) for one revealed rune (page seller, shop shelf): the rune wall's mark
-        (advice.wall_marks: ban what does not help Holy, favor what grows a holy effect you have, leave the rest)
+        (advice.wall_marks: ban what does not help Holy, favor what adds +10% or more, leave the rest)
         and its few words of why. Logged with the numbers."""
         name = C.title(self.cat.name(iid))
         try:
@@ -572,7 +572,7 @@ class ShopMixin:
     def banwall_verdict(self, ids, ctx, pool):
         """The whole plan for a wall visit, {rune id: (action, name, why)} for EVERY page, decided up front from
         advice.wall_marks: 'ban' every rune that does not help Holy (the game has no ban limit), 'favor' one that
-        grows a holy effect you have, 'leave' the rest. Logged with the numbers behind it."""
+        adds +10% or more to your holy damage, 'leave' the rest. Logged with the numbers behind it."""
         if not pool:
             return {}
         marks = AD.wall_marks(self.cat, ids, ctx, pool)
