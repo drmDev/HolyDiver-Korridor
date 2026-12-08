@@ -14,7 +14,7 @@ Damage() = max(1, round( (baseDamage 6 + T(baseDamage) + round(Weight/10 * T(wei
                            + [T(baseDamagePerArmor) > 0] round(Armor() / T(baseDamagePerArmor)))
                          * DamageMultiplier()
                          + gold/1000 * T(goldToDamage)
-                         + [holy active] HolyDamage() * number of active holy ))
+                         + HolyDamage() * count(activeHolyFervors) ))      (fervor timers, not holy runes: 0 or 1)
 DamageMultiplier() = 1 + (T(damageMultiplier) + [full HP] T(maxHPDamageMultiplier)) / 100
 SideCannonDamage() = Damage() * 0.5        (each side cannon)
 PierceDamage() = 1                          (pierce does not reduce damage)
@@ -23,26 +23,83 @@ Burst() = round(T(burst))                   (extra bullets per burst)
 
 ## Holy
 ```
-HolyDamage()        = T(holyDamage) + gold/1000 * T(goldToHolyDamage)        (added to Damage() while fervor is on)
+HolyDamage()        = T(holyDamage) + gold/1000 * T(goldToHolyDamage)
+                      (added to Damage() once per active fervor timer, so only while a fervor is on)
 HolyFervorDuration() = baseHolyDuration 3 * (1 + T(holyFervorDuration)/100)
 HolyCooldown()      = baseHolyCooldown 14 / (1 + T(holyCooldown)/100)
-                      [/ epiphanyHolyCooldownReductionPerStage[stage] in Epiphany] [* bossBonusHolyCooldownReduction 0.5
-                      in a boss fight], never below HolyFervorDuration() when the build has holy fervor
+                      [/ epiphanyHolyCooldownReductionPerStage[epiphany level] in Epiphany] [* bossBonusHolyCooldownReduction 0.5
+                      in a boss fight], never below HolyFervorDuration() when HasHolyFervor(), never below 0.5 s
+MaxHolyCharges()    = round(T(holyCharges)) + 1        (no item in the current catalog gives holyCharges)
 ```
-Holy fervor's uptime is duration / cooldown (at most 1), since the cooldown runs while fervor lasts.
 
-### Holy damage sources (each is a separate source of damage, read from Player / PlayerWeapon / PlayerLaser)
+### One trigger for every holy rune
+`HolyCooldownUpdate` counts one shared cooldown down; at 0 it adds a charge. `StartHoly` (from `HolyUpdate` on the
+holy key / auto-holy, and from Revive) spends a charge, restarts the cooldown and fires everything at once:
 ```
-Holy Laser   HolyLaserStrikes() = T(holyLaser) laser objects; PlayerWeapon.Fire strikes once per laser on EVERY shot
-             (also on portal extra bullets and shadow copies), each strike = Damage() + T(holyLaser)
-             -> about a second weapon: roughly +100% of shot damage per laser while holy effects are on
-Holy Bullet  HolyBulletDamage() = round(HolyDamage() + T(holyBulletDamage) * DamageMultiplier())   per holy activation
-Holy Bash    HolyBashDamage()   = Armor() * 3,  HolyBashAmount() = round(T(holyBashAmount)) hits   per holy activation
-Holy Collapse HolyCollapseDamage() = round(T(holyCollapseDamageMultiplier)/100 * MaxHP * DamageMultiplier())  per activation
-Holy Hammer  HolyHammerDamage() = T(holyHammer) * DamageMultiplier() (constant 4000 in the formula; not fully read)
-StartHoly    (from HolyUpdate and Revive) fires bullet, bash and collapse together; HolyEffectOn() = the player's
-             active-holy-effect list is non-empty
+[HasHolyFervor()]       activeHolyFervors.Add(HolyFervorDuration())   a timer; HolyUpdate counts each down and drops it at 0
+[HolyBulletDamage() > 0] holyBullets += 1                              one charged bullet per activation, whatever the copies
+[HolyBashAmount() > 0]   PlayerEffects.HolyBash coroutine
+[HolyCollapseDamage() > 0] LevelManager.HolyCollapse
 ```
+`HolyEffectOn()` = `activeHolyFervors` is non-empty. The holy runes never multiply each other: each computes its own
+damage. What they share is the trigger, so every holy cooldown item speeds up every holy rune you hold.
+
+`HasHolyFervor()` (a fervor timer starts) = any of: `T(holyFervorReloadSpeedMultiplier)`, `T(holyRegen)`,
+`HolySideCannonsPairAmount()`, `HolyDamage()`, `HolyPierce()`, `T(holyArmor)`, `HolyHammerDamage()`, `HolyLaserStrikes()`,
+`HolyMovespeedMultiplier()` > 0. Not Bash, Bullet or Collapse: a build of only those has no fervor, so fervor duration
+does nothing for it and its cooldown has no fervor floor.
+`HasHolyAttack()` = `T(holyBulletDamage)`, `T(holyHammer)`, `round(T(holyBashAmount))` or `HolyCollapseDamage()` > 0.
+
+Two kinds of holy effect follow:
+* **Per activation** (Bash, Bullet, Collapse): fire once per cast, so their rate is `1 / HolyCooldown()`.
+* **While fervor is on** (Laser, Hammer, Holy Fervor's fire rate, holy damage/regen/armor/move speed): uptime is
+  `min(1, HolyFervorDuration() / HolyCooldown())`, since the cooldown runs while fervor lasts.
+With a fervor, once the cooldown reaches its floor (= duration), more duration also lengthens the cooldown: the
+per-activation effects then fire less often.
+
+### Holy damage sources (each is a separate source of damage, read from Player / PlayerWeapon / PlayerEffects)
+```
+Holy Laser    while fervor: HolyLaserStrikes() = T(holyLaser) lasers; PlayerWeapon.Fire strikes once per laser on EVERY
+              shot (also portal extra bullets and shadow copies), each strike = Damage() + T(holyLaser)
+              -> +1 gun's worth of shot damage per laser, times fervor uptime. Copies: linear.
+Holy Bullet   per activation: one bullet, HolyBulletDamage() = round(HolyDamage() + T(holyBulletDamage) * DamageMultiplier()),
+              pierce HolyBulletPierce() = T(holyBulletPierce) (rune: 800 damage, pierce 2). Copies: linear (more damage,
+              still one bullet).
+Holy Bash     per activation: HolyBashAmount() = round(T(holyBashAmount)) hits (PlayerEffects.SingleHolyBash, a lane in
+              front, holyBashRange 15, holyBashWidth 1.2), each HolyBashDamage() = Armor() * 3 (x ShadowDamageMultiplier
+              for shadow copies). Not x DamageMultiplier. The rune also gives +30 armor, +30% armor multiplier, so copies
+              grow faster than linear (hits x armor).
+Holy Collapse per activation: OpponentsManager.HolyCollapseDamage(row, mult) = HolyCollapseDamage() * mult per row,
+              HolyCollapseDamage() = round(T(holyCollapseDamageMultiplier)/100 * MaxHP() * DamageMultiplier())
+              (rune: 4% of max HP, +200 max HP per level). LevelManager.HolyCollapseCoroutine hits the 6 lanes from
+              the walls in, 0.1 s apart: lanes 0 and 5 (at the walls) x1, lanes 1 and 4 x0.5, lanes 2 and 3 x0.25;
+              with HolyCollapseHasLessReduction (trinket_extensionholycollapse) x1, x0.75, x0.5.
+              Passed as damage type holyBash (9).
+Holy Hammer   while fervor: PlayerEffects.HolyHammerUpdate ticks a timer and about once a second hits every enemy within
+              HolyHammerSize() + 3 for HolyHammerDamage() (x ShadowDamageMultiplier for shadow copies),
+              HolyHammerDamage() = (T(holyHammer) + 4000 * epiphany level) * DamageMultiplier()
+              (rune: 800, size +1; 0 when a flag on its manager is off). Copies: linear.
+```
+Echo and Shadow on holy damage:
+```
+Echo    EchoDamageMultiplier() = T(echoDamage)/100 (rune: 50). OpponentBehavior applies it in HandleBulletCollision,
+        HandleBulletDamage, HandleLaserDamage and HandleNonBulletDamage (every type but echo itself, DamageType 14):
+        a delayed repeat of EchoDamageMultiplier x the damage. So x1.5 on every holy rune: Bash, Collapse, Hammer,
+        Laser, Bullet. trinket_extensionecho: echoSpeedMultiplier 100 (a shorter delay, not more damage).
+Shadow  ShadowDamageMultiplier() = T(shadowDamageMultiplier)/100 (rune: 33). The mirror image repeats holy hits from its
+        own position: SingleHolyBash and DealHolyHammerDamage hit for damage x ShadowDamageMultiplier as DamageType
+        shadow (17); Laser strikes on shadow copies of shots. So about x1.33 on Bash, Hammer and Laser (Holy Bullet:
+        shadow copies bullets, not checked for the charged holy bullet), nothing on Collapse.
+```
+DamageType enum: bullet 0, melee 1, revenge 2, fire 3, lightning 4, laser 5, bile 6, scar 7, holyHammer 8, holyBash 9,
+plague 10, focus 11, damocles 12, troll 13, echo 14, gold 15, bloodbat 16, shadow 17.
+
+DamageMultiplier scales Bullet, Collapse, Hammer and (through Damage()) Laser, not Bash. HolyDamage scales the gun,
+Laser and Bullet, only while a fervor is on.
+
+Holy items in the current catalog: `gem_holy` +3% holy cooldown; cooldown trinkets +12..60%; duration trinkets
++5..15%; `trinket_holyregen` holyRegen 200; extensions: Bullet +2 pierce, Collapse less falloff, Fervor +30 holy damage,
+Hammer size = bloodlust size, Laser +1 holy side-cannon pair; `trinket_goldtoholydamage` +2 holy damage per 1000 gold.
 
 ## Fire rate
 ```
