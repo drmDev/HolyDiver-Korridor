@@ -96,7 +96,7 @@ class Ranking(unittest.TestCase):
         self.cat.items['trinket_extensionplague'] = dict(id='trinket_extensionplague', typeName='trinket',
                                                          bonuses=[], associatedRune='rune_plague')
         build = ['rune_holycollapse', 'rune_holycollapse', 'rune_holybash']
-        self.assertEqual(A.build_strategy(self.cat, build, ctx(4, permanent=build)).key, 'holy')
+        self.assertEqual(A.Build(self.cat, build, ctx(4, permanent=build)).strategy.key, 'holy')
         got = A.build_items(self.cat, build, ctx(4, permanent=build),
                             ['trinket_extensionholybash', 'trinket_extensionplague'])
         self.assertIn('trinket_extensionholybash', got)
@@ -115,7 +115,7 @@ class Ranking(unittest.TestCase):
         build = ['rune_holybash-permanent'.split('-')[0]]
         got = A.build_items(self.cat, build, ctx(1, permanent=build),
                             ['trinket_priestsgive2gemsholy', 'trinket_priestsgive2gemsdamage', 'trinket_holygembuff'])
-        self.assertEqual(A.build_strategy(self.cat, build, ctx(1, permanent=build)).key, 'holy')
+        self.assertEqual(A.Build(self.cat, build, ctx(1, permanent=build)).strategy.key, 'holy')
         self.assertIn('trinket_priestsgive2gemsholy', got)
         self.assertNotIn('trinket_holygembuff', got)                     # a paint: pickup effect only
         self.assertNotIn('trinket_priestsgive2gemsdamage', got)          # damage gems are not this build's gems
@@ -136,8 +136,8 @@ class Ranking(unittest.TestCase):
                          {'rune_pierce': 42, 'rune_lightning': 16, 'rune_holycollapse': 19, 'rune_holyfervor': 10})
         self.assertEqual(rows[0]['id'], 'rune_holycollapse')
         self.assertIn('stacks your Holy build (core)', rows[0]['why'])
-        self.assertEqual(A.build_strategy(self.cat, ['rune_holycollapse'],
-                                          ctx(1, permanent=['rune_holycollapse'])).key, 'holy')
+        self.assertEqual(A.Build(self.cat, ['rune_holycollapse'],
+                                     ctx(1, permanent=['rune_holycollapse'])).strategy.key, 'holy')
 
     def test_holy_collapse_without_boss_damage_is_flagged(self):
         rows = self.rank([], ctx(0), {'rune_holycollapse': 30})
@@ -145,17 +145,17 @@ class Ranking(unittest.TestCase):
 
     def test_wave_heavy_build_is_pushed_toward_boss_damage(self):
         build = ['rune_plague', 'rune_sidecannons', 'rune_lightning']
-        f, why, _ = A.fit(self.cat, build, ctx(1), 'rune_focus')
+        f, why, _ = A.rune_fit('rune_focus', A.Build(self.cat, build, ctx(1)))[:3]
         self.assertIn('boss damage the build lacks', why)
 
     def test_floor_runes_do_not_count_for_the_next_floor(self):
         build = ['rune_holybash']                              # a gate rune: lost after the boss
         rows = self.rank(build, ctx(1), {'rune_holybash': 30, 'rune_strength': 30}, next_floor=True)
         self.assertNotIn('stacks your', rows[0]['why'])
-        self.assertEqual(A.commitment(self.cat, A.persistent(self.cat, build, ctx(1)), ctx(1))[1], None)
+        self.assertEqual(A.Build(self.cat, A.persistent(self.cat, build, ctx(1)), ctx(1)).lead, None)
 
     def test_onde_is_unassigned(self):
-        f, why, key = A.fit(self.cat, [], ctx(0), 'rune_onde')
+        f, why, key = A.rune_fit('rune_onde', A.Build(self.cat, [], ctx(0)))[:3]
         self.assertEqual((f, key), (0.0, None))
         self.assertEqual(why, 'no build direction')
 
@@ -194,7 +194,7 @@ class RiskyRunes(unittest.TestCase):
 
     def test_risky_rune_always_counts_against(self):
         for rune in ('rune_hystery', 'rune_passion'):
-            f, why, _ = A.fit(self.cat, ['gem_armor'] * 9, ctx(1), rune)
+            f, why, _ = A.rune_fit(rune, A.Build(self.cat, ['gem_armor'] * 9, ctx(1)))[:3]
             self.assertLess(f, 0)
             self.assertIn('cuts max HP by 30%', why)
         rows = A.rank_runes(self.cat, [], ctx(1), ['rune_hystery', 'rune_focus'])
@@ -213,7 +213,7 @@ class BuildValue(unittest.TestCase):
 
     def test_rune_value_is_fit_times_100(self):
         row = self.value(self.HOLY, 'rune_holycollapse')
-        f, why, key = A.fit(self.cat, self.HOLY, ctx(1, permanent=self.HOLY), 'rune_holycollapse')
+        f, why, key = A.rune_fit('rune_holycollapse', A.Build(self.cat, self.HOLY, ctx(1, permanent=self.HOLY)))[:3]
         self.assertAlmostEqual(row['value'], f * 100)
         self.assertEqual((row['why'], row['archetype'], row['id']), (why, 'holy', 'rune_holycollapse'))
 
@@ -230,7 +230,6 @@ class BuildValue(unittest.TestCase):
 
     def test_non_gear_item_is_none(self):
         self.assertIsNone(self.value(self.HOLY, 'trinket_weightdamage')['value'])
-        self.assertIsNone(self.value(self.HOLY, 'gem_damage')['value'])
 
     def test_open_build_gear_is_none(self):
         self.assertIsNone(self.value([], 'trinket_hppermark', stage=0)['value'])
@@ -281,7 +280,7 @@ class ShortLabel(unittest.TestCase):
         self.assertEqual(self.short(self.HOLY, 'rune_burst'), 'Off-build')
         self.assertEqual(self.short(self.HOLY, 'rune_hystery'), 'Trap')
         self.assertEqual(self.short([], 'rune_onde', stage=0), 'No build')
-        self.assertEqual(self.short(self.HOLY, 'gem_damage'), '')
+        self.assertEqual(self.short(self.HOLY, 'gem_damage'), 'Damage')
 
     def test_every_rune_label_is_short(self):
         for iid, it in self.cat.items.items():
@@ -396,7 +395,7 @@ class StatusBuild(unittest.TestCase):
 
     def test_weight_stance_per_build(self):
         self.assertEqual({k: s.weight_stance() for k, s in A.strategies().items() if k in ('holy', 'heavy', 'status')},
-                         dict(holy='light', heavy='heavy', status='light'))
+                         dict(holy=None, heavy='heavy', status='light'))     # Holy does not mind weight
         self.assertIsNone(A.describe(self.cat, [], ctx(0))['weight'])      # open: no mark
 
     def test_panel_words(self):
@@ -582,10 +581,10 @@ class ShadowAnyBuild(unittest.TestCase):
     def test_shadow_does_not_commit_to_portal(self):
         """Taken in any build, Shadow says nothing about the build: a permanent Shadow does not commit the run to
         Portal, and a Holy run that took it keeps valuing Holy Bash as its own."""
-        self.assertIsNone(A.commitment(self.cat, ['rune_shadow'], ctx(2, permanent=['rune_shadow']))[1])
+        self.assertIsNone(A.Build(self.cat, ['rune_shadow'], ctx(2, permanent=['rune_shadow'])).lead)
         build = ['rune_shadow', 'rune_holybash']
         c = ctx(2, permanent=build)
-        self.assertEqual(A.commitment(self.cat, build, c)[1], 'holy')
+        self.assertEqual(A.Build(self.cat, build, c).lead, 'holy')
         self.assertIn('stacks your Holy build', A.build_value(self.cat, build, c, 'rune_holycollapse')['why'])
 
 
@@ -598,7 +597,7 @@ class ContestedRun(unittest.TestCase):
     cat = Cat()
 
     def lead(self, ids):
-        return A.commitment(self.cat, ids, ctx(2, permanent=ids))[1]
+        return A.Build(self.cat, ids, ctx(2, permanent=ids)).lead
 
     def test_one_clear_build_leads(self):
         self.assertEqual(self.lead(['rune_bloodlust', 'rune_bloodshots']), 'blood')
@@ -651,7 +650,7 @@ class DamageOrFireRate(unittest.TestCase):
 
     def rows(self, damage_gems=0, rate_gems=0):
         ids = self.PERM + ['gem_damage'] * damage_gems + ['gem_reload'] * rate_gems
-        return {r['id']: r for r in A.rank_runes(self.cat, ids, ctx(3, permanent=self.PERM),
+        return {r['id']: r for r in A.rank_runes(self.cat, ids, ctx(2, permanent=self.PERM),
                                                  ['gem_damage', 'gem_reload', 'gem_regen'])}
 
     def test_the_gains_are_each_gems_share_of_what_you_have(self):
@@ -684,7 +683,7 @@ class DamageOrFireRate(unittest.TestCase):
             self.cat.items.setdefault(r, dict(id=r, typeName='rune', bonuses=[], unlockable=False, rare=False,
                                               requirementName=None))
         ids = perm + ['gem_damage'] * damage_gems + ['gem_reload'] * rate_gems
-        return {r['id']: r for r in A.rank_runes(self.cat, ids, ctx(3, permanent=perm), ['gem_damage', 'gem_reload'])}
+        return {r['id']: r for r in A.rank_runes(self.cat, ids, ctx(2, permanent=perm), ['gem_damage', 'gem_reload'])}
 
     def test_a_build_whose_gem_is_damage_balances_fire_rate_against_it(self):
         early = self.boss_rows(0, 0)
@@ -754,7 +753,7 @@ class BloodGear(unittest.TestCase):
 
     def value(self, item, regen_gems):
         ids = self.PERM + ['gem_regen'] * regen_gems
-        return A.build_value(self.cat, ids, ctx(4, permanent=self.PERM), item)
+        return A.build_value(self.cat, ids, ctx(2, permanent=self.PERM), item)
 
     def test_the_mechanic_beats_plain_stats_even_with_little_regen(self):
         self.assertGreater(self.value('t_duration', 5)['value'], self.value('t_regenmult', 5)['value'])
@@ -813,7 +812,7 @@ class ArmorOrRegen(unittest.TestCase):
             self.cat.items[g] = dict(id=g, typeName='gem', bonuses=[dict(type=t, amount=a)], unlockable=False,
                                      rare=False, requirementName=None)
 
-    def rows(self, regen, armor, stage=3):
+    def rows(self, regen, armor, stage=2):
         ids = self.PERM + ['gem_regen'] * regen + ['gem_armor'] * armor
         return {r['id']: r for r in A.rank_runes(self.cat, ids, ctx(stage, permanent=self.PERM),
                                                  ['gem_regen', 'gem_armor'])}
@@ -861,11 +860,23 @@ class SurvivalIsNotUrgentEarly(unittest.TestCase):
     def test_stage_one_takes_fire_rate_over_survival(self):
         self.assertEqual(self.best(0), 'gem_reload')
 
-    def test_later_with_little_survival_the_regen_gem_leads_again(self):
-        self.cat.items['gem_damage'] = dict(id='gem_damage', typeName='gem', bonuses=[dict(type='baseDamage', amount=1.0)],
-                                            unlockable=False, rare=False, requirementName=None)
-        self.PERM = self.PERM + ['gem_damage'] * 3000                # plenty of damage: survival is the open question
-        self.assertEqual(self.best(5), 'gem_regen')
+    def test_the_survival_gem_recovers_as_the_stages_go_on(self):
+        def regen(stage):
+            rows = A.rank_runes(self.cat, self.PERM, ctx(stage, permanent=self.PERM), ['gem_regen'])
+            return rows[0]['value']
+        self.assertGreater(regen(2), regen(0) + 3)
+
+
+class ConfigIsChecked(unittest.TestCase):
+    def test_the_shipped_config_has_every_required_key(self):
+        A._check(A.config())
+
+    def test_a_missing_key_is_named(self):
+        bad = dict(A.config(), shop={'worth_min': 30}, pick=None)
+        with self.assertRaises(ValueError) as cm:
+            A._check(bad)
+        self.assertIn('shop.build_chance', str(cm.exception))
+        self.assertIn('pick.alt_margin', str(cm.exception))
 
 
 class HolyIsAnotherWeapon(unittest.TestCase):
@@ -893,8 +904,8 @@ class HolyIsAnotherWeapon(unittest.TestCase):
         self.assertIn('whole new damage source', r['why'])
 
     def test_it_is_worth_more_when_damage_is_low(self):
-        weak = self.row('rune_holylaser', 4)
-        strong = self.row('rune_holylaser', 4, ['gem_damage'] * 3000)
+        weak = self.row('rune_holylaser', 2)
+        strong = self.row('rune_holylaser', 2, ['gem_damage'] * 3000)
         self.assertGreater(weak['value'], strong['value'] + 20)
         self.assertEqual(strong['value'], 40)
 
@@ -903,8 +914,8 @@ class HolyIsAnotherWeapon(unittest.TestCase):
         self.assertEqual(g['weapons'], 2)
 
     def test_low_damage_boosts_the_damage_gem(self):
-        weak = self.row('gem_damage', 4)
-        strong = self.row('gem_damage', 4, ['gem_damage'] * 3000)
+        weak = self.row('gem_damage', 2)
+        strong = self.row('gem_damage', 2, ['gem_damage'] * 3000)
         self.assertGreater(weak['value'], strong['value'])
 
 
@@ -922,6 +933,131 @@ class HolyOwnRunesBeatShadow(unittest.TestCase):
                                                           ['rune_shadow', 'rune_echo', 'rune_damocles', 'rune_holyhammer'])}
         self.assertGreater(rows['rune_damocles'], max(rows['rune_shadow'], rows['rune_echo']))
         self.assertGreater(rows['rune_holyhammer'], max(rows['rune_shadow'], rows['rune_echo']))
+
+
+class HolyTakesBurstDamage(unittest.TestCase):
+    """A Holy run offered Avenge, Silver Bullet and Pierce: Pierce and Silver Bullet are burst damage the Holy build
+    wants (it does not mind their weight); Avenge is a regen multiplier, not a holy weapon."""
+
+    def test_pierce_then_silver_bullet_over_avenge(self):
+        cat = Cat()
+        cat.items['rune_avenge'] = dict(id='rune_avenge', typeName='rune', bonuses=[dict(type='regenMultiplier', amount=40.0),
+                                        dict(type='revenge', amount=40.0)], unlockable=False, rare=False, requirementName=None)
+        for r, b in (('rune_pierce', [dict(type='pierce', amount=2.0), dict(type='weight', amount=80.0)]),
+                     ('rune_silverbullet', [dict(type='silverBullet', amount=40.0), dict(type='weight', amount=40.0)]),
+                     ('rune_holybash', [])):
+            cat.items[r] = dict(id=r, typeName='rune', bonuses=b, unlockable=False, rare=False, requirementName=None)
+        perm = ['rune_holybash']
+        rows = A.rank_runes(cat, perm, ctx(2, permanent=perm), ['rune_avenge', 'rune_silverbullet', 'rune_pierce'])
+        self.assertEqual([r['id'] for r in rows], ['rune_pierce', 'rune_silverbullet', 'rune_avenge'])
+        self.assertLess(rows[-1]['value'], 0)
+
+    def test_holy_shows_no_weight_stance(self):
+        self.assertIsNone(A.strategies()['holy'].weight_stance())
+
+
+class HolyGemValue(unittest.TestCase):
+    """The Holy gem (+3% holy cooldown) is worth its place (50) plus or minus up to 12: one more gem fires the holy
+    effects cooldown/after - 1 more often (HolyCooldown = 14 / (1 + T/100), never below the fervor duration), times
+    holy_gem.weight, against the better damage gem, on the damage / fire rate scale (a 4x ratio is the whole swing)."""
+    PERM = ['rune_holybash']
+
+    def setUp(self):
+        t = ArmorOrRegen('test_a_typical_enemy_is_the_middle_one_on_the_stage')
+        t.setUp()
+        self.cat = t.cat
+        self.cat.settings.update(baseDamage=6, baseHolyCooldown=14.0, baseHolyDuration=3.0)
+        for g, ty, a in (('gem_holy', 'holyCooldown', 3.0), ('gem_damage', 'baseDamage', 1.0),
+                         ('gem_reload', 'fireRate', 5.0)):
+            self.cat.items[g] = dict(id=g, typeName='gem', bonuses=[dict(type=ty, amount=a)], unlockable=False,
+                                     rare=False, requirementName=None)
+        self.cat.items['rune_holybash'] = dict(id='rune_holybash', typeName='rune', unlockable=False, rare=False,
+                                               requirementName=None, bonuses=[dict(type='holyBashAmount', amount=1.0)])
+        self.cat.items['trinket_fervor'] = dict(id='trinket_fervor', typeName='trinket', unlockable=False, rare=False,
+                                                requirementName=None, bonuses=[dict(type='holyDamage', amount=30.0)])
+
+    def holy(self, extra=(), stage=1):
+        ids = self.PERM + list(extra)
+        return A.build_value(self.cat, ids, ctx(stage, permanent=self.PERM), 'gem_holy')
+
+    def test_the_gain_is_the_cooldown_over_the_new_cooldown(self):
+        g = A.C.holy_cooldown_gain(self.cat, self.PERM + ['gem_holy'] * 13)         # T = 39
+        self.assertAlmostEqual(g['cooldown'], 14 / 1.39)
+        self.assertAlmostEqual(g['after'], 14 / 1.42)
+        self.assertAlmostEqual(g['gain'], 1.42 / 1.39 - 1)
+
+    def test_at_the_fervor_floor_one_more_gem_adds_nothing(self):
+        ids = self.PERM + ['trinket_fervor'] + ['gem_holy'] * 200          # 600%: 2.0 s, below the 3.0 s window
+        g = A.C.holy_cooldown_gain(self.cat, ids)
+        self.assertEqual((g['cooldown'], g['gain']), (3.0, 0.0))
+
+    def test_no_floor_without_a_holy_fervor(self):
+        g = A.C.holy_cooldown_gain(self.cat, self.PERM + ['gem_holy'] * 200)
+        self.assertEqual(g['floor'], 0.0)
+
+    def test_the_value_falls_as_the_cooldown_is_already_cut(self):
+        self.assertGreater(self.holy()['value'], self.holy(['gem_holy'] * 40)['value'])
+
+    def test_a_big_damage_stack_makes_the_holy_gem_the_better_one(self):
+        self.assertGreater(self.holy(['gem_damage'] * 400 + ['gem_reload'] * 400)['value'], 50)
+        self.assertIn('one more gem fires the holy effects', self.holy()['why'])
+
+    def test_the_swing_is_capped(self):
+        for extra in ([], ['gem_holy'] * 300, ['gem_damage'] * 5000):
+            self.assertLessEqual(abs(self.holy(extra)['value'] - 50), 12.0 + 1e-9)
+
+
+class LastLevelsWantDamage(unittest.TestCase):
+    """Levels 4-6 (stage index 3 up) are won on damage: a survival gem (armor, regen) is never taken over a damage gem
+    there, whatever the survival need, and a holy spell is worth a lot."""
+    PERM = ['rune_bloodlust', 'rune_echo']
+
+    def setUp(self):
+        t = ArmorOrRegen('test_a_typical_enemy_is_the_middle_one_on_the_stage')
+        t.setUp()
+        self.cat = t.cat
+        for g, ty, a in (('gem_damage', 'baseDamage', 1.0), ('gem_reload', 'fireRate', 5.0)):
+            self.cat.items[g] = dict(id=g, typeName='gem', bonuses=[dict(type=ty, amount=a)], unlockable=False,
+                                     rare=False, requirementName=None)
+        self.cat.items['rune_holylaser'] = dict(id='rune_holylaser', typeName='rune', bonuses=[], unlockable=False,
+                                                rare=False, requirementName=None)
+
+    def rows(self, stage, extra=()):
+        ids = self.PERM + list(extra)
+        return {r['id']: r for r in A.rank_runes(self.cat, ids, ctx(stage, permanent=self.PERM),
+                                                 ['gem_damage', 'gem_reload', 'gem_regen', 'gem_armor'])}
+
+    def test_levels_four_to_six_never_pick_survival_over_damage(self):
+        for stage in (3, 4, 5):
+            for extra in ((), ['gem_damage'] * 3000, ['gem_damage'] * 60 + ['gem_reload'] * 60):
+                rows = self.rows(stage, extra)
+                best = max(rows, key=lambda g: rows[g]['value'])
+                self.assertIn(best, ('gem_damage', 'gem_reload'), (stage, len(extra)))
+                self.assertGreater(min(rows['gem_damage']['value'], rows['gem_reload']['value']) + 5,
+                                   max(rows['gem_regen']['value'], rows['gem_armor']['value']))
+
+    def test_strength_beats_goliath_in_the_last_levels(self):
+        """Screenshot, level 6: Strength or Goliath, and Goliath was advised."""
+        self.cat.items['rune_strength'] = dict(id='rune_strength', typeName='rune', unlockable=False, rare=False,
+                                               requirementName=None, bonuses=[dict(type='baseDamage', amount=16.0),
+                                                                              dict(type='weight', amount=20.0)])
+        self.cat.items['rune_giant'] = dict(id='rune_giant', typeName='rune', unlockable=False, rare=False,
+                                            requirementName=None, bonuses=[dict(type='maxHPPerLevel', amount=600.0)])
+        for stage in (3, 4, 5):
+            rows = {r['id']: r for r in A.rank_runes(self.cat, self.PERM, ctx(stage, permanent=self.PERM),
+                                                     ['rune_strength', 'rune_giant'])}
+            self.assertGreater(rows['rune_strength']['value'], rows['rune_giant']['value'] + 20, stage)
+        early = {r['id']: r for r in A.rank_runes(self.cat, self.PERM, ctx(1, permanent=self.PERM),
+                                                  ['rune_strength', 'rune_giant'])}
+        self.assertGreater(early['rune_giant']['value'], early['rune_strength']['value'])    # not late: unchanged
+
+    def test_level_three_is_not_late(self):
+        self.assertFalse(A.Build(self.cat, self.PERM, ctx(2, permanent=self.PERM)).late())
+        self.assertTrue(A.Build(self.cat, self.PERM, ctx(3, permanent=self.PERM)).late())
+
+    def test_a_holy_spell_is_worth_a_lot_late_whatever_your_damage(self):
+        r = A.build_value(self.cat, self.PERM + ['gem_damage'] * 3000, ctx(4, permanent=self.PERM), 'rune_holylaser')
+        self.assertGreaterEqual(r['value'], 70)
 
 
 class StatusRunesWithHighFireRate(unittest.TestCase):

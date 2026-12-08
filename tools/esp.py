@@ -60,6 +60,8 @@ class Encounter:
         self.name, self.settle = name, settle
         self.key = self.since = self.plan = None
         self.ready = False
+        self.said = None                  # (scope, payload) of the advice last shown: see say() and held()
+        self.lost = None                  # when the plan was lost (a new key), while held() keeps showing the last advice
 
     def get(self, key, compute, now=None):
         now = time.time() if now is None else now
@@ -68,7 +70,24 @@ class Encounter:
         if not self.ready and now - self.since >= self.settle:
             self.plan, self.ready = compute(), True
             log.info('%s: planned once for this encounter (settled %.1fs)', self.name, now - self.since)
+        if self.ready:
+            self.lost = None
         return self.plan
+
+    def say(self, scope, payload):
+        """Remember the advice shown for `scope` (the encounter's place, e.g. a shop) so held() can repeat it."""
+        self.said = (scope, payload)
+
+    def held(self, scope, ttl, now=None):
+        """While the plan is being remade (not ready): the payload last said() for this scope, word for word, for `ttl`
+        seconds counted from when the plan was lost (not from the latest change); else None. Never a blank or a
+        fallback in between: that read as 'nothing to do here'."""
+        now = time.time() if now is None else now
+        if not self.said or self.said[0] != scope:
+            return None
+        if self.lost is None:
+            self.lost = now
+        return self.said[1] if now - self.lost < ttl else None
 
 
 CAM_FOV_OFF = 0x170                 # native Camera fieldOfView (Unity 6000.2, checked against screenshots)
@@ -94,7 +113,7 @@ GATE_HEIGHT = 1.5                   # height of the gate check mark above the fl
 GATE_TEXT_LIFT = 40                 # the gate mark and its word float this many px above the gate point, clear of the
                                     # game's own labels on the gate
 GATE_WORD_SIZE = 12                 # the gate's word: plain text (under overlay.PLATE_MIN_SIZE: no plaque)
-GREEN, RED, YEL, WHITE, DIM, CYAN = '#6dff3a', '#ff3b30', '#ffb000', '#f2efe6', '#8d9199', '#2fd8ff'
+GREEN, RED, DIM = '#6dff3a', '#ff3b30', '#8d9199'
 # feature switches: name -> default (overridden by config/overlay.json, edited by hand)
 DEFAULT_OPTS = dict(panel=True, danger=True, hitbox=True, hazards=True,
                     gates=True, runepick=True, runes=True, shop=True, secrets=True, update=True)
@@ -124,21 +143,17 @@ HOTKEY_VK = 0x76                    # F7: show / hide the overlay in game
 # Info panel left of the track: the build, Rosaries and game speed as single words and numbers (info_panel_shapes).
 # panel look: the game's dungeon palette (warm black stone, bronze frames, gold and parchment lettering), shared
 # with the hint plaques and the rune pick (overlay.py)
-P_PLATE, P_BAND, P_BRONZE, P_HAIR = O.P_PLATE, O.P_BAND, O.P_BRONZE, O.P_HAIR
+P_BRONZE = O.P_BRONZE
 P_GOLD, P_AMBER, P_PARCH, P_LABEL, P_DIM = O.P_GOLD, O.P_AMBER, O.P_PARCH, O.P_LABEL, O.P_DIM
 P_GREEN, P_RED, P_CYAN = O.P_GREEN, O.P_RED, O.P_CYAN
 PANEL_LEFT = 0.045                 # panel's left edge, share of the width (the game's thin bar is left of it)
 PANEL_TEXT_W = 220                  # px at 1080p: the panel's text width, the same for every build (the plate never resizes)
-PANEL_ROW_MAX = 3                  # the panel's one row names at most this many runes (best first: one line)
 PANEL_TOP = 0.37                   # panel's top edge, share of the height: under the gold counter, so the middle of the
                                    # left wall stays free
 ROSARY_POPUP = 2.5                 # seconds the 'ROSARIES +3' plaque stays after F4
 SPEED_POPUP = 1.4                  # seconds the 'SPEED 1.5x' popup stays after + / - changed the game speed
 P_HAIR_TEXT = '#6e5a4e'             # the version tag: there, but not read by accident
 PANEL_MAX_RIGHT = 0.26             # the panel never reaches past this share of the width (the track is beyond)
-PANEL_FEATURES = (('danger', 'danger marks'),
-                  ('hazards', 'hazards'), ('gates', 'gate advice'), ('runepick', 'rune pick'),
-                  ('runes', 'rune favor/ban'))
 CUP_NAMES = {0: 'Damage', 1: 'Fire Rate', 2: 'Regen', 3: 'Armor', 4: 'Holy'}
 SECRET_CLASSES = {'CatacombsSecretTrivia': ('trivia', '#ff9cf0'), 'CatacombsUniqueObject': ('item', '#ffd84a'),
                   'CatacombsPathUnlocker': ('lever', '#2fd8ff'),
@@ -150,7 +165,8 @@ UNIQUE_NAMES = {1: 'Key: door Rome → Lyon', 2: 'Key: door Clermont → Paris',
 
 
 def item_id(g, cfg):
-    """The item id (suffix stripped) of an ItemConfig object in game memory."""
+    """The item id (suffix stripped) of an ItemConfig object in game memory (its class is learned first)."""
+    g.learn(cfg)
     return C.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId')))
 
 
@@ -195,6 +211,34 @@ def shelf_place(points, index, min_span=40.0, share=0.2):
 def scale(h):
     """Size factor for the window height: sizes in this module are pixels at 1080p (0.75x .. 2x)."""
     return max(0.75, min(2.0, h / 1080.0))
+
+
+def stat_parts(word):
+    """'−Weight' -> ('Weight', False): a panel stat's name and whether to go up (False: go down, less)."""
+    return (word[1:], False) if word.startswith('−') else (word, True)
+
+
+def fit_stats(stats, weight_word, row_w, room):
+    """The stat words of the panel's one line that fit `room` (row_w(items) = their width): the rest are dropped from
+    the end. The weight word always shows: the stats make room for it, then it goes last."""
+    def fit(items):
+        while len(items) > 1 and row_w(items) > room:
+            items = items[:-1]
+        return items
+    if not weight_word:
+        return fit(stats)
+    line = fit(stats + [weight_word]) if stats else [weight_word]
+    return line if weight_word in line else line[:-1] + [weight_word]
+
+
+def kicker(text, k):
+    """The small caps heading line of a plaque (a plaque line: text, colour, size, serif)."""
+    return (text, P_LABEL, max(8, int(11 * k)), False)
+
+
+def scaled(lines, k):
+    """(text, colour, size at 1080p) lines as serif plaque lines at the window's scale."""
+    return [(t, c, max(8, int(s * k)), True) for t, c, s in lines]
 
 
 def hp_color(frac):
@@ -436,7 +480,6 @@ class Esp:
         self.enabled = True
         self.state = {}
         self.boss_names = {n for n, hp in self.cat.enemies.items() if hp and hp[0] >= 10000} | {'Bernard Cross'}
-        self.gate_cache = {}
         self.gate_reroll = None              # advice.gate_reroll for the rune gate ahead (reroll_advice)
         self.secrets = []              # [(label, color, obj)] found by a background heap scan
         self.secret_scan = None        # thread
@@ -448,8 +491,12 @@ class Esp:
     def opt(self, name):
         return self.opts.get(name, DEFAULT_OPTS.get(name, True))
 
+    def gem_ids(self, ids):
+        """The gems among the item ids (one entry per gem held)."""
+        return [i for i in ids if C.item_kind(self.cat, i) == 'gem']
+
     def mod(self):
-        """What the mod reports for the overlay (build_helper.TestKeys.overlay_info), or None without the mod."""
+        """What the mod reports for the overlay (build_helper.GameWriter.overlay_info), or None without the mod."""
         info = getattr(self, 'mod_info', None)
         return info() if callable(info) else None
 
@@ -483,7 +530,7 @@ class Esp:
         return dict(stage=(ctx.get('stage') or 0) + 1, gold=ctx.get('gold'), marks=ctx.get('marks'),
                     rerolls=(getattr(self, 'state', None) or {}).get('rerolls'), build=d['name'], build_state=d['state'],
                     owned=['%s x%d' % (n, c) if c > 1 else n for n, c in held.most_common(40)],
-                    gems=sum(1 for i in ids if C.item_kind(self.cat, i) == 'gem'))
+                    gems=len(self.gem_ids(ids)))
 
     def log_decision(self, kind, key, **fields):
         """decisions.record with the context of this frame. Never raises: a failure is logged once, and a context that
@@ -535,6 +582,24 @@ class Esp:
         self.root.after(max(1, int(TICK_MS - (time.time() - started) * 1000)), self.tick)   # steady ~30 fps
 
     # ---------------------------------------------------------------- main loop
+    @staticmethod
+    def run_context(run):
+        """(item ids, ctx) of the run state: the ids normalised, ctx the gold, marks, stage and teeth, and the runes
+        kept past the boss ('rune_x-permanent'), in which the build archetype lives."""
+        raw = [i for i in run.get('items') or [] if i]
+        ctx = dict(gold=run.get('gold', 0), marks=run.get('marks', 0) or 0, stage=run.get('stage', 0) or 0,
+                   teeth=run.get('teeth', 0) or 0,
+                   permanent=frozenset(C.norm_id(i) for i in raw if i.endswith('-permanent')))
+        return [C.norm_id(i) for i in raw], ctx
+
+    def speed_shapes(self, w, h):
+        """The speed and Rosary plaques (speed_plaques), an error logged once and the frame goes on."""
+        try:
+            return self.speed_plaques(self.mod(), w, h)
+        except Exception:
+            log_once('speed banner')
+            return []
+
     def frame_once(self):
         if not self.enabled:
             self.ov.show(False)
@@ -547,24 +612,17 @@ class Esp:
         if self.scene is None or self.scene.g is not self.lv.g:     # first frame, or the game was reattached
             self.scene = Scene(self.lv, self.boss_names)
         self.state = self.lv.state(max_age=0.25)
-        st_ = self.state
-        playing = st_.get('in_level') and st_.get('started') and st_.get('state') in ('play', 'boss', 'pause')
-        ids = [C.norm_id(i) for i in st_.get('items') or [] if i]
-        ctx = dict(gold=st_.get('gold', 0), marks=st_.get('marks', 0) or 0, stage=st_.get('stage', 0) or 0,
-                   teeth=st_.get('teeth', 0) or 0,
-                   # runes kept past the boss ('rune_x-permanent'): the build archetype lives in these
-                   permanent=frozenset(C.norm_id(i) for i in st_.get('items') or [] if i and i.endswith('-permanent')))
+        run = self.state
+        playing = run.get('in_level') and run.get('started') and run.get('state') in ('play', 'boss', 'pause')
+        ids, ctx = self.run_context(run)
         self._dec_ids, self._dec_ctx = ids, ctx                # what the decision log records a decision against
-        if st_.get('state') == 'pause' and st_.get('in_level'):
+        if run.get('state') == 'pause' and run.get('in_level'):
             self.ov.show(False)                    # the pause menu sits on top of the corridor: keep it clean
             return
         if not playing:
             self._level_since = None                 # the next level starts its own clock
             shapes = self.catacombs_shapes(ids, ctx, r[2], r[3])
-            try:                                     # 'Speed back to x2' after the boss (win screen, rune pick)
-                shapes += self.speed_plaques(self.mod(), r[2], r[3])
-            except Exception:
-                log_once('speed banner')
+            shapes += self.speed_shapes(r[2], r[3])           # 'Speed back to x2' after the boss (win screen, rune pick)
             self.ov.show(bool(shapes))
             if shapes:
                 self.ov.draw(shapes)
@@ -575,23 +633,23 @@ class Esp:
             return
         self.ov.show(True)
         self.scene.stage = ctx['stage']
-        st = self.memo('vitals', self.build_key(ids, ctx), lambda: C.vitals(self.cat, ids, ctx))   # max HP, armor
+        vit = self.memo('vitals', self.build_key(ids, ctx), lambda: C.vitals(self.cat, ids, ctx))   # max HP, armor
         try:
             epi_left = self.epiphany_left()
         except Exception:
             log_once('epiphany timer')
             epi_left = 0.0
-        hp_now = st_.get('hp') or st['hp']          # low HP: the pulsing ring and screen edge say it (player_shapes);
+        hp_now = run.get('hp') or vit['hp']          # low HP: the pulsing ring and screen edge say it (player_shapes);
         # no boss advice (strikes, spawns, walls, "move here"): the overlay does not read the boss pattern
-        gate, gate_rows = self.gate_advice(fr, ids, ctx, st_.get('segment') or 0)
+        gate, gate_rows = self.gate_advice(fr, ids, ctx, run.get('segment') or 0)
         shapes = []
         if self.markers_wanted(epi_left):           # Epiphany: the panel alone, no markers on the game world
-            shapes += self.guide_shapes(fr, r[2], r[3], hp_now, st['armor'], boss_fight=st_.get('state') == 'boss',
-                                        hp_max=st['hp'])
+            shapes += self.guide_shapes(fr, r[2], r[3], hp_now, vit['armor'], boss_fight=run.get('state') == 'boss',
+                                        hp_max=vit['hp'])
             shapes += self.hazard_shapes(fr, r[2], r[3])     # markers first, the advice goes on top
-            if self.opt('hitbox') and self.ring_wanted(hp_now, st['hp']) and self.ring_ready(st_):
-                shapes += self.player_shapes(fr, hp_now, st['hp'], r[2], r[3])
-            if self.gate_mark_wanted(st_, gate):
+            if self.opt('hitbox') and self.ring_wanted(hp_now, vit['hp']) and self.ring_ready(run):
+                shapes += self.player_shapes(fr, hp_now, vit['hp'], r[2], r[3])
+            if self.gate_mark_wanted(run, gate):
                 shapes += self.gate_shapes(fr, gate, gate_rows, r[2], r[3])
                 shapes += self.reroll_shapes(fr, gate, r[2], r[3], gate_rows)
         if self.corridor_panel_wanted():
@@ -599,10 +657,7 @@ class Esp:
                 shapes += self.info_panel_shapes(fr, ids, ctx, r[2], r[3])
             except Exception:
                 log_once('info panel')
-        try:
-            shapes += self.speed_plaques(self.mod(), r[2], r[3])
-        except Exception:
-            log_once('speed banner')
+        shapes += self.speed_shapes(r[2], r[3])
         self.ov.draw(shapes)
 
     def panel_model(self, ids, ctx):
@@ -620,9 +675,6 @@ class Esp:
             m['status'].append(self.rosary_status(revives, bool(mod)))
         if mod and 'speed' in mod:
             m['speed'] = self.speed_status(mod)                     # on the heading line, 1x too: it costs no row
-        off = [label for key, label in PANEL_FEATURES if not self.opt(key) and DEFAULT_OPTS.get(key, True)]
-        if off:
-            m['off'] = 'Off: ' + ', '.join(off)
         return m
 
     def speed_plaques(self, mod, w, h, now=None):
@@ -691,7 +743,7 @@ class Esp:
         if not pop or now - pop[0] > ROSARY_POPUP:
             return []
         k = scale(h)
-        return [('plaque', w / 2, h * PLAQUE_TOP, [('ROSARIES', P_LABEL, max(8, int(11 * k)), False),
+        return [('plaque', w / 2, h * PLAQUE_TOP, [kicker('ROSARIES', k),
                                                        (pop[1], P_GOLD, int(30 * k), True),
                                                        (pop[2], P_PARCH, max(8, int(13 * k)), False)])]
 
@@ -708,20 +760,16 @@ class Esp:
         if not pop or now - pop[0] > SPEED_POPUP:
             return []
         k = scale(h)
-        return [('plaque', w / 2, h * PLAQUE_TOP, [('SPEED', P_LABEL, max(8, int(11 * k)), False),
+        return [('plaque', w / 2, h * PLAQUE_TOP, [kicker('SPEED', k),
                                                        ('%gx' % pop[1], P_CYAN, int(30 * k), True)])]
 
-    def compact_panel(self, m, now=None):
-        """The panel everywhere (fight and catacomb rooms): the build name, the runes it seeks (at most PANEL_ROW_MAX)
-        and its stat priorities, one word each. The other rows and the 'Off:' line are left out (in a room
-        they covered the runes on the wall; the log lists what is off). The Rosary count always shows."""
+    @staticmethod
+    def compact_panel(m):
+        """The panel everywhere (fight and catacomb rooms): the build name and its first two stat priorities, one
+        word each (the panel draws nothing else of the build). The Rosary count always shows."""
         m = dict(m)
         if m.get('build'):
-            b = m['build']
-            rows = [(lbl, ' · '.join(txt.split(' · ')[:PANEL_ROW_MAX]), dim) for lbl, txt, dim in b['rows'][:1]]
-            m['build'] = dict(b, rows=rows, seek=list(b.get('seek') or ())[:PANEL_ROW_MAX],
-                              stats=list(b.get('stats') or ())[:2])
-        m['off'] = None
+            m['build'] = dict(m['build'], stats=list(m['build'].get('stats') or ())[:2])
         return m
 
     def speed_flash(self, now=None):
@@ -751,7 +799,7 @@ class Esp:
         if right - x0 < 170 * k:
             log_once('info panel: window too narrow (%dx%d, x0=%.0f)' % (w, h, x0))
             return []
-        m = self.compact_panel(self.panel_model(ids, ctx), now)
+        m = self.compact_panel(self.panel_model(ids, ctx))
         ov = getattr(self, 'ov', None)
 
         def text_w(text, size, style):
@@ -786,15 +834,7 @@ class Esp:
             col = {'committed': P_GOLD, 'leaning': P_AMBER}.get(b['state'], P_PARCH)
         stats = list(b.get('stats') or ()) if b else []      # the panel: the build's name, then what to find more/less of
         weight = b.get('weight') if b and b['state'] != 'open' else None     # 'light' / 'heavy': the last stat word
-        rosary = None
-        if m['status']:
-            text, rcol = m['status'][0]
-            count, rest = (text.split(' · ', 1) + [''])[:2]      # '0 · F4 +3': the key that adds 3
-            rest = rest.split(' ')[0]                            # 'F4'
-            # the key that adds Rosaries, always there with the mod: small and dim, red with none left
-            hint, hcol = (rest, rcol) if rest else ('F4', P_LABEL) if m.get('keys') else ('', rcol)
-            rosary = (count, hint, rcol, hcol, text_w(count, num, False) + 3 * k + ricon
-                      + (4 * k + text_w(hint, hint_size, False) if hint else 0))
+        rosary = self.rosary_block(m, text_w, num, ricon, hint_size, k)
 
         room = min(right - x0 - 2 * pad - slot_w - 12 * k, PANEL_TEXT_W * k)    # the widest the left part may get
         arrow = ws * 0.8                                     # a stat's direction triangle (side, px): big enough to read
@@ -802,26 +842,9 @@ class Esp:
         stat_gap = 20 * k                                    # between stats
         weight_word = {'light': '−Weight', 'heavy': 'Weight'}.get(weight)     # down: keep it low; up: carry it
 
-        def stat_parts(word):
-            """'−Weight' -> ('Weight', False): the stat's name and whether to go up (False: go down, less)."""
-            return (word[1:], False) if word.startswith('−') else (word, True)
-
         def row_w(items):
-            return sum(text_w(stat_parts(w)[0], ws, True) + arrow + arrow_gap for w in items) \
-                + stat_gap * (len(items) - 1)
-
-        def fit(items):
-            """The first stats that fit the room: the rest are dropped from the end."""
-            while len(items) > 1 and row_w(items) > room:
-                items = items[:-1]
-            return items
-        # the weight word always shows: the stats make room for it (dropped from the end), then it goes last
-        if weight_word:
-            stat_line = fit(stats + [weight_word]) if stats else [weight_word]
-            if weight_word not in stat_line:
-                stat_line = stat_line[:-1] + [weight_word]
-        else:
-            stat_line = fit(stats)
+            return sum(text_w(stat_parts(w)[0], ws, True) + arrow + arrow_gap for w in items)                 + stat_gap * (len(items) - 1)
+        stat_line = fit_stats(stats, weight_word, row_w, room)
         lines = [stat_line] if stat_line else []
         left_w = room                           # one width whatever the content: the plate never changes shape
         x1 = round(x0 + pad + left_w + 12 * k + slot_w + pad)
@@ -863,25 +886,44 @@ class Esp:
                 x = tx + text_w(name_, ws, True) + stat_gap
             y += line_h
 
-        # ---- the speed slot: the number big, lit (cyan) when it is not 1x; its chevrons on top; the keys under it
-        #      ('+  −', small, label colour) unless the boss auto-slow shows the speed that comes back there
         if m['speed']:
-            value, scol = m['speed']
-            cur, after = (value.split(' → ') + [''])[:2]
-            sx = (slot[0] + slot[2]) / 2
-            out.append(('image', sx, slot[1] + 9 * k, 'icon_speed', int(14 * k), 'center'))
-            big = int((26 if len(cur) <= 3 else 20 if len(cur) <= 4 else 16) * k)
-            mid = (slot[1] + slot[3]) / 2 + 1 * k
-            out.append(('textp', sx, mid, cur, scol if scol != P_PARCH else P_DIM, big, None, 'center'))
-            if after:                                       # the boss auto-slow: the speed that comes back
-                out.append(('textp', sx, slot[3] - 8 * k, '→' + after, P_PARCH, int(11 * k), None, 'center'))
-            else:
-                out.append(('textp', sx, slot[3] - 7 * k, '+  −', P_LABEL, hint_size, None, 'center'))
-            if self.speed_flash(now):
-                out.append(('poly', [slot[0], slot[1], slot[2], slot[1], slot[2], slot[3], slot[0], slot[3]], '',
-                            P_CYAN, max(1, int(2 * k)), ''))
+            out += self.speed_slot_shapes(m['speed'], slot, k, hint_size, now)
         out.append(('textp', x1 - pad, y1 - foot / 2 - 1 * k, 'v' + VERSION, P_HAIR_TEXT, max(7, int(8 * k)), None,
                     'e'))
+        return out
+
+    @staticmethod
+    def rosary_block(m, text_w, num, ricon, hint_size, k):
+        """(count, hint, count colour, hint colour, width) of the panel's Rosary count with its F4 hint, or None when
+        the panel has no Rosary status. The width counts the rosary icon after the number."""
+        if not m['status']:
+            return None
+        text, rcol = m['status'][0]
+        count, rest = (text.split(' · ', 1) + [''])[:2]      # '0 · F4 +3': the key that adds 3
+        rest = rest.split(' ')[0]                            # 'F4'
+        # the key that adds Rosaries, always there with the mod: small and dim, red with none left
+        hint, hcol = (rest, rcol) if rest else ('F4', P_LABEL) if m.get('keys') else ('', rcol)
+        return (count, hint, rcol, hcol, text_w(count, num, False) + 3 * k + ricon
+                + (4 * k + text_w(hint, hint_size, False) if hint else 0))
+
+    def speed_slot_shapes(self, speed, slot, k, hint_size, now):
+        """The speed slot: the number big, lit (cyan) when it is not 1x; its chevrons on top; the keys under it
+        ('+  −', small, label colour) unless the boss auto-slow shows the speed that comes back there."""
+        out = []
+        value, scol = speed
+        cur, after = (value.split(' → ') + [''])[:2]
+        sx = (slot[0] + slot[2]) / 2
+        out.append(('image', sx, slot[1] + 9 * k, 'icon_speed', int(14 * k), 'center'))
+        big = int((26 if len(cur) <= 3 else 20 if len(cur) <= 4 else 16) * k)
+        mid = (slot[1] + slot[3]) / 2 + 1 * k
+        out.append(('textp', sx, mid, cur, scol if scol != P_PARCH else P_DIM, big, None, 'center'))
+        if after:                                           # the boss auto-slow: the speed that comes back
+            out.append(('textp', sx, slot[3] - 8 * k, '→' + after, P_PARCH, int(11 * k), None, 'center'))
+        else:
+            out.append(('textp', sx, slot[3] - 7 * k, '+  −', P_LABEL, hint_size, None, 'center'))
+        if self.speed_flash(now):
+            out.append(('poly', [slot[0], slot[1], slot[2], slot[1], slot[2], slot[3], slot[0], slot[3]], '',
+                        P_CYAN, max(1, int(2 * k)), ''))
         return out
 
     def altar_segments(self):
@@ -956,14 +998,15 @@ class Esp:
         ahead.sort(key=lambda x: x['pos'][2])
         gate = ahead[0]
         key = (gate['left'], gate['right'], tuple(sorted(Counter(ids).items())), ctx['stage'], ctx.get('permanent'))
-        if key not in self.gate_cache:
+
+        def choose():
             rows = AD.gate_choice(self.cat, ids, ctx, [gate['left'], gate['right']])
-            self.gate_cache = {key: rows}
             log.info('gate: %s', '; '.join('%s %s%s' % (
                 r.get('name') or r['id'], ('%.1f' % r['value']) if r.get('value') is not None else 'no value',
                 ' (%s)' % r['why'] if r.get('why') else '') for r in rows)
                      + ('; either is fine: %s' % rows[0]['either'] if rows and rows[0].get('either') else ''))
-        rows = self.gate_cache[key]
+            return rows
+        rows = self.memo('gate', key, choose)
         self.gate_reroll = self.reroll_advice(gate, ids, ctx, key)
         rr = self.gate_reroll
         self.log_decision(
@@ -981,17 +1024,14 @@ class Esp:
         dice = self.state.get('rerolls') or 0
         if dice <= 0 or C.item_kind(self.cat, gate['left']) != 'rune' or C.item_kind(self.cat, gate['right']) != 'rune':
             return None
-        rkey = (key, dice)
-        cache = self.__dict__.setdefault('_reroll_cache', {})
-        if rkey not in cache:
+
+        def advise():
             try:
                 unlocked, banned, _ = self.rune_pool_state()
                 info = AD.gate_reroll(self.cat, ids, ctx, [gate['left'], gate['right']], dice, unlocked, banned)
             except Exception:
                 log_once('gate reroll advice')
-                info = None
-            cache.clear()
-            cache[rkey] = info
+                return None
             if info:
                 logging.getLogger('runes').info(
                     'runes: reroll %s at gate %s / %s (%d dice): best here %s %.0f, fresh gate %.0f avg, margin %.0f, '
@@ -999,7 +1039,8 @@ class Esp:
                     self.cat.name(gate['left']), self.cat.name(gate['right']), dice, info['best']['name'],
                     info['best']['value'], info['expected'], info['margin'], info['p_better'] * 100,
                     ', '.join(info['hope']), info['why'])
-        return cache[rkey]
+            return info
+        return self.memo('reroll', (key, dice), advise)
 
     def reroll_on(self, fr, gate):
         """The gate ahead is within range and rerolling it beats taking either rune (advice.gate_reroll)."""
@@ -1021,7 +1062,7 @@ class Esp:
         elif best and best.get('name'):
             lines.append(('Else: %s' % best['name'], P_DIM, 12))
         # at the very top, above the gate's own labels (rune names and bonuses sit around 17-28% of the height)
-        return [('plaque', w / 2, h * PLAQUE_TOP, [(t, c, max(8, int(s * k)), True) for t, c, s in lines])]
+        return [('plaque', w / 2, h * PLAQUE_TOP, scaled(lines, k))]
 
     # ---------------------------------------------------------------- drawing: level
     @staticmethod
@@ -1294,7 +1335,7 @@ class Esp:
         wants = g.num(cfg, 'ShopConfig', 'requireGemsToMakeOffers', 'b') if cfg else None
         total = GEMS_REQUIRED if wants else 0                 # unknown is not 'wants gems': say nothing
         progress = g.num(cur, 'CatacombsInteractionManager_Shop', 'requirementCount') or 0
-        have = sum(1 for i in ids if C.item_kind(self.cat, i) == 'gem')
+        have = len(self.gem_ids(ids))
         base = getattr(self, '_gem_base', None)
         if not base or base['cur'] != cur or have > base['total']:
             base = dict(cur=cur, total=have)                  # first look at this shop visit
@@ -1453,7 +1494,7 @@ class Esp:
         then the biggest pile). None when you hold no gems."""
         gem = AD.gems_to_hand_over(self.cat, ids, ctx, left)
         log.info('shop: gems suggested %d x %s (held: %s)', left, gem, ', '.join(
-            '%s %d' % (g, n) for g, n in Counter(i for i in ids if C.item_kind(self.cat, i) == 'gem').most_common())
+            '%s %d' % (g, n) for g, n in Counter(self.gem_ids(ids)).most_common())
             or 'no gems')
         return gem
 
@@ -1463,7 +1504,7 @@ class Esp:
         if not gem:
             return []
         k = scale(h)
-        return [('plaque', w / 2, h * PLAQUE_SECOND, [('GIVE', P_LABEL, max(8, int(11 * k)), False),
+        return [('plaque', w / 2, h * PLAQUE_SECOND, [kicker('GIVE', k),
                                              ('%d %s' % (left, C.title(self.cat.name(gem))), P_GREEN, int(24 * k), True)])]
 
     def rune_verdict(self, iid, ids, ctx):
@@ -1528,7 +1569,7 @@ class Esp:
                     iid = item_id(g, cfg) if cfg else None
                     rows.append((iid, self.cat.items.get(iid, {}).get('typeName'), iid in ids))
             base = getattr(self, '_gem_base', None) or {}
-            gems_total = sum(1 for i in ids if C.item_kind(self.cat, i) == 'gem')
+            gems_total = len(self.gem_ids(ids))
             cfg = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopConfig')
             line = 'shown=%s displays=%s given=%s wants_gems=%s listed=%s gems=%d(start %s)' % (
                 self._shop_offers_shown, rows, g.num(cur, 'CatacombsInteractionManager_Shop', 'requirementCount'),
@@ -1553,8 +1594,7 @@ class Esp:
         try:
             cfg = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopConfig')
             g.learn(cfg)
-            raw = [item_id(g, c) for c in
-                   g.list_ptrs(g.ptr(cfg, 'ShopConfig', 'offeredItems')) if c and (g.learn(c) or True)]
+            raw = [item_id(g, c) for c in g.list_ptrs(g.ptr(cfg, 'ShopConfig', 'offeredItems')) if c]
             val = ([i for i in raw if i in self.cat.items], max(1, g.num(cfg, 'ShopConfig', 'offeringAmount') or 3))
         except Exception:
             log_once('shop: pool for the reroll advice')
@@ -1632,7 +1672,6 @@ class Esp:
             cfg = g.ptr(page, pc, 'currentConfig') if pc else 0
             if not cfg:
                 continue
-            g.learn(cfg)
             iid = item_id(g, cfg)
             if iid and iid in self.cat.items:
                 pages.append(iid)
@@ -1653,7 +1692,7 @@ class Esp:
             return []
         k = scale(h)
         return [('plaque', w * PAGE_SELLER_X, h * PAGE_SELLER_Y,
-                 [('PAGES', P_LABEL, max(8, int(11 * k)), False)]
+                 [kicker('PAGES', k)]
                  + [(t, c, max(8, int(17 * k)), True) for t, c in lines])]
 
     def shelf_items(self, disp):
@@ -1667,7 +1706,6 @@ class Esp:
             dcls = g.learn(d) or 'ShopOfferingDisplay'           # per-city subclass, e.g. ShopOfferingDisplay_Rome
             cfg = g.ptr(d, dcls, 'currentItem')
             if cfg:
-                g.learn(cfg)
                 iid = item_id(g, cfg)
                 if iid:
                     items.append((d, iid))
@@ -1694,17 +1732,8 @@ class Esp:
         plan = enc.get((cur, self.shelf_slots(disp, seen), tuple(seen), self.state.get('rerolls') or 0),
                        lambda: self.shelf_plan(cur, ids, ctx, items, seen))
         if not enc.ready:
-            # mid-reroll: keep the last advice word for word (the plaque) until the new shelf is
-            # planned; never blank or a fallback line in between, which read as 'nothing to do here'. Held for
-            # SHOP_HOLD seconds from when the plan was lost (not from the latest shelf change)
-            held = getattr(self, '_shelf_said', None)
-            if held and held[0] == cur:
-                if getattr(self, '_shelf_lost', None) is None:
-                    self._shelf_lost = time.time()
-                if time.time() - self._shelf_lost < SHOP_HOLD:
-                    return self.shop_advice_line(held[1], held[2], w, h, planned=held[3])
-            return []
-        self._shelf_lost = None
+            held = enc.held(cur, SHOP_HOLD)          # mid-reroll: the last advice stays until the new shelf is planned
+            return self.shop_advice_line(*held[:2], w, h, planned=held[2]) if held else []
         rr, buys, runes = plan
         out = []
         disp = {i: d for d, i in items}
@@ -1718,8 +1747,7 @@ class Esp:
             todo = []
         if items or bought:
             out += self.shop_advice_line(rr, todo, w, h, planned=bool(buys))
-            if getattr(self, '_shelf_said', None) != (cur, rr, todo, bool(buys)):
-                self._shelf_said = (cur, rr, todo, bool(buys))
+            enc.say(cur, (rr, todo, bool(buys)))
         return out
 
     def shelf_slots(self, disp, seen):
@@ -1786,7 +1814,7 @@ class Esp:
             lines.append(('✖ Skip', P_RED, 20))
         if todo and short:                           # the purse is short: what to sell is the player's choice
             lines.append(('Sell teeth and gems first', P_PARCH, 15))
-        return [('plaque', w / 2, h * PLAQUE_TOP, [(t, c, max(8, int(s * k)), True) for t, c, s in lines])]
+        return [('plaque', w / 2, h * PLAQUE_TOP, scaled(lines, k))]
 
     def cups_shapes(self, deal, kind, ids, ctx, w, h):
         """Cups game: a starred name above the cup holding the build gem worth most; nothing when no cup holds one."""
@@ -1820,7 +1848,6 @@ class Esp:
             cfg = g.ptr(disp, g.learn(disp) or 'DiegeticItemDisplay', 'itemConfig') if disp else 0
             if not cfg:
                 continue
-            g.learn(cfg)
             iid = item_id(g, cfg)
             if iid in self.cat.items:
                 offers.append(iid)
@@ -1829,11 +1856,11 @@ class Esp:
             return []
         iid = deal['pick']['id']
         k = scale(h)
-        kicker = ('TURKS', P_LABEL, max(8, int(11 * k)), False)
+        head = kicker('TURKS', k)
         if deal['ok']:
-            return [('plaque', w / 2, h * PLAQUE_SECOND, [kicker, ('★ %s' % C.title(self.cat.name(iid)), P_GREEN, int(22 * k), True),
+            return [('plaque', w / 2, h * PLAQUE_SECOND, [head, ('★ %s' % C.title(self.cat.name(iid)), P_GREEN, int(22 * k), True),
                                                  ('%d× %s' % (need, C.title(self.cat.name(gem))), P_PARCH, int(15 * k), True)])]
-        return [('plaque', w / 2, h * PLAQUE_SECOND, [kicker, ('✖ Skip', P_RED, int(20 * k), True)])]
+        return [('plaque', w / 2, h * PLAQUE_SECOND, [head, ('✖ Skip', P_RED, int(20 * k), True)])]
 
     def banwall_shapes(self, cur, ids, ctx, w, h):
         """Ban/favor advice above each uncovered page: favor the best rune for the next floor, ban the weakest."""
@@ -1848,7 +1875,6 @@ class Esp:
             pc = g.learn(p)
             cfg = g.ptr(p, pc, 'currentConfig') if pc else 0
             if cfg:
-                g.learn(cfg)
                 iid = item_id(g, cfg)
                 if iid:
                     found.append((p, iid))
@@ -1917,14 +1943,18 @@ class Esp:
                                   favor_min=cfg['favor_min'], why=rows[i].get('why', ''), verdict=names)
         return verdict
 
-    def secret_shapes(self, w, h):
-        """Secret objects in the catacombs, found by a one-time background heap scan per visit."""
-        g = self.lv.g
+    def start_secret_scan(self):
+        """One background heap scan per visit (per CatacombsManager), never two at once."""
         scene_key = self.lv.singleton('CatacombsManager')
         if scene_key != self.secret_scene and (self.secret_scan is None or not self.secret_scan.is_alive()):
             self.secret_scene = scene_key
             self.secret_scan = threading.Thread(target=self.scan_secrets, daemon=True)
             self.secret_scan.start()
+
+    def secret_shapes(self, w, h):
+        """Secret objects in the catacombs, found by a one-time background heap scan per visit."""
+        g = self.lv.g
+        self.start_secret_scan()
         if not self.secrets:
             return [('text', 140, 60, 'Searching for secrets…' if self.secret_scan and self.secret_scan.is_alive() else '',
                      DIM, 10)]
@@ -1937,15 +1967,20 @@ class Esp:
         cw, fov = self.scene.camera(cam)
         if not cw:
             return []
-        out = []
         # all catacomb rooms are loaded at once in the same place: keep objects under the current room's root
         cm = self.lv.singleton('CatacombsManager')
         cur = g.ptr(cm, 'CatacombsManager', 'currentInteractionManager') if cm else 0
         if cur and not nat.lay:
             nat.discover(cur)
         room_tr = nat.transform_of(cur) if cur else 0       # the room manager is the root of the room hierarchy
-        # which room an object belongs to never changes: cached, and checked BEFORE the label (most secrets are in
-        # other rooms, and a label costs several string reads); labels are re-read at most once a second
+        return self.secret_markers(nat, cw, fov, room_tr, w, h)
+
+    def secret_markers(self, nat, cw, fov, room_tr, w, h):
+        """The labelled markers of the scanned secrets that lie in the current room and on screen. Which room an
+        object belongs to never changes: cached, and checked BEFORE the label (most secrets are in other rooms, and a
+        label costs several string reads); labels are re-read at most once a second."""
+        g = self.lv.g
+        out = []
         rooms = self.__dict__.setdefault('_secret_rooms', {})
         if len(rooms) > 5000:
             rooms.clear()

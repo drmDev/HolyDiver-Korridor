@@ -556,6 +556,32 @@ class ShopPool(unittest.TestCase):
         self.assertEqual(e.shop_pool(7, ['b', 'c']), (['a', 'b', 'c'], 3))      # the shelf matches rome
 
 
+class EncounterHoldsTheLastAdvice(unittest.TestCase):
+    """While a plan is being remade (a reroll refills the shelf) the last advice stays, for `ttl` seconds from when
+    the plan was lost, then goes; it is never held for another place."""
+
+    def test_held_until_the_ttl_then_gone(self):
+        enc = esp.Encounter('t', settle=1.0)
+        enc.get('a', lambda: 'plan', now=0.0)
+        enc.get('a', lambda: 'plan', now=1.0)
+        enc.say('shop', ('advice', [], True))
+        enc.get('b', lambda: 'plan2', now=2.0)                   # the key changed: not ready, settling
+        self.assertEqual(enc.held('shop', 6.0, now=2.0), ('advice', [], True))
+        self.assertEqual(enc.held('shop', 6.0, now=7.9), ('advice', [], True))
+        self.assertIsNone(enc.held('shop', 6.0, now=8.1))        # counted from when it was lost (2.0), not refreshed
+        self.assertIsNone(enc.held('other shop', 6.0, now=2.0))
+
+    def test_a_new_plan_resets_the_hold(self):
+        enc = esp.Encounter('t', settle=1.0)
+        enc.say('shop', 'x')
+        enc.get('b', lambda: 1, now=0.0)
+        enc.held('shop', 6.0, now=0.5)
+        enc.get('b', lambda: 1, now=1.5)                         # planned
+        self.assertTrue(enc.ready)
+        enc.get('c', lambda: 2, now=2.0)
+        self.assertEqual(enc.held('shop', 6.0, now=7.0), 'x')    # a fresh 6 s from the new loss at 7.0
+
+
 class EncounterRule(unittest.TestCase):
     """esp.Encounter: advice for an encounter is planned once per key and kept while the player acts on it."""
 
@@ -1321,7 +1347,7 @@ class DecisionRecords(unittest.TestCase):
 
     def test_gate_logs_one_record_while_the_player_stays(self):
         e = make_esp()
-        e.gate_cache, e.state = {}, {}
+        e.state = {}
         e.cat = types.SimpleNamespace(name=str, items={})
         e.reroll_advice = lambda *a: None
         e.decision_context = lambda ids, ctx: dict(stage=2, build='Holy')

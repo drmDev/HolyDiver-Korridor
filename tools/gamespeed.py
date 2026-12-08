@@ -47,11 +47,6 @@ auto_slow = true
 slow = 1.0
 """
 
-# the template up to 0.9001 (step 0.25): a file still identical to it was never edited and is upgraded in place
-OLD_TEMPLATES = (SPEED_TEMPLATE.replace('; how much one + / - press changes it (hold the key to repeat)\nstep = 0.5\n',
-                                        '; how much one + / - press changes it\nstep = 0.25\n'),)
-
-
 def load_speed(path):
     """Settings from config/speed.ini (created with defaults when missing). Bad values fall back to the defaults."""
     cfg = dict(SPEED_DEFAULTS)
@@ -64,15 +59,6 @@ def load_speed(path):
         except OSError as ex:
             log.warning('speed: could not write %s: %s', path, ex)
         return cfg
-    try:
-        with open(path, encoding='utf-8') as f:
-            text = f.read()
-        if text in OLD_TEMPLATES:
-            with open(path, 'w', encoding='utf-8', newline='\n') as f:
-                f.write(SPEED_TEMPLATE)
-            log.info('speed: %s was the unedited old template, upgraded (step 0.5)', path)
-    except OSError as ex:
-        log.warning('speed: could not upgrade %s: %s', path, ex)
     cp = configparser.ConfigParser(inline_comment_prefixes=(';', '#'))
     try:
         cp.read(path, encoding='utf-8')
@@ -147,7 +133,32 @@ def _key_down(vk):
     return bool(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000)
 
 
-class SpeedKeys(threading.Thread):
+class _PollThread(threading.Thread):
+    """A daemon thread that calls poll() every KEY_POLL seconds until stop(); a failing poll is logged and backs off a
+    second. Subclasses set `note` (what the start line adds) and write poll()."""
+    note = ''
+
+    def __init__(self, name):
+        super().__init__(name=name, daemon=True)
+        self.stop_event = threading.Event()
+
+    def poll(self):
+        raise NotImplementedError
+
+    def run(self):
+        log.info('%s: key thread started (poll %d ms%s)', self.name, KEY_POLL * 1000, self.note)
+        while not self.stop_event.wait(KEY_POLL):
+            try:
+                self.poll()
+            except Exception:
+                log.exception('%s: key poll failed', self.name)
+                self.stop_event.wait(1.0)
+
+    def stop(self):
+        self.stop_event.set()
+
+
+class SpeedKeys(_PollThread):
     """The + / - keys on their own thread, so a press changes the speed at once. They used to be polled in the mod's
     100 ms tick after a full game-state read: a quick tap could fall between two polls and be lost, and a press
     waited for the next tick before it was written, so the game lagged behind the keys.
@@ -157,12 +168,13 @@ class SpeedKeys(threading.Thread):
     changed(old, new, sign): for the log. keystate(vk) and step(now) are separate for tests."""
 
     def __init__(self, control, faster, slower, focused, apply, changed=None, keystate=_key_down):
-        super().__init__(name='speed-keys', daemon=True)
+        super().__init__('speed-keys')
+        self.note = ', repeat after %d ms' % (KEY_REPEAT_DELAY * 1000)
         self.control, self.faster, self.slower = control, faster, slower
         self.focused, self.apply, self.changed, self.keystate = focused, apply, changed, keystate
         self.held = 0                 # +1 / -1 while a key is held, 0 when none
+        self.ignored = False          # pressed in another window: ignored until all the keys are released
         self.next_at = 0.0            # when a held key steps again
-        self.stop_event = threading.Event()
 
     def step(self, now):
         """Poll the keys once. Returns the steps taken (+1, -1 or 0)."""
@@ -170,9 +182,9 @@ class SpeedKeys(threading.Thread):
         down = any(self.keystate(vk) for vk in self.slower)
         sign = (1 if up else 0) - (1 if down else 0)
         if sign == 0:
-            self.held = 0
+            self.held, self.ignored = 0, False
             return 0
-        if self.held == 2:                          # pressed in another window: ignored until all are released
+        if self.ignored:
             return 0
         if sign == self.held:
             if now < self.next_at:
@@ -181,7 +193,7 @@ class SpeedKeys(threading.Thread):
         else:
             self.held, self.next_at = sign, now + KEY_REPEAT_DELAY
             if not self.focused():
-                self.held = 2
+                self.ignored = True
                 return 0
         old = self.control.speed
         new = self.control.adjust(sign)
@@ -194,30 +206,20 @@ class SpeedKeys(threading.Thread):
                 self.changed(old, new, sign)
         return sign
 
-    def run(self):
-        log.info('speed: key thread started (poll %d ms, repeat after %d ms)', KEY_POLL * 1000, KEY_REPEAT_DELAY * 1000)
-        while not self.stop_event.wait(KEY_POLL):
-            try:
-                self.step(time.monotonic())
-            except Exception:
-                log.exception('speed: key poll failed')
-                self.stop_event.wait(1.0)
-
-    def stop(self):
-        self.stop_event.set()
+    def poll(self):
+        self.step(time.monotonic())
 
 
-class TapKey(threading.Thread):
+class TapKey(_PollThread):
     """One key that fires once per press, on its own thread (like SpeedKeys): the F4 key used to be polled in the
     mod's 100 ms tick after a full game-state read, so a quick tap between two polls was lost and a press waited for
     the tick. A press in another window (or with a `blocked` key held, Alt for Alt+F4) is ignored until the key is
     released. tap() runs on this thread: keep it short. keystate(vk) and step() are separate for tests."""
 
     def __init__(self, vk, focused, tap, blocked=(), keystate=_key_down, name='tap-key'):
-        super().__init__(name=name, daemon=True)
+        super().__init__(name)
         self.vk, self.focused, self.tap, self.blocked, self.keystate = vk, focused, tap, tuple(blocked), keystate
         self.was_down = False
-        self.stop_event = threading.Event()
 
     def step(self):
         """Poll once. True when this poll fired the tap."""
@@ -236,16 +238,8 @@ class TapKey(threading.Thread):
             log.exception('%s: tap failed', self.name)
         return True
 
-    def run(self):
-        while not self.stop_event.wait(KEY_POLL):
-            try:
-                self.step()
-            except Exception:
-                log.exception('%s: key poll failed', self.name)
-                self.stop_event.wait(1.0)
-
-    def stop(self):
-        self.stop_event.set()
+    def poll(self):
+        self.step()
 
 
 def _rip_target(ins):

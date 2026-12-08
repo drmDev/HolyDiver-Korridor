@@ -29,7 +29,6 @@ P_PLATE, P_BAND, P_BRONZE, P_HAIR = '#170606', '#2a0a09', '#8e1c12', '#4a130d'
 P_EMBER, P_EMBER_DIM = '#ff5a24', '#b8341a'      # the hot edge of every frame, and its dim echo
 P_GOLD, P_AMBER, P_PARCH, P_LABEL, P_DIM = '#ffc95a', '#ff9a3a', '#f3e4c8', '#d0905e', '#9a8478'
 P_GREEN, P_RED, P_CYAN = '#93e06c', '#ff4a3a', '#72d2ea'
-P_CHIP, P_CHIP_LIT, P_GREEN_DIM = '#220908', '#14240c', '#3f6e2a'   # panel row chips; the lit one
 INK = '#0b0304'
 # hint text arrives in the bright marker colours (green = good, red = bad...): on a plaque it is set in the
 # matching tone of the theme, so a hint reads as part of the same UI as the panel

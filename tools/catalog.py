@@ -1,6 +1,7 @@
 """What is in the game: the item catalog extracted from the player's game files (data/catalog.json, texts,
-PlayerSettings), item helpers, and the two game formulas the overlay needs, max HP and armor (docs/FORMULAS.md),
-for the danger marks and the HP ring. No advice here: that is archetypes.py (the build) and advice.py (choices)."""
+PlayerSettings), item helpers, and the game's formulas the engine needs (docs/FORMULAS.md): max HP and armor
+(`vitals`), the marginal gains of the damage and fire rate gems, the survival needs and the damage gauge
+(`offense_gains`, `survival_needs`, `damage_need`, from the game's enemy table). No advice here: that is archetypes.py (the build) and advice.py (choices)."""
 import csv
 import io
 import json
@@ -28,7 +29,6 @@ class Catalog:
             self.items.setdefault(i['id'], i)
         self.shops = {s['shopName']: [x for x in s['offeredItems'] if x] for s in c['shops']}
         self.shop_slots = {s['shopName']: (s.get('tail') or [0, 0, 3])[2] or 3 for s in c['shops']}
-        self.enums = c['enums']
         ps = _read_json(os.path.join(root, 'data', 'player_settings.json'))
         self.settings = {k: v['value'] for k, v in ps.items()}
         self.enemies = {k: v['baseHpPerStage'] for k, v in c.get('enemies', {}).items() if v['baseHpPerStage']}
@@ -109,6 +109,13 @@ BLOOD_ON = {'bloodlustReloadSpeedMultiplier', 'bloodlustRegenMultiplier', 'blood
             'bloodbileDamage', 'bloodbileDuration', 'bloodbileSlow', 'bloodbat'}
 
 
+# Player.HasHolyFervor(): any of these above 0 gives the build a holy fervor window, and then the holy cooldown never
+# drops below the window's length (read from GameAssembly.dll: reload speed, regen, side cannons, holy damage, pierce,
+# armor, hammer, laser and movespeed in fervor)
+HOLY_FERVOR = {'holyFervorReloadSpeedMultiplier', 'holyRegen', 'holySideCannonsPairBonus', 'holyDamage', 'holyPierce',
+               'holyArmor', 'holyHammer', 'holyLaser', 'holyMovespeed'}
+
+
 def has_holy(S):
     return any(S.get(t, 0) > 0 for t in HOLY_ON)
 
@@ -164,6 +171,21 @@ def damage_need(cat, ids, ctx, source_runes, target):
     power, weapons = damage_power(cat, ids, source_runes)
     need = max(0.0, min(1.0, 1 - (power / enemy) / target))
     return need, power, enemy, weapons
+
+
+def holy_cooldown_gain(cat, ids, gem='gem_holy'):
+    """dict(gain, cooldown, after, floor, reduction): how much one more Holy gem raises how often the holy effects
+    fire. HolyCooldown() = baseHolyCooldown / (1 + T(holyCooldown)/100), never below HolyFervorDuration() = baseHolyDuration
+    x (1 + T(holyFervorDuration)/100) when the build has a holy fervor (HOLY_FERVOR); the casts per second are the inverse,
+    so one gem of `a` % adds cooldown / after - 1 (a / (100 + T) below the floor, nothing at the floor)."""
+    S = totals(cat, ids)
+    P = getattr(cat, 'settings', None) or {}
+    amount = next((b['amount'] for b in (cat.items.get(gem) or {}).get('bonuses', ()) if b['type'] == 'holyCooldown'), 3.0)
+    base = P.get('baseHolyCooldown', 14.0)
+    floor = P.get('baseHolyDuration', 3.0) * (1 + S['holyFervorDuration'] / 100.0)         if any(S.get(t, 0) > 0 for t in HOLY_FERVOR) else 0.0
+    cd = max(floor, base / (1 + S['holyCooldown'] / 100.0))
+    after = max(floor, base / (1 + (S['holyCooldown'] + amount) / 100.0))
+    return dict(gain=cd / after - 1, cooldown=cd, after=after, floor=floor, reduction=S['holyCooldown'])
 
 
 def typical_enemy_hp(cat, stage):

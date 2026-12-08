@@ -104,7 +104,6 @@ class Live:
             gsv = g.num(mm, 'MainManager', 'gameState')
             st['state'] = GAME_STATES.get(gsv, gsv)
             st['segment'] = g.num(mm, 'MainManager', 'currentSegment')
-            st['boss'] = bool(g.ptr(mm, 'MainManager', 'currentBoss'))
         rc = self.singleton('PermanentRuneChoiceManager')
         if rc:
             st['rune_choice'] = dict(items=g.list_str(g.ptr(rc, 'PermanentRuneChoiceManager', 'itemIDs')),
@@ -131,7 +130,7 @@ def main():
                 st = dict(t=round(time.time(), 2), error=str(ex))
                 lv.g = None
                 time.sleep(2)
-            key = {k: v for k, v in st.items() if k not in ('t', 'distance', 'hp', 'gold')}
+            key = {k: v for k, v in st.items() if k not in ('t', 'hp', 'gold')}
             if key != last:
                 f.write(json.dumps(st, ensure_ascii=False) + '\n')
                 f.flush()

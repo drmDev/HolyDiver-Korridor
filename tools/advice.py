@@ -12,11 +12,6 @@ import archetypes as A  # noqa: E402
 import catalog as C  # noqa: E402
 
 RUNE_GATES_PER_FLOOR = 6           # segments 4, 9, 14, 20, 25, 30 in the logs
-REROLL_MARGIN = [35, 20, 12]       # build value a fresh rune gate must add, by dice left (config "reroll" overrides)
-PICK_ALT_MARGIN = 15               # a second build's core rune this close to the best is named too (config "pick")
-SHOP_DEFAULTS = {'worth_min': 30, 'build_chance': 0.35, 'rich_gold': 2000, 'rich_min_dice': 2, 'reroll_min_gold': 2000,
-                 'sell_reach': 1000, 'sell_min': 50}
-WALL_DEFAULTS = {'max_favor': 2, 'favor_min': 20}
 
 
 def _rank(rows):
@@ -118,7 +113,7 @@ def gate_reroll(cat, ids, ctx, offered, dice, unlocked=(), banned=()):
     best = max(here, key=lambda r: r['value'])
     expected = expected_gate_best(values, pool)
     p_better = sum(p for p, a, b in gate_pairs(pool) if max(values[a], values[b]) > best['value'])
-    margins = (cfg.get('reroll') or {}).get('margin') or REROLL_MARGIN
+    margins = cfg['reroll']['margin']
     margin = margins[min(int(dice), len(margins)) - 1]
     risky = cfg.get('risky') or {}
     bad = [r for r in here if r['id'] in risky.get('runes', ()) and (r['fit'] or 0) < 0]
@@ -163,12 +158,12 @@ def ban_advice(cat, ids, ctx, unlocked=(), banned=(), candidates=None, gates=RUN
 # Shop, cups, Turks deal, gems for vendors
 # ---------------------------------------------------------------------------------------------------
 def shop_config():
-    return dict(SHOP_DEFAULTS, **(A.config().get('shop') or {}))
+    return A.config()['shop']
 
 
 def wall_config():
     """Rune wall and page seller settings (config "wall"): max_favor, favor_min."""
-    return dict(WALL_DEFAULTS, **(A.config().get('wall') or {}))
+    return A.config()['wall']
 
 
 def _offer(cat, ids, ctx, iid, cfg):
@@ -301,7 +296,7 @@ def pick_alternative(rows):
     best = valued[0] if valued else None
     if not best or not best.get('archetype'):
         return None
-    margin = (A.config().get('pick') or {}).get('alt_margin', PICK_ALT_MARGIN)
+    margin = A.config()['pick']['alt_margin']
     alt = next((r for r in valued if r.get('archetype') and r['archetype'] != best['archetype']), None)
     return alt if alt and alt['value'] > 0 and best['value'] - alt['value'] <= margin else None
 

@@ -94,9 +94,3 @@ def live_components(game, klass_ptrs, limit=2000):
                     good.append(o)
         out[k] = good
     return out
-
-
-def go_name(game, obj):
-    nat = game.q(obj + 0x10)
-    go = game.q(nat + 0x20) if nat else 0
-    return game.cstr(game.q(go + 0x50), 80) if go else None

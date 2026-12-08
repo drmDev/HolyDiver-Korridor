@@ -86,14 +86,6 @@ class Pen:
         return Image.composite(out, Image.new('RGBA', out.size, (0, 0, 0, 0)), a)
 
 
-def _lerp_stops(stops, t):
-    for (t0, c0), (t1, c1) in zip(stops, stops[1:]):
-        if t <= t1:
-            f = 0 if t1 == t0 else (t - t0) / (t1 - t0)
-            return tuple(round(c0[j] + (c1[j] - c0[j]) * f) for j in range(3)) + (255,)
-    return tuple(stops[-1][1]) + (255,)
-
-
 def draw_icon(kind, size=24):
     """Small panel row icons (PIL RGBA): 'pivot' (two arrows), 'seek' (target), 'risk' (warning triangle),
     'commit' (star), 'stats' (bars), 'speed' (double chevron, cyan), 'rosary' (a loop of beads with a cross),

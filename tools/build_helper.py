@@ -338,7 +338,7 @@ RELOAD_EXIT = 3                    # exit code of a mod process that asks the su
 CHILD_ENV = 'KH_CHILD'             # set in the mod process the supervisor starts
 
 
-class TestKeys:
+class GameWriter:
     """Headless: applies the difficulty, keeps the run's Rosaries topped up, handles F4 (+3 Rosaries) and the game
     speed (+ / -, config/speed.ini)."""
 
@@ -518,7 +518,7 @@ class Mod:
                 self.esp.opts.update({k: v for k, v in self.cfg.items() if k in E.DEFAULT_OPTS})
             except Exception:
                 log.exception('in-game overlay disabled')
-        self.keys = TestKeys(root, live=self.lv)
+        self.keys = GameWriter(root, live=self.lv)
         if self.esp is not None:
             self.esp.mod_info = self.keys.overlay_info
         self.log_settings()
@@ -646,6 +646,74 @@ def selftest():
         f.write(time.strftime('%Y-%m-%d %H:%M:%S\n') + '\n'.join(out) + '\n')
 
 
+def log_selfcheck():
+    """Run the game-data selfcheck after a rebuild and log its summary (errors as errors, warnings as warnings)."""
+    try:
+        import selfcheck
+        res = selfcheck.run()
+        selfcheck.save(res)
+        text, kind = selfcheck.summary(res)            # one (text, kind); text None when all is fine
+        if text:
+            (log.error if kind == 'bad' else log.warning)('selfcheck: %s', text)
+        else:
+            log.info('selfcheck: all fine')
+    except Exception:
+        log.exception('selfcheck failed')
+
+
+class ExitWatcher:
+    """Ends the Tk loop on Ctrl+C or End in the game (`stop`) and on F5 in the game (`reload`: the supervisor then
+    starts a fresh mod process, see supervise). Polled every 200 ms on the Tk loop, which does not see Ctrl+C unless
+    Python runs now and then. Every F5 press is logged once, accepted or not (and why not)."""
+
+    def __init__(self, root):
+        self.root = root
+        self.stop = self.reload = False
+        self.f5_armed = False            # F5 seen released: a fresh process ignores one still held from the last
+        self.f5_seen = False             # this press was already logged
+        self.warned = False
+
+    def request_stop(self):
+        self.stop = True
+
+    def watch(self):
+        import overlay as O
+        user32 = ctypes.windll.user32
+        if not self.stop and user32.GetAsyncKeyState(VK_END) & 0x8000 and O.game_is_foreground():
+            log.info('End pressed in the game: quitting')
+            self.stop = True
+        # 0x8000: held now; 0x0001: pressed since the last check (a tap shorter than the 200 ms poll)
+        f5 = user32.GetAsyncKeyState(VK_F5)
+        f5_down, f5_tapped = bool(f5 & 0x8000), bool(f5 & 0x0001)
+        if not f5_down and not self.f5_armed:
+            self.f5_armed = True                     # seen released ...
+            f5_tapped = False                        # ...and a press from before the process started is no press
+        if (f5_down or f5_tapped) and not self.f5_seen:
+            self.f5_seen = True
+            self.on_f5(O)
+        elif not f5_down and not f5_tapped:
+            self.f5_seen = False
+        if self.stop:
+            self.root.quit()
+        else:
+            self.root.after(200, self.watch)
+
+    def on_f5(self, O):
+        if self.stop:
+            log.info('F5 pressed: ignored, already stopping')
+        elif not self.f5_armed:
+            log.info('F5 pressed: ignored, it was already held when the mod started (release it and press again)')
+        elif not O.game_is_foreground():
+            log.info('F5 pressed: ignored, KORRIDOR is not the active window (active: %r)', O.foreground_title())
+        elif not os.environ.get(CHILD_ENV):
+            if not self.warned:
+                self.warned = True
+                log.warning('F5 reload needs the supervisor: start the helper normally (kh.bat or build_helper.py)')
+        else:
+            log.info('F5 pressed in the game: restoring the game speed and reloading the mod from disk')
+            self.reload = self.stop = True
+
+
 def main():
     import faulthandler
     import traceback
@@ -667,17 +735,7 @@ def main():
             log.info('the game was updated: extracting data from its files (about a minute)')
             update_data.rebuild()
             log.info('game data rebuilt')
-            try:
-                import selfcheck
-                res = selfcheck.run()
-                selfcheck.save(res)
-                text, kind = selfcheck.summary(res)        # one (text, kind); text None when all is fine
-                if text:
-                    (log.error if kind == 'bad' else log.warning)('selfcheck: %s', text)
-                else:
-                    log.info('selfcheck: all fine')
-            except Exception:
-                log.exception('selfcheck failed')
+            log_selfcheck()
     except Exception:
         log.exception('game data check failed')
     if not os.path.exists(os.path.join(C.ROOT, 'data', 'catalog.json')):
@@ -691,49 +749,9 @@ def main():
     except Exception:
         log.exception('could not start')
         return 1
-    stop, reload, f5_armed, f5_state = [], [], [], []
-    signal.signal(signal.SIGINT, lambda *a: stop.append(True))
-
-    import overlay as O
-
-    warned = []
-
-    def log_once_f5():
-        if not warned:
-            warned.append(True)
-            log.warning('F5 reload needs the supervisor: start the helper normally (kh.bat or build_helper.py)')
-
-    def watch_stop():                                # Ctrl+C: Tk's loop does not see it unless Python runs now and then
-        if not stop and ctypes.windll.user32.GetAsyncKeyState(VK_END) & 0x8000 and O.game_is_foreground():
-            log.info('End pressed in the game: quitting')
-            stop.append(True)
-        # 0x8000: held now; 0x0001: pressed since the last check (a tap shorter than the 200 ms poll)
-        f5 = ctypes.windll.user32.GetAsyncKeyState(VK_F5)
-        f5_down, f5_tapped = bool(f5 & 0x8000), bool(f5 & 0x0001)
-        if not f5_down and not f5_armed:
-            f5_armed.append(True)                    # seen released: a fresh process ignores an F5 still held from the last
-            f5_tapped = False                        # ...and a press from before it started
-        if (f5_down or f5_tapped) and not f5_state:  # each press logged once, accepted or not (and why not)
-            f5_state.append(True)
-            if stop:
-                log.info('F5 pressed: ignored, already stopping')
-            elif not f5_armed:
-                log.info('F5 pressed: ignored, it was already held when the mod started (release it and press again)')
-            elif not O.game_is_foreground():
-                log.info('F5 pressed: ignored, KORRIDOR is not the active window (active: %r)', O.foreground_title())
-            elif not os.environ.get(CHILD_ENV):
-                log_once_f5()
-            else:
-                log.info('F5 pressed in the game: restoring the game speed and reloading the mod from disk')
-                reload.append(True)
-                stop.append(True)
-        elif not f5_down and not f5_tapped:
-            f5_state.clear()
-        if stop:
-            root.quit()
-        else:
-            root.after(200, watch_stop)
-    watch_stop()
+    watcher = ExitWatcher(root)
+    signal.signal(signal.SIGINT, lambda *a: watcher.request_stop())
+    watcher.watch()
 
     @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_uint)
     def on_console_close(event):                    # console window closed / logoff / shutdown: restore, then die
@@ -749,8 +767,8 @@ def main():
         root.mainloop()
     finally:
         mod.keys.shutdown()                          # game speed back to stock
-        log.info('reloading' if reload else 'stopped')
-    return RELOAD_EXIT if reload else 0
+        log.info('reloading' if watcher.reload else 'stopped')
+    return RELOAD_EXIT if watcher.reload else 0
 
 
 def child_command(argv=None, frozen=None, exe=None, script=None):

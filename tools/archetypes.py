@@ -26,7 +26,6 @@ and the advice says nothing about it. Only the reason text is shown to the playe
 Gate runes are lost after the boss: for the next floor (permanent pick, bans) only what persists counts: gems,
 trinkets and permanent runes (ctx['permanent'], from the '-permanent' id suffix).
 """
-import json
 import logging
 import math
 import os
@@ -43,18 +42,30 @@ _cfg = None
 _logged = set()
 
 
-def _read_json(path):
-    with open(path, encoding='utf-8') as f:
-        return json.load(f)
+# Keys the code reads without a fallback (the config is the one place for numbers): a hand-edited file missing one
+# fails at load with the names, not later with a bare KeyError. '' is the top level.
+REQUIRED = {'': ['gear', 'gear_extension'],
+            'value': ['lean_core', 'open_core', 'open_core_stages', 'lean_per_gem', 'lean_gems_max', 'mechanic_bonus',
+                      'survival_swing'],
+            'offense': ['bloodlust_stacks'], 'survival': ['early_stages', 'demote'],
+            'shop': ['worth_min', 'build_chance', 'rich_gold', 'rich_min_dice', 'reroll_min_gold', 'sell_reach',
+                     'sell_min'],
+            'wall': ['max_favor', 'favor_min'], 'reroll': ['margin'], 'pick': ['alt_margin']}
 
 
-def config(path=None):
+def _check(cfg):
+    missing = ['%s%s' % (sec + '.' if sec else '', k) for sec, keys in REQUIRED.items() for k in keys
+               if k not in ((cfg.get(sec) if sec else cfg) or {})]
+    if missing:
+        raise ValueError('config/archetypes.json is missing: ' + ', '.join(missing))
+
+
+def config():
     """config/archetypes.json, read once (F5 reloads the mod, and with it this file)."""
     global _cfg
-    if path:
-        return _read_json(path)
     if _cfg is None:
-        _cfg = _read_json(CFG_PATH)
+        _cfg = C._read_json(CFG_PATH)
+        _check(_cfg)
         log.info('runes: %d archetypes from %s (%s)', len(_cfg['archetypes']), CFG_PATH,
                  ', '.join(a['name'] for a in _cfg['archetypes'].values()))
     return _cfg
@@ -165,19 +176,23 @@ class Strategy:
         """A Candidate, or None when the rune is nothing to this strategy (or the build is not leaning its way)."""
         if rune in self.core:
             return self.core_value(rune, b)
-        if rune in self.spec.get('focus', ()) and b.scores.get(self.key, 0) >= self.cfg['commit']['lean']:
+        if rune in self.spec.get('focus', ()) and self.leaning(b):
             return Candidate(self.cfg['value']['focus'] - 0.01 * self.spec['focus'].index(rune),
                              "part of the %s build's own mechanic" % self.name, self.key, 'Synergy')
-        if (rune in self.support or self.is_family_rune(b.cat, rune)) \
-                and b.scores.get(self.key, 0) >= self.cfg['commit']['lean']:
+        if (rune in self.support or self.is_family_rune(b.cat, rune)) and self.leaning(b):
             return self.support_value(rune, b)
         return None
+
+    def leaning(self, b):
+        """True when the run has enough of this build (commit.lean) to lean toward it."""
+        return b.scores.get(self.key, 0) >= self.cfg['commit']['lean']
 
     def core_value(self, rune, b):
         """A core rune: a pivot into this build, its rules (prerequisites, fading, timing) applied, more once the
         build leans toward or commits to it, less when it leads away from the build you have."""
         V = self.cfg['value']
         rule = self.rules.get(rune, {})
+        syn = self.synergy(b)
         v = V['core'] * self.spec['evidence']
         why, short = 'pivot into %s (core rune)' % self.name, 'Direction' if not b.lead else 'Pivot'
         if rule.get('needs_any') and not any(b.have.get(x) for x in rule['needs_any']):
@@ -194,11 +209,11 @@ class Strategy:
         elif b.lead == self.key:
             v += V['committed_core']
             why, short = 'stacks your %s build (core)' % self.name, 'Core'
-        elif not b.lead and v > 0 and b.scores.get(self.key, 0) >= self.cfg['commit']['lean']:
-            v += V.get('lean_core', 0.0)              # you have some of it already: above a survival pick
+        elif not b.lead and v > 0 and self.leaning(b):
+            v += V['lean_core']              # you have some of it already: above a survival pick
             why, short = 'builds on your %s runes (core)' % self.name, 'Core'
-        elif b.lead and v > 0 and self.synergy(b) is not None:
-            v = self.synergy(b)                          # not a pivot: what you already have powers this build's runes
+        elif b.lead and v > 0 and syn is not None:
+            v = syn                                      # not a pivot: what you already have powers this build's runes
             why, short = 'your fire rate powers %s: it scales with hits (core rune, alongside your %s build)' % (
                 self.name, b.lead_strategy.name), 'Synergy'
         elif b.lead and v > 0:
@@ -233,12 +248,12 @@ class Strategy:
         """What a core rune adds early in an open run: open_core fading to 0 by open_core_stages, plus lean_per_gem per
         gem of this build you hold (up to lean_gems_max) while that fade lasts."""
         V = self.cfg['value']
-        stages = V.get('open_core_stages', 0)
+        stages = V['open_core_stages']
         fade = max(0.0, 1.0 - b.stage / stages) if stages else 0.0
         if fade <= 0:
             return 0.0
         gems = sum(b.have.get(g, 0) for g in self.gems)
-        return V.get('open_core', 0.0) * fade + min(V.get('lean_gems_max', 0.0), gems * V.get('lean_per_gem', 0.0))
+        return V['open_core'] * fade + min(V['lean_gems_max'], gems * V['lean_per_gem'])
 
     def support_value(self, rune, b):
         """A support rune, or a rune of the build's kind: worth more the deeper the build; listed ones lose a point
@@ -257,7 +272,9 @@ class Strategy:
         even when the list does not name it. Sorted by what the rune does, not by its name."""
         if rune in self.core:
             return False
-        return any(bn['amount'] > 0 and bn['type'] in self.wanted for bn in _bonuses(cat, rune))
+        # survival alone (Avenge's regen multiplier) does not make a rune Holy: that is gear for the armor gems, not a weapon
+        types = self.wanted - SURVIVAL_BONUSES if 'survival' in self.spec.get('bonuses', ()) else self.wanted
+        return any(bn['amount'] > 0 and bn['type'] in types for bn in _bonuses(cat, rune))
 
     def stack_bonus(self, cat, ids):
         """The extra value this build's stacking bonus gives its family runes (config "stack": {bonus, per, add,
@@ -282,7 +299,8 @@ class Strategy:
         57%. A build whose weight is "heavy" (Heavy weapons) never pays it. Its own core and support runes are exempt:
         their weight is the price of the build."""
         fire_rate = bool(self.wanted & FIRE_RATE_BONUSES)           # fire rate is its gear (Blood), so weight costs it
-        if ('weight' not in self.cuts and not fire_rate) or self.spec.get('weight') == 'heavy'                 or rune in self.core or rune in self.support:
+        if ('weight' not in self.cuts and not fire_rate) or self.spec.get('weight') == 'heavy' \
+                or rune in self.core or rune in self.support:
             return None
         weight = sum(bn['amount'] for bn in _bonuses(cat, rune) if bn['type'] == 'weight')
         if weight <= 0:
@@ -306,7 +324,9 @@ class Strategy:
         for name in self.spec.get('mechanic', ()):
             mech.update(BONUS_FAMILIES.get(name, (name,)))
         if mech and any(bn['type'] in mech for bn in bonuses):
-            return V.get('mechanic_bonus', 0.0), "it is the build's own mechanic"
+            return V['mechanic_bonus'], "it is the build's own mechanic"
+        if b.late() and bonuses and all(bn['type'] in SURVIVAL_BONUSES for bn in bonuses):
+            return -b.cfg['damage']['late_gems'], 'survival only: the last levels are won on damage'
         enough = self.spec.get('survival_enough')
         if enough and bonuses and getattr(b.cat, 'settings', None) \
                 and all(bn['type'] in SURVIVAL_BONUSES for bn in bonuses):
@@ -315,7 +335,7 @@ class Strategy:
             share = max(0.0, 12 + S['regen']) * (1 + S['regenMultiplier'] / 100.0) / max(1.0, hp)
             over = min(1.0, max(0.0, (share - enough) / enough))
             if over > 0:
-                return -V.get('survival_swing', 0.0) * over, 'you already regenerate %.0f%% of your max HP' % (share * 100)
+                return -V['survival_swing'] * over, 'you already regenerate %.0f%% of your max HP' % (share * 100)
         return 0.0, ''
 
     def is_gear(self, cat, iid):
@@ -442,7 +462,15 @@ class Build:
             d = self.cfg.get('damage')
             r = d and C.damage_need(self.cat, self.ids, self.ctx, d['source_runes'], d['target'])
             self._damage = dict(zip(('need', 'power', 'enemy', 'weapons'), r)) if r else None
+            if self._damage and self.late():
+                self._damage['need'] = max(self._damage['need'], d['late_need'])
         return self._damage
+
+    def late(self):
+        """True in the last levels of the basic game (config damage.late_stage on: levels 4-6, stage index 3 up): the
+        run is won or lost on damage against the enemies and bosses there."""
+        d = self.cfg.get('damage')
+        return bool(d and self.stage >= d['late_stage'])
 
     @property
     def lead_strategy(self):
@@ -469,17 +497,6 @@ class Build:
         if rune and rune != iid and rune in self.have and not _cuts_hp(it):    # the Bile Gem costs 20% max HP
             return self.cat.name(rune)
         return None
-
-
-def commitment(cat, ids, ctx, cfg=None):
-    """({archetype key: how committed the build is}, the committed key or None)."""
-    b = Build(cat, ids, ctx, cfg)
-    return b.scores, b.lead
-
-
-def build_strategy(cat, ids, ctx, cfg=None):
-    """The strategy in focus for the build (committed, else leaned toward), or None."""
-    return Build(cat, ids, ctx, cfg).strategy
 
 
 # ---------------------------------------------------------------- the engine
@@ -526,7 +543,24 @@ def rune_fit(rune, b):
     if cost:
         v -= cost[0]
         why += cost[1]
+    v, why, short = _late_adjust(rune, b, v, why, short)
     return Candidate(v, why, key, short)
+
+
+def _late_adjust(rune, b, v, why, short):
+    """(value, why, short) after the last-levels rule (Build.late, config damage.late_rune_min / late_rune_cut): a rune
+    that adds damage (base damage, damage multiplier, fire rate) is worth at least late_rune_min whatever build it
+    belongs to, pivot and weight included; a rune that is only survival (Goliath) loses late_rune_cut."""
+    if not b.late():
+        return v, why, short
+    d = b.cfg['damage']
+    types = {bn['type'] for bn in _bonuses(b.cat, rune) if bn['amount'] > 0}
+    if types & OFFENSE_BONUSES:
+        if v < d['late_rune_min']:
+            return d['late_rune_min'], why + '; the last levels are won on damage', 'Damage'
+    elif types & SURVIVAL_BONUSES:
+        return v - d['late_rune_cut'], why + '; survival matters less than damage in the last levels', short
+    return v, why, short
 
 
 def _damage_source(rune, b):
@@ -546,9 +580,12 @@ def _damage_source(rune, b):
 
 
 def damage_boost(b):
-    """Points added to a damage gem when your damage is low for the stage (config damage.gem_boost x need)."""
+    """Points added to a damage gem: damage.boost_gems x need when your damage is low for the stage, and damage.late_gems
+    more in the last levels (Build.late), where damage is the one thing that matters."""
     d, g = b.cfg.get('damage'), b.damage()
-    return d['gem_boost'] * g['need'] if d and g else 0.0
+    if not d:
+        return 0.0
+    return (d['boost_gems'] * g['need'] if g else 0.0) + (d['late_gems'] if b.late() else 0.0)
 
 
 def _general_value(rune, b):
@@ -578,9 +615,58 @@ def is_top(cfg, rune):
     return bool((cfg['general'].get(rune) or {}).get('top'))
 
 
-def fit(cat, ids, ctx, rune, cfg=None):
-    """(fit in about -0.5..1, reason text, archetype key or None) of adding `rune` to the build."""
-    return rune_fit(rune, Build(cat, ids, ctx, cfg))[:3]
+def _holy_gem_adjust(b, s):
+    """(points, note) for the Holy gem against the damage gems: the gain of one more Holy gem (catalog.
+    holy_cooldown_gain: how much more often the holy effects fire) x config holy_gem.weight (the holy effects are
+    this build's damage), against the better of one more Damage gem and one more Fire Rate gem
+    (catalog.offense_gains). Same scale as the damage / fire rate balance: a 4x difference is the whole
+    holy_gem.swing, up (the Holy gem leads) or down. Nothing without the game's base numbers."""
+    h = b.cfg['holy_gem']
+    if not getattr(b.cat, 'settings', None):
+        return 0.0, ''
+    o = b.cfg['offense']
+    dmg, rate = C.offense_gains(b.cat, b.ids, o['dmg_gem'], o['rate_gem'], o['bloodlust_stacks'])
+    ref = max(dmg, rate * s.hit_weight)
+    cool = C.holy_cooldown_gain(b.cat, b.ids, h['id'])
+    ratio = max(1e-6, cool['gain'] * h['weight'] / max(1e-9, ref))
+    x = max(-1.0, min(1.0, math.log2(ratio) / 2.0))
+    note = 'holy cooldown %.1fs%s: one more gem fires the holy effects %s more often, a damage gem adds %s' % (
+        cool['cooldown'], ' (at its %.1fs floor)' % cool['floor'] if cool['cooldown'] <= cool['floor'] + 1e-9 and
+        cool['floor'] else '', _pct(cool['gain']), _pct(ref))
+    return h['swing'] * x, note
+
+
+def _item_row(b, iid, kind):
+    """The row fields of a gem or trinket: the balanced pairs, the build's other gems by place, and gear that feeds
+    the build (or extends a rune you own). Empty when it is nothing to the build."""
+    cat, s = b.cat, b.strategy
+    rank = s.gem_rank(iid) if s and kind == 'gem' else None
+    balanced = _balanced_gem(b, iid) if s and kind == 'gem' else None
+    if balanced:
+        value, why = balanced
+        return dict(value=value, why=why, archetype=s.key, build=s.name, short=gem_label(cat, iid))
+    if rank is not None:
+        row = dict(value=b.cfg['gear'] - rank, why='feeds your %s build' % s.name, archetype=s.key, build=s.name,
+                   short=gem_label(cat, iid))
+        if iid == (b.cfg.get('holy_gem') or {}).get('id'):
+            delta, note = _holy_gem_adjust(b, s)
+            row.update(value=row['value'] + delta, why=row['why'] + (' (%s)' % note if note else ''))
+        return row
+    serves = b.serves(iid)
+    if not serves:
+        return {}
+    mine = s is not None and serves == s.name
+    row = dict(value=b.cfg['gear'], why='feeds your %s build' % serves, build=serves,
+               short='Synergy' if mine else 'Upgrade', archetype=s.key if mine else None)
+    if mine:
+        delta, note = s.gear_adjust(b, iid)
+        if delta:
+            row.update(value=row['value'] + delta, why=row['why'] + ': ' + note)
+    rune = (cat.items.get(iid) or {}).get('associatedRune')
+    if rune and rune != iid and rune in b.have:      # upgrades a rune you own (Bash Gem, Holy Bash)
+        row.update(value=b.cfg['gear_extension'],
+                   why='upgrades your %s (%s build)' % (cat.name(rune), serves))
+    return row
 
 
 def build_value(cat, ids, ctx, iid, next_floor=False, cfg=None, build=None):
@@ -601,35 +687,7 @@ def build_value(cat, ids, ctx, iid, next_floor=False, cfg=None, build=None):
         row.update(value=f * 100, why=why, short=short, archetype=key, fit=f,
                    build=b.strategies[key].name if key else None)
     else:
-        s = b.strategy
-        rank = s.gem_rank(iid) if s and kind == 'gem' else None
-        split = offense_split(b) if s and kind == 'gem' else None
-        pair = split and iid in (b.cfg['offense']['dmg_gem'], b.cfg['offense']['rate_gem'])
-        ssplit = survival_split(b) if s and kind == 'gem' and not pair else None
-        spair = ssplit and iid in (b.cfg['survival']['regen_gem'], b.cfg['survival']['armor_gem'])
-        if pair:
-            row.update(value=_offense_value(b, s, split, iid) + damage_boost(b), archetype=s.key, build=s.name,
-                       short=gem_label(cat, iid), why=_offense_why(b, s, split, iid))
-        elif spair:
-            row.update(value=_offense_value(b, s, ssplit, iid) - ssplit['demote'], archetype=s.key, build=s.name,
-                       short=gem_label(cat, iid), why=_survival_why(b, s, ssplit, iid))
-        elif rank is not None:
-            row.update(value=b.cfg['gear'] - rank, why='feeds your %s build' % s.name, archetype=s.key,
-                       build=s.name, short=gem_label(cat, iid))
-        else:
-            serves = b.serves(iid)
-            if serves:
-                mine = s is not None and serves == s.name
-                row.update(value=b.cfg['gear'], why='feeds your %s build' % serves, build=serves,
-                           short='Synergy' if mine else 'Upgrade', archetype=s.key if mine else None)
-                if mine:
-                    delta, note = s.gear_adjust(b, iid)
-                    if delta:
-                        row.update(value=row['value'] + delta, why=row['why'] + ': ' + note)
-                rune = (cat.items.get(iid) or {}).get('associatedRune')
-                if rune and rune != iid and rune in b.have:      # upgrades a rune you own (Bash Gem, Holy Bash)
-                    row.update(value=b.cfg.get('gear_extension', b.cfg['gear']),
-                               why='upgrades your %s (%s build)' % (cat.name(rune), serves))
+        row.update(_item_row(b, iid, kind))
     return row
 
 
@@ -652,20 +710,58 @@ def gem_label(cat, iid):
     return next((word for kinds, word in GEM_LABELS if types & kinds), 'Synergy')
 
 
-def _offense_value(b, s, split, iid):
-    """The gem's value in the damage / fire rate pair: the better one at the Fire Rate gem's usual place, the other
-    `gap` points lower."""
+def _split_value(b, split, iid):
+    """The gem's value in a balanced pair (damage / fire rate, regen / armor): the better one at the listed gem's
+    usual place, the other `gap` points lower."""
     return b.cfg['gear'] - split['rank'] - (0.0 if iid == split['better'] else split['gap'])
 
 
+def _balanced_gem(b, iid):
+    """(value, why) for a gem of one of the two balanced pairs, or None. The damage / fire rate pair (offense_split)
+    gains damage_boost when your damage is low; the regen / armor pair (survival_split) loses `demote` while nothing
+    pressing needs survival."""
+    s = b.strategy
+    for key, gems, split_of, why_of, adjust in (
+            ('offense', ('dmg_gem', 'rate_gem'), offense_split, _offense_why, lambda sp: damage_boost(b)),
+            ('survival', ('regen_gem', 'armor_gem'), survival_split, _survival_why, lambda sp: -sp['demote'])):
+        if iid not in [b.cfg[key][g] for g in gems]:
+            continue
+        split = split_of(b)
+        if split:
+            return _split_value(b, split, iid) + adjust(split), why_of(b, s, split, iid)
+    return None
+
+
+def _pct(v):
+    return '%.0f%%' % (v * 100)
+
+
 def _offense_why(b, s, split, iid):
-    pct = lambda v: '%.0f%%' % (v * 100)                            # noqa: E731
     gain = {b.cfg['offense']['dmg_gem']: split['dmg'], b.cfg['offense']['rate_gem']: split['rate']}[iid]
     other = split['rate'] if iid == b.cfg['offense']['dmg_gem'] else split['dmg']
     if split['gap'] and iid != split['better']:
         return 'feeds your %s build, but the other gem adds more damage per second (%s against %s)' % (
-            s.name, pct(other), pct(gain))
-    return 'feeds your %s build (+%s damage per second from one more)' % (s.name, pct(gain))
+            s.name, _pct(other), _pct(gain))
+    return 'feeds your %s build (+%s damage per second from one more)' % (s.name, _pct(gain))
+
+
+def _split_rank(s, pair, wanted):
+    """(listed, rank) for a balanced gem pair: `listed` the pair's gems the build lists (one, or none), `rank` the
+    place the better gem takes (the listed gem's, else just after the build's gems when its gear wants `wanted`, or
+    always when `wanted` is None). None when the build lists both gems, or neither and wants none of them."""
+    listed = [g for g in pair if g in s.gems]
+    if len(listed) == 2:
+        return None
+    if listed:
+        return listed, s.gem_rank(listed[0])
+    return ([], len(s.gems)) if wanted is None or s.wanted & wanted else None
+
+
+def _gap(swing, x):
+    """The points the weaker gem of a pair falls below the better one: swing x |x| (x in -1..1); under 1 point is a
+    tie (both are fine)."""
+    gap = abs(swing * x)
+    return 0.0 if gap < 1.0 else gap
 
 
 def survival_split(b):
@@ -678,38 +774,30 @@ def survival_split(b):
     s = b.strategy
     if not o or not s or not getattr(b.cat, 'settings', None):         # max HP and armor need the game's base numbers
         return None
-    listed = [g for g in (o['regen_gem'], o['armor_gem']) if g in s.gems]
-    if len(listed) == 2:
+    found = _split_rank(s, (o['regen_gem'], o['armor_gem']), SURVIVAL_BONUSES)
+    if not found:
         return None
-    if listed:
-        rank = s.gem_rank(listed[0])
-    elif s.wanted & SURVIVAL_BONUSES:
-        rank = len(s.gems)
-    else:
-        return None
+    listed, rank = found
     n_regen, n_armor, regen, armor = C.survival_needs(b.cat, b.ids, b.ctx, o['regen_target'], o['armor_share'])
     diff = n_armor - n_regen                              # > 0: armor is the one you lack
     diff += o['bias'] if listed == [o['armor_gem']] else -o['bias'] if listed else 0.0
-    gap = abs(o['swing'] * max(-1.0, min(1.0, diff)))
-    if gap < 1.0:
-        gap = 0.0
+    gap = _gap(o['swing'], max(-1.0, min(1.0, diff)))
     # Survival is not urgent early: the need counts for a quarter on stage 1 and in full from stage early_stages on, and
     # both survival gems fall up to `demote` points when nothing is pressing (a fire rate gem then comes first)
-    ramp = min(1.0, ((b.ctx.get('stage', 0) or 0) + 1) / float(o.get('early_stages', 4)))
+    ramp = min(1.0, ((b.ctx.get('stage', 0) or 0) + 1) / float(o['early_stages']))
     urgency = max(n_regen, n_armor) * ramp
-    demote = o.get('demote', 12) * (1.0 - urgency)
+    demote = o['demote'] * (1.0 - urgency) + (b.cfg['damage']['late_gems'] if b.late() else 0.0)
     return dict(better=o['armor_gem'] if diff > 0 else o['regen_gem'], gap=gap, regen=regen, armor=armor, rank=rank,
                 need_regen=n_regen, need_armor=n_armor, demote=demote)
 
 
 def _survival_why(b, s, split, iid):
     o = b.cfg['survival']
-    pct = lambda v: '%.0f%%' % (v * 100)                            # noqa: E731
     if iid == o['armor_gem']:
         mine = 'you have little armor for this stage' if split['need_armor'] > split['need_regen'] else \
             'regen and armor are both covered'
     else:
-        mine = 'you regenerate only %s of your max HP' % pct(split['regen']) if split['need_regen'] > \
+        mine = 'you regenerate only %s of your max HP' % _pct(split['regen']) if split['need_regen'] > \
             split['need_armor'] else 'regen and armor are both covered'
     if split['gap'] and iid != split['better']:
         return 'feeds your %s build, but the other is the weaker side now' % s.name
@@ -728,21 +816,14 @@ def offense_split(b):
     s = b.strategy
     if not o or not s:
         return None
-    listed = [g for g in (o['dmg_gem'], o['rate_gem']) if g in s.gems]
-    if len(listed) == 2:
+    found = _split_rank(s, (o['dmg_gem'], o['rate_gem']), None)      # damage is wanted by every build
+    if not found:
         return None
-    if listed:
-        rank = s.gem_rank(listed[0])
-    elif s.wanted & OFFENSE_BONUSES:
-        rank = len(s.gems)
-    else:
-        return None
-    dmg, rate = C.offense_gains(b.cat, b.ids, o['dmg_gem'], o['rate_gem'], o.get('bloodlust_stacks', 0))
+    listed, rank = found
+    dmg, rate = C.offense_gains(b.cat, b.ids, o['dmg_gem'], o['rate_gem'], o['bloodlust_stacks'])
     ratio = rate * s.hit_weight / dmg
     x = max(-1.0, min(1.0, math.log2(ratio) / 2.0))         # 4x either way is the whole swing
-    gap = abs(o['swing'] * x)
-    if gap < 1.0:                                           # close enough to call: both are fine
-        gap = 0.0
+    gap = _gap(o['swing'], x)
     return dict(better=o['dmg_gem'] if x < 0 else o['rate_gem'], gap=gap, dmg=dmg, rate=rate, rank=rank)
 
 

@@ -61,16 +61,9 @@ class Settings(unittest.TestCase):
     def test_default_step_is_half(self):
         self.assertEqual(GS.SPEED_DEFAULTS['step'], 0.5)
 
-    def test_unedited_old_template_is_upgraded(self):
-        p = os.path.join(tempfile.mkdtemp(), 'speed.ini')
-        with open(p, 'w', encoding='utf-8', newline=chr(10)) as f:
-            f.write(GS.OLD_TEMPLATES[0])
-        self.assertEqual(GS.load_speed(p)['step'], 0.5)
-        self.assertEqual(open(p, encoding='utf-8').read(), GS.SPEED_TEMPLATE)
-
     def test_edited_file_is_kept(self):
         p = os.path.join(tempfile.mkdtemp(), 'speed.ini')
-        text = GS.OLD_TEMPLATES[0].replace('max = 10.0', 'max = 6.0')
+        text = GS.SPEED_TEMPLATE.replace('max = 10.0', 'max = 6.0').replace('step = 0.5', 'step = 0.25')
         with open(p, 'w', encoding='utf-8', newline=chr(10)) as f:
             f.write(text)
         self.assertEqual(GS.load_speed(p)['step'], 0.25)

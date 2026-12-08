@@ -34,11 +34,6 @@ def _index():
         return None
 
 
-def _sources(names):
-    return ''.join(open(os.path.join(TOOLS, n), encoding='utf-8').read() for n in names
-                   if os.path.exists(os.path.join(TOOLS, n)))
-
-
 def write_index(path):
     """Build step: save what the checks would scan from the sources."""
     json.dump(dict(fields=sorted(used_fields(force_source=True))), open(path, 'w', encoding='utf-8'))

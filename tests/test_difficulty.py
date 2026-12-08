@@ -51,13 +51,13 @@ class Presets(unittest.TestCase):
 
 
 class Shutdown(unittest.TestCase):
-    """TestKeys.shutdown: what runs on End, Ctrl+C and closing the console. The game speed must come back when the
+    """GameWriter.shutdown: what runs on End, Ctrl+C and closing the console. The game speed must come back when the
     mod changed it, and a second call (console handler, then the finally) does nothing."""
 
     def keys(self, ts_written=True, attached=True):
         import types
         calls = []
-        k = BH.TestKeys.__new__(BH.TestKeys)
+        k = BH.GameWriter.__new__(BH.GameWriter)
         k.speed_keys = types.SimpleNamespace(stop=lambda: calls.append('keys stopped'))
         k.lv = types.SimpleNamespace(g=object() if attached else None)
         k.ts = types.SimpleNamespace(addr=0x1234, set=lambda v: calls.append('speed x%g' % v))

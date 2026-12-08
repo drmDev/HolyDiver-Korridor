@@ -50,10 +50,11 @@ class Gates(unittest.TestCase):
         self.assertEqual(rows[0]['id'], 'gem_holy')
         self.assertEqual(rows[0]['why'], 'feeds your Holy build')
 
-    def test_two_off_build_gems_get_no_advice(self):
+    def test_damage_beats_regen_in_a_holy_build(self):
+        """Screenshot: a Holy run was told to take Regen over Damage. Damage is wanted by every build."""
         rows = AD.gate_choice(self.cat, HOLY, holy(), ['gem_regen', 'gem_damage'])
-        self.assertIsNone(rows[0]['value'])
-        self.assertEqual((rows[0]['pick'], rows[0]['either']), (False, 'neither feeds your build'))
+        self.assertEqual(rows[0]['id'], 'gem_damage')
+        self.assertIsNotNone(rows[0]['value'])
 
     def test_without_a_build_gems_get_no_advice(self):
         self.assertIsNone(AD.gate_choice(self.cat, [], ctx(0), ['gem_regen', 'gem_holy'])[0]['value'])
@@ -344,7 +345,7 @@ class Gems(unittest.TestCase):
 
     def test_cups_star_only_a_build_gem(self):
         self.assertEqual(AD.pick_gem(self.cat, HOLY, holy(), ['gem_regen', 'gem_armor', 'gem_holy']), 'gem_holy')
-        self.assertIsNone(AD.pick_gem(self.cat, HOLY, holy(), ['gem_regen', 'gem_reload']))
+        self.assertEqual(AD.pick_gem(self.cat, HOLY, holy(), ['gem_regen', 'gem_reload']), 'gem_reload')   # damage: every build
 
 
 class Turks(unittest.TestCase):

@@ -49,8 +49,8 @@ Do not add abstraction layers, base classes or config switches unless they remov
 
 Never "simplify" these away. If one seems wrong, report it instead of changing it.
 
-- **Memory writes** in `build_helper.TestKeys` / `gamespeed.py`: the game speed is always stock x multiplier, never
-  compounding; `TestKeys.shutdown()` restores the stock speed; the Rosaries are only added; the save file is never written.
+- **Memory writes** in `build_helper.GameWriter` / `gamespeed.py`: the game speed is always stock x multiplier, never
+  compounding; `GameWriter.shutdown()` restores the stock speed; the Rosaries are only added; the save file is never written.
 - **One game reader:** a single `live.Live` made by `Mod`, served through `Live.state(max_age)`. Do not add another.
 - **Planned-once advice** (`esp.Encounter`): shop shelves, rune wall, page seller and gem handover decide once per
   encounter and tick items off. Recomputing per frame looks simpler and is the bug it fixed. Encounter keys name the
