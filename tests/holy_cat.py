@@ -1,0 +1,45 @@
+"""A synthetic catalog for the Holy calculator and advice tests: the real holy runes' bonuses (data/catalog.json),
+a few other runes, the five gems and some holy trinkets. No game data needed."""
+
+SETTINGS = dict(baseHolyCooldown=14.0, baseHolyDuration=3.0, baseDamage=6, baseReloadTime=0.2, baseHP=600,
+                baseHPPerMark=10)
+
+ITEMS = {
+    'rune_holybash': ('rune', [('holyBashAmount', 1), ('armor', 30), ('armorMultiplier', 30)]),
+    'rune_holybullet': ('rune', [('holyBulletDamage', 800), ('holyBulletPierce', 2)]),
+    'rune_holycollapse': ('rune', [('holyCollapseDamageMultiplier', 4), ('maxHPPerLevel', 200)]),
+    'rune_holyhammer': ('rune', [('holyHammer', 800), ('holyHammerSize', 1)]),
+    'rune_holylaser': ('rune', [('holyLaser', 1)]),
+    'rune_holyfervor': ('rune', [('holyFervorReloadSpeedMultiplier', 300)]),
+    'rune_echo': ('rune', [('echoDamage', 50)]),
+    'rune_shadow': ('rune', [('shadowDamageMultiplier', 33)]),
+    'rune_giant': ('rune', [('maxHPPerLevel', 600)]),
+    'rune_burst': ('rune', [('burst', 1), ('baseDamage', 2)]),
+    'gem_holy': ('gem', [('holyCooldown', 3)]),
+    'gem_armor': ('gem', [('armor', 10)]),
+    'gem_damage': ('gem', [('baseDamage', 1)]),
+    'gem_reload': ('gem', [('fireRate', 5)]),
+    'gem_regen': ('gem', [('regen', 6)]),
+    't_cd60': ('trinket', [('holyCooldown', 60)]),
+    't_cd400': ('trinket', [('holyCooldown', 400)]),
+    't_dur15': ('trinket', [('holyFervorDuration', 15)]),
+    't_holydmg30': ('trinket', [('holyDamage', 30)]),
+    't_collapse_ext': ('trinket', [('holyCollapseLessReduction', 0.75)]),
+}
+
+
+class HolyCat:
+    def __init__(self):
+        self.settings = dict(SETTINGS)
+        self.items = {}
+        for iid, (kind, bonuses) in ITEMS.items():
+            self.items[iid] = dict(id=iid, typeName=kind, bonuses=[dict(type=t, amount=float(a)) for t, a in bonuses],
+                                   unlockable=False, rare=False, requirementName='holy' if iid == 't_cd60' else None,
+                                   price=1000, currencyName='gold')
+
+    def name(self, iid):
+        return iid
+
+
+def ctx(stage=0, gold=0, marks=0, hp=None, permanent=()):
+    return dict(stage=stage, gold=gold, marks=marks, teeth=0, hp=hp, permanent=frozenset(permanent))
