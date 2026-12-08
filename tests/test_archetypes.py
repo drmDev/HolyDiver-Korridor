@@ -1430,6 +1430,41 @@ class HolyArmorGem(unittest.TestCase):
         self.assertLess(armor['value'], dmg['value'])
 
 
+class HurtTakesRegen(unittest.TestCase):
+    """Below half HP the Regen gem is a health potion (the game: GainHP(5 x Regen()) on pickup, docs/FORMULAS.md): it
+    leads the other survival gem."""
+
+    def setUp(self):
+        HolyArmorGem.setUp(self)                                      # the same Holy build (not its tests)
+        self.cat.items['gem_regen'] = dict(id='gem_regen', typeName='gem', unlockable=False, rare=False,
+                                           requirementName=None, bonuses=[{'type': 'regen', 'amount': 6.0}])
+        self.ids = ['rune_holybash', 'rune_holylaser', 'trinket_armor', 'trinket_dmg']
+
+    def vals(self, hp):
+        c = dict(self.c, hp=hp)
+        v = lambda i: A.build_value(self.cat, self.ids, c, i)
+        return v('gem_regen'), v('gem_armor')
+
+    def test_regen_leads_armor_when_hurt_and_not_when_healthy(self):
+        top = A.C.vitals(self.cat, self.ids, self.c)['hp']
+        regen, armor = self.vals(top * 0.3)
+        self.assertGreater(regen['value'], armor['value'])
+        self.assertIn('heals about', regen['why'])
+        regen, armor = self.vals(top * 0.9)
+        self.assertLess(regen['value'], armor['value'])
+        regen, armor = self.vals(0)                                    # HP unknown: no change
+        self.assertLess(regen['value'], armor['value'])
+
+    def test_the_heal_is_five_times_regen_capped_at_the_missing_hp(self):
+        b = A.Build(self.cat, self.ids, dict(self.c, hp=100))
+        share, heal = A.hurt_heal(b)
+        self.assertAlmostEqual(heal, 5 * (12 + 6))
+        top = A.C.vitals(self.cat, self.ids, self.c)['hp']
+        b = A.Build(self.cat, self.ids, dict(self.c, hp=top * 0.49))
+        self.assertAlmostEqual(A.hurt_heal(b)[1], 5 * 18)
+        self.assertIsNone(A.hurt_heal(A.Build(self.cat, self.ids, dict(self.c, hp=top * 0.5))))
+
+
 class HolyAffinityAnyBuild(unittest.TestCase):
     """In game (0.9016): with Holy Laser (then its own Laser build) or Holy Hammer (then no build) a Holy cooldown trinket and the
     Holy gem were never recommended, because an item was gear only for the build in focus and only that build's own

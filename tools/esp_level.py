@@ -92,7 +92,8 @@ class LevelMixin:
             return None, None
         ahead.sort(key=lambda x: x['pos'][2])
         gate = ahead[0]
-        key = (gate['left'], gate['right'], tuple(sorted(Counter(ids).items())), ctx['stage'], ctx.get('permanent'))
+        key = (gate['left'], gate['right'], tuple(sorted(Counter(ids).items())), ctx['stage'], ctx.get('permanent'),
+               int((ctx.get('hp') or 0) // 250))     # the HP, coarsely: below half the Regen gem leads (hurt_heal)
 
         def choose():
             rows = AD.gate_choice(self.cat, ids, ctx, [gate['left'], gate['right']])

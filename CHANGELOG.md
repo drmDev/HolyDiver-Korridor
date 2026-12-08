@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9027
+- **Hurt: the Regen gem first.** Verified in the game's code (docs/FORMULAS.md, Healing on pickup): picking up a Regen gem heals `min(5 x Regen(), MaxHP - hp)` at once, Regen() already counting that gem, so it is a health potion on top of the regen you keep. Below half your max HP (`survival.hurt_below`, from the run's current HP, now in the advice context) the Regen gem is worth `survival.swing` (12) more than the Armor gem, whatever the build, and the reason says how much it heals ("you are at 31% of your max HP and it heals about 90 at once"). Not applied to what persists next floor, nor when the HP is unknown. The gate's advice refreshes as your HP moves (coarsely, every 250 HP).
+
 ## 0.9026
 - **The Rosary key is F1** (was F4, too close to F5, which reloads the mod). The panel hint, plaques, log lines and docs say F1; Alt+F1 and F1 in another window are ignored as F4 was.
 

@@ -836,12 +836,36 @@ def armor_vs_damage(b):
                'adds %s to those hits, a Damage gem %s' % (have, _pct(armor_gain / max(share, 1e-9)), _pct(dmg_gain)))
 
 
+def hurt_heal(b):
+    """(share of max HP you are at, HP the Regen gem heals at once) when you are below config survival.hurt_below of
+    your max HP now (ctx 'hp', the run's current HP), else None. Picking up the Regen gem heals min(5 x Regen(), MaxHP
+    - hp) immediately, Regen() already counting that gem (docs/FORMULAS.md, Healing on pickup): a health potion on top
+    of the regen you keep. Not judged for the next floor (the heal is for now) or without the game's base numbers."""
+    o = b.cfg.get('survival') or {}
+    hp = b.ctx.get('hp')
+    if b.next_floor or not hp or not o.get('hurt_below') or not getattr(b.cat, 'settings', None):
+        return None
+    top = C.vitals(b.cat, b.ids, b.ctx)['hp']
+    if top <= 0 or hp / top >= o['hurt_below']:
+        return None
+    S = C.totals(b.cat, b.ids)
+    gem = next((bn['amount'] for bn in _bonuses(b.cat, o['regen_gem']) if bn['type'] == 'regen'), 6.0)
+    regen = max(0.0, 12 + S['regen'] + gem) * (1 + S['regenMultiplier'] / 100.0)
+    return hp / top, min(o['heal_regen_seconds'] * regen, top - hp)
+
+
 def _balanced_gem(b, iid):
     """(value, why) for a gem of one of the two balanced pairs, or None. The damage / fire rate pair (offense_split)
     gains damage_boost when your damage is low; the regen / armor pair (survival_split) loses `demote` while nothing
     pressing needs survival."""
     s = b.strategy
     o = b.cfg.get('survival') or {}
+    hurt = hurt_heal(b) if s and iid == o.get('regen_gem') else None
+    if hurt:                                  # below half HP the Regen gem is a health potion: it leads the other survival gem
+        armor = _balanced_gem(b, o['armor_gem'])
+        if armor:
+            return armor[0] + o['swing'], ('feeds your %s build: you are at %s of your max HP and it heals about %d at once, '
+                                           'then keeps regenerating' % (s.name, _pct(hurt[0]), hurt[1]))
     if s and iid == o.get('armor_gem') and armor_vs_damage(b):          # armor is damage here: set against the Damage gem
         x, note = armor_vs_damage(b)
         dmg = _balanced_gem_pair(b, b.cfg['offense']['dmg_gem'])
