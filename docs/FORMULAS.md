@@ -31,6 +31,19 @@ HolyCooldown()      = baseHolyCooldown 14 / (1 + T(holyCooldown)/100)
 ```
 Holy fervor's uptime is duration / cooldown (at most 1), since the cooldown runs while fervor lasts.
 
+### Holy damage sources (each is a separate source of damage, read from Player / PlayerWeapon / PlayerLaser)
+```
+Holy Laser   HolyLaserStrikes() = T(holyLaser) laser objects; PlayerWeapon.Fire strikes once per laser on EVERY shot
+             (also on portal extra bullets and shadow copies), each strike = Damage() + T(holyLaser)
+             -> about a second weapon: roughly +100% of shot damage per laser while holy effects are on
+Holy Bullet  HolyBulletDamage() = round(HolyDamage() + T(holyBulletDamage) * DamageMultiplier())   per holy activation
+Holy Bash    HolyBashDamage()   = Armor() * 3,  HolyBashAmount() = round(T(holyBashAmount)) hits   per holy activation
+Holy Collapse HolyCollapseDamage() = round(T(holyCollapseDamageMultiplier)/100 * MaxHP * DamageMultiplier())  per activation
+Holy Hammer  HolyHammerDamage() = T(holyHammer) * DamageMultiplier() (constant 4000 in the formula; not fully read)
+StartHoly    (from HolyUpdate and Revive) fires bullet, bash and collapse together; HolyEffectOn() = the player's
+             active-holy-effect list is non-empty
+```
+
 ## Fire rate
 ```
 Weight()        = max(0, T(weight))

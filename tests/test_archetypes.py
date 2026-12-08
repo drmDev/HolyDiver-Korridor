@@ -843,6 +843,87 @@ class ArmorOrRegen(unittest.TestCase):
         self.assertLessEqual(rows['gem_regen']['value'] - rows['gem_armor']['value'], 12.0 + 1e-9)
 
 
+class SurvivalIsNotUrgentEarly(unittest.TestCase):
+    """Screenshots: on stage 1 a Blood run was told to take survival over rate of fire. Survival gems count in full only
+    once the stage makes survival pressing."""
+    PERM = ['rune_bloodlust', 'rune_echo']
+
+    def setUp(self):
+        t = ArmorOrRegen('test_a_typical_enemy_is_the_middle_one_on_the_stage')
+        t.setUp()
+        self.cat = t.cat
+
+    def best(self, stage):
+        rows = {r['id']: r for r in A.rank_runes(self.cat, self.PERM, ctx(stage, permanent=self.PERM),
+                                                 ['gem_regen', 'gem_armor', 'gem_reload'])}
+        return max(rows, key=lambda g: rows[g]['value'])
+
+    def test_stage_one_takes_fire_rate_over_survival(self):
+        self.assertEqual(self.best(0), 'gem_reload')
+
+    def test_later_with_little_survival_the_regen_gem_leads_again(self):
+        self.cat.items['gem_damage'] = dict(id='gem_damage', typeName='gem', bonuses=[dict(type='baseDamage', amount=1.0)],
+                                            unlockable=False, rare=False, requirementName=None)
+        self.PERM = self.PERM + ['gem_damage'] * 3000                # plenty of damage: survival is the open question
+        self.assertEqual(self.best(5), 'gem_regen')
+
+
+class HolyIsAnotherWeapon(unittest.TestCase):
+    """Adding any holy spell adds a whole damage source (Holy Laser strikes beside the gun on every shot): never
+    off-build, worth more the lower your damage is for the stage; the damage gems get a boost then too."""
+    PERM = ['rune_bloodlust', 'rune_echo']
+
+    def setUp(self):
+        t = ArmorOrRegen('test_a_typical_enemy_is_the_middle_one_on_the_stage')
+        t.setUp()
+        self.cat = t.cat
+        for r in ('rune_holylaser', 'rune_holybash'):
+            self.cat.items[r] = dict(id=r, typeName='rune', bonuses=[], unlockable=False, rare=False, requirementName=None)
+        self.cat.items['gem_damage'] = dict(id='gem_damage', typeName='gem', bonuses=[dict(type='baseDamage', amount=1.0)],
+                                            unlockable=False, rare=False, requirementName=None)
+
+    def row(self, item, stage, extra=()):
+        ids = self.PERM + list(extra)
+        return A.build_value(self.cat, ids, ctx(stage, permanent=self.PERM), item)
+
+    def test_a_holy_spell_is_never_off_build(self):
+        r = self.row('rune_holylaser', 1)
+        self.assertEqual(r['short'], 'Damage')
+        self.assertGreaterEqual(r['value'], 40)
+        self.assertIn('whole new damage source', r['why'])
+
+    def test_it_is_worth_more_when_damage_is_low(self):
+        weak = self.row('rune_holylaser', 4)
+        strong = self.row('rune_holylaser', 4, ['gem_damage'] * 3000)
+        self.assertGreater(weak['value'], strong['value'] + 20)
+        self.assertEqual(strong['value'], 40)
+
+    def test_each_holy_spell_counts_as_a_weapon(self):
+        g = A.Build(self.cat, self.PERM + ['rune_holybash'], ctx(2)).damage()
+        self.assertEqual(g['weapons'], 2)
+
+    def test_low_damage_boosts_the_damage_gem(self):
+        weak = self.row('gem_damage', 4)
+        strong = self.row('gem_damage', 4, ['gem_damage'] * 3000)
+        self.assertGreater(weak['value'], strong['value'])
+
+
+class HolyOwnRunesBeatShadow(unittest.TestCase):
+    """Screenshot: a Holy Bash run was offered Shadow, Holy Cleanse and Damocles and favoured Shadow. Damocles (scales
+    with armor like Holy Bash) and Holy Cleanse are the Holy build's own mechanic runes: above Echo and Shadow."""
+
+    def test_damocles_and_cleanse_outrank_shadow_and_echo(self):
+        cat = Cat()
+        for r in ('rune_holybash', 'rune_damocles', 'rune_holyhammer', 'rune_shadow', 'rune_echo'):
+            cat.items.setdefault(r, dict(id=r, typeName='rune', bonuses=[], unlockable=False, rare=False,
+                                         requirementName=None))
+        perm = ['rune_holybash']
+        rows = {r['id']: r['value'] for r in A.rank_runes(cat, perm, ctx(1, permanent=perm),
+                                                          ['rune_shadow', 'rune_echo', 'rune_damocles', 'rune_holyhammer'])}
+        self.assertGreater(rows['rune_damocles'], max(rows['rune_shadow'], rows['rune_echo']))
+        self.assertGreater(rows['rune_holyhammer'], max(rows['rune_shadow'], rows['rune_echo']))
+
+
 class StatusRunesWithHighFireRate(unittest.TestCase):
     """Burn and plague scale with hits, so a high fire rate is what powers Status: in a Blood run with a big fire rate
     pool Fire and Plague are real picks, not a pivot away (the screenshot banned Plague)."""

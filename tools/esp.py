@@ -616,7 +616,7 @@ class Esp:
         except Exception:
             log_once('info panel: build archetype')
         revives = sum(1 for i in ids if i.split('-')[0] == 'trinket_revive')
-        if not (mod and mod.get('rosary_pending') and not revives):   # hidden while the mod still adds them
+        if not (mod and mod.get('rosary_pending')):   # hidden until the mod has set the run's Rosaries (no stale 0 or partial count)
             m['status'].append(self.rosary_status(revives, bool(mod)))
         if mod and 'speed' in mod:
             m['speed'] = self.speed_status(mod)                     # on the heading line, 1x too: it costs no row

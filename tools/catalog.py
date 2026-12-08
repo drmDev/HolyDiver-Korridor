@@ -142,6 +142,30 @@ def offense_gains(cat, ids, dmg_gem='gem_damage', rate_gem='gem_reload', bloodlu
     return amount(dmg_gem, 'baseDamage', 1.0) / max(1.0, base), amount(rate_gem, 'fireRate', 5.0) / max(1.0, pool)
 
 
+def damage_power(cat, ids, source_runes=()):
+    """(power, weapons): an index of your damage per second, not the game's number. One shot is
+    (baseDamage + T(baseDamage)) x damage multiplier (docs/FORMULAS.md), fired at the fire rate pool (100 + T(fireRate))
+    / 100, and every damage source rune you hold (the holy spells: Holy Laser strikes on every shot, the others add
+    their own hits) counts as one more weapon beside the gun. Only compared with the stage's typical enemy HP."""
+    S = totals(cat, ids)
+    base = (getattr(cat, 'settings', None) or {}).get('baseDamage', 6) + S['baseDamage']
+    shot = base * (1 + S['damageMultiplier'] / 100.0)
+    pool = max(0.1, (100 + S['fireRate']) / 100.0)
+    weapons = 1 + sum(1 for i in ids if i in source_runes)
+    return shot * pool * weapons, weapons
+
+
+def damage_need(cat, ids, ctx, source_runes, target):
+    """(need 0..1, power, enemy HP, weapons): how far your damage is below `target` (the index per point of a typical
+    enemy's HP on this stage, from the game's enemy table). None without enemy data."""
+    enemy = typical_enemy_hp(cat, ctx.get('stage', 0))
+    if not enemy:
+        return None
+    power, weapons = damage_power(cat, ids, source_runes)
+    need = max(0.0, min(1.0, 1 - (power / enemy) / target))
+    return need, power, enemy, weapons
+
+
 def typical_enemy_hp(cat, stage):
     """The middle enemy's base HP on this stage (bosses and unset/endless values left out), from the game's own
     OpponentConfig.baseHpPerStage. A hit from an enemy that reaches you is its remaining HP minus Armor() (docs/

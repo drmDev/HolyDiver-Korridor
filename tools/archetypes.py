@@ -435,6 +435,15 @@ class Build:
         self.lead = top if top and self.scores[top] >= c['threshold'] and clear else None
         self.focus = self.lead or (top if top and self.scores[top] >= c['lean'] else None)
 
+    def damage(self):
+        """dict(need, power, enemy, weapons) from config "damage": how low your damage is for the stage (see
+        catalog.damage_need), or None when the config or the catalog has no data. Worked out once per build."""
+        if not hasattr(self, '_damage'):
+            d = self.cfg.get('damage')
+            r = d and C.damage_need(self.cat, self.ids, self.ctx, d['source_runes'], d['target'])
+            self._damage = dict(zip(('need', 'power', 'enemy', 'weapons'), r)) if r else None
+        return self._damage
+
     @property
     def lead_strategy(self):
         return self.strategies[self.lead] if self.lead else None
@@ -487,8 +496,14 @@ def rune_fit(rune, b):
     general = _general_value(rune, b)
     if general:
         cands.append(general)
+    source = _damage_source(rune, b)
+    owner = max((c for c in cands if c.key), key=lambda c: c.value, default=None)    # the build that lists it, if any
+    if source:
+        cands.append(source)
     if cands:
         v, why, key, short = max(cands, key=lambda c: c.value)
+        if source and key is None and owner:                  # a holy spell in a Holy build is still that build's
+            key = owner.key
     elif b.lead:
         v, why, key, short = V['off_build'], 'off-build: dilutes your %s build' % b.lead_strategy.name, None, 'Off-build'
     else:
@@ -512,6 +527,28 @@ def rune_fit(rune, b):
         v -= cost[0]
         why += cost[1]
     return Candidate(v, why, key, short)
+
+
+def _damage_source(rune, b):
+    """A damage source rune (config damage.source_runes: every holy spell) is a whole extra weapon whatever the build,
+    so it is never off-build: worth source_value, up to `boost` more as your damage falls short for the stage."""
+    d = b.cfg.get('damage')
+    if not d or rune not in d['source_runes']:
+        return None
+    g = b.damage()
+    if not g:
+        return Candidate(d['source_value'], 'a new damage source: it fires beside your gun', None, 'Damage')
+    gain = 100.0 / g['weapons']
+    why = 'a whole new damage source (about +%.0f%% damage)' % gain
+    if g['need'] > 0.05:
+        why += ', and your damage is low for this stage'
+    return Candidate(d['source_value'] + d['boost'] * g['need'], why, None, 'Damage')
+
+
+def damage_boost(b):
+    """Points added to a damage gem when your damage is low for the stage (config damage.gem_boost x need)."""
+    d, g = b.cfg.get('damage'), b.damage()
+    return d['gem_boost'] * g['need'] if d and g else 0.0
 
 
 def _general_value(rune, b):
@@ -571,11 +608,11 @@ def build_value(cat, ids, ctx, iid, next_floor=False, cfg=None, build=None):
         ssplit = survival_split(b) if s and kind == 'gem' and not pair else None
         spair = ssplit and iid in (b.cfg['survival']['regen_gem'], b.cfg['survival']['armor_gem'])
         if pair:
-            row.update(value=_offense_value(b, s, split, iid), archetype=s.key, build=s.name, short=gem_label(cat, iid),
-                       why=_offense_why(b, s, split, iid))
+            row.update(value=_offense_value(b, s, split, iid) + damage_boost(b), archetype=s.key, build=s.name,
+                       short=gem_label(cat, iid), why=_offense_why(b, s, split, iid))
         elif spair:
-            row.update(value=_offense_value(b, s, ssplit, iid), archetype=s.key, build=s.name, short=gem_label(cat, iid),
-                       why=_survival_why(b, s, ssplit, iid))
+            row.update(value=_offense_value(b, s, ssplit, iid) - ssplit['demote'], archetype=s.key, build=s.name,
+                       short=gem_label(cat, iid), why=_survival_why(b, s, ssplit, iid))
         elif rank is not None:
             row.update(value=b.cfg['gear'] - rank, why='feeds your %s build' % s.name, archetype=s.key,
                        build=s.name, short=gem_label(cat, iid))
@@ -656,8 +693,13 @@ def survival_split(b):
     gap = abs(o['swing'] * max(-1.0, min(1.0, diff)))
     if gap < 1.0:
         gap = 0.0
+    # Survival is not urgent early: the need counts for a quarter on stage 1 and in full from stage early_stages on, and
+    # both survival gems fall up to `demote` points when nothing is pressing (a fire rate gem then comes first)
+    ramp = min(1.0, ((b.ctx.get('stage', 0) or 0) + 1) / float(o.get('early_stages', 4)))
+    urgency = max(n_regen, n_armor) * ramp
+    demote = o.get('demote', 12) * (1.0 - urgency)
     return dict(better=o['armor_gem'] if diff > 0 else o['regen_gem'], gap=gap, regen=regen, armor=armor, rank=rank,
-                need_regen=n_regen, need_armor=n_armor)
+                need_regen=n_regen, need_armor=n_armor, demote=demote)
 
 
 def _survival_why(b, s, split, iid):
@@ -787,7 +829,10 @@ def _log_ranking(b, rows, next_floor):
     if len(_logged) > 500:
         _logged.clear()
     _logged.add(key)
-    log.info('runes: %s, %s floor %d -> %s', ('build %s' % b.lead) if b.lead else 'no build committed',
+    g = b.damage()
+    log.info('runes: %s, %s floor %d, damage %s -> %s', ('build %s' % b.lead) if b.lead else 'no build committed',
              'next' if next_floor else 'this', b.stage + 1,
+             'need %.2f (power %.1f against enemy HP %d, %d weapons)' % (g['need'], g['power'], g['enemy'], g['weapons'])
+             if g else 'unknown',
              '; '.join('%s: %s (value %.0f)' % (r['name'], r['why'], r['value'])
                        for r in rows if r['value'] is not None))
