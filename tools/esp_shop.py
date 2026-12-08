@@ -110,8 +110,8 @@ class ShopMixin:
 
     def rune_pick_marks(self, rows, spots, w, h):
         """The recommended permanent rune (rows from advice.rank_runes, best first): the best one that helps Holy
-        gets a gold sigil ring (bronze and gold rings, four diamond studs) with its name above and its few words of
-        why under the name. Nothing when no rune helps; nothing is drawn over the other runes. Each new
+        gets a gold sigil ring (bronze and gold rings, four diamond studs) with its name above; its why goes to the
+        log. Nothing when no rune helps; nothing is drawn over the other runes. Each new
         recommendation is logged once."""
         best = next((r for r in rows if (r.get('value') or 0) > AD.holy.HELPS), None)
         if not best:
@@ -120,7 +120,7 @@ class ShopMixin:
         out = []
         p = spots.get(best['id'])
         if p:
-            out += self.rune_pick_ring(p, best['name'], k, best.get('short'))
+            out += self.rune_pick_ring(p, best['name'], k)
         marked = '%s at %.0f,%.0f' % (best['name'], p[0], p[1]) if p else '%s: position unknown' % best['name']
         key = (tuple(r['id'] for r in rows), best['id'])
         if getattr(self, '_rune_pick_logged', None) != key:
@@ -133,9 +133,9 @@ class ShopMixin:
         return out
 
     @staticmethod
-    def rune_pick_ring(p, name, k, why=None):
-        """The gold sigil ring around a recommended permanent rune (bronze and gold rings, four diamond studs), its
-        name above it and its few words of why under the name."""
+    def rune_pick_ring(p, name, k):
+        """The gold sigil ring around a recommended permanent rune (bronze and gold rings, four diamond studs) and
+        its name on one label well above it, clear of the top stud. The why goes to the log only."""
         r = RUNE_PICK_RING * k
         out = [('circle', p[0], p[1], r, O.INK, int(10 * k)), ('circle', p[0], p[1], r, P_BRONZE, int(6 * k)),
                ('circle', p[0], p[1], r, P_GOLD, max(2, int(2 * k))),
@@ -144,9 +144,7 @@ class ShopMixin:
             sx, sy = p[0] + dx * r, p[1] + dy * r
             out += [('poly', O.diamond(sx, sy, 11 * k), O.INK, '', 0, ''),
                     ('poly', O.diamond(sx, sy, 8 * k), P_GOLD, P_BRONZE, 1, '')]
-        out.append(('text', p[0], p[1] - r - 30 * k, name, P_GOLD, int(18 * k)))
-        if why:
-            out.append(('text', p[0], p[1] - r - 12 * k, why, P_PARCH, int(14 * k)))
+        out.append(('text', p[0], p[1] - r - 44 * k, name, P_GOLD, int(18 * k)))
         return out
 
     def cheapest_gem(self, ids, ctx, left):

@@ -1148,8 +1148,10 @@ class RunePick(unittest.TestCase):
         rings = [s for s in out if s[0] == 'circle']
         self.assertTrue(rings and all(s[1:3] == (300, 400) for s in rings))     # around the best rune only
         self.assertFalse([s for s in out if s[0] == 'plaque'])                 # no plaque mid-screen
-        self.assertIn('Holy Bash', [s[3] for s in out if s[0] == 'text'])     # named above the ring
-        self.assertIn('+80% holy', [s[3] for s in out if s[0] == 'text'])     # and why, under the name
+        texts = [s for s in out if s[0] == 'text']
+        self.assertEqual([s[3] for s in texts], ['Holy Bash'])               # one label: the name; why goes to the log
+        k = esp.scale(800)
+        self.assertLessEqual(texts[0][2], 400 - esp.RUNE_PICK_RING * k - 40 * k)   # clear of the ring and its stud
 
     def test_nothing_ringed_when_no_rune_helps(self):
         e = make_esp()
