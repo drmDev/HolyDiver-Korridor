@@ -166,6 +166,14 @@ def wall_config():
     return A.config()['wall']
 
 
+def favor_min(cat, ids, ctx):
+    """The least a rune is worth to be favored on the wall or at the page seller: wall.favor_min, and wall.committed_min
+    once the run is committed to a build (favoring only makes a page show up more: a committed build wants its own
+    runes and the holy ones, not whatever adds a little damage). Judged on what persists, one floor later."""
+    w = wall_config()
+    return w['committed_min'] if A.Build(cat, ids, ctx, next_floor=True).lead else w['favor_min']
+
+
 def _offer(cat, ids, ctx, iid, cfg):
     """build_value row plus price and currency for a shop item."""
     it = cat.items.get(iid) or {}

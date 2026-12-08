@@ -180,7 +180,7 @@ class ShopMixin:
         name = C.title(self.cat.name(iid))
         try:
             unlocked, banned, _ = self.rune_pool_state()
-            favor_min = AD.wall_config()['favor_min']
+            favor_min = AD.favor_min(self.cat, ids, ctx)
             adv, base = AD.ban_advice(self.cat, ids, ctx, unlocked, banned, candidates=[iid])
             value = (AD.rune_plan(self.cat, ids, ctx, pool=[iid])[0]['value'] or 0)
             gain = adv[0]['ban_gain'] if adv else 0.0
@@ -593,8 +593,9 @@ class ShopMixin:
         adv = {r['id']: r for r in adv}
         rows = {r['id']: r for r in AD.rune_plan(self.cat, ids, ctx, pool=pool)}
         val = lambda i: rows[i]['value'] or 0
-        favs = [i for i in sorted(pool, key=val, reverse=True) if val(i) >= cfg['favor_min']][:cfg['max_favor']]
-        ban = max((i for i in pool if i in adv and i not in favs and val(i) < cfg['favor_min']),
+        fmin = AD.favor_min(self.cat, ids, ctx)
+        favs = [i for i in sorted(pool, key=val, reverse=True) if val(i) >= fmin][:cfg['max_favor']]
+        ban = max((i for i in pool if i in adv and i not in favs and val(i) < fmin),
                   key=lambda i: (adv[i]['ban_gain'], -val(i)),
                   default=None)
         ban = ban if ban and adv[ban]['ban_gain'] > 0 else None
@@ -607,5 +608,5 @@ class ShopMixin:
             if verdict[i][0] != 'leave':
                 self.log_decision(verdict[i][0], (i, 'wall', (ctx or {}).get('stage')), id=i, name=rows[i]['name'],
                                   value=rows[i]['value'] or 0, ban_gain=adv[i]['ban_gain'] if i in adv else 0.0,
-                                  favor_min=cfg['favor_min'], why=rows[i].get('why', ''), verdict=names)
+                                  favor_min=fmin, why=rows[i].get('why', ''), verdict=names)
         return verdict

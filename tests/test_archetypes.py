@@ -1364,6 +1364,38 @@ class HolyTakesEveryHolyRune(unittest.TestCase):
         self.assertEqual(fervor[3], 'Holy')
 
 
+class StrictWall(unittest.TestCase):
+    """The screenshot (level 5, a firm Holy build): the wall favored Noise and Haste at 70 because any rune that adds
+    damage is floored there. Favors judge what persists and, once committed, need committed_min."""
+
+    def setUp(self):
+        import advice as AD
+        self.AD = AD
+        self.cat = Cat()
+        for r in ('rune_noise', 'rune_haste'):
+            self.cat.items[r] = dict(id=r, typeName='rune', unlockable=False, rare=False, requirementName=None,
+                                     bonuses=[{'type': 'fireRate', 'amount': 20.0}])
+        self.cat.items['rune_holybash'] = dict(self.cat.items['rune_holybash'],
+                                               bonuses=[{'type': 'holyBashAmount', 'amount': 10.0}])
+        self.cat.items['rune_holyfervor'] = dict(self.cat.items['rune_holyfervor'],
+                                                 bonuses=[{'type': 'holyFervorDuration', 'amount': 20.0}])
+        self.perm = ['rune_holybash', 'rune_holycollapse', 'rune_holylaser']
+        self.ids, self.c = list(self.perm), ctx(4, permanent=self.perm)
+
+    def value(self, rune):
+        return self.AD.rune_plan(self.cat, self.ids, self.c, pool=[rune])[0]['value']
+
+    def test_the_bar_rises_once_committed(self):
+        self.assertEqual(self.AD.favor_min(self.cat, self.ids, self.c), 55)
+        self.assertEqual(self.AD.favor_min(self.cat, [], ctx(0)), 20)
+
+    def test_noise_and_haste_are_below_it_and_holy_fervor_is_above(self):
+        bar = self.AD.favor_min(self.cat, self.ids, self.c)
+        self.assertLess(self.value('rune_noise'), bar)
+        self.assertLess(self.value('rune_haste'), bar)
+        self.assertGreaterEqual(self.value('rune_holyfervor'), bar)
+
+
 class HolyArmorGem(unittest.TestCase):
     """The screenshot (level 4, Holy Bash and Holy Laser, 403 armor): a gate of +1 damage or +10 armor said Damage.
     Holy Bash hits for armor x 3 and Damocles scales with armor, so until you have a lot of armor the Armor gem is the

@@ -51,7 +51,7 @@ REQUIRED = {'': ['gear', 'gear_extension'],
             'shop': ['worth_min', 'build_chance', 'rich_gold', 'rich_min_dice', 'reroll_min_gold', 'sell_reach',
                      'sell_min'],
             'holy_gem': ['id', 'weight', 'swing', 'item_ref', 'tie', 'scaling_runes'],
-            'wall': ['max_favor', 'favor_min'], 'reroll': ['margin'], 'pick': ['alt_margin']}
+            'wall': ['max_favor', 'favor_min', 'committed_min'], 'reroll': ['margin'], 'pick': ['alt_margin']}
 
 
 def _check(cfg):
@@ -448,6 +448,7 @@ class Build:
     def __init__(self, cat, ids, ctx, cfg=None, next_floor=False):
         self.cfg = cfg or config()
         self.cat = cat
+        self.next_floor = next_floor
         self.ids = persistent(cat, ids, ctx) if next_floor else list(ids)
         self.ctx = dict(ctx, stage=(ctx.get('stage', 0) or 0) + 1) if next_floor else ctx
         self.stage = self.ctx.get('stage', 0) or 0
@@ -588,11 +589,14 @@ def rune_fit(rune, b):
     if cost:
         v -= cost[0]
         why += cost[1]
-    v, why, short = _late_adjust(rune, b, v, why, short)
+    # the damage floor lifts a rune of another build at the gate, where one of two must be taken; in a plan for what
+    # persists (the wall's favors and bans) a committed build does not want another build's runes for it
+    floor = not (b.next_floor and b.lead and key != b.lead and short != 'Holy')
+    v, why, short = _late_adjust(rune, b, v, why, short, floor)
     return Candidate(v, why, key, short)
 
 
-def _late_adjust(rune, b, v, why, short):
+def _late_adjust(rune, b, v, why, short, floor=True):
     """(value, why, short) after the damage-first rule (Build.late, config damage.late_rune_min / late_rune_cut): a rune
     that adds damage (base damage, damage multiplier, fire rate) is worth at least late_rune_min whatever build it
     belongs to, pivot and weight included; a rune that is only survival (Goliath) loses late_rune_cut. A holy rune with a
@@ -609,7 +613,7 @@ def _late_adjust(rune, b, v, why, short):
         return (d['holy_rune_min'] + 0.1 * max(0.0, v), why + '; you are going Holy: take every holy rune', 'Holy')
         # (above the floor of the other builds' damage runes, and still in order among the holy ones)
     if types & OFFENSE_BONUSES:
-        if v < d['late_rune_min']:
+        if v < d['late_rune_min'] and floor:
             return d['late_rune_min'], why + '; from level 2 runs are won on damage', 'Damage'
     elif types & SURVIVAL_BONUSES and rune not in d['source_runes']:        # Holy Bash's armor is its damage (armor x 3)
         return v - d['late_rune_cut'], why + '; survival matters less than damage from level 2', short
