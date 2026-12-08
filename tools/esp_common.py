@@ -132,6 +132,7 @@ PLAQUE_TOP = 0.02                  # top edge of the top-centre plaque, share of
 WALL_LINE_SIZE = 16                 # the rune wall's one-line summary at the top edge (pt at 1080p)
 PLAQUE_SECOND = 0.17               # a second centre plaque under the shop plaque (gem handover, Turks deal)
 RUNE_PICK_RING = 62                # px at 1080p: ring radius around the recommended rune
+RUNE_PICK_WHY_DY = 135             # px at 1080p: its why label below the ring centre, under the game's text box
 RING_DELAY = 10.0                  # seconds into a level before the player ring appears (the camera settles)
 RING_LIFT = 0.28                   # the player ring floats this high (25% of the ~1.1 m body)
 LOW_HP_SHARE = 0.3                 # below this share of max HP the player marker pulses and the screen edge warns

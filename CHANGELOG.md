@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9036
+- **The permanent rune's reason sits below its ring.** Above it, the label ("+49% holy") covered the rune's name when you looked at it; it now sits under the game's text box. The ring stays where it was.
+
 ## 0.9035
 - **Runes that cost max HP are priced.** Passion, Hystery and the nails are recommended only when the holy damage they add is at least the share of max HP they take (-30% HP needs +30% holy): "+50% holy, -30% HP", else "Not worth -30% HP". Hystery, for instance, pays off once you have Holy Fervor. The fallback pick never takes one, and the rune wall never bans one for its cost alone.
 - **docs/RUNES.md:** what every rune, its gem and each part of the gun does, marked by what was read from the game's code and what is only known from its stats or text.

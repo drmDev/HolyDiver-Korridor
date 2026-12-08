@@ -1183,7 +1183,7 @@ class RunePick(unittest.TestCase):
         texts = [s for s in out if s[0] == 'text']
         self.assertEqual([s[3] for s in texts], ['+80% holy'])               # one label: why (the game shows the name)
         k = esp.scale(800)
-        self.assertLessEqual(texts[0][2], 400 - esp.RUNE_PICK_RING * k - 40 * k)   # clear of the ring and its stud
+        self.assertGreaterEqual(texts[0][2], 400 + esp.RUNE_PICK_RING * k + 40 * k)  # below the ring: the name is above
 
     def test_nothing_ringed_when_no_rune_helps(self):
         e = make_esp()

@@ -94,7 +94,7 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
   included), every catacomb room and the permanent rune pick.
 * **Advice plaques:** in the catacombs a plaque at the top of the screen, where the speed change shows, says what to
   do in the shop ("Buy Red Mare, Reroll", "Skip", "Done") and, under it, which gems to hand over ("Give 5 Armor
-  Gem"). After a boss the permanent rune to take gets a gold ring with a few words of why ("Starts Holy").
+  Gem"). After a boss the permanent rune to take gets a gold ring with a few words of why ("Starts Holy") below it, clear of the rune's name.
 * **Enemies:** the only marks are warnings: small red triangles on enemies that can kill you in one hit, orange
   ones on enemies whose hit costs 75% of your HP or more (once you are below 60% HP); only the 3 nearest. Priests
   and imps get no mark: the game shows them.
