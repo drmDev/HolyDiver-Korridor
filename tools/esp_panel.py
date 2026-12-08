@@ -40,7 +40,7 @@ class PanelMixin:
         seek and risks), then a small status line (Rosaries, game speed) and the keys. No
         difficulty: it does not change a decision during a run."""
         mod = self.mod()
-        m = dict(build=None, status=[], speed=None, off=None, keys=bool(mod))   # keys: the F4 and + / - hints
+        m = dict(build=None, status=[], speed=None, off=None, keys=bool(mod))   # keys: the F1 and + / - hints
         try:
             m['build'] = self.memo('panel_build', self.build_key(ids, ctx), lambda: A.describe(self.cat, ids, ctx))
         except Exception:
@@ -91,7 +91,7 @@ class PanelMixin:
         red at none (with the key that adds 3)."""
         if revives:
             return ('%d' % revives, P_GREEN if revives > 1 else P_AMBER)
-        return ('0 · F4 +3' if mod else '0', P_RED)
+        return ('0 · F1 +3' if mod else '0', P_RED)
 
     @staticmethod
     def speed_status(mod):
@@ -106,7 +106,7 @@ class PanelMixin:
         return ('%gx' % sp, speed_color(sp))
 
     def rosary_popup(self, mod, w, h, now=None):
-        """A small 'ROSARIES / +3' plaque for ROSARY_POPUP seconds after F4 (and again when they are added): the press
+        """A small 'ROSARIES / +3' plaque for ROSARY_POPUP seconds after F1 (and again when they are added): the press
         is answered at once, even while the game's own counter lags (it catches up on the next wave). Nothing on the
         first look (an event from before the overlay started)."""
         now = time.time() if now is None else now
@@ -164,7 +164,7 @@ class PanelMixin:
         the game's screen shake does not move it; sizes are points at 1080p, scaled with the window height.
 
         Unga bunga: an iron plaque you read at a glance. The build name is the heading (display face; gold
-        committed, amber leaning with a '?', parchment open) with the Rosary count, its icon and the F4 hint at its
+        committed, amber leaning with a '?', parchment open) with the Rosary count, its icon and the F1 hint at its
         right end; between them a gold star and "Treasure" in the catacombs when some is left in the room. No stat words and no rune
         names here: the runes are on the gate and the wall. Icons were tried: the game's rune and gem pictures did
         not say what they were. The game speed sits big in its own compartment at the right end (colour by speed, lit and fading while
@@ -209,7 +209,7 @@ class PanelMixin:
         slot_w = 78 * k                                     # the speed compartment
         num = int(22 * k)                                   # the Rosary count (numeral face)
         ricon = int(24 * k)
-        hint_size = max(9, int(11 * k))                     # the key hints: F4 by the Rosaries, + - in the slot (9 pt
+        hint_size = max(9, int(11 * k))                     # the key hints: F1 by the Rosaries, + - in the slot (9 pt
                                                             # at least: smaller read as specks at 720p)
 
         name = ''
@@ -260,15 +260,15 @@ class PanelMixin:
 
     @staticmethod
     def rosary_block(m, text_w, num, ricon, hint_size, k):
-        """(count, hint, count colour, hint colour, width) of the panel's Rosary count with its F4 hint, or None when
+        """(count, hint, count colour, hint colour, width) of the panel's Rosary count with its F1 hint, or None when
         the panel has no Rosary status. The width counts the rosary icon after the number."""
         if not m['status']:
             return None
         text, rcol = m['status'][0]
-        count, rest = (text.split(' · ', 1) + [''])[:2]      # '0 · F4 +3': the key that adds 3
-        rest = rest.split(' ')[0]                            # 'F4'
+        count, rest = (text.split(' · ', 1) + [''])[:2]      # '0 · F1 +3': the key that adds 3
+        rest = rest.split(' ')[0]                            # 'F1'
         # the key that adds Rosaries, always there with the mod: small and dim, red with none left
-        hint, hcol = (rest, rcol) if rest else ('F4', P_LABEL) if m.get('keys') else ('', rcol)
+        hint, hcol = (rest, rcol) if rest else ('F1', P_LABEL) if m.get('keys') else ('', rcol)
         return (count, hint, rcol, hcol, text_w(count, num, 'numeral') + 3 * k + ricon
                 + (4 * k + text_w(hint, hint_size, False) if hint else 0))
 

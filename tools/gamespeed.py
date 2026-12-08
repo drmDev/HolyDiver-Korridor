@@ -209,7 +209,7 @@ class SpeedKeys(_PollThread):
 
 
 class TapKey(_PollThread):
-    """One key that fires once per press, on its own thread (like SpeedKeys): the F4 key used to be polled in the
+    """One key that fires once per press, on its own thread (like SpeedKeys): the F1 key used to be polled in the
     mod's 100 ms tick after a full game-state read, so a quick tap between two polls was lost and a press waited for
     the tick. A press in another window (or with a `blocked` key held, Alt for Alt+F4) is ignored until the key is
     released. tap() runs on this thread: keep it short. keystate(vk) and step() are separate for tests."""

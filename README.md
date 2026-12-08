@@ -13,7 +13,7 @@ There is no helper window. Everything shows in the game's overlay, and what the 
 console window it runs in and to `logs\debug.txt`.
 
 > **This mod writes to the game's memory.** The overlay and its advice only read the game, but the difficulty, game
-> speed and F4 key change the running game: Rosaries and Unity's time scale. The game speed is
+> speed and F1 key change the running game: Rosaries and Unity's time scale. The game speed is
 > written back when the helper stops. Your save file is never touched.
 
 ## How much to trust it
@@ -61,7 +61,7 @@ All keys work only while the game has focus.
 |---|---|
 | `+` (or `=`, numpad `+`) | One whole speed faster (1x, 2x, 3x...; hold to repeat) |
 | `-` (or numpad `-`) | One whole speed slower (never below 1x) |
-| F4 | +3 Rosaries on top of the difficulty's (during a run) |
+| F1 | +3 Rosaries on top of the difficulty's (during a run) |
 | F5 | Reload the mod and its settings from disk (the game speed is restored, then reapplied) |
 | F7 | Hide or show the overlay |
 | End | Quit the mod (the game speed is restored first) |
@@ -89,7 +89,7 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
 ## The overlay
 
 * **Info panel** (top left), an iron plaque read at a glance: your build's name ("Status", "Status?" while only
-  leaning, "Open" with none) and your Rosary count (green, amber at the last one, red at none with the F4 key);
+  leaning, "Open" with none) and your Rosary count (green, amber at the last one, red at none with the F1 key);
   one row, no stat words. The game speed sits big in its own compartment on the right (blue below 1x, parchment at 1x, gold
   above, orange from 2x; its edge lights up and fades when it changes). Shown in the corridor (Epiphany
   included), every catacomb room and the permanent rune pick.

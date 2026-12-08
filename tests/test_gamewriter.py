@@ -125,7 +125,7 @@ class ShutdownStopsEveryThread(unittest.TestCase):
         k = writer()
         stopped = []
         k.speed_keys = types.SimpleNamespace(stop=lambda: stopped.append('speed'))
-        k.f4_key = types.SimpleNamespace(stop=lambda: stopped.append('f4'))
+        k.f1_key = types.SimpleNamespace(stop=lambda: stopped.append('f4'))
         k.ts_written = True
         k.shutdown()
         self.assertEqual(stopped, ['speed', 'f4'])
@@ -136,7 +136,7 @@ class ShutdownStopsEveryThread(unittest.TestCase):
         k = writer()
         stopped = []
         k.speed_keys = types.SimpleNamespace(stop=lambda: stopped.append('speed'))
-        k.f4_key = types.SimpleNamespace(stop=lambda: stopped.append('f4'))
+        k.f1_key = types.SimpleNamespace(stop=lambda: stopped.append('f4'))
         k.ts_written = True
         def boom(v):
             raise OSError('game closed')

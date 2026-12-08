@@ -1,6 +1,6 @@
 """KORRIDOR Helper: the mod's one script. No window: it runs the in-game overlay (build, shop and rune advice)
 and the mod itself, which WRITES game memory: the difficulty (config/difficulty.ini: Rosaries per run), the game
-speed (+ / - in the game, config/speed.ini, tools/gamespeed.py) and the F4 key (+3 Rosaries).
+speed (+ / - in the game, config/speed.ini, tools/gamespeed.py) and the F1 key (+3 Rosaries).
 The game speed is written back to stock on exit (End in the game, Ctrl+C or closing the console window).
 F5 in the game reloads the mod from the files on disk (the started process supervises the mod process).
 
@@ -122,7 +122,7 @@ def load_overlay_cfg(path=None):
 
 
 # ============================================================================================================
-# Difficulty and the F4 key. These WRITE game memory, on purpose: F4 +3 Rosaries, and the difficulty
+# Difficulty and the F1 key. These WRITE game memory, on purpose: F1 +3 Rosaries, and the difficulty
 #   (config/difficulty.ini): Rosaries per run, nothing else. No HP bonus and no gem multipliers: starting HP and the
 #   gems are the game's own in every preset and never written.
 # ============================================================================================================
@@ -327,7 +327,7 @@ class Rosary:
         auto = wanted(st.get('items'), self.granted, st.get('started'), st.get('state'), self.total)
         if not auto and not self.extra:
             self.granted = self.granted or owned(st.get('items')) >= self.total
-            self.locate()                                         # find the item now, so F4 later is instant
+            self.locate()                                         # find the item now, so F1 later is instant
             return self.note
         status = self.locate()
         if status:
@@ -342,7 +342,7 @@ class Rosary:
         added = append_ptr(g, lst, self.ptr, need)
         self.log('rosary: needed %d (%d auto + %d hotkey), added %d' % (need, auto, self.extra, added))
         self.granted = self.granted or (auto > 0 and added >= auto)
-        hot = min(self.extra, max(0, added - auto))               # of the added ones, the F4 ones
+        hot = min(self.extra, max(0, added - auto))               # of the added ones, the F1 ones
         if hot:
             self.report('+%d' % hot, 'added' + (' · the counter catches up next wave' if st.get('state') == 'play' else ''))
         elif self.extra and not added:
@@ -366,7 +366,7 @@ class Rosary:
             self.log('rosary scan failed: %s' % ex)
 
 
-VK_F4 = 0x73                       # +3 Rosaries
+VK_F1 = 0x70                       # +3 Rosaries
 VK_MENU = 0x12                     # Alt: Alt+F4 closes the game, it must not add Rosaries
 VK_FASTER = (0xBB, 0x6B)           # + : the =/+ key (with or without Shift) and numpad +
 VK_SLOWER = (0xBD, 0x6D)           # - : the -/_ key and numpad -
@@ -379,13 +379,13 @@ CHILD_ENV = 'KH_CHILD'             # set in the mod process the supervisor start
 
 
 class GameWriter:
-    """Headless: applies the difficulty, keeps the run's Rosaries topped up, handles F4 (+3 Rosaries) and the game
+    """Headless: applies the difficulty, keeps the run's Rosaries topped up, handles F1 (+3 Rosaries) and the game
     speed (+ / -, config/speed.ini)."""
 
     def __init__(self, root, live=None):
         self.root = root
         self.lv = live or L.Live()       # shared with the overlay (Mod)
-        self.f4_hits = 0                  # F4 presses seen by the key thread, taken by the tick
+        self.f1_hits = 0                  # F1 presses seen by the key thread, taken by the tick
         self.rosary_event = (0, '', '')   # (counter, big word, small word): the overlay shows a plaque when it changes
         self.msg = 'waiting for the game…'
         key = load_difficulty(log=self.log)
@@ -401,8 +401,8 @@ class GameWriter:
         self.speed_keys = GS.SpeedKeys(self.speed, VK_FASTER, VK_SLOWER, O.game_is_foreground, self.write_speed_now,
                                        self.speed_changed)
         self.speed_keys.start()
-        self.f4_key = GS.TapKey(VK_F4, O.game_is_foreground, self.f4_pressed, blocked=(VK_MENU,), name='f4-key')
-        self.f4_key.start()
+        self.f1_key = GS.TapKey(VK_F1, O.game_is_foreground, self.f1_pressed, blocked=(VK_MENU,), name='f1-key')
+        self.f1_key.start()
         self.tick()
 
     # ------------------------------------------------------------------ game access
@@ -483,11 +483,11 @@ class GameWriter:
             self.ts_written = False                      # stock again: the next level writes the speed afresh
 
     # ------------------------------------------------------------------ actions
-    def f4_pressed(self):
-        """Key thread: F4 was pressed in the game. Logged and shown at once (the plaque), the tick does the work."""
-        self.f4_hits += 1
+    def f1_pressed(self):
+        """Key thread: F1 was pressed in the game. Logged and shown at once (the plaque), the tick does the work."""
+        self.f1_hits += 1
         self.tell('+3', 'asking the game…' if self.rosary.ptr else 'searching the game…')
-        logging.getLogger('mod').info('F4 pressed (Rosary item %s)', 'known' if self.rosary.ptr else 'not located yet')
+        logging.getLogger('mod').info('F1 pressed (Rosary item %s)', 'known' if self.rosary.ptr else 'not located yet')
 
     def tell(self, big, small):
         """A line for the overlay's Rosary plaque (esp.rosary_popup)."""
@@ -497,10 +497,10 @@ class GameWriter:
         st = self.read()
         if st.get('started'):
             self.rosary.request(3)
-            self.msg = 'F4: +3 Rosaries requested'
+            self.msg = 'F1: +3 Rosaries requested'
         else:
-            self.msg = 'F4: only during a run'
-            self.tell('F4', 'only during a run')
+            self.msg = 'F1: only during a run'
+            self.tell('F1', 'only during a run')
 
     def overlay_info(self):
         """What the in-game info panel shows from the mod."""
@@ -518,8 +518,8 @@ class GameWriter:
             return
         self.done = True
         self.speed_keys.stop()
-        if getattr(self, 'f4_key', None):
-            self.f4_key.stop()
+        if getattr(self, 'f1_key', None):
+            self.f1_key.stop()
         self.speed_live = False
         try:
             if self.lv.g is not None:
@@ -546,8 +546,8 @@ class GameWriter:
 
     def step(self):
         st = self.read()
-        while self.f4_hits > 0:                           # presses the key thread saw since the last tick
-            self.f4_hits -= 1
+        while self.f1_hits > 0:                           # presses the key thread saw since the last tick
+            self.f1_hits -= 1
             self.add_rosaries()
         try:
             self.step_speed(st)
@@ -560,7 +560,7 @@ class GameWriter:
 
 
 class Mod:
-    """The whole mod without a window: the in-game overlay, the difficulty and the F4 key, run events in the log and
+    """The whole mod without a window: the in-game overlay, the difficulty and the F1 key, run events in the log and
     the update check."""
 
     def __init__(self, root):

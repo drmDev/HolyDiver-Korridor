@@ -3,7 +3,7 @@
 Agent instructions for this repo live in [CLAUDE.md](CLAUDE.md): read it first.
 
 Quick version: Windows-only Python mod for KORRIDOR. One script, no window: `python tools/build_helper.py` (or
-`kh.bat`) runs the in-game overlay and the mod (difficulty, game speed with + / -, and the F4 +3 Rosaries key, which write game memory). Developer-facing
+`kh.bat`) runs the in-game overlay and the mod (difficulty, game speed with + / -, and the F1 +3 Rosaries key, which write game memory). Developer-facing
 information goes to the log, never to a window. Tests: `python -m unittest discover tests` (no game needed).
 
 ## Logging
@@ -37,7 +37,7 @@ advice and rating code (runes, shop, key targets) where a wrong result needs exp
 * At start: version, difficulty, which overlay parts are on and off (`config/overlay.json`).
 * Connecting to the game, and why it failed (each new reason once).
 * Run events: state (play/boss/pause/...), stage, gold, marks, HP on every change; items gained and lost.
-* Difficulty, game speed and F4: every write to game memory (Rosaries, timeScale).
+* Difficulty, game speed and F1: every write to game memory (Rosaries, timeScale).
 * Rune advice (`runes:` lines): each ranking, permanent pick and gate reroll decision, with the numbers.
 * The decision log (`decide {json}` lines, `tools/decisions.py`): one record per recommendation, once per encounter:
   `gate`, `rune_pick`, `favor`, `ban` and `shop`, each with the run id, stage, gold, dice, build, owned runes and

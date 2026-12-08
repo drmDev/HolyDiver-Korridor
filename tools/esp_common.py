@@ -168,7 +168,7 @@ PANEL_TEXT_W = 250                  # px at 1080p: the panel's text width, the s
 MIN_PANEL_H = 72                    # px at 1080p: the least the plate is tall (the speed compartment needs it)
 PANEL_TOP = 0.37                   # panel's top edge, share of the height: under the gold counter, so the middle of the
                                    # left wall stays free
-ROSARY_POPUP = 2.5                 # seconds the 'ROSARIES +3' plaque stays after F4
+ROSARY_POPUP = 2.5                 # seconds the 'ROSARIES +3' plaque stays after F1
 SPEED_POPUP = 1.4                  # seconds the 'SPEED 1.5x' popup stays after + / - changed the game speed
 PANEL_MAX_RIGHT = 0.26             # the panel never reaches past this share of the width (the track is beyond)
 CUP_NAMES = {0: 'Damage', 1: 'Fire Rate', 2: 'Regen', 3: 'Armor', 4: 'Holy'}

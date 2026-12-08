@@ -240,7 +240,7 @@ class InfoPanel(unittest.TestCase):
             self.assertEqual(texts[0], word)
 
     def test_no_stat_row_under_the_heading(self):
-        """The panel is the build name, the Rosaries with the F4 key and the speed: no stat words, weight word,
+        """The panel is the build name, the Rosaries with the F1 key and the speed: no stat words, weight word,
         direction triangles or rune names."""
         for weight in (None, 'light', 'heavy'):
             out = serif_esp(dict(STATUS, weight=weight)).info_panel_shapes(None, [], {}, 1920, 1080)
@@ -344,20 +344,20 @@ class InfoPanel(unittest.TestCase):
                 self.assertGreater(icon[0][1], num[0][1])                 # the number, then the icon
 
     def test_no_rosaries_says_the_key(self):
-        self.assertEqual(esp.Esp.rosary_status(0, True), ('0 · F4 +3', esp.P_RED))
+        self.assertEqual(esp.Esp.rosary_status(0, True), ('0 · F1 +3', esp.P_RED))
         self.assertEqual(esp.Esp.rosary_status(0, False), ('0', esp.P_RED))
         out = panel_esp(STATUS, dict(speed=1.0)).info_panel_shapes(None, [], {}, 1920, 1080)
-        self.assertIn('F4', [s[3] for s in out if s[0] == 'textp'])
+        self.assertIn('F1', [s[3] for s in out if s[0] == 'textp'])
 
     def test_the_keys_are_hinted_small(self):
-        """F4 (adds Rosaries) by the Rosary count and + - (game speed) in the speed slot: small, in the label colour, there
+        """F1 (adds Rosaries) by the Rosary count and + - (game speed) in the speed slot: small, in the label colour, there
         whenever the mod runs. Without the mod neither key does anything: no hints."""
         out = panel_esp(STATUS, dict(speed=1.0)).info_panel_shapes(None, ['trinket_revive'] * 3, {}, 1920, 1080)
         texts = {s[3]: s for s in out if s[0] == 'textp'}
         icon = next(s for s in out if s[0] == 'image' and s[3] == 'icon_rosary')
-        self.assertEqual(texts['F4'][4], esp.P_LABEL)
-        self.assertGreater(texts['F4'][1], icon[1])                          # after the rosary icon
-        self.assertLess(texts['F4'][5], texts['3'][5])                       # smaller than the count
+        self.assertEqual(texts['F1'][4], esp.P_LABEL)
+        self.assertGreater(texts['F1'][1], icon[1])                          # after the rosary icon
+        self.assertLess(texts['F1'][5], texts['3'][5])                       # smaller than the count
         slot = plate_of(out)[6]
         keys = texts['+  −']
         self.assertTrue(slot[0] < keys[1] < slot[2] and slot[1] < keys[2] < slot[3])   # inside the speed slot
@@ -365,7 +365,7 @@ class InfoPanel(unittest.TestCase):
         self.assertEqual(keys[4], esp.P_LABEL)
         bare = [s[3] for s in panel_esp(STATUS).info_panel_shapes(None, ['trinket_revive'] * 3, {}, 1920, 1080)
                 if s[0] == 'textp']
-        self.assertNotIn('F4', bare)
+        self.assertNotIn('F1', bare)
         self.assertNotIn('+  −', bare)
 
     def test_the_rosary_icon_is_drawn(self):
@@ -470,7 +470,7 @@ class ShopPlanGuard(unittest.TestCase):
 
 
 class RosaryPlaque(unittest.TestCase):
-    """F4 is answered at once with a plaque, even while the game's own counter lags."""
+    """F1 is answered at once with a plaque, even while the game's own counter lags."""
 
     def test_a_new_event_shows_a_plaque_that_then_fades(self):
         e = make_esp()

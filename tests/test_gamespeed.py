@@ -158,7 +158,7 @@ class PanelLine(unittest.TestCase):
         self.assertEqual(at(1.0, 10, auto=True), [])                          # boss auto-slow: the banner says it
 
 class TapKeyTests(unittest.TestCase):
-    """F4 fires once per press on its own thread (not in the 100 ms tick, where a quick tap could be lost)."""
+    """F1 fires once per press on its own thread (not in the 100 ms tick, where a quick tap could be lost)."""
 
     def key(self, focused=True, blocked=()):
         self.down, self.taps = set(), []
@@ -190,7 +190,7 @@ class TapKeyTests(unittest.TestCase):
         k.step()
         self.assertEqual(self.taps, [])
 
-    def test_alt_f4_does_nothing(self):
+    def test_alt_f1_does_nothing(self):
         k = self.key(blocked=(0x12,))
         self.down.update({0x12, 0x73})
         self.assertFalse(k.step())

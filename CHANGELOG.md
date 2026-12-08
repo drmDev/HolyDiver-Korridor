@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9026
+- **The Rosary key is F1** (was F4, too close to F5, which reloads the mod). The panel hint, plaques, log lines and docs say F1; Alt+F1 and F1 in another window are ignored as F4 was.
+
 ## 0.9025
 - **The game speed moves in whole numbers.** + and - change it by exactly 1 (1x, 2x, 3x ... up to `max`, never below 1x); the `step` and `min` settings are gone from `config/speed.ini` (an old file is read and those lines ignored; a fractional default or slow speed is rounded). The speed banner and popup keep one width, with no "1.5x".
 

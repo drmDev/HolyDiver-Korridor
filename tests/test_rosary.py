@@ -174,7 +174,7 @@ class HotkeyFeedbackAndLocate(unittest.TestCase):
         g.q = lambda a, _q=g.q: 1 if a == 1 else _q(a)
         return g
 
-    def test_the_overlay_is_told_when_the_f4_rosaries_land(self):
+    def test_the_overlay_is_told_when_the_f1_rosaries_land(self):
         said = []
         g = self.game()
         r = BH.Rosary(lambda: g, report=lambda big, small: said.append((big, small)))
@@ -193,7 +193,7 @@ class HotkeyFeedbackAndLocate(unittest.TestCase):
                 time.sleep(0.3)                                  # a real search takes seconds
         r = R(lambda: self.game())
         r.granted = True
-        r.step(dict(started=True, state='cinematic', items=['trinket_revive'] * 3))   # nothing to add, F4 not pressed
+        r.step(dict(started=True, state='cinematic', items=['trinket_revive'] * 3))   # nothing to add, F1 not pressed
         time.sleep(0.1)
         self.assertTrue(r.searched)
 
