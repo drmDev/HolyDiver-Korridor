@@ -143,7 +143,8 @@ RING_DELAY = 10.0                  # seconds into a level before the player ring
 RING_LIFT = 0.28                   # the player ring floats this high (25% of the ~1.1 m body)
 LOW_HP_SHARE = 0.3                 # below this share of max HP the player marker pulses and the screen edge warns
 HP_STOPS = ((0.0, (255, 59, 48)), (0.35, (255, 122, 0)), (0.6, (255, 176, 0)), (1.0, (109, 255, 58)))   # red..green
-HOTKEY_VK = 0x76                    # F7: show / hide the overlay in game
+HOTKEY_VKS = (0x56, 0x76)           # V (visible) or F7: hide / show the overlay in game; the mod keeps running
+HIDE_HINT = '[V]: Hide'               # the last line of a catacomb room's plaque
 # Info panel left of the track: the build, Rosaries and game speed as single words and numbers (info_panel_shapes).
 # panel look: the game's dungeon palette (warm black stone, bronze frames, gold and parchment lettering), shared
 # with the hint plaques and the rune pick (overlay.py)

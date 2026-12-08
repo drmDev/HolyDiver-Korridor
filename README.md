@@ -63,7 +63,7 @@ All keys work only while the game has focus.
 | `-` (or numpad `-`) | One whole speed slower (never below 1x) |
 | F1 | +3 Rosaries on top of the difficulty's (during a run) |
 | F5 | Reload the mod and its settings from disk (the game speed is restored, then reapplied) |
-| F7 | Hide or show the overlay |
+| V (or F7) | Hide or show the overlay; the mod keeps running (a room's plaque reminds you: "[V]: Hide") |
 | End | Quit the mod (the game speed is restored first) |
 
 ## Difficulty
@@ -93,8 +93,7 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
   above, orange from 2x; its edge lights up and fades when it changes). Shown in the corridor (Epiphany
   included) and at the permanent rune pick; never in a catacomb room (the room's plaque says what matters there).
 * **Advice plaques:** in a catacomb room one compact plaque on the far left, under the gold and dice counters, says
-  what to do there (the shop, the rune wall, which gems to keep: "Gems: keep Holy, Armor", which ones to give is up
-  to you, the Turks deal, "Treasure"). The middle of the screen stays clear, since treasure can be anywhere. After a boss the permanent rune to take gets a gold ring with a few words of why ("Starts Holy") below it, clear of the rune's name.
+  what to do there (the shop, the rune wall, which gems to give: "Gems: give 3 Regen, 1 Fire Rate, 1 Damage", the Turks deal, "Treasure"). The middle of the screen stays clear, since treasure can be anywhere. After a boss the permanent rune to take gets a gold ring with a few words of why ("Starts Holy") below it, clear of the rune's name.
 * **Enemies:** the only marks are warnings: small red triangles on enemies that can kill you in one hit, orange
   ones on enemies whose hit costs 75% of your HP or more (once you are below 60% HP); only the 3 nearest. Priests
   and imps get no mark: the game shows them.
@@ -149,7 +148,7 @@ your gun.
   Collapse").
 * **Shop:** buy what helps Holy, best first, while you can pay; with dice, reroll while the shop still holds Holy
   gear.
-* **Gems:** the cup with the gem that helps most; when a merchant wants gems, which gem types to keep (the ones Holy would miss), or "Any 5 gems" when none matter; take the Turks deal when
+* **Gems:** the cup with the gem that helps most; when a merchant wants gems, which to give: the ones Holy misses least, one at a time and at most 3 of one kind (regen adds no holy damage but keeps you alive, so the cost is spread), ticked off as you give; take the Turks deal when
   its item adds more than the gems it costs.
 * **Max HP costs:** Passion, Hystery and the nails cost max HP. One is recommended only when it adds at least as
   much holy damage as the share of HP it takes (-30% HP needs +30% holy): "+50% holy, -30% HP", else "Not worth
@@ -192,7 +191,7 @@ Settings are kept when you unpack a new version over the old folder.
 
 * **Nothing seems to happen:** read the console or `logs\debug.txt`. It says whether the game was found, what was
   loaded and what went wrong.
-* **No overlay:** the game must be windowed and in focus; F7 toggles the overlay.
+* **No overlay:** the game must be windowed and in focus; V (or F7) toggles the overlay.
 * **The game was not found:** put the path to its folder in `config\game_path.txt`.
 * **A recommendation looks wrong:** the helper logs every gate, rune, favor/ban and shop recommendation with the
   situation it was made in. After the run, `python tools\run_report.py` (the source version; `--list` shows all

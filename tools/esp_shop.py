@@ -27,9 +27,11 @@ class ShopMixin:
         left, _ = self.gems_still_needed(cur, ids)
         if left > 0 and not self._shop_offers_shown:          # gone once the offers are out (gems given, or none
                                                               # wanted: Mephisto, marks shops)
-            # the gems to keep: chosen for the full count on arrival, never re-ranked as you give
-            keep = self.encounter('shop gems').get((cur,), lambda: self.gems_to_keep(ids, ctx, left))
-            out += self.gem_suggest_shapes(keep, left, w, h)
+            # the gems to give: chosen for the full count on arrival, never re-ranked as you give; ticked off as the
+            # piles shrink
+            plan = self.encounter('shop gems').get((cur,), lambda: (self.gems_to_give(ids, ctx, left),
+                                                                    Counter(self.gem_ids(ids))))
+            out += self.gem_suggest_shapes(self.gems_left_to_give(plan, ids), w, h)
         self.shop_debug(cur, ids)
         return out
 
@@ -150,27 +152,33 @@ class ShopMixin:
             out.append(('text', p[0], p[1] + RUNE_PICK_WHY_DY * k, why, P_GOLD, int(18 * k)))
         return out
 
-    def gems_to_keep(self, ids, ctx, left):
-        """The gem types not to hand over (advice.gems_to_keep: the ones Holy would miss, most first). [] = give any,
-        None when you hold no gems."""
-        keep = AD.gems_to_keep(self.cat, ids, ctx, left)
-        log.info('shop: %d gems wanted, keep %s (held: %s)', left, keep, ', '.join(
+    def gems_to_give(self, ids, ctx, left):
+        """The gems to hand over (advice.gems_to_give: the cheapest for Holy one at a time, at most GEM_CAP of a
+        type): [(gem id, n)], None when you hold no gems. Logged with what you hold."""
+        plan = AD.gems_to_give(self.cat, ids, ctx, left)
+        log.info('shop: %d gems wanted, give %s (held: %s)', left, plan, ', '.join(
             '%s %d' % (g, n) for g, n in Counter(self.gem_ids(ids)).most_common())
             or 'no gems')
-        return keep
+        return plan
 
-    def gem_suggest_shapes(self, keep, left, w, h):
-        """One plaque at a fixed spot in the shop: 'KEEP / Holy, Armor gems' (the gems Holy would miss), or
-        'GIVE / Any 5 gems' when none matter. No counts per gem: which to give is up to the player. Nothing when
-        you hold no gems; gone when the merchant has enough."""
-        if keep is None:
+    def gems_left_to_give(self, plan, ids):
+        """(gems plan, piles when planned) -> [(gem id, n still to give)]: each type ticked off by how much its pile
+        shrank since. None when there was no plan."""
+        gems, before = plan
+        if gems is None:
+            return None
+        now = Counter(self.gem_ids(ids))
+        return [(g, max(0, n - max(0, before[g] - now[g]))) for g, n in gems]
+
+    def gem_suggest_shapes(self, todo, w, h):
+        """One line for the room plaque: 'Gems: give 3 Regen, 1 Fire Rate, 1 Damage' (what is still to give).
+        Nothing when you hold no gems or all is given; gone when the merchant has enough."""
+        todo = [(g, n) for g, n in todo or () if n > 0]
+        if not todo:
             return []
-        k = scale(h)
-        if keep:
-            names = [re.sub(r'\s+gem$', '', C.title(self.cat.name(g)), flags=re.I) for g in keep]
-            return [('plaque', w / 2, h * PLAQUE_SECOND,
-                     [('Gems: keep %s' % ', '.join(names), P_GREEN, int(20 * k), True)])]
-        return [('plaque', w / 2, h * PLAQUE_SECOND, [('Gems: give any %d' % left, P_PARCH, int(15 * k), True)])]
+        names = ', '.join('%d %s' % (n, re.sub(r'\s+gem$', '', C.title(self.cat.name(g)), flags=re.I))
+                          for g, n in todo)
+        return [('plaque', w / 2, h * PLAQUE_SECOND, [('Gems: give ' + names, P_GREEN, int(20 * scale(h)), True)])]
 
     def rune_verdict(self, iid, ids, ctx):
         """(text, colour, why) for one revealed rune (page seller, shop shelf): the rune wall's mark

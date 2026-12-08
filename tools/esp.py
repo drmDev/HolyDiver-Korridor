@@ -48,7 +48,7 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
         self.secret_scan = None        # thread
         self.secret_scene = None
         self.opts = dict(DEFAULT_OPTS)  # feature switches (build_helper.Mod fills them from config/overlay.json)
-        self.key_down = False          # in-game hotkey (F7) shows / hides the overlay
+        self.key_down = False          # in-game hotkey (V or F7) shows / hides the overlay
         self.tick()
 
     def opt(self, name):
@@ -115,9 +115,10 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
 
     def poll_hotkey(self):
         import ctypes
-        down = bool(ctypes.windll.user32.GetAsyncKeyState(HOTKEY_VK) & 0x8000)
+        down = any(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000 for vk in HOTKEY_VKS)
         if down and not self.key_down and O.game_is_foreground():
             self.enabled = not self.enabled
+            log.info('overlay %s (V or F7)', 'shown' if self.enabled else 'hidden')
         self.key_down = down
 
     def tick(self):
@@ -125,7 +126,7 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
         try:
             self.poll_hotkey()
         except Exception:
-            log_once('overlay hotkey F7')
+            log_once('overlay hotkey (V / F7)')
         try:
             self.frame_once()
         except Exception as ex:  # game restarting etc.
@@ -298,7 +299,8 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
     def room_plaque(out, w, h):
         """A catacomb room's plaques (the top one: shelf, wall, notes; the second: gems, Turks) as ONE compact plaque
         on the far left (ROOM_LEFT, ROOM_TOP), lines in order, set small (ROOM_BIG for what to do, ROOM_SMALL for
-        the rest): a top-centre plaque hid treasure. Other shapes stay where they are."""
+        the rest), with the hide key's hint last ('[V]: Hide'): a top-centre plaque hid treasure. Other shapes stay
+        where they are."""
         slots = (h * PLAQUE_TOP, h * PLAQUE_SECOND)
         plaques = sorted((s for s in out if s[0] == 'plaque' and s[2] in slots), key=lambda s: slots.index(s[2]))
         if not plaques:
@@ -310,6 +312,7 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
             for t, col, size, serif in s[3]:
                 lines.append((t, col, min(size, big) if size > 15 * k else min(size, max(8, int(ROOM_SMALL * k))),
                               serif))
+        lines.append((HIDE_HINT, P_DIM, max(8, int(11 * k)), True))      # how to clear the screen
         rest = [s for s in out if not (s[0] == 'plaque' and s[2] in slots)]
         return rest + [('plaque', w * ROOM_LEFT, h * ROOM_TOP, lines, 'left')]
 

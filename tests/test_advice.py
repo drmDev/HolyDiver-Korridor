@@ -208,28 +208,25 @@ class Gems(unittest.TestCase):
     def test_cups_without_a_helping_gem_take_the_fallback(self):   # fire rate: more gun than regen
         self.assertEqual(AD.pick_gem(self.cat, BASH, ctx(), ['gem_regen', 'gem_reload']), 'gem_reload')
 
-    def test_keep_the_gems_holy_misses(self):             # Bash: armor and holy cooldown matter, regen does not
-        ids = BASH + ['gem_armor'] * 3 + ['gem_holy'] * 3 + ['gem_regen'] * 5
-        keep = AD.gems_to_keep(self.cat, ids, ctx(), 5)
-        self.assertEqual(set(keep), {'gem_armor', 'gem_holy'})
+    def test_give_the_cheapest_at_most_three_of_a_type(self):   # Bash: regen and fire rate add nothing to it
+        ids = BASH + ['gem_armor'] * 5 + ['gem_holy'] * 5 + ['gem_regen'] * 9 + ['gem_reload'] * 5
+        self.assertEqual(AD.gems_to_give(self.cat, ids, ctx(), 5), [('gem_regen', 3), ('gem_reload', 2)])
 
-    def test_keep_most_costly_first(self):
-        ids = BASH + ['gem_armor'] * 5 + ['gem_holy'] * 5 + ['gem_regen'] * 5
-        keep = AD.gems_to_keep(self.cat, ids, ctx(), 5)
-        losses = [AD.gem_loss(self.cat, ids, ctx(), g, 5) for g in keep]
-        self.assertEqual(losses, sorted(losses, reverse=True))
+    def test_spread_reaches_what_costs_holy_last(self):
+        ids = BASH + ['gem_armor'] * 9 + ['gem_holy'] * 9 + ['gem_regen'] * 2
+        plan = dict(AD.gems_to_give(self.cat, ids, ctx(), 5))
+        self.assertEqual(plan['gem_regen'], 2)                    # free first
+        self.assertEqual(sum(plan.values()), 5)
+        self.assertTrue(all(n <= AD.GEM_CAP for n in plan.values()))
 
-    def test_keep_drops_the_least_costly_when_the_rest_cannot_pay(self):
-        ids = BASH + ['gem_armor'] * 5 + ['gem_holy'] * 5 + ['gem_regen'] * 2
-        keep = AD.gems_to_keep(self.cat, ids, ctx(), 5)
-        self.assertEqual(len(keep), 1)                    # regen alone cannot pay 5: one of the two may go
+    def test_cap_gives_way_when_one_type_is_all_you_have(self):
+        self.assertEqual(AD.gems_to_give(self.cat, BASH + ['gem_regen'] * 6, ctx(), 5), [('gem_regen', 5)])
 
-    def test_give_any_when_no_gem_matters(self):
-        ids = BASH + ['gem_regen'] * 5 + ['gem_reload'] * 2
-        self.assertEqual(AD.gems_to_keep(self.cat, ids, ctx(), 5), [])
+    def test_fewer_gems_than_wanted(self):
+        self.assertEqual(AD.gems_to_give(self.cat, BASH + ['gem_regen'] * 2, ctx(), 5), [('gem_regen', 2)])
 
     def test_no_gems_held(self):
-        self.assertIsNone(AD.gems_to_keep(self.cat, BASH, ctx(), 3))
+        self.assertIsNone(AD.gems_to_give(self.cat, BASH, ctx(), 3))
 
     def test_turks_ok_when_the_offer_beats_the_gems(self):
         deal = AD.turks_deal(self.cat, BASH + ['gem_regen'] * 3, ctx(), ['t_cd60'], 'gem_regen', 3)

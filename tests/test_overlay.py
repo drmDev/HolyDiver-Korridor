@@ -435,19 +435,19 @@ class InfoPanel(unittest.TestCase):
         self.assertEqual(len(plaques), 1)
         p = plaques[0]
         self.assertEqual((p[1], p[2], p[4]), (1920 * esp.ROOM_LEFT, h * esp.ROOM_TOP, 'left'))
-        self.assertEqual([l[0] for l in p[3]], ['Shelf: reroll', 'Treasure', 'Gems: keep Holy'])
+        self.assertEqual([l[0] for l in p[3]], ['Shelf: reroll', 'Treasure', 'Gems: keep Holy', esp.HIDE_HINT])
         self.assertTrue(all(l[2] <= esp.ROOM_BIG for l in p[3]))
         self.assertIn(('text', 500, 500, '★', '#fff', 16), res)
 
     def test_treasure_on_the_room_plaque(self):
         e = self.catacombs('CatacombsInteractionManager_Something')
         e.treasure_count = lambda: 2
-        self.assertEqual(plaque_lines(e.catacombs_shapes([], {}, 1920, 1080)), ['Treasure x2'])
+        self.assertEqual(plaque_lines(e.catacombs_shapes([], {}, 1920, 1080)), ['Treasure x2', esp.HIDE_HINT])
         e = self.catacombs('CatacombsInteractionManager_BanWall')         # under the wall's own line
         e.treasure_count = lambda: 1
         e.banwall_shapes = lambda cur, ids, ctx, w, h: [('plaque', 960, 1080 * esp.PLAQUE_TOP, [('✔ Done', '', 18, True)])]
         out = e.catacombs_shapes([], {}, 1920, 1080)
-        self.assertEqual(plaque_lines(out), ['✔ Done', 'Treasure'])
+        self.assertEqual(plaque_lines(out), ['✔ Done', 'Treasure', esp.HIDE_HINT])
         self.assertEqual(len([s for s in out if s[0] == 'plaque']), 1)
 
     def test_panel_shows_at_the_permanent_rune_pick(self):
@@ -557,7 +557,7 @@ class PlaqueSlots(unittest.TestCase):
     def test_second_slot_under_the_shop_plaque(self):
         e = make_esp()
         e.cat = types.SimpleNamespace(name=lambda i: 'Armor gem')
-        self.assertEqual(self.tops(e.gem_suggest_shapes(['gem_armor'], 5, 1920, 1080)), [1080 * esp.PLAQUE_SECOND])
+        self.assertEqual(self.tops(e.gem_suggest_shapes([('gem_armor', 5)], 1920, 1080)), [1080 * esp.PLAQUE_SECOND])
         self.assertLess(esp.PLAQUE_TOP, esp.PLAQUE_SECOND)
 
 
@@ -756,19 +756,21 @@ class FollowTheAdvice(unittest.TestCase):
             self.assertTrue(text.startswith(esp.RUNE_ACTION[mark][0]), iid)
             self.assertEqual(why, short)
 
-    def test_gem_handover_keeps_its_list(self):
+    def test_gem_handover_keeps_its_plan_and_ticks_it_off(self):
         e = make_esp()
         e.shop_object_shapes = lambda cur, ids, ctx, w, h: setattr(e, '_shop_offers_shown', False) or []
         e.shop_debug = lambda cur, ids: None
-        e.gem_suggest_shapes = lambda keep, left, w, h: [('text', 0, 0, ','.join(keep), '', 22)]
+        e.gem_suggest_shapes = lambda todo, w, h: [('text', 0, 0, ','.join('%d %s' % (n, g) for g, n in todo if n), '', 22)]
         gems = {'gem_armor': 6, 'gem_regen': 5}
         e.gems_still_needed = lambda cur, ids: (5 - (11 - sum(gems.values())), 0)
-        e.gems_to_keep = lambda ids, ctx, left: [max(gems, key=gems.get)]   # naive: keep whichever pile is biggest
+        e.gem_ids = lambda ids: [g for g, n in gems.items() for _ in range(n)]
+        e.gems_to_give = lambda ids, ctx, left: [(max(gems, key=gems.get), 3), (min(gems, key=gems.get), 2)]   # biggest piles
         seen = []
-        for _ in range(5):                                                  # give from the other pile, one by one
+        for g in ['gem_armor'] * 3 + ['gem_regen'] * 2:                     # give what it says, one by one
             seen.append(e.shop_shapes(1, [], {}, 1920, 1080)[0][3])
-            gems['gem_regen'] -= 1
-        self.assertEqual(seen, ['gem_armor'] * 5)
+            gems[g] -= 1                                                    # (the evaluator would now flip piles)
+        self.assertEqual(seen, ['3 gem_armor,2 gem_regen', '2 gem_armor,2 gem_regen', '1 gem_armor,2 gem_regen',
+                                '2 gem_regen', '1 gem_regen'])
 
 
 class GateCheckMark(unittest.TestCase):
@@ -981,17 +983,16 @@ class GemList(unittest.TestCase):
         e.cat = type('Cat', (), {'name': lambda self, i: i.replace('gem_', '').title() + ' gem'})()
         return e
 
-    def test_keep_names_the_gems(self):
-        out = self.esp_with_names().gem_suggest_shapes(['gem_holy', 'gem_armor'], 5, 1920, 1017)
-        self.assertEqual(plaque_lines(out), ['Gems: keep Holy, Armor'])
+    def test_give_names_the_counts(self):
+        out = self.esp_with_names().gem_suggest_shapes([('gem_regen', 3), ('gem_reload', 1), ('gem_damage', 1)], 1920, 1017)
+        self.assertEqual(plaque_lines(out), ['Gems: give 3 Regen, 1 Reload, 1 Damage'])
         self.assertEqual(out[0][1], 960.0)                                      # centred
 
-    def test_give_any_when_nothing_to_keep(self):
-        out = self.esp_with_names().gem_suggest_shapes([], 5, 1920, 1017)
-        self.assertEqual(plaque_lines(out), ['Gems: give any 5'])
+    def test_nothing_once_all_is_given(self):
+        self.assertEqual(self.esp_with_names().gem_suggest_shapes([('gem_regen', 0)], 1920, 1017), [])
 
     def test_no_gems_draws_nothing(self):
-        self.assertEqual(self.esp_with_names().gem_suggest_shapes(None, 5, 1920, 1017), [])
+        self.assertEqual(self.esp_with_names().gem_suggest_shapes(None, 1920, 1017), [])
 
 
 class SecretMarkers(unittest.TestCase):
@@ -1551,9 +1552,9 @@ class DecisionRecords(unittest.TestCase):
     def test_no_decisions_for_gems(self):
         e = make_esp()
         e.cat = types.SimpleNamespace(name=str, items={})
-        self.patch(esp.AD, 'gems_to_keep', lambda cat, ids, ctx, n: ['gem_armor'])
+        self.patch(esp.AD, 'gems_to_give', lambda cat, ids, ctx, n: [('gem_armor', 5)])
         with self.assertNoLogs('decide', 'INFO'):
-            e.gems_to_keep([], {}, 5)
+            e.gems_to_give([], {}, 5)
 
     def test_a_failing_context_still_records_and_never_raises(self):
         e = make_esp()

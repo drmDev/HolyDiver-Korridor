@@ -597,7 +597,7 @@ class Mod:
             ver = '?'
         on = [k for k in E_DEFAULTS if self.opt(k)]
         off = [k for k in E_DEFAULTS if not self.opt(k)]
-        log.info('KORRIDOR Helper %s, overlay %s (F7 toggles in game)', ver, 'on' if self.esp else 'off')
+        log.info('KORRIDOR Helper %s, overlay %s (V or F7 hides / shows it in game)', ver, 'on' if self.esp else 'off')
         log.info('log level: %s (--debug or KH_DEBUG=1 for verbose)', logging.getLevelName(logging.getLogger().level))
         log.info('overlay parts on: %s', ', '.join(on) or '-')
         log.info('overlay parts off: %s (config/overlay.json)', ', '.join(off) or '-')

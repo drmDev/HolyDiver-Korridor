@@ -2,6 +2,10 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9040
+- **The gem handover names what to give, spread out.** "Gems: give 3 Regen, 1 Fire Rate, 1 Damage": one gem at a time, the one whose loss costs Holy least, at most 3 of one kind while you hold another (regen adds no holy damage but keeps you alive, so its cost is spread). Planned once on arrival and ticked off as you give.
+- **V hides or shows the overlay** (F7 still works); the mod keeps running. A catacomb room's plaque ends with "[V]: Hide".
+
 ## 0.9039
 - **Room advice moved to one compact plaque on the far left.** In a catacomb room the shop line, page seller, "Treasure", the gem line and the Turks deal are one small plaque under the gold and dice counters, where the info panel sits in the corridor; the top-centre plaque hid treasure. Shorter lines: "Shelf: buy Red Mare ↘" + "then reroll", "Gems: keep Holy, Armor", "Turks: take X". Labels on objects (wall chips, shelf stars) stay where they are.
 - **The permanent rune and the wall's favors are judged over the stages ahead,** not the stage just finished: a rune kept for the run serves the tougher stages to come (Echo on a Bash build went from +0% to +28%).
