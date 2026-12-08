@@ -239,51 +239,22 @@ class InfoPanel(unittest.TestCase):
             texts = [s[3] for s in panel_esp(b).info_panel_shapes(None, [], {}, 1920, 1080) if s[0] == 'textp']
             self.assertEqual(texts[0], word)
 
-    def test_runes_then_stats_one_word_each(self):
-        """The panel: the build's name, then one line in amber of what to find more of (green up) or less of (red
-        down). No rune names on the plaque, no dot separators."""
-        out = serif_esp(dict(STATUS, weight=None)).info_panel_shapes(None, [], {}, 1920, 1080)   # weight: its own test
-        texts = [s for s in out if s[0] == 'textp']
-        self.assertFalse([s for s in texts if s[3] in ('Fire', 'Plague', 'Aura', 'Spread')])   # no runes
-        stats = [s for s in texts if s[3] in ('Fire Rate', 'Bash')]
-        self.assertEqual([s[3] for s in stats], ['Fire Rate', 'Bash'])
-        self.assertTrue(all(s[4] == esp.P_AMBER for s in stats))
-        self.assertEqual(stats[0][2], stats[1][2])                      # one line
-        self.assertLess(stats[0][1], stats[1][1])                       # left to right
-        self.assertFalse([s for s in texts if '·' in s[3] or '−' in s[3]])
-        tris = [s for s in out if s[0] == 'poly' and s[2] in (esp.P_GREEN, esp.P_RED)]
-        self.assertEqual([t[2] for t in tris][:2], [esp.P_GREEN, esp.P_GREEN])   # more Fire Rate, more Bash
-        self.assertLess(tris[0][1][1], tris[0][1][3])                    # the up triangle's apex is above its base
-        self.assertFalse([s for s in out if s[0] == 'image' and s[3].startswith('item_')])
+    def test_no_stat_row_under_the_heading(self):
+        """The panel is the build name, the Rosaries with the F4 key and the speed: no stat words, weight word,
+        direction triangles or rune names."""
+        for weight in (None, 'light', 'heavy'):
+            out = serif_esp(dict(STATUS, weight=weight)).info_panel_shapes(None, [], {}, 1920, 1080)
+            texts = [s[3] for s in out if s[0] == 'textp']
+            for word in ('Fire Rate', 'Bash', 'Weight', '−Weight', 'Fire', 'Plague', 'Aura', 'Spread'):
+                self.assertNotIn(word, texts, weight)
+            self.assertFalse([s for s in out if s[0] == 'poly' and s[2] in (esp.P_GREEN, esp.P_RED)], weight)
 
-    def test_the_weight_mark(self):
-        """Weight divides fire rate: the panel says per build whether to keep it low (red down) or carry it (green
-        up), as the word 'Weight' right after the stats on their line, like a stat ('▲ Fire Rate  ▼ Weight'). No
-        icon. Open and unjudged builds: no word."""
-        for stance, col in (('light', esp.P_RED), ('heavy', esp.P_GREEN)):
-            out = serif_esp(dict(STATUS, weight=stance)).info_panel_shapes(None, [], {}, 1920, 1080)
-            self.assertFalse([s for s in out if s[0] == 'image' and s[3] == 'icon_weight'], stance)
-            words = [s for s in out if s[0] == 'textp' and s[3] in ('Fire Rate', 'Bash', 'Weight')]
-            self.assertEqual(words[-1][3], 'Weight', stance)                    # last on the line
-            self.assertEqual(len({w[2] for w in words}), 1, stance)             # one line
-            self.assertEqual(words[-1][4], esp.P_AMBER)                         # text like the stats
-            mark = [s for s in out if s[0] == 'poly' and s[2] in (esp.P_GREEN, esp.P_RED)][-1]
-            self.assertEqual(mark[2], col, stance)
-            apex, base = mark[1][1], mark[1][3]
-            self.assertTrue(apex > base if stance == 'light' else apex < base, stance)
-            self.assertLess(words[-2][1], mark[1][0])                           # after the stat before it
-            self.assertLess(mark[1][0], words[-1][1])                           # the triangle, then the word
-        for b in (dict(STATUS, weight=None), dict(STATUS, state='open', weight='light')):
-            out = panel_esp(b).info_panel_shapes(None, [], {}, 1920, 1080)
-            self.assertFalse([s for s in out if s[0] == 'textp' and s[3] == 'Weight'])
-
-    def test_the_weight_word_survives_a_narrow_panel(self):
-        """Stats are dropped from the end to make room: the weight word itself always shows."""
-        wide = lambda text, size, style=True: len(text) * size * 0.72
-        e = panel_esp(dict(STATUS, stats=['Supercalifragilistic', 'Expialidocious'], weight='light'))
-        e.ov = types.SimpleNamespace(measure=wide)
-        texts = [s[3] for s in e.info_panel_shapes(None, [], {}, 1280, 720) if s[0] == 'textp']
-        self.assertIn('Weight', texts)
+    def test_the_plate_is_one_row_tall_and_the_heading_is_centred(self):
+        out = panel_esp(STATUS).info_panel_shapes(None, [], {}, 1920, 1080)
+        p = plate_of(out)
+        self.assertLessEqual(p[4] - p[2], 76)
+        name = next(s for s in out if s[0] == 'textp' and s[3] == 'Status')
+        self.assertAlmostEqual(name[2], (p[2] + p[4]) / 2, delta=1)
 
     def test_the_plate_keeps_one_width_whatever_the_content(self):
         """The screenshot: the panel jumped wider and narrower as the build changed. Its width is the window's, not
@@ -294,15 +265,6 @@ class InfoPanel(unittest.TestCase):
                   - plate_of(panel_esp(b).info_panel_shapes(None, [], {}, 1920, 1080))[1] for b in builds}
         self.assertEqual(len(widths), 1, widths)
 
-    def test_words_that_do_not_fit_are_dropped_from_the_end(self):
-        wide = lambda text, size, style=True: len(text) * size * 0.72
-        e = panel_esp(dict(STATUS, stats=['Supercalifragilistic', 'Expialidocious', 'Antidisestablishment'],
-                           weight=None))
-        e.ov = types.SimpleNamespace(measure=wide)
-        texts = [s[3] for s in e.info_panel_shapes(None, [], {}, 1280, 720) if s[0] == 'textp']
-        self.assertIn('Supercalifragilistic', texts)
-        self.assertNotIn('Antidisestablishment', ' '.join(texts))
-
     def test_speed_has_its_own_slot_big_and_lit_when_not_1x(self):
         for sp, col in ((1.0, esp.P_PARCH), (2.0, esp.P_FASTER), (0.5, esp.P_SLOW)):
             out = panel_esp(STATUS, dict(speed=sp)).info_panel_shapes(None, [], {}, 1920, 1080)
@@ -311,7 +273,7 @@ class InfoPanel(unittest.TestCase):
             self.assertEqual(num[4], col)
             self.assertTrue(slot[0] < num[1] < slot[2] and slot[1] < num[2] < slot[3])
             name = next(s for s in out if s[0] == 'textp' and s[3] == 'Status')
-            self.assertGreater(num[5], name[5])                         # bigger than the heading
+            self.assertGreaterEqual(num[5], name[5])                        # as big as the heading, or bigger
 
     def test_the_slot_lights_while_a_speed_change_is_announced(self):
         """The compartment's edge takes the speed colour when the speed changes and fades back to bronze."""

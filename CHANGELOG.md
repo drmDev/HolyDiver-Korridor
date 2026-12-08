@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9019
+- **The info panel is one row.** The line of stat words under the build name (the up and down triangles, Fire Rate, Weight...) is gone: the panel says the focused build, the Rosary count with its icon and the F4 key, and the game speed. The heading is a little larger and centred on the plate; the "Treasure here" line still appears under it in the catacombs. The plate keeps a minimum height for the speed compartment.
+
 ## 0.9018
 - **The info panel is redrawn.** The game speed has its own framed compartment at the right (own bevel and bronze line), set in a new numeral face (Cinzel, bold: classical lining figures; licence in `assets/fonts`) at about 1.6x its old size; the Rosary count, now bigger and in the same face, has its rosary icon right beside it and the F4 reminder, dim, after that. The version number is gone from the panel (it is in the log). The plate keeps one size whatever the build says, the text is centred between equal margins and the plate is a little shorter.
 - **Speed colours.** Cool blue below 1x, parchment at 1x, gold above it, orange from 2x, red from 3x. A speed change lights the compartment's edge in the new colour and fades it back to bronze over the popup's 1.4 s; nothing animates otherwise.

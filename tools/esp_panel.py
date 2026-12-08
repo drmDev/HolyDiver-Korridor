@@ -7,9 +7,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import archetypes as A  # noqa: E402
 import overlay as O  # noqa: E402
 from esp_common import (
-    PANEL_LEFT, PANEL_MAX_RIGHT, PANEL_TEXT_W, PANEL_TOP, PLAQUE_TOP, P_AMBER, P_CYAN, P_GOLD, P_GREEN,
-    P_BRASS, P_LABEL, P_PARCH, P_RED, ROSARY_POPUP, SPEED_BANNER, SPEED_POPUP, blend, fit_stats, kicker, log,
-    log_once, scale, speed_color, stat_parts
+    MIN_PANEL_H, PANEL_LEFT, PANEL_MAX_RIGHT, PANEL_TEXT_W, PANEL_TOP, PLAQUE_TOP, P_AMBER, P_CYAN, P_GOLD, P_GREEN,
+    P_BRASS, P_LABEL, P_PARCH, P_RED, ROSARY_POPUP, SPEED_BANNER, SPEED_POPUP, blend, kicker, log,
+    log_once, scale, speed_color
 )  # noqa: E402
 
 
@@ -153,12 +153,10 @@ class PanelMixin:
         the game's screen shake does not move it; sizes are points at 1080p, scaled with the window height.
 
         Unga bunga: an iron plaque you read at a glance. The build name is the heading (display face; gold
-        committed, amber leaning with a '?', parchment open) with the Rosary count at its right end; under it, on one
-        line in amber, what to find more of or less of, each with a triangle for its direction: green up for more
-        ('▲ Holy'), red down for less; the build's weight is the last word of that line, text like the stats
-        ('▲ Fire Rate  ▼ Weight': keep weight low; green up: heavy is fine), none when the build has no stance or is
-        open. No rune names here: the runes are on the gate and the wall. Icons were tried: the game's rune and gem pictures did not say what they
-        were. The game speed sits big in its own compartment at the right end (colour by speed, lit and fading while
+        committed, amber leaning with a '?', parchment open) with the Rosary count, its icon and the F4 hint at its
+        right end; a "Treasure here" line under it in the catacombs when some is left. No stat words and no rune
+        names here: the runes are on the gate and the wall. Icons were tried: the game's rune and gem pictures did
+        not say what they were. The game speed sits big in its own compartment at the right end (colour by speed, lit and fading while
         a change is announced). The Rosary count and the speed are set in the numeral face (Cinzel). The version is
         in the log, not on the panel.
         The plaque itself has no sentences."""
@@ -193,7 +191,7 @@ class PanelMixin:
         pad = 12 * k
         rpad = 8 * k                                        # the compartment's inset from the plate's right edge
         top = 9 * k                                         # air above the heading and under the last line (centred)
-        hs = int(24 * k)                                    # heading
+        hs = int(26 * k)                                    # heading
         head_h = hs * 1.3
         ws = int(15 * k)                                    # the word lines
         line_h = ws * 1.5
@@ -208,29 +206,18 @@ class PanelMixin:
         if b:
             name = 'Open' if b['state'] == 'open' else b['name'] + ('?' if b['state'] == 'leaning' else '')
             col = {'committed': P_GOLD, 'leaning': P_AMBER}.get(b['state'], P_PARCH)
-        stats = list(b.get('stats') or ()) if b else []      # the panel: the build's name, then what to find more/less of
-        weight = b.get('weight') if b and b['state'] != 'open' else None     # 'light' / 'heavy': the last stat word
         rosary = self.rosary_block(m, text_w, num, ricon, hint_size, k)
 
         room = min(right - x0 - pad - slot_w - 10 * k - rpad, PANEL_TEXT_W * k)    # the widest the left part may get
-        arrow = ws * 0.8                                     # a stat's direction triangle (side, px): big enough to read
-        arrow_gap = 6 * k                                    # triangle to its word
-        stat_gap = 20 * k                                    # between stats
-        weight_word = {'light': '−Weight', 'heavy': 'Weight'}.get(weight)     # down: keep it low; up: carry it
-
-        def row_w(items):
-            return sum(text_w(stat_parts(w)[0], ws, True) + arrow + arrow_gap for w in items)                 + stat_gap * (len(items) - 1)
-        stat_line = fit_stats(stats, weight_word, row_w, room)
-        lines = [stat_line] if stat_line else []
         x1 = round(x0 + pad + room + 10 * k + slot_w + rpad)    # one width whatever the content: the plate never changes shape
         y0 = round(h * PANEL_TOP)
-        rows = max(1, len(lines)) + (1 if treasure else 0)      # always a stat row: the plate keeps its height too
-        y1 = round(y0 + top + head_h + 2 * k + line_h * rows + top)
+        content = head_h + (line_h if treasure else 0)          # the heading, and the treasure line when there is one
+        y1 = round(y0 + max(content + 2 * top, MIN_PANEL_H * k))    # tall enough for the speed compartment
         slot = (x1 - rpad - slot_w, y0 + rpad, x1 - rpad, y1 - rpad)
         out = [('plate', x0, y0, x1, y1, round(k, 3), slot)]
 
         xt = x0 + pad
-        cy = y0 + top + head_h / 2
+        cy = (y0 + y1) / 2 - (line_h / 2 if treasure else 0)    # the heading (and Rosaries) centred on the plate
         if name:
             out.append(('textp', xt, cy, name, col, hs, 'display'))
         if rosary:                                          # '3' then the rosary, at the heading's right end
@@ -242,33 +229,12 @@ class PanelMixin:
             if hint:
                 out.append(('textp', ix + ricon + 4 * k, cy, hint, hcol, hint_size))
 
-        half = arrow / 2
-
-        def triangle(cx, cy, up):
-            """A direction triangle: green up (more), red down (less)."""
-            tri = ([cx, cy - half, cx + half, cy + half, cx - half, cy + half] if up
-                   else [cx, cy + half, cx + half, cy - half, cx - half, cy - half])
-            return ('poly', tri, P_GREEN if up else P_RED, O.INK, max(1, round(k)), '')
-
-        y = y0 + top + head_h + 2 * k                       # the stats: what to find more of (up) or less of (down)
-        for items in lines:
-            ly = y + line_h / 2
-            x = xt
-            for word in items:
-                name_, up = stat_parts(word)
-                out.append(triangle(x + half, ly, up))
-                tx = x + arrow + arrow_gap
-                out.append(('textp', tx, ly, name_, P_AMBER, ws, 'serif'))
-                x = tx + text_w(name_, ws, True) + stat_gap
-            y += line_h
-
         if treasure:                                        # a gold diamond and 'Treasure here': the player does the finding
-            ly = y + line_h / 2
-            d = half * 0.9
+            ly = cy + head_h / 2 + line_h / 2
+            d = ws * 0.36
             out.append(('poly', [xt + d, ly - d, xt + 2 * d, ly, xt + d, ly + d, xt, ly], P_GOLD, O.INK, max(1, round(k)), ''))
-            out.append(('textp', xt + 2 * d + arrow_gap, ly, 'Treasure here' if treasure == 1 else 'Treasure x%d' % treasure,
+            out.append(('textp', xt + 2 * d + 6 * k, ly, 'Treasure here' if treasure == 1 else 'Treasure x%d' % treasure,
                         P_GOLD, ws, 'serif'))
-            y += line_h
 
         if m['speed']:
             out += self.speed_slot_shapes(m['speed'], slot, k, hint_size, now)
