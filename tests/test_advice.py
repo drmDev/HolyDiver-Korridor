@@ -58,7 +58,15 @@ class Wall(unittest.TestCase):
     def test_wall_before_any_holy_rune(self):
         marks = AD.wall_marks(HolyCat(), [], ctx(), ['rune_holybash', 'rune_holylaser', 'rune_echo', 'rune_burst'])
         self.assertEqual({i: m['mark'] for i, m in marks.items()},
-                         {'rune_holybash': 'leave', 'rune_holylaser': 'leave', 'rune_echo': 'ban', 'rune_burst': 'ban'})
+                         {'rune_holybash': 'leave', 'rune_holylaser': 'leave', 'rune_echo': 'leave', 'rune_burst': 'ban'})
+
+    def test_wall_never_bans_what_helps_a_holy_build(self):    # a ban lasts the run: Echo and Giant feed holy runes
+        marks = AD.wall_marks(HolyCat(), BASH, ctx(), ['rune_echo', 'rune_shadow', 'rune_giant', 'rune_burst'])
+        self.assertEqual({i: m['mark'] for i, m in marks.items()},
+                         {'rune_echo': 'leave', 'rune_shadow': 'leave', 'rune_giant': 'leave', 'rune_burst': 'ban'})
+
+    def test_wall_leaves_a_rune_the_catalog_does_not_know(self):
+        self.assertEqual(AD.wall_marks(HolyCat(), BASH, ctx(), ['no_such_rune'])['no_such_rune']['mark'], 'leave')
 
 
 class Shop(unittest.TestCase):

@@ -1380,7 +1380,8 @@ class DecisionRecords(unittest.TestCase):
         e.reroll_advice = lambda *a: None
         e.decision_context = lambda ids, ctx: dict(stage=2, build='Holy')
         self.patch(esp.AD, 'gate_choice', lambda cat, ids, ctx, opts: [
-            dict(id='rune_a', name='A', value=68.1, why='feeds Holy'), dict(id='rune_b', name='B', value=float('nan'))])
+            dict(id='rune_a', name='A', value=68.1, why='feeds Holy', before=10.0, after=78.1),
+            dict(id='rune_b', name='B', value=float('nan'))])
         gate = dict(pos=(0, 0, 5.0), left='rune_a', right='rune_b')
         fr = dict(player=(0, 0, 0.0), gates=[gate])
         ctx = dict(stage=1, permanent=frozenset())
@@ -1392,6 +1393,17 @@ class DecisionRecords(unittest.TestCase):
         self.assertEqual((rec[0]['kind'], rec[0]['stage'], rec[0]['build']), ('gate', 2, 'Holy'))
         self.assertEqual([o['id'] for o in rec[0]['options']], ['rune_a', 'rune_b'])
         self.assertIsNone(rec[0]['options'][1]['value'])
+        self.assertEqual((rec[0]['options'][0]['before'], rec[0]['options'][0]['after']), (10.0, 78.1))
+
+    def test_decision_context_carries_the_holy_breakdown(self):
+        sys.path.insert(0, os.path.join(ROOT, 'tests'))
+        from holy_cat import HolyCat, ctx
+        e = make_esp()
+        e.cat = HolyCat()
+        e.state = {}
+        d = e.decision_context(['rune_holybash'], ctx())
+        self.assertAlmostEqual(d['holy_parts']['bash'], 117 / 14, places=1)
+        self.assertEqual((d['holy_cooldown'], d['holy_uptime']), (14.0, 0.0))
 
     def test_shop_shelf_logs_once_when_followed(self):
         clock = [100.0]

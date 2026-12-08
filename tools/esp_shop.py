@@ -128,7 +128,7 @@ class ShopMixin:
             log.info('rune pick: take %s (+%.2f holy/s, %s); offered %s; marked on screen: %s', best['name'],
                      best['value'], best.get('why'), ', '.join(r['name'] for r in rows), marked)
             self.log_decision('rune_pick', key, advised=best['name'],
-                              options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'))
+                              options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'), before=r.get('before'), after=r.get('after'))
                                        for r in rows])
         return out
 
@@ -431,7 +431,7 @@ class ShopMixin:
             rows = [dict(id=i) for i in seen]
         self.log_decision('shop', (cur, tuple(seen), rr.get('dice')), buys=buy_ids, reroll=bool(rr.get('reroll')),
                           dice=rr.get('dice'), hope=rr.get('hope'), why=rr.get('why'),
-                          options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'),
+                          options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'), before=r.get('before'), after=r.get('after'),
                                         price=r.get('price'), currency=r.get('currency'), buy=r['id'] in buy_ids)
                                    for r in rows])
         return rr, buys, runes

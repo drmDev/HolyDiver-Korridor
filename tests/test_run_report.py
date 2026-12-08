@@ -174,7 +174,8 @@ class Output(Case):
 
     def test_shop_favor_and_rune_pick_render(self):
         p = self.write('a.txt', start('05:00:00', 1),
-                       decide('05:00:01', seq=1, run=1, kind='shop', stage=1, gold=900,
+                       decide('05:00:01', seq=1, run=1, kind='shop', stage=1, gold=900, holy_dps=8.36,
+                              holy_parts={'bash': 8.36, 'laser': 0.0}, holy_cooldown=14.0, holy_uptime=0.0,
                               options=[dict(id='t_a', name='Red Mare', value=5.5, why='+20% holy: Bash', price=300,
                                             currency='gold', buy=True),
                                        dict(id='t_b', name='Paint', value=None, why='', price=90, currency='gold')],
@@ -191,7 +192,8 @@ class Output(Case):
         for want in ('Buy: Red Mare', 'Red Mare 5.5 (+20% holy: Bash) 300 gold', 'Paint n/a', 'Reroll: yes (dice 2)',
                      'Why: Looking for Holy gear: Goliath', 'Favor Haste (+6.00 holy/s) +40% holy: Bash',
                      'Plan for the wall: Haste favor, Scar ban', 'Advised: Holy Bash',
-                     'Reroll: yes (dice 2; best here Burst +0.00 holy/s) Nothing for Bash', 'Outcome: none seen'):
+                     'Reroll: yes (dice 2; best here Burst +0.00 holy/s) Nothing for Bash', 'Outcome: none seen',
+                     'Holy: 8.36/s (bash 8.36) | cooldown 14.0 s | fervor uptime 0%'):
             self.assertIn(want, out)
         for gone in ('ban gain', 'margin', 'odds', 'Hunting', 'favor from'):
             self.assertNotIn(gone, out)

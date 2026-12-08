@@ -64,15 +64,32 @@ def rank_runes(cat, ids, ctx, options):
     return _ranked(cat, persistent(cat, ids, ctx), ctx, options)
 
 
+def holy_kit(cat):
+    """Every rune in the catalog that starts a holy effect on its own (Player.HasHoly): the widest Holy build."""
+    return [i for i, it in cat.items.items() if it.get('typeName') == 'rune' and C.has_holy(C.totals(cat, [i]))]
+
+
 def wall_marks(cat, ids, ctx, pool):
-    """{rune id: dict(mark, row)} for every page of a rune wall or page seller, judged on what survives the boss:
-    'ban' a rune that does not help Holy, 'favor' one that grows a holy effect you already have, 'leave' the rest
-    (it helps only through a holy effect you do not have yet)."""
+    """{rune id: dict(mark, row)} for every page of a rune wall or page seller. A ban lasts the run, so 'ban' only a
+    rune that adds nothing to what you hold nor to a holy effect of the widest Holy build (holy_kit; what fervor
+    adds to the gun does not count there, or every damage rune would help): it does nothing for Holy.
+    'favor' one that grows a holy effect you keep past the boss, 'leave' the rest (it helps a holy effect you do not
+    have yet) and any rune the catalog does not know."""
     keep = persistent(cat, ids, ctx)
+    wide = None
     out = {}
     for i in pool:
         row = holy.gain(cat, keep, ctx, i)
-        mark = 'ban' if not helps(row) else 'favor' if row['grows'] else 'leave'
+        if row['kind'] is None:
+            mark = 'leave'
+        elif helps(row):
+            mark = 'favor' if row['grows'] else 'leave'
+        else:
+            if wide is None:
+                wide = list(ids) + holy_kit(cat)
+                wide_dps = holy.holy_dps(cat, wide, ctx)['parts']
+            more = holy.holy_dps(cat, wide + [row['id']], ctx)['parts']
+            mark = 'leave' if any(more[k] > wide_dps[k] + holy.HELPS for k in holy.PARTS if k != 'fervor') else 'ban'
         out[row['id']] = dict(mark=mark, row=row)
     return out
 

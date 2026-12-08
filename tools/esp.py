@@ -80,8 +80,8 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
 
     def decision_context(self, ids, ctx):
         """What a decision was made in, for the decision log (decisions.record fields): stage (as the run lines show
-        it, from 1), gold, marks, dice, the panel's heading ('Holy' / 'No Holy') and holy damage per second, and what
-        the build holds (runes and trinkets
+        it, from 1), gold, marks, dice, the panel's heading ('Holy' / 'No Holy'), holy damage per second and its breakdown (holy_parts,
+        holy_cooldown, holy_uptime), and what the build holds (runes and trinkets
         by name, 40 at most; the gems only as a count: there are dozens)."""
         perm = ctx.get('permanent') or ()
         held = Counter()
@@ -89,9 +89,11 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
             if C.item_kind(self.cat, i) in ('rune', 'trinket'):
                 held[C.title(self.cat.name(i)) + (' (permanent)' if i in perm else '')] += 1
         d = H.describe(self.cat, ids, ctx)
+        dps = H.holy_dps(self.cat, ids, ctx)
         return dict(stage=(ctx.get('stage') or 0) + 1, gold=ctx.get('gold'), marks=ctx.get('marks'),
                     rerolls=(getattr(self, 'state', None) or {}).get('rerolls'), build=d['name'],
-                    holy_dps=round(d['total'], 2),
+                    holy_dps=round(d['total'], 2), holy_parts={k: round(v, 2) for k, v in dps['parts'].items()},
+                    holy_cooldown=round(dps['cooldown'], 2), holy_uptime=round(dps['uptime'], 3),
                     owned=['%s x%d' % (n, c) if c > 1 else n for n, c in held.most_common(40)],
                     gems=len(self.gem_ids(ids)))
 

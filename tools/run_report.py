@@ -153,6 +153,11 @@ def render_decision(d):
         parts.append('owned: ' + ', '.join(d['owned']))
     if parts:
         out.append('Context: ' + ' | '.join(parts))
+    if d.get('holy_dps') is not None:
+        held = ', '.join('%s %.2f' % (k, v) for k, v in (d.get('holy_parts') or {}).items() if v)
+        out.append('Holy: %.2f/s%s | cooldown %s s | fervor uptime %s' % (
+            d['holy_dps'], ' (%s)' % held if held else '', num(d.get('holy_cooldown')),
+            num(None if d.get('holy_uptime') is None else d['holy_uptime'] * 100, '%.0f%%')))
     if kind == 'gate':
         out += options_lines(d.get('options'))
         opts = d.get('options') or []
