@@ -33,10 +33,39 @@ class FakeGame:
         return a + 0x20, self.q(a + 0x18)
 
     def write_bytes(self, a, b, n):
-        self.mem[a] = (struct.unpack('<Q', b)[0], 8)
+        if n == 8:
+            self.mem[a] = (struct.unpack('<Q', b)[0], 8)
+        else:                                   # a whole block (a new backing array): keep its header and entries
+            self.mem[a] = (b, n)
+            self.blocks = getattr(self, 'blocks', {})
+            self.blocks[a] = b
 
     def write_int(self, a, v):
         self.mem[a] = (v, 4)
+
+
+class GrowableGame(FakeGame):
+    """FakeGame whose pm can allocate (the real one is pymem's VirtualAllocEx) and read raw bytes."""
+    def __init__(self, size, cap):
+        super().__init__(size, cap)
+        self.next = 0x9000
+        self.bytes_at = {}
+
+    def bytes(self, a, n):
+        if a == 0x2000:
+            return struct.pack('<QQQQ', 0x77, 0, 0, self.q(0x2000 + 0x18))      # klass, monitor, bounds, length
+        return bytes(n)
+
+    def allocate(self, n):
+        a, self.next = self.next, self.next + n + 0x100
+        return a
+
+    def write_bytes(self, a, b, n):
+        if n == 8:
+            self.mem[a] = (struct.unpack('<Q', b)[0], 8)
+        else:
+            self.bytes_at[a] = b
+            self.mem[a + 0x18] = (struct.unpack_from('<Q', b, 0x18)[0], 8)       # its length, for array()
 
 
 class Rules(unittest.TestCase):
@@ -47,7 +76,8 @@ class Rules(unittest.TestCase):
         self.assertEqual(BH.wanted([], False, True, 'choose'), 3)
         self.assertEqual(BH.wanted(['trinket_revive'], False, True, 'choose'), 2)   # total of 3, not 3 more
         self.assertEqual(BH.wanted([], True, True, 'choose'), 0)                    # already granted
-        self.assertEqual(BH.wanted([], False, True, 'play'), 0)
+        self.assertEqual(BH.wanted(['gem_regen'], False, True, 'play'), 0)
+        self.assertEqual(BH.wanted([], False, True, 'play'), 3)                     # a fresh run: nothing to walk
         self.assertEqual(BH.wanted([], False, False, 'choose'), 0)
 
 
@@ -59,10 +89,22 @@ class Append(unittest.TestCase):
         self.assertEqual(g.i32(0x1000 + 0x1C), 8)
         self.assertEqual([g.q(0x2000 + 0x20 + 8 * i) for i in (2, 3, 4)], [0xABC] * 3)
 
-    def test_limited_by_capacity(self):
-        g = FakeGame(size=7, cap=8)
+    def test_limited_by_capacity_when_the_list_cannot_grow(self):
+        g = FakeGame(size=7, cap=8)                          # no allocator: the old limit holds
         self.assertEqual(BH.append_ptr(g, 0x1000, 0xABC, 3), 1)
         self.assertEqual(BH.append_ptr(FakeGame(8, 8), 0x1000, 0xABC, 3), 0)
+
+    def test_a_new_runs_empty_list_grows(self):
+        """Log: 'no room in the item list (added 0 of 3; size 0, capacity 0)': a run started with no Rosaries."""
+        g = GrowableGame(size=0, cap=0)
+        self.assertEqual(BH.append_ptr(g, 0x1000, 0xABC, 3), 3)
+        new = g.q(0x1000 + 0x10)
+        self.assertNotEqual(new, 0x2000)                      # the list points at a new backing array
+        block = g.bytes_at[new]
+        self.assertEqual(struct.unpack_from('<Q', block, 0)[0], 0x77)            # the header's class pointer kept
+        self.assertEqual(struct.unpack_from('<Q', block, 0x18)[0], 8)            # its length: room to spare
+        self.assertEqual(g.i32(0x1000 + 0x18), 3)
+        self.assertEqual([g.q(new + 0x20 + 8 * i) for i in range(3)], [0xABC] * 3)
 
 
 class Hotkey(unittest.TestCase):
@@ -84,6 +126,40 @@ class Hotkey(unittest.TestCase):
         self.assertEqual(r.extra, 0)
         self.assertIn('+3', note)
         self.assertEqual(g.i32(0x1000 + 0x18), 5)
+
+
+class Restart(unittest.TestCase):
+    """Screenshot: after F5 and Restart the panel said 0 Rosaries: the run was reset after the top-up, and the mod
+    thought the run was already granted."""
+
+    def rosary(self, size=0):
+        class G(FakeGame):
+            def static(self, cls, field):
+                return 1
+
+            def ptr(self, obj, cls, field):
+                return 0x1000
+        g = G(size=size, cap=16)
+        g.q = lambda a, _q=g.q: 1 if a == 1 else _q(a)
+        lines = []
+        r = BH.Rosary(lambda: g, lines.append)
+        r.ptr = 0xABC
+        return r, g, lines
+
+    def test_items_gone_at_once_means_a_restart_and_a_new_top_up(self):
+        r, g, lines = self.rosary()
+        r.granted, r.last_n = True, 3
+        note = r.step(dict(started=True, state='play', items=[]))
+        self.assertEqual(g.i32(0x1000 + 0x18), 3)                 # the Rosaries were added again
+        self.assertTrue(any('restarted' in x for x in lines))
+        self.assertIn('+3', note)
+
+    def test_spending_rosaries_one_by_one_is_not_a_restart(self):
+        r, g, lines = self.rosary()
+        r.granted, r.last_n = True, 1                             # 3, 2, 1, now 0
+        r.step(dict(started=True, state='play', items=[]))
+        self.assertEqual(g.i32(0x1000 + 0x18), 0)
+        self.assertFalse(any('restarted' in x for x in lines))
 
 
 class HotkeyFeedbackAndLocate(unittest.TestCase):

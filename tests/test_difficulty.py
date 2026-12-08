@@ -50,6 +50,60 @@ class Presets(unittest.TestCase):
         self.assertEqual(BH.wanted([], False, True, 'choose', 0), 0)
 
 
+class LevelOver(unittest.TestCase):
+    """Screenshot report: after dying on level 6 the menu ran in fast motion, because the game does not reset
+    Time.timeScale itself. When the level is over the mod writes stock (1.0) back once, and only while timeScale
+    still holds the speed the mod wrote."""
+
+    def keys(self, current, speed=2.0, written=True):
+        import types
+        calls = []
+        g = object()
+        k = BH.GameWriter.__new__(BH.GameWriter)
+        k.lv = types.SimpleNamespace(g=g)
+        k.ts = types.SimpleNamespace(addr=0x1234, g=g, get=lambda: current[0],
+                                     set=lambda v: (calls.append(v), current.__setitem__(0, v)))
+        k.ts_written = written
+        k.speed = types.SimpleNamespace(speed=speed)
+        k.log = lambda text: calls.append(text)
+        return k, calls
+
+    def test_death_puts_the_speed_back_once(self):
+        cur = [2.0]
+        k, calls = self.keys(cur)
+        k.restore_stock(dict(state='defeat', in_level=True, started=True))
+        self.assertEqual(cur[0], 1.0)
+        self.assertEqual(calls[0], 1.0)
+        self.assertFalse(k.ts_written)
+        k.restore_stock(dict(state='defeat', in_level=True, started=True))
+        self.assertEqual([c for c in calls if isinstance(c, float)], [1.0])      # once
+
+    def test_the_menu_after_the_run_too(self):
+        cur = [2.5]
+        k, calls = self.keys(cur, speed=2.5)
+        k.restore_stock(dict(in_level=False, started=False))
+        self.assertEqual(cur[0], 1.0)
+
+    def test_the_pause_menu_is_left_alone(self):
+        cur = [2.0]
+        k, calls = self.keys(cur)
+        k.restore_stock(dict(state='pause', in_level=True, started=True))
+        self.assertEqual(cur[0], 2.0)
+
+    def test_a_value_the_game_set_itself_is_left_alone(self):
+        cur = [0.3]                                         # e.g. the game's own slow motion
+        k, calls = self.keys(cur)
+        k.restore_stock(dict(state='defeat', in_level=True, started=True))
+        self.assertEqual(cur[0], 0.3)
+        self.assertTrue(k.ts_written)                       # still watching
+
+    def test_never_written_means_never_touched(self):
+        cur = [2.0]
+        k, calls = self.keys(cur, written=False)
+        k.restore_stock(dict(in_level=False, started=False))
+        self.assertEqual(cur[0], 2.0)
+
+
 class Shutdown(unittest.TestCase):
     """GameWriter.shutdown: what runs on End, Ctrl+C and closing the console. The game speed must come back when the
     mod changed it, and a second call (console handler, then the finally) does nothing."""

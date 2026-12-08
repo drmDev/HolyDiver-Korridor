@@ -206,18 +206,51 @@ def owned(items):
 
 
 def wanted(items, granted, started, state, total=ROSARY_TOTAL):
-    """Rosaries to add now: only once per run, with the run going, and not while playing a level."""
-    if granted or not started or state == 'play' or total <= 0:
+    """Rosaries to add now: only once per run, with the run going, and not while playing a level, unless the item
+    list is still empty (a run just started or restarted: the first level is already playing, and there is nothing in
+    the list for the game to be walking)."""
+    if granted or not started or total <= 0 or (state == 'play' and items):
         return 0
     return max(0, total - owned(items))
 
 
+def grow_list(g, list_obj, need):
+    """Give a List<string> room for `need` more entries: a new backing array is allocated in the game process (a
+    managed array is a header and the entries: class pointer, monitor, bounds, length at +0x18, entries at +0x20; the
+    header is copied from the current array, even the shared empty one a new run starts with) and the list is pointed at
+    it. The game's own Add replaces it by a normal array when it next outgrows it, and the garbage collector ignores
+    a pointer outside its heap. True when the list now has room."""
+    arr, size = g.q(list_obj + 0x10), g.i32(list_obj + 0x18)
+    head = g.bytes(arr, 0x20) if arr else None
+    if not head:
+        return False
+    cap = max(8, 2 * (size + need))
+    old = g.bytes(arr + 0x20, 8 * size) if size else b''
+    if size and not old:
+        return False
+    block = head[:0x18] + struct.pack('<Q', cap) + old + bytes(8 * (cap - size))
+    addr = g.pm.allocate(len(block))
+    g.pm.write_bytes(addr, block, len(block))
+    g.pm.write_bytes(list_obj + 0x10, struct.pack('<Q', addr), 8)
+    logging.getLogger('mod').info('rosary: the item list had no room (size %d): new backing array of %d at %#x',
+                                  size, cap, addr)
+    return True
+
+
 def append_ptr(g, list_obj, ptr, n=1):
-    """Append the managed string `ptr` n times to a List<string>. Returns how many fit (no growing)."""
+    """Append the managed string `ptr` n times to a List<string>, growing it (grow_list) when it has no room: a new
+    run's list is empty with capacity 0. Returns how many were added."""
     if not list_obj or not ptr:
         return 0
     arr, size = g.q(list_obj + 0x10), g.i32(list_obj + 0x18)
     _, cap = g.array(arr)
+    if cap - size < n:
+        try:
+            if grow_list(g, list_obj, n):
+                arr = g.q(list_obj + 0x10)
+                _, cap = g.array(arr)
+        except Exception:
+            logging.getLogger('mod').exception('rosary: could not grow the item list (size %d, capacity %d)', size, cap)
     room = max(0, min(n, cap - size))
     for k in range(room):
         g.pm.write_bytes(arr + 0x20 + 8 * (size + k), struct.pack('<Q', ptr), 8)
@@ -242,6 +275,7 @@ class Rosary:
         self.note = ''
         self.retry_at = 0.0
         self.extra = 0                                            # Rosaries asked for with the hotkey
+        self.last_n = 0                                           # items held at the last step (a restart empties the list)
         self.scan_retry_at = 0.0
 
     def find_string(self):
@@ -283,7 +317,13 @@ class Rosary:
         """Call every tick with the live state; returns a short status line."""
         if not st.get('started'):
             self.granted = False                                  # next run gets its own Rosaries
+            self.last_n = 0
             return ''
+        n = len(st.get('items') or ())
+        if self.granted and n == 0 and self.last_n >= 2:          # Restart: the items vanished at once (spending a
+            self.granted = False                                  # Rosary takes one at a time, 3, 2, 1, 0)
+            self.log('rosary: the run was restarted (%d items gone at once), topping up again' % self.last_n)
+        self.last_n = n
         auto = wanted(st.get('items'), self.granted, st.get('started'), st.get('state'), self.total)
         if not auto and not self.extra:
             self.granted = self.granted or owned(st.get('items')) >= self.total
@@ -404,6 +444,7 @@ class GameWriter:
             self.log('speed: boss fight over, back to x%g' % self.speed.speed)
         self.speed_live = bool(st.get('in_level') and st.get('started') and state in GS.ACTIVE_STATES)
         if not self.speed_live:
+            self.restore_stock(st)
             return                                       # pause, choices, menus: the game sets timeScale itself
         if self.ts is None or self.ts.g is not self.g:   # first time, or the game was reattached
             self.ts, self.ts_err = GS.TimeScale(self.g), None
@@ -421,6 +462,25 @@ class GameWriter:
         if cur is not None and abs(cur - self.speed.speed) > GS.TOLERANCE:
             self.ts.set(self.speed.speed)
             self.ts_written = True
+
+    def restore_stock(self, st):
+        """The level is over (death, win, the menu, the catacombs): the game does not reset Time.timeScale itself, so a
+        speed the mod set would leave the menus in fast motion. Written back to stock (1.0) once, and only while it
+        still holds the speed the mod wrote (a value the game set itself is left alone, as is the pause menu, which
+        holds timeScale at 0)."""
+        ts = self.ts
+        if not self.ts_written or ts is None or not ts.addr or ts.g is not self.g:
+            return
+        if st.get('state') == 'pause' and st.get('in_level'):
+            return
+        cur = ts.get()
+        if cur is None:
+            return
+        if abs(cur - self.speed.speed) <= GS.TOLERANCE and abs(cur - 1.0) > GS.TOLERANCE:
+            ts.set(1.0)
+            self.log('speed: level over (%s), game speed back to x1 (was x%g)' % (st.get('state') or 'menu', cur))
+        if abs(cur - 1.0) <= GS.TOLERANCE or abs(cur - self.speed.speed) <= GS.TOLERANCE:
+            self.ts_written = False                      # stock again: the next level writes the speed afresh
 
     # ------------------------------------------------------------------ actions
     def f4_pressed(self):
