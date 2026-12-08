@@ -2,6 +2,11 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9037
+- **The gem handover says which gems to keep, not which to give.** A merchant who wants gems now gets "KEEP / Holy, Armor gems": the gem types whose loss would cost holy damage, most important first. What to give from the rest is up to you; when no gem matters it says "GIVE / Any 5 gems". If the other gems could not cover the count, the least important kept type drops off the list.
+- **The crowd sampler counts priests by the gem they carry.** For each gem type: priests seen and priests killed (a priest walking past and despawning behind you is not a kill). `run_report --crowd` prints them per stage. From the game's code: with an Eye of Saint X a priest of that type drops two gems (OpponentBehavior_Priest.DoubleGem); the counts will price the Eyes (docs/PLANS.md).
+- **A run has 6 stages** (LevelSettings.levels: Anagni, Cluny, Toulouse, Marseille, Inab, Sorbonne), documented in docs/FORMULAS.md with the priest gem rules.
+
 ## 0.9036
 - **The permanent rune's reason sits below its ring.** Above it, the label ("+49% holy") covered the rune's name when you looked at it; it now sits under the game's text box. The ring stays where it was.
 

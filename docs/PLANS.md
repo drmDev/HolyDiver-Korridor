@@ -60,3 +60,10 @@ combat against groups. Plan:
    reach). One table of constants, documented in docs/FORMULAS.md; the single-target number stays in the log.
 4. **Drop the special cases** (advice.NEVER, CHAINS, Lightning's never-ban); the fallback keeps its survival rules.
 5. Later, maybe: an overkill cap from the typical enemy HP per stage.
+
+## Pricing the Eyes (priests drop two gems)
+
+An Eye (`trinket_priestsgive2gems*`) adds nothing now: it doubles the gems of one priest type for the rest of the
+run (docs/FORMULAS.md, Priest gems). Plan: value it as `holy.gain` of N more gems of its type, N = priests of
+that type killed per stage (measured: the crowd sampler's `priests` field, `run_report --crowd`) x the stages left
+(6 stages in a run, `LevelSettings.levels`). Waiting on one measured run.

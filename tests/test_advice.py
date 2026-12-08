@@ -204,22 +204,28 @@ class Gems(unittest.TestCase):
     def test_cups_without_a_helping_gem_take_the_fallback(self):   # fire rate: more gun than regen
         self.assertEqual(AD.pick_gem(self.cat, BASH, ctx(), ['gem_regen', 'gem_reload']), 'gem_reload')
 
-    def test_hand_over_the_cheapest_gem(self):
-        ids = BASH + ['gem_armor'] * 3 + ['gem_regen'] * 3
-        self.assertEqual(AD.gems_to_hand_over(self.cat, ids, ctx(), 3), 'gem_regen')
+    def test_keep_the_gems_holy_misses(self):             # Bash: armor and holy cooldown matter, regen does not
+        ids = BASH + ['gem_armor'] * 3 + ['gem_holy'] * 3 + ['gem_regen'] * 5
+        keep = AD.gems_to_keep(self.cat, ids, ctx(), 5)
+        self.assertEqual(set(keep), {'gem_armor', 'gem_holy'})
 
-    def test_hand_over_a_pile_big_enough(self):
-        ids = BASH + ['gem_armor'] * 3 + ['gem_regen'] * 1
-        self.assertEqual(AD.gems_to_hand_over(self.cat, ids, ctx(), 3), 'gem_armor')
+    def test_keep_most_costly_first(self):
+        ids = BASH + ['gem_armor'] * 5 + ['gem_holy'] * 5 + ['gem_regen'] * 5
+        keep = AD.gems_to_keep(self.cat, ids, ctx(), 5)
+        losses = [AD.gem_loss(self.cat, ids, ctx(), g, 5) for g in keep]
+        self.assertEqual(losses, sorted(losses, reverse=True))
 
-    def test_hand_over_what_the_fallback_values_least(self):   # neither feeds Cleanse: keep the damage gem
-        ids = ['rune_holyhammer'] + ['gem_damage'] * 3 + ['gem_regen'] * 3
-        self.assertEqual(AD.gems_to_hand_over(self.cat, ids, ctx(), 3), 'gem_regen')
-        ids = ['rune_holyhammer'] + ['gem_damage'] * 3 + ['gem_armor'] * 3
-        self.assertEqual(AD.gems_to_hand_over(self.cat, ids, ctx(), 3), 'gem_armor')
+    def test_keep_drops_the_least_costly_when_the_rest_cannot_pay(self):
+        ids = BASH + ['gem_armor'] * 5 + ['gem_holy'] * 5 + ['gem_regen'] * 2
+        keep = AD.gems_to_keep(self.cat, ids, ctx(), 5)
+        self.assertEqual(len(keep), 1)                    # regen alone cannot pay 5: one of the two may go
 
-    def test_no_gems_to_hand_over(self):
-        self.assertIsNone(AD.gems_to_hand_over(self.cat, BASH, ctx(), 3))
+    def test_give_any_when_no_gem_matters(self):
+        ids = BASH + ['gem_regen'] * 5 + ['gem_reload'] * 2
+        self.assertEqual(AD.gems_to_keep(self.cat, ids, ctx(), 5), [])
+
+    def test_no_gems_held(self):
+        self.assertIsNone(AD.gems_to_keep(self.cat, BASH, ctx(), 3))
 
     def test_turks_ok_when_the_offer_beats_the_gems(self):
         deal = AD.turks_deal(self.cat, BASH + ['gem_regen'] * 3, ctx(), ['t_cd60'], 'gem_regen', 3)

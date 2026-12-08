@@ -73,6 +73,24 @@ class Sampler(unittest.TestCase):
         s = CR.summary([rec])[1]
         self.assertEqual((s['death_rate']['3.2'], s['bl_on']), (1.0, 0.5))
 
+    def test_priests_seen_and_killed_by_gem(self):
+        """A priest that vanishes ahead was killed; one that vanishes behind walked past. A priest is seen once, even
+        across segments (a pause flushes the segment)."""
+        def priest(z, ptr, gem='gem_holy'):
+            return dict(foe(0, z, ptr=ptr), item=gem)
+        c = CR.CrowdSampler()
+        with self.assertLogs('crowd', 'INFO') as cm:
+            c.sample(frame(priest(10.0, 1), priest(-0.5, 2), priest(12.0, 3, 'gem_armor')), 1, 1, 1, 10.0)
+            c.flush()                                                         # a pause: the same priests again
+            c.sample(frame(priest(9.0, 1), priest(-0.5, 2), priest(12.0, 3, 'gem_armor')), 1, 1, 1, 11.0)
+            c.sample(frame(priest(-3.0, 2)), 1, 1, 1, 11.1)                   # 1 and 3 killed, 2 behind now
+            c.sample(frame(), 1, 1, 1, 11.2)                                  # 2 gone behind: walked past
+            c.flush()
+        recs = [json.loads(line.split('crowd ', 1)[1]) for line in cm.output]
+        s = CR.summary(recs)[1]
+        self.assertEqual(dict(s['pseen']), {'gem_holy': 2, 'gem_armor': 1})
+        self.assertEqual(dict(s['pkilled']), {'gem_holy': 1, 'gem_armor': 1})
+
     def test_flush_without_samples_writes_nothing(self):
         c = CR.CrowdSampler()
         with self.assertNoLogs('crowd', 'INFO'):

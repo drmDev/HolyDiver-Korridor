@@ -244,6 +244,21 @@ Weight barely slows movement (factor 0.085) but cuts fire rate hard.
 - healthMultiplier: current HP is scaled in proportion to the new MaxHP.
 - hpPerMark (trinkets): `GainHP(marks * amount)`: heals for every mark already collected.
 
+## Priest gems and the Eyes (OpponentBehavior_Priest, read 2026-12-08)
+
+- A priest drops the gem in its `itemID` when it dies (`SpawnObjectOnDeath` -> `PriestGem.Setup(itemID)`); the beige
+  priests carry the Holy gem.
+- `DoubleGem()`: a second gem of the same type when `PriestsDropTwoGems()` (bonus priestsDrop2, no current item) or
+  the Eye for that type is held: `PriestsDrop2Gems_Damage/_Reload/_Regen/_Armor/_Holy()` =
+  T(priestsGive2Gems_X) > 0 (`trinket_priestsgive2gems*`, 3200 gold; Eye of Saint Foy is the Holy one).
+- So an Eye is worth one extra gem per priest of its type killed for the rest of the run. Not in the calculator yet:
+  the crowd sampler logs priests seen and killed per gem type, per stage (docs/PLANS.md).
+
+## Run length
+
+`LevelSettings.levels` (sharedassets0.assets) holds 6 levels, one per stage, each ending in a boss: Anagni, Cluny,
+Toulouse, Marseille, Inab, Sorbonne (the final boss), plus the tutorial level.
+
 ## Epiphany (altar statue) and boss bonuses (Player.ReloadSpeed / Player.Regen)
 
 - Altars at segments 10 and 21 (LevelSettings.altarSegments); epiphany mob waves at segments 11 and 22.

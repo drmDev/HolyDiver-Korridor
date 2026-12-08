@@ -20,6 +20,10 @@ Checked every frame, not once a second:
                       (the game reuses enemy objects). Any death within BloodlustRange() 3.2 starts a bloodlust
                       (OpponentBehavior.Die -> Player.TryStartBloodlust), whatever killed it. An enemy that walks past
                       and despawns also counts: the number is an upper bound.
+  priests             per gem type (OpponentBehavior_Priest.itemID: the gem it drops): seen = priests that showed
+                      up, killed = priests that vanished while not yet behind the player (a priest walking past and
+                      despawning behind you is not counted). With an Eye of Saint X (priestsGive2Gems_*) a kill drops
+                      two gems of its type (OpponentBehavior_Priest.DoubleGem): the kills per stage price those items.
 """
 import json
 import logging
@@ -34,6 +38,7 @@ RADII = (4, 5, 6)
 COUNTS = ('ahead15', 'ahead30', 'lane15', 'lane30') + tuple('near%d' % r for r in RADII)
 DEATH_RADII = (3.2, 4, 5)       # 3.2: Player.BloodlustRange (baseBloodlustRange)
 RESPAWN_JUMP = 8.0              # an enemy object seen again this much further along z was reused: the old one died
+BEHIND = -1.0                   # a priest last seen further behind the player than this walked past, not killed
 
 
 def count(fr):
@@ -77,11 +82,14 @@ class CrowdSampler:
     def __init__(self):
         self.key = None             # (run, stage, segment) being summed
         self.last = 0.0             # time of the last sample
+        self.known = {}             # priest ptr -> z when last seen, kept across segments: a priest is seen once
         self.reset()
 
     def reset(self):
         self.seen = {}              # enemy ptr -> (x, z, player x, player z) on the last frame (deaths)
         self.deaths = Counter()     # radius -> deaths within it
+        self.pseen = Counter()      # gem id -> priests that showed up
+        self.pkilled = Counter()    # gem id -> priests killed
         self.t0 = self.t1 = None    # first and last frame watched (deaths per second)
         self.bl = []                # bloodlust stacks per sample
         self.n = 0
@@ -123,8 +131,14 @@ class CrowdSampler:
         for e in fr.get('enemies') or ():
             if e.get('boss') or not e.get('pos') or e.get('ptr') is None:
                 continue
-            cur[e['ptr']] = (e['pos'][0], e['pos'][2], p[0], p[2])
-        for ptr, (x, z, px, pz) in self.seen.items():
+            item = e.get('item')
+            cur[e['ptr']] = (e['pos'][0], e['pos'][2], p[0], p[2], item)
+            if item:
+                last = self.known.get(e['ptr'])
+                if last is None or abs(e['pos'][2] - last) >= RESPAWN_JUMP:
+                    self.pseen[item] += 1
+                self.known[e['ptr']] = e['pos'][2]
+        for ptr, (x, z, px, pz, item) in self.seen.items():
             again = cur.get(ptr)
             if again is not None and abs(again[1] - z) < RESPAWN_JUMP:
                 continue                                      # still alive
@@ -132,7 +146,11 @@ class CrowdSampler:
             for r in DEATH_RADII:
                 if dist <= r:
                     self.deaths[r] += 1
+            if item and z - pz > BEHIND:
+                self.pkilled[item] += 1
         self.seen = cur
+        if len(self.known) > 400:
+            self.known = {k: v for k, v in self.known.items() if k in cur}
         self.t0 = now if self.t0 is None else self.t0
         self.t1 = now
 
@@ -150,18 +168,21 @@ class CrowdSampler:
                        secs=round((self.t1 or 0) - (self.t0 or 0), 1),
                        deaths={'%g' % r: self.deaths[r] for r in DEATH_RADII},
                        bl=round(sum(self.bl) / len(self.bl), 2) if self.bl else 0.0,
-                       bl_on=round(sum(1 for b in self.bl if b > 0) / len(self.bl), 2) if self.bl else 0.0)
+                       bl_on=round(sum(1 for b in self.bl if b > 0) / len(self.bl), 2) if self.bl else 0.0,
+                       priests={g: dict(seen=self.pseen[g], killed=self.pkilled[g])
+                                for g in sorted(set(self.pseen) | set(self.pkilled))})
             log.info('crowd %s', json.dumps(rec, separators=(',', ':')))
         self.reset()
 
 
 def summary(records):
-    """{stage: dict(samples, segments, mean={count: weighted mean}, peak={count: max}, hp, maxhp, xs=Counter)} over
-    the records, each segment weighted by its samples."""
+    """{stage: dict(samples, segments, mean={count: weighted mean}, peak={count: max}, hp, maxhp, xs=Counter,
+    pseen / pkilled = Counter of priests by gem)} over the records, each segment weighted by its samples."""
     out = {}
     for r in records:
         s = out.setdefault(r.get('stage'), dict(samples=0, segments=0, sums=Counter(), peak=Counter(), hp=[],
-                                                xs=Counter(), secs=0.0, deaths=Counter(), bl=0.0, bl_on=0.0))
+                                                xs=Counter(), secs=0.0, deaths=Counter(), bl=0.0, bl_on=0.0,
+                                                pseen=Counter(), pkilled=Counter()))
         n = r.get('samples') or 0
         s['samples'] += n
         s['segments'] += 1
@@ -176,6 +197,9 @@ def summary(records):
         s['deaths'].update(r.get('deaths') or {})
         s['bl'] += (r.get('bl') or 0.0) * n
         s['bl_on'] += (r.get('bl_on') or 0.0) * n
+        for g, c in (r.get('priests') or {}).items():
+            s['pseen'][g] += c.get('seen') or 0
+            s['pkilled'][g] += c.get('killed') or 0
     for s in out.values():
         n = s['samples'] or 1
         s['mean'] = {k: s['sums'][k] / n for k in COUNTS}

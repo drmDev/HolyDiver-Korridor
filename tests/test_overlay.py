@@ -531,7 +531,7 @@ class PlaqueSlots(unittest.TestCase):
     def test_second_slot_under_the_shop_plaque(self):
         e = make_esp()
         e.cat = types.SimpleNamespace(name=lambda i: 'Armor gem')
-        self.assertEqual(self.tops(e.gem_suggest_shapes('gem_armor', 5, 1920, 1080)), [1080 * esp.PLAQUE_SECOND])
+        self.assertEqual(self.tops(e.gem_suggest_shapes(['gem_armor'], 5, 1920, 1080)), [1080 * esp.PLAQUE_SECOND])
         self.assertLess(esp.PLAQUE_TOP, esp.PLAQUE_SECOND)
 
 
@@ -730,20 +730,19 @@ class FollowTheAdvice(unittest.TestCase):
             self.assertTrue(text.startswith(esp.RUNE_ACTION[mark][0]), iid)
             self.assertEqual(why, short)
 
-    def test_gem_handover_keeps_one_gem(self):
+    def test_gem_handover_keeps_its_list(self):
         e = make_esp()
         e.shop_object_shapes = lambda cur, ids, ctx, w, h: setattr(e, '_shop_offers_shown', False) or []
         e.shop_debug = lambda cur, ids: None
-        e.gem_suggest_shapes = lambda gem, left, w, h: [('text', 0, 0, '%d %s' % (left, gem), '', 22)]
+        e.gem_suggest_shapes = lambda keep, left, w, h: [('text', 0, 0, ','.join(keep), '', 22)]
         gems = {'gem_armor': 6, 'gem_regen': 5}
         e.gems_still_needed = lambda cur, ids: (5 - (11 - sum(gems.values())), 0)
-        e.cheapest_gem = lambda ids, ctx, left: max(gems, key=gems.get)    # naive: whichever pile is biggest
+        e.gems_to_keep = lambda ids, ctx, left: [max(gems, key=gems.get)]   # naive: keep whichever pile is biggest
         seen = []
-        for _ in range(5):                                                  # hand over what it says, one by one
-            line = e.shop_shapes(1, [], {}, 1920, 1080)[0][3]
-            seen.append(line)
-            gems[line.split()[1]] -= 1
-        self.assertEqual(seen, ['5 gem_armor', '4 gem_armor', '3 gem_armor', '2 gem_armor', '1 gem_armor'])
+        for _ in range(5):                                                  # give from the other pile, one by one
+            seen.append(e.shop_shapes(1, [], {}, 1920, 1080)[0][3])
+            gems['gem_regen'] -= 1
+        self.assertEqual(seen, ['gem_armor'] * 5)
 
 
 class GateCheckMark(unittest.TestCase):
@@ -956,21 +955,17 @@ class GemList(unittest.TestCase):
         e.cat = type('Cat', (), {'name': lambda self, i: i.replace('gem_', '').title() + ' gem'})()
         return e
 
-    def test_one_line_count_and_gem_name(self):
-        out = self.esp_with_names().gem_suggest_shapes('gem_armor', 5, 1920, 1017)
-        self.assertEqual(plaque_lines(out), ['GIVE', '5 Armor Gem'])
+    def test_keep_names_the_gems(self):
+        out = self.esp_with_names().gem_suggest_shapes(['gem_holy', 'gem_armor'], 5, 1920, 1017)
+        self.assertEqual(plaque_lines(out), ['KEEP', 'Holy, Armor gems'])
         self.assertEqual(out[0][1], 960.0)                                      # centred
 
-    def test_no_gem_draws_nothing(self):
-        self.assertEqual(self.esp_with_names().gem_suggest_shapes(None, 5, 1920, 1017), [])
+    def test_give_any_when_nothing_to_keep(self):
+        out = self.esp_with_names().gem_suggest_shapes([], 5, 1920, 1017)
+        self.assertEqual(plaque_lines(out), ['GIVE', 'Any 5 gems'])
 
-    def test_cheapest_gem_is_the_biggest_pile_that_covers_the_count(self):
-        e = self.esp_with_names()
-        e.cat.items = {g: dict(id=g, typeName='gem', bonuses=[]) for g in ('gem_a', 'gem_b')}
-        self.assertEqual(e.cheapest_gem(['gem_a'] * 5 + ['gem_b'] * 6, {}, 5), 'gem_b')
-        self.assertEqual(e.cheapest_gem(['gem_a'] * 2 + ['gem_b'] * 5, {}, 5), 'gem_b')   # not enough gem_a
-        self.assertEqual(e.cheapest_gem(['gem_a'] * 3 + ['gem_b'] * 2, {}, 5), 'gem_a')   # nobody has 5
-        self.assertIsNone(e.cheapest_gem([], {}, 5))
+    def test_no_gems_draws_nothing(self):
+        self.assertEqual(self.esp_with_names().gem_suggest_shapes(None, 5, 1920, 1017), [])
 
 
 class SecretMarkers(unittest.TestCase):
@@ -1530,9 +1525,9 @@ class DecisionRecords(unittest.TestCase):
     def test_no_decisions_for_gems(self):
         e = make_esp()
         e.cat = types.SimpleNamespace(name=str, items={})
-        self.patch(esp.AD, 'gems_to_hand_over', lambda cat, ids, ctx, n: 'gem_armor')
+        self.patch(esp.AD, 'gems_to_keep', lambda cat, ids, ctx, n: ['gem_armor'])
         with self.assertNoLogs('decide', 'INFO'):
-            e.cheapest_gem([], {}, 5)
+            e.gems_to_keep([], {}, 5)
 
     def test_a_failing_context_still_records_and_never_raises(self):
         e = make_esp()

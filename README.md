@@ -93,8 +93,8 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
   above, orange from 2x; its edge lights up and fades when it changes). Shown in the corridor (Epiphany
   included), every catacomb room and the permanent rune pick.
 * **Advice plaques:** in the catacombs a plaque at the top of the screen, where the speed change shows, says what to
-  do in the shop ("Buy Red Mare, Reroll", "Skip", "Done") and, under it, which gems to hand over ("Give 5 Armor
-  Gem"). After a boss the permanent rune to take gets a gold ring with a few words of why ("Starts Holy") below it, clear of the rune's name.
+  do in the shop ("Buy Red Mare, Reroll", "Skip", "Done") and, under it, which gems to keep ("Keep Holy, Armor
+  gems"; which ones to give is up to you). After a boss the permanent rune to take gets a gold ring with a few words of why ("Starts Holy") below it, clear of the rune's name.
 * **Enemies:** the only marks are warnings: small red triangles on enemies that can kill you in one hit, orange
   ones on enemies whose hit costs 75% of your HP or more (once you are below 60% HP); only the 3 nearest. Priests
   and imps get no mark: the game shows them.
@@ -112,8 +112,8 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
   "Shelf: reroll" (Holy gear is still in that shop), "Shelf: nothing for Holy" or "Shelf: done". The page seller:
   "Pages: favor Focus, Burst" (as big as the shelf line when a page is worth paying for, small for "skip"). And
   "Treasure" while the room holds some. The reasons are in the log.
-  Also: which cup hides the gem that helps Holy most, whether the Turks deal is worth it, and which gems to hand
-  over (the ones Holy misses least). The info panel is hidden in the shop and at the rune wall.
+  Also: which cup hides the gem that helps Holy most, whether the Turks deal is worth it, and which gems to keep
+  when the merchant wants some. The info panel is hidden in the shop and at the rune wall.
 * **Secrets:** hidden spots in the current room (trivia pages, levers, doors, items). Treasure is not marked: when the room you are in still holds some, the info panel shows a gold
   star ("x2" beside it for two or more; in the shop the plaque says "Treasure") and finding it is up to you.
 
@@ -144,7 +144,7 @@ your gun.
   the rest.
 * **Shop:** buy what helps Holy, best first, while you can pay; with dice, reroll while the shop still holds Holy
   gear.
-* **Gems:** the cup with the gem that helps most; hand over the gems Holy misses least; take the Turks deal when
+* **Gems:** the cup with the gem that helps most; when a merchant wants gems, which gem types to keep (the ones Holy would miss), or "Any 5 gems" when none matter; take the Turks deal when
   its item adds more than the gems it costs.
 * **Max HP costs:** Passion, Hystery and the nails cost max HP. One is recommended only when it adds at least as
   much holy damage as the share of HP it takes (-30% HP needs +30% holy): "+50% holy, -30% HP", else "Not worth

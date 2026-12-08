@@ -260,6 +260,9 @@ def render_crowd(run, records):
                    'the time' % (', '.join('within %s %.2f' % (k, v) for k, v in sorted(s['death_rate'].items(),
                                                                                          key=lambda t: float(t[0])))
                                  or 'n/a', s['secs'], s['bl'], 100 * s['bl_on']))
+        gems = sorted(set(s['pseen']) | set(s['pkilled']))
+        out.append('Priests (killed / seen): ' + (', '.join('%s %d / %d' % (g.replace('gem_', ''), s['pkilled'][g],
+                                                                          s['pseen'][g]) for g in gems) or 'none'))
         total = sum(s['xs'].values()) or 1
         out.append('Enemies across the track (x: share): ' + ', '.join(
             '%g: %.0f%%' % (x, 100.0 * n / total) for x, n in sorted(s['xs'].items()) if n / total >= 0.01))

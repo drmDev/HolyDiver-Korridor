@@ -260,15 +260,18 @@ def pick_gem(cat, ids, ctx, gems):
     return fb['id'] if fb else None
 
 
-def gems_to_hand_over(cat, ids, ctx, count):
-    """The one gem type to hand a vendor that wants `count` gems: a pile big enough first, then the gem whose loss
-    costs the least holy damage, then the one the fallback values least (gun damage, armor, regen), then the bigger
-    pile. None when you hold no gems."""
+def gems_to_keep(cat, ids, ctx, count):
+    """The gem types not to hand a vendor that wants `count` gems: those whose loss (of `count`, or all you hold)
+    costs holy damage, most costly first. While the other gems are fewer than `count`, the least costly is dropped
+    from the list. [] = give any; None when you hold no gems. Basic guidance: which gems to give is up to you."""
     have = Counter(i for i in ids if C.item_kind(cat, i) == 'gem')
     if not have:
         return None
-    return min(have, key=lambda g: (have[g] < count, round(gem_loss(cat, ids, ctx, g), 6),
-                                    _fallback_key(cat, ids, ctx, g, False, False), -have[g]))
+    loss = {g: gem_loss(cat, ids, ctx, g, min(count, have[g])) for g in have}
+    keep = sorted((g for g in have if loss[g] > holy.HELPS), key=lambda g: (-loss[g], g))
+    while keep and sum(n for g, n in have.items() if g not in keep) < count:
+        keep.pop()
+    return keep
 
 
 def turks_deal(cat, ids, ctx, offers, gem, need):
