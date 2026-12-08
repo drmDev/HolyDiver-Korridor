@@ -8,6 +8,8 @@ them per stage.
 
 What a sample counts (world units; z grows ahead of the player, x across the lanes):
   ahead15 / ahead30   enemies ahead within 15 (Holy Bash's reach) / 30, every lane
+  bash15 / wide15     enemies Holy Bash reaches: ahead within 15 with |dx| < holyBashWidth 1.2 (3.6 with the Bash
+                      Gem) + size x SpawnSlotSize 1.25 / 2 (PlayerEffects.SingleHolyBash)
   lane15 / lane30     the same in the player's own lane (|dx| <= LANE_HALF): Bash, the laser line, Holy Bullet pierce
   near4 / near5 / near6  enemies within that distance of the player (x, z): Cleanse's radius is HolyHammerSize() + 3
   hp / maxhp          mean current and max HP of the enemies ahead within 30 (for an overkill cap later)
@@ -35,7 +37,9 @@ log = logging.getLogger('crowd')
 PERIOD = 1.0                    # seconds between samples
 LANE_HALF = 0.6                 # half of Holy Bash's lane (holyBashWidth 1.2)
 RADII = (4, 5, 6)
-COUNTS = ('ahead15', 'ahead30', 'lane15', 'lane30') + tuple('near%d' % r for r in RADII)
+COUNTS = ('ahead15', 'ahead30', 'lane15', 'lane30', 'bash15', 'wide15') + tuple('near%d' % r for r in RADII)
+BASH_WIDTH = 1.2                # PlayerSettings.holyBashWidth; x3 with WiderHolyBash
+SLOT = 1.25                     # R.SpawnSlotSize: track width 7.5 / 6 lanes (the measured lanes are 1.25 apart)
 DEATH_RADII = (3.2, 4, 5)       # 3.2: Player.BloodlustRange (baseBloodlustRange)
 RESPAWN_JUMP = 8.0              # an enemy object seen again this much further along z was reused: the old one died
 BEHIND = -1.0                   # a priest last seen further behind the player than this walked past, not killed
@@ -67,6 +71,11 @@ def count(fr):
                 out['lane30'] += 1
             if dz <= 15:
                 out['ahead15'] += 1
+                half = (e.get('size') or 1) * SLOT / 2
+                if abs(dx) < BASH_WIDTH + half:
+                    out['bash15'] += 1
+                if abs(dx) < 3 * BASH_WIDTH + half:
+                    out['wide15'] += 1
                 if abs(dx) <= LANE_HALF:
                     out['lane15'] += 1
     out['hp'] = sum(hps) / len(hps) if hps else None

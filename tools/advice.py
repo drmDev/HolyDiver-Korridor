@@ -44,7 +44,7 @@ def gain(cat, ids, ctx, option):
     before = holy.vitals(cat, ids, ctx)['hp']
     after = holy.vitals(cat, list(ids or ()) + [row['id']], ctx)['hp']
     cost = 1 - after / before if before > 0 and after < before else 0.0
-    if cost <= 0:
+    if cost <= 0 or row['value'] <= holy.HELPS:  # no gain: its words stay 'Nothing for Bash'
         return row
     row = dict(row, hp_cost=cost, raw_value=row['value'])
     lost = '-%d%% HP' % round(cost * 100)
@@ -173,10 +173,15 @@ def holy_kit(cat):
     return [i for i, it in cat.items.items() if it.get('typeName') == 'rune' and C.has_holy(C.totals(cat, [i]))]
 
 
+HOLY_HITS = ('bash', 'bullet', 'collapse', 'hammer')   # the holy hits; laser and fervor ride the gun
+
+
 def wall_marks(cat, ids, ctx, pool):
     """{rune id: dict(mark, row)} for every page of a rune wall or page seller. A ban lasts the run, so 'ban' only a
-    rune that adds nothing to what you hold nor to a holy effect of the widest Holy build (holy_kit; what fervor
-    adds to the gun does not count there, or every damage rune would help): it does nothing for Holy. Lightning
+    rune that adds nothing to what you hold nor to a holy hit (HOLY_HITS: Bash, Bullet, Collapse, Cleanse) of the
+    widest Holy build (holy_kit): it does nothing for Holy. The laser and what fervor adds to the gun do not count
+    there: they grow with every gun rune, so nothing would ever be banned; once you hold Laser or Fervor, a gun
+    rune helps what you hold and is kept. A rune left for the widest build says which hit it is for ('For Collapse'). Lightning
     (CHAINS) is never banned: it chains holy hits to the crowd around the target.
     'favor' one that adds FAVOR_SHARE (+10%) or more to the holy damage of what you keep past the boss (a new holy
     rune counts: they all fire on the one trigger), 'leave' the rest (a smaller gain, or no holy damage yet to
@@ -190,6 +195,8 @@ def wall_marks(cat, ids, ctx, pool):
             mark = 'leave'
         elif helps(row):
             mark = 'favor' if row['pct'] is not None and row['pct'] >= FAVOR_SHARE else 'leave'
+        elif (row.get('raw_value') or 0) > holy.HELPS:
+            mark = 'leave'                       # it helps, just not enough for its max HP cost yet: may pay later
         elif C.totals(cat, [row['id']])[CHAINS] > 0:
             mark = 'leave'                       # no single-target damage, but it chains every holy hit in a crowd
             row = dict(row, why='Chains holy hits', short='Chains holy hits')
@@ -198,7 +205,11 @@ def wall_marks(cat, ids, ctx, pool):
                 wide = list(ids) + holy_kit(cat)
                 wide_dps = holy.holy_dps(cat, wide, ctx)['parts']
             more = holy.holy_dps(cat, wide + [row['id']], ctx)['parts']
-            mark = 'leave' if any(more[k] > wide_dps[k] + holy.HELPS for k in holy.PARTS if k != 'fervor') else 'ban'
+            grows = [holy.PART_WORDS[k] for k in HOLY_HITS if more[k] > wide_dps[k] + holy.HELPS]
+            mark = 'leave' if grows else 'ban'
+            if grows:                            # nothing for you now, but for a holy rune you may still take
+                words = 'For ' + ', '.join(grows[:2])
+                row = dict(row, why='%s (%s now)' % (words, row['why']), short=words)
         out[row['id']] = dict(mark=mark, row=row)
     return out
 

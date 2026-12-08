@@ -109,7 +109,7 @@ class LevelMixin:
         rr = self.gate_reroll
         self.log_decision(
             'gate', (gate['left'], gate['right'], ctx['stage']),
-            options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'), before=r.get('before'), after=r.get('after')) for r in rows],
+            options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'), before=r.get('before'), after=r.get('after'), single=r.get('single')) for r in rows],
             either=rows[0].get('either') if rows else None,
             fallback=rows[0].get('fallback') if rows else None,
             reroll=dict(advised=rr['reroll'], dice=rr['dice'], best=rr['best']['name'], best_value=rr['best']['value'],

@@ -118,9 +118,13 @@ class HpPrice(unittest.TestCase):
         rows = AD.gate_choice(self.cat, ['rune_holyhammer'], ctx(), ['rune_passion', 'gem_armor'])
         self.assertEqual((rows[0]['pick'], rows[0]['fallback']['id']), (False, 'gem_armor'))
 
-    def test_the_wall_leaves_it_for_later(self):                    # a ban lasts the run; Hystery may pay later
-        m = AD.wall_marks(self.cat, ['rune_holyhammer'], ctx(), ['rune_hystery'])['rune_hystery']
+    def test_the_wall_leaves_it_for_later(self):                    # a ban lasts the run; Passion may pay later
+        m = AD.wall_marks(self.cat, ['rune_holyhammer'], ctx(permanent=['rune_holyhammer']), ['rune_passion'])['rune_passion']
         self.assertEqual((m['mark'], m['row']['short']), ('leave', 'Not worth -30% HP'))
+
+    def test_the_wall_bans_one_that_adds_nothing(self):             # Hystery: fire rate, nothing for Cleanse's hits
+        m = AD.wall_marks(self.cat, ['rune_holyhammer'], ctx(permanent=['rune_holyhammer']), ['rune_hystery'])['rune_hystery']
+        self.assertEqual((m['mark'], m['row']['short']), ('ban', 'Nothing for Cleanse'))
 
 
 class Wall(unittest.TestCase):

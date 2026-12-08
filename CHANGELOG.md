@@ -2,6 +2,13 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9038
+- **Holy advice judges level combat, not one enemy.** Every "+X% holy" is now holy damage in an average level fight at your stage, from the crowds measured in a full run (`holy.CROWD`): Holy Bash hits the enemies within 15 in the lanes its width reaches (read from its code; the Bash Gem triples the width, to nearly the whole track), Collapse every enemy in each lane, Cleanse the ones within its radius, the laser your lane, Holy Bullet as many as it pierces, and Lightning chains every holy hit to more enemies. Damage past an enemy's HP does not count (a soft cap around the stage's mean HP; all of a cast's Bash hits on one enemy count as one blow), so early on reaching more enemies beats hitting harder. Bloodlust gets its measured uptime. The boss fight is left out.
+- **The Eyes of Saint X are priced:** the gems their priests will drop over the stages left (about 6 priests of a type per stage, measured).
+- **Comparing calls:** `run_report` shows each option's old single-target value beside the new one (`[one target ...]`); the crowd sampler now also counts the enemies Holy Bash really reaches (`bash15`, `wide15`).
+- **The rune wall bans gun runes again.** A rune is banned when it adds nothing to what you keep and nothing to the hits of any holy rune (Bash, Bullet, Collapse, Cleanse); fire-rate runes stay banned until you hold Holy Laser or Holy Fervor. A rune left for a holy rune you do not have yet says which ("For Collapse"). A max HP rune that adds nothing says "Nothing for ..." and can be banned.
+- **No info panel in any catacomb room; treasure is on the room's plaque.** "Treasure" ("Treasure x2") sits under the shop's or rune wall's lines, or on a small plaque of its own in other rooms; the rune wall showed no treasure at all before. Each change of a room's treasure count is logged.
+
 ## 0.9037
 - **The gem handover says which gems to keep, not which to give.** A merchant who wants gems now gets "KEEP / Holy, Armor gems": the gem types whose loss would cost holy damage, most important first. What to give from the rest is up to you; when no gem matters it says "GIVE / Any 5 gems". If the other gems could not cover the count, the least important kept type drops off the list.
 - **The crowd sampler counts priests by the gem they carry.** For each gem type: priests seen and priests killed (a priest walking past and despawning behind you is not a kill). `run_report --crowd` prints them per stage. From the game's code: with an Eye of Saint X a priest of that type drops two gems (OpponentBehavior_Priest.DoubleGem); the counts will price the Eyes (docs/PLANS.md).

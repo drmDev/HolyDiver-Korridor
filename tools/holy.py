@@ -1,6 +1,16 @@
-"""The Holy calculator: single-target holy damage per second of what you hold, from the game's own formulas
-(docs/FORMULAS.md, Holy section, read from GameAssembly.dll). Every piece of advice is what an option adds to it
-(`gain`). No weights, no config: base numbers come from PlayerSettings (cat.settings), bonuses from catalog.totals.
+"""The Holy calculator: holy damage per second of what you hold in an average level fight, from the game's own
+formulas (docs/FORMULAS.md, Holy section, read from GameAssembly.dll) and the crowds measured by the crowd sampler
+(CROWD, per stage). Every piece of advice is what an option adds to it (`gain`). Base numbers come from PlayerSettings
+(cat.settings), bonuses from catalog.totals.
+
+Crowd model (the default; ctx 'single' gives the old single-target number, logged beside it for comparison):
+  each hit lands on the enemies it reaches at the stage (CROWD), capped softly at their HP (no credit for overkill;
+  HP spread around the stage's mean, see _crowd_parts.land); Bash: the enemies within 15 in the lanes its width reaches (BASH_LANES, all 6 nearly with the Bash Gem);
+  Bullet: 1 + its pierce in your lane; Collapse: every enemy in each lane (no range check in
+  OpponentsManager.HolyCollapseDamage), x the lane's falloff; Cleanse: the enemies within HolyHammerSize() + 3;
+  Laser: your lane within 30; the gun in fervor: 1 + pierce in your lane. Lightning chains every non-shadow hit to
+  that many more enemies (up to the enemies ahead within 30). Bloodlust stacks from the measured deaths near you.
+  The boss fight is left out: it is a small part of a run.
 
 Two kinds of holy effect share one cooldown (Player.StartHoly fires them all):
   per activation (Bash, Bullet, Collapse): casts = 1 / HolyCooldown()
@@ -12,10 +22,11 @@ Left out on purpose:
   - Epiphany's cooldown division; its +4000 Cleanse damage per level counts only when ctx gives 'epiphany';
   - temporary buffs, bloodlust stacks, holy charges (no item gives holyCharges);
   - Cleanse's manager on/off flag (HolyHammerManager, assumed on);
-  - area: Cleanse's radius, the laser beam's line, Bullet's pierce (one target);
-  - side cannons and portal shots (the main cannon only);
+  - single target only (ctx 'single'): Cleanse's radius, the laser beam's line, Bullet's pierce;
+  - side cannons and portal shots (the main cannon only), Bloodshots' cannons;
   - Focus on holy hits (the game only reaches it on a hit that already killed): it counts on gun bullets only.
 Burst counts in the gun's bullets per second (the burst delay adds to the reload: PlayerWeapon.FireUpdate)."""
+import math
 import os
 import sys
 import types
@@ -38,7 +49,11 @@ BONUS_TYPES = ('holyCooldown', 'holyFervorDuration', 'holyDamage', 'goldToHolyDa
                'baseDamage', 'damageMultiplier', 'maxHPDamageMultiplier', 'weight', 'weightDamage',
                'baseDamagePerArmor', 'goldToDamage', 'fireRate', 'goldToFireRate', 'fireRateMultiplier',
                'maxHPFireRateMultiplier', 'armor', 'armorMultiplier', 'goldToArmor', 'maxHPPerLevel',
-               'healthMultiplier', 'hpPerMark', 'burst', 'focus')
+               'healthMultiplier', 'hpPerMark', 'burst', 'focus', 'pierce', 'holyBulletPierce', 'widerHolyBash',
+               'holyHammerSize', 'lightning', 'lightingBouncesDamageMultiplierBonus', 'bloodlustReloadSpeedMultiplier',
+               'bloodlustDuration', 'bloodlustMaxStacks', 'bloodlustRegenMultiplier', 'bloodlustSideCannonsPairBonus',
+               'bloodbat', 'bloodbileDamage', 'priestsGive2Gems_Holy', 'priestsGive2Gems_Armor',
+               'priestsGive2Gems_Damage', 'priestsGive2Gems_Regen', 'priestsGive2Gems_Reload')
 
 # 'hammer' is Holy Cleanse: the game's code calls it holy hammer (rune_holyhammer, holyHammer); the words use its
 # in-game name
@@ -46,6 +61,83 @@ PARTS = ('bash', 'bullet', 'collapse', 'hammer', 'laser', 'fervor')
 PART_WORDS = {'bash': 'Bash', 'bullet': 'Bullet', 'collapse': 'Collapse', 'hammer': 'Cleanse', 'laser': 'Laser',
               'fervor': 'Fervor'}
 HELPS = 1e-9                           # an option helps when it adds more than this (holy damage per second)
+
+# Level combat per stage (0..5), measured by the crowd sampler (run 9, 2026-12-08, `run_report --crowd`):
+# ahead15 / ahead30 = enemies ahead within 15 / 30 on every lane, lane30 = in your lane (+-0.6) within 30,
+# near4/5/6 = within that distance of you, hp = their mean HP, deaths = deaths within 3.2 of you per second
+# (stage 0 not measured: stage 1's). Deaths count enemies that walked past and despawned too: an upper bound.
+CROWD = (
+    dict(ahead15=17.24, ahead30=40.92, lane30=6.04, near4=2.58, near5=4.32, near6=6.28, hp=94.0, deaths=1.07),
+    dict(ahead15=18.36, ahead30=44.82, lane30=7.04, near4=2.44, near5=4.16, near6=6.03, hp=218.0, deaths=1.07),
+    dict(ahead15=13.39, ahead30=34.63, lane30=5.54, near4=1.70, near5=2.89, near6=4.11, hp=572.0, deaths=1.06),
+    dict(ahead15=16.77, ahead30=42.81, lane30=6.63, near4=0.94, near5=1.69, near6=3.05, hp=1283.0, deaths=1.11),
+    dict(ahead15=10.27, ahead30=29.06, lane30=4.74, near4=0.67, near5=1.12, near6=1.72, hp=2595.0, deaths=1.00),
+    dict(ahead15=11.85, ahead30=39.14, lane30=6.35, near4=0.72, near5=1.28, near6=1.98, hp=5439.0, deaths=0.95),
+)
+STAGES = len(CROWD)                    # LevelSettings.levels: 6 stages in a run
+LANES = 6
+# PlayerEffects.SingleHolyBash hits an enemy when |dx| < holyBashWidth (1.2, x3 with WiderHolyBash) + its size x
+# SpawnSlotSize (7.5 / 6 = 1.25) / 2. With the lanes 1.25 apart that is your lane and one each side (2 at a wall),
+# 16 lanes over the 6 places you can stand; wider: 3 each side, 30 over 6. As a share of the enemies ahead.
+BASH_LANES = 16.0 / 36.0
+BASH_LANES_WIDE = 30.0 / 36.0
+HOLY_BULLET_PIERCE = 3                 # Holy Bullet pierce = Pierce() + 3 + HolyBulletPierce()
+HAMMER_REACH = 3                       # Cleanse hits within HolyHammerSize() + 3
+BLOODLUST_DURATION = 1.2               # Player.BloodlustDuration base
+BLOOD_EFFECTS = ('bloodlustReloadSpeedMultiplier', 'bloodlustRegenMultiplier', 'bloodlustSideCannonsPairBonus',
+                 'bloodbat', 'bloodbileDamage')     # Player.HasBloodEffect: any starts the stacks
+# Eye of Saint X (priestsGive2Gems_X): a priest of that gem type drops two gems (OpponentBehavior_Priest.DoubleGem).
+# Priests of each type killed per stage, measured (stage 5 of run 9 only: refine with more runs).
+EYES = {'priestsGive2Gems_Holy': 'gem_holy', 'priestsGive2Gems_Armor': 'gem_armor',
+        'priestsGive2Gems_Damage': 'gem_damage', 'priestsGive2Gems_Regen': 'gem_regen',
+        'priestsGive2Gems_Reload': 'gem_reload'}
+PRIESTS_PER_STAGE = {'gem_holy': 6, 'gem_armor': 2, 'gem_damage': 6, 'gem_regen': 8, 'gem_reload': 4}
+
+
+def crowd_at(ctx):
+    """The CROWD row for ctx's stage (clamped to the measured stages); None for the single-target number."""
+    if (ctx or {}).get('single'):
+        return None
+    st = (ctx or {}).get('stage') or 0
+    return CROWD[max(0, min(STAGES - 1, int(st)))]
+
+
+def near(crowd, r):
+    """Enemies within r of you: the measured near4/5/6, scaled by area outside them."""
+    if r <= 4:
+        return crowd['near4'] * (r / 4.0) ** 2
+    if r <= 5:
+        return crowd['near4'] + (crowd['near5'] - crowd['near4']) * (r - 4)
+    if r <= 6:
+        return crowd['near5'] + (crowd['near6'] - crowd['near5']) * (r - 5)
+    return crowd['near6'] * (r / 6.0) ** 2
+
+
+def bloodlust_stacks(T, crowd):
+    """Mean bloodlust stacks from the deaths near you: stacks last BloodlustDuration(), each death adds one up to
+    the max (round(bloodlustMaxStacks) + 1, all refreshed at max). Mean = sum over k of P(at least k deaths in one
+    duration), deaths Poisson. 0 without a blood effect or a crowd."""
+    if not crowd or not any(T[t] > 0 for t in BLOOD_EFFECTS):
+        return 0.0
+    lam = crowd['deaths'] * BLOODLUST_DURATION * max(0.0, 1 + T['bloodlustDuration'] / 100.0)
+    top = max(1, round(T['bloodlustMaxStacks']) + 1)
+    term, below, out = math.exp(-lam), 0.0, 0.0
+    for k in range(top):                       # P(N >= k+1) = 1 - P(N <= k)
+        below += term
+        out += max(0.0, 1 - below)
+        term *= lam / (k + 1)
+    return out
+
+
+def eye_gems(cat, iid, ctx):
+    """The gems an Eye of Saint X adds over the rest of the run: [gem id] x priests of its type per stage x the
+    stages left (half the current one). [] for any other item."""
+    T = C.totals(cat, [iid])
+    for bonus, gem in EYES.items():
+        if T[bonus] > 0 and gem in cat.items:
+            left = max(0.0, STAGES - ((ctx or {}).get('stage') or 0) - 0.5)
+            return [gem] * int(round(PRIESTS_PER_STAGE.get(gem, 0) * left))
+    return []
 
 
 def _known(cat, ids):
@@ -118,6 +210,25 @@ def holy_dps(cat, ids, ctx):
         return speed * (1 + burst) / (P['baseReloadTime'] + P['baseBurstDelay'] * burst)
 
     lanes = COLLAPSE_LANES_LESS if T['holyCollapseLessReduction'] > 0 else COLLAPSE_LANES
+    crowd = crowd_at(ctx)
+    if crowd:
+        stacks = bloodlust_stacks(T, crowd)
+        if stacks:
+            base_shots = shots
+
+            def shots(fervors):
+                """With the mean bloodlust stacks: + T(bloodlustReloadSpeedMultiplier) x stacks in the additive fire
+                rate sum, beside Holy Fervor's (Player.ReloadSpeedMultiplier)."""
+                plain = base_shots(fervors)
+                weight = max(0.0, T['weight'])
+                mult = 1 + (T['fireRate'] + gold_k * T['goldToFireRate']
+                            + T['holyFervorReloadSpeedMultiplier'] * fervors
+                            + (T['maxHPFireRateMultiplier'] if full else 0)) / 100.0
+                return plain * (mult + T['bloodlustReloadSpeedMultiplier'] * stacks / 100.0) / mult
+        parts = _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, uptime, echo, shadow,
+                             burst, focus, damage, shots, lanes)
+        return dict(total=sum(parts.values()), parts=parts, cooldown=cooldown, uptime=uptime, casts=casts, echo=echo,
+                    shadow=shadow, gun=(damage(0) + focus) * shots(0), crowd=crowd, stacks=stacks)
     parts = dict.fromkeys(PARTS, 0.0)
     parts['bash'] = round(T['holyBashAmount']) * vit['armor'] * BASH_ARMOR * casts * (1 + shadow)
     if T['holyBulletDamage'] > 0:
@@ -137,6 +248,63 @@ def holy_dps(cat, ids, ctx):
     parts = {k: v * (1 + echo) for k, v in parts.items()}
     return dict(total=sum(parts.values()), parts=parts, cooldown=cooldown, uptime=uptime, casts=casts, echo=echo,
                 shadow=shadow, gun=(damage(0) + focus) * shots(0))
+
+
+def _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, uptime, echo, shadow, burst, focus,
+                 damage, shots, lanes):
+    """The parts in an average level fight at crowd's stage (see the module doc). Each part includes its echo and
+    shadow; every hit is capped softly at the enemies' HP (land)."""
+    hp = crowd['hp']
+    bounces = max(0, int(T['lightning']))
+    chain_mult = 1 + T['lightingBouncesDamageMultiplierBonus'] / 100.0
+
+    def land(dmg, n):
+        """dmg (its echo included) landed on each of n enemies, capped at their HP: what one enemy takes from one
+        event (a cast's every Bash hit, a second of Cleanse) counts once, so damage past the kill adds nothing.
+        Enemy HP varies a lot around the mean (an imp, a troll), so the cap is soft: the expected min(dmg, HP) with
+        HP spread exponentially around the mean, hp x (1 - e^(-dmg / hp))."""
+        if dmg <= 0 or n <= 0:
+            return 0.0
+        return hp * (1 - math.exp(-dmg * (1 + echo) / hp)) * n
+
+    def strike(dmg, n, own=1.0):
+        """One event of dmg per enemy on n enemies (x own on them: the shadow's copies land there too) plus its
+        lightning: each bounce reaches n more enemies (as many as are left ahead within 30) at x chain_mult per
+        bounce. Shadow hits do not chain (OpponentsManager.ChainLightning skips type 17)."""
+        out, room = land(dmg * own, n), crowd['ahead30'] - n
+        for k in range(1, bounces + 1):
+            m = max(0.0, min(n, room))
+            room -= m
+            out += land(dmg * chain_mult ** k, m)
+        return out
+
+    def with_shadow(dmg, n):
+        return strike(dmg, n, 1 + shadow)
+
+    lane = crowd['lane30']
+    pierce = max(0.0, T['pierce'])
+    shot_n = min(1 + pierce, lane)                                   # a gun bullet: the front enemy + its pierce
+    parts = dict.fromkeys(PARTS, 0.0)
+    bash_n = crowd['ahead15'] * (BASH_LANES_WIDE if T['widerHolyBash'] > 0 else BASH_LANES)
+    parts['bash'] = casts * with_shadow(round(T['holyBashAmount']) * vit['armor'] * BASH_ARMOR, bash_n)
+    if T['holyBulletDamage'] > 0:
+        extra = round(holy_dmg + T['holyBulletDamage'] * dm)
+        bullet_n = min(1 + pierce + HOLY_BULLET_PIERCE + T['holyBulletPierce'], lane)
+        parts['bullet'] = casts * with_shadow((1 + burst) * extra, bullet_n)
+    collapse = round(T['holyCollapseDamageMultiplier'] / 100.0 * vit['hp'] * dm)
+    if collapse > 0:
+        per_lane = crowd['ahead30'] / LANES
+        parts['collapse'] = casts * 2 * sum(strike(collapse * m, per_lane) for m in lanes)   # both walls in
+    if hammer_dmg > 0:
+        parts['hammer'] = uptime * with_shadow(hammer_dmg * dm, near(crowd, T['holyHammerSize'] + HAMMER_REACH))
+    if fervor_on:
+        bullets_on = shots(1) * with_shadow(damage(1) + focus, shot_n)
+        bullets_off = shots(0) * with_shadow(damage(0) + focus, shot_n)
+        if T['holyLaser'] > 0:                   # lasers replace the bullets: the whole lane, no Focus
+            lasers_on = shots(1) * with_shadow(damage(1) + T['holyLaser'], lane)
+            parts['laser'] = max(0.0, lasers_on - bullets_on) * uptime
+        parts['fervor'] = max(0.0, bullets_on - bullets_off) * uptime
+    return parts
 
 
 def held(cat, ids, ctx, dps=None):
@@ -163,8 +331,10 @@ def gain(cat, ids, ctx, option):
                grows=[], why='not in the catalog', short='')
     if kind is None:
         return row
-    after = holy_dps(cat, list(ids or ()) + [iid], ctx)
+    after = holy_dps(cat, list(ids or ()) + [iid] + eye_gems(cat, iid, ctx), ctx)
     value = after['total'] - base['total']
+    if not (ctx or {}).get('single'):            # the old single-target value, for the log only
+        row['single'] = gain(cat, ids, dict(ctx or {}, single=True), option)['value']
     grows = [PART_WORDS[k] for k in PARTS if base['parts'][k] > HELPS and after['parts'][k] > base['parts'][k] + HELPS]
     pct = value / base['total'] if base['total'] > HELPS else None
     if value > HELPS:

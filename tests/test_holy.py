@@ -157,3 +157,62 @@ class Gain(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def crowd(ids, stage=2, **kw):
+    return holy.holy_dps(HolyCat(), ids, ctx(stage=stage, single=False, **kw))
+
+
+def crowd_gain(ids, option, stage=2):
+    return holy.gain(HolyCat(), ids, ctx(stage=stage, single=False), option)
+
+
+class Crowd(unittest.TestCase):
+    """The crowd model (the default outside these tests): the stage's measured crowd, a soft HP cap."""
+
+    def test_bash_hits_many_and_the_gem_widens_it(self):
+        one = dps(['rune_holybash'], stage=2)['total']
+        many = crowd(['rune_holybash'])['total']
+        self.assertGreater(many, 3 * one)                      # several enemies in its lanes
+        g = crowd_gain(['rune_holybash'], 't_widebash')
+        self.assertGreater(g['value'], 0)
+        self.assertEqual(g['single'], 0)                       # one target: the width does nothing
+        self.assertAlmostEqual(g['after'] / g['before'], holy.BASH_LANES_WIDE / holy.BASH_LANES, places=6)
+
+    def test_lightning_chains_holy_hits(self):
+        self.assertGreater(crowd_gain(['rune_holybash'], 'rune_lightning')['value'], 0)
+        self.assertEqual(crowd_gain([], 'rune_lightning')['value'], 0)      # nothing to chain without Holy
+
+    def test_overkill_counts_less_early(self):
+        """More Bash damage is worth more where enemies have more HP: a share of the stage 5 gain at stage 0."""
+        def share(stage):
+            g = crowd_gain(['rune_holybash'] * 2 + ['gem_armor'] * 20, 'gem_armor', stage)
+            return g['value'] / g['before']
+        self.assertLess(share(0), share(5))
+
+    def test_cap_never_exceeds_the_hit(self):
+        for st in range(holy.STAGES):
+            self.assertLessEqual(crowd(['rune_holybash'], stage=st)['parts']['bash'],
+                                 dps(['rune_holybash'])['parts']['bash'] * holy.CROWD[st]['ahead15'] + 1e-6)
+
+    def test_eye_adds_the_gems_of_the_stages_left(self):
+        early, late = crowd_gain(['rune_holybash'], 't_eyeholy', 0), crowd_gain(['rune_holybash'], 't_eyeholy', 5)
+        self.assertGreater(early['value'], late['value'] > 0)
+        n = round(holy.PRIESTS_PER_STAGE['gem_holy'] * (holy.STAGES - 0.5))
+        self.assertEqual(holy.eye_gems(HolyCat(), 't_eyeholy', ctx(stage=0)), ['gem_holy'] * n)
+        self.assertEqual(holy.eye_gems(HolyCat(), 'gem_holy', ctx(stage=0)), [])
+
+    def test_bloodlust_needs_a_blood_effect_and_lasers(self):
+        T = holy.C.totals(HolyCat(), ['rune_bloodlust'])
+        stacks = holy.bloodlust_stacks(T, holy.CROWD[2])
+        self.assertAlmostEqual(stacks, 1 - __import__('math').exp(-holy.CROWD[2]['deaths'] * 1.2), places=6)
+        self.assertEqual(holy.bloodlust_stacks(holy.C.totals(HolyCat(), []), holy.CROWD[2]), 0)
+        self.assertEqual(crowd_gain(['rune_holybash'], 'rune_bloodlust')['value'], 0)      # no fervor: gun only
+        # its fire rate adds alike in and out of fervor, so Holy gains only where fervor's shots hit harder: lasers
+        self.assertEqual(crowd_gain(['rune_holyfervor'], 'rune_bloodlust')['value'], 0)
+        self.assertGreater(crowd_gain(['rune_holyfervor', 'rune_holylaser'], 'rune_bloodlust')['value'], 0)
+
+    def test_single_is_logged_beside_the_crowd_value(self):
+        g = crowd_gain(['rune_holybash'], 'rune_echo')
+        self.assertIn('single', g)
+        self.assertNotIn('single', holy.gain(HolyCat(), ['rune_holybash'], ctx(), 'rune_echo'))

@@ -30,6 +30,12 @@ class Count(unittest.TestCase):
         self.assertEqual(s['maxhp'], 200.0)
         self.assertEqual(sorted(s['xs']), [0.0, 0.0, 0.5, 2.0])                  # 0.3 rounds to the half unit
 
+    def test_bash_reach_by_width_and_size(self):
+        # |dx| < 1.2 + size x 1.25 / 2 (normal), 3.6 + that with the Bash Gem; within 15 ahead
+        s = CR.count(frame(foe(1.8, 5.0), foe(1.9, 5.0), dict(foe(2.4, 5.0), size=2), foe(4.0, 5.0), foe(4.3, 5.0),
+                           foe(0.0, 16.0)))
+        self.assertEqual((s['bash15'], s['wide15']), (2, 4))
+
     def test_counts_relative_to_the_player(self):
         s = CR.count(frame(foe(3.5, 104.0), player=(3.4, 0.0, 100.0)))
         self.assertEqual((s['lane15'], s['near5'], s['px']), (1, 1, 3.5))

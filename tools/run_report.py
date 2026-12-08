@@ -136,8 +136,14 @@ def num(v, fmt='%.1f'):
     return 'n/a' if v is None else fmt % v
 
 
+def single(o):
+    """' [one target 12.30]': the old single-target value beside the crowd one (0.9038 on), '' before."""
+    return ' [one target %s]' % num(o['single']) if o.get('single') is not None else ''
+
+
 def options_lines(options):
-    return ['- %s %s%s' % (o.get('name') or o.get('id'), num(o.get('value')), ' (%s)' % o['why'] if o.get('why') else '')
+    return ['- %s %s%s%s' % (o.get('name') or o.get('id'), num(o.get('value')), single(o),
+                             ' (%s)' % o['why'] if o.get('why') else '')
             for o in options or []]
 
 
@@ -184,7 +190,7 @@ def render_decision(d):
             out.append('Plan for the wall: ' + ', '.join('%s %s' % (n, a) for n, a in d['verdict'].items()))
     elif kind == 'shop':
         for o in d.get('options') or []:
-            out.append('- %s %s%s %s %s%s' % (o.get('name') or o.get('id'), num(o.get('value')),
+            out.append('- %s %s%s%s %s %s%s' % (o.get('name') or o.get('id'), num(o.get('value')), single(o),
                                                ' (%s)' % o['why'] if o.get('why') else '', num(o.get('price'), '%d'),
                                                o.get('currency') or 'gold', ' | buy' if o.get('buy') else ''))
         names = {o.get('id'): o.get('name') or o.get('id') for o in d.get('options') or []}

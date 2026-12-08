@@ -22,7 +22,7 @@ console window it runs in and to `logs\debug.txt`.
 |---|---|
 | Danger marks (enemies whose hit kills you or costs most of your HP) | Reliable: read straight from the game |
 | Catacomb secrets (hidden spots, treasures, levers, doors) | Reliable |
-| Holy advice (gates, rune pick, favor/ban wall, shop, gems) | From the game's own holy formulas; single target only |
+| Holy advice (gates, rune pick, favor/ban wall, shop, gems) | From the game's own holy formulas and measured level crowds |
 
 The advice always steers toward a Holy build. A choice with nothing for Holy gets no pick; a rune gate with nothing
 for Holy says reroll while you have dice.
@@ -91,7 +91,7 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
 * **Info panel** (top left), an iron plaque read at a glance: "Holy" once you have a holy effect ("No Holy" before) and your Rosary count (green, amber at the last one, red at none with the F1 key);
   one row, no stat words. The game speed sits big in its own compartment on the right (blue below 1x, parchment at 1x, gold
   above, orange from 2x; its edge lights up and fades when it changes). Shown in the corridor (Epiphany
-  included), every catacomb room and the permanent rune pick.
+  included) and at the permanent rune pick; never in a catacomb room (the room's plaque says what matters there).
 * **Advice plaques:** in the catacombs a plaque at the top of the screen, where the speed change shows, says what to
   do in the shop ("Buy Red Mare, Reroll", "Skip", "Done") and, under it, which gems to keep ("Keep Holy, Armor
   gems"; which ones to give is up to you). After a boss the permanent rune to take gets a gold ring with a few words of why ("Starts Holy") below it, clear of the rune's name.
@@ -113,9 +113,10 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
   "Pages: favor Focus, Burst" (as big as the shelf line when a page is worth paying for, small for "skip"). And
   "Treasure" while the room holds some. The reasons are in the log.
   Also: which cup hides the gem that helps Holy most, whether the Turks deal is worth it, and which gems to keep
-  when the merchant wants some. The info panel is hidden in the shop and at the rune wall.
-* **Secrets:** hidden spots in the current room (trivia pages, levers, doors, items). Treasure is not marked: when the room you are in still holds some, the info panel shows a gold
-  star ("x2" beside it for two or more; in the shop the plaque says "Treasure") and finding it is up to you.
+  when the merchant wants some.
+* **Secrets:** hidden spots in the current room (trivia pages, levers, doors, items). Treasure is not marked: when the room you are in still holds some, the plaque at the top of the
+  screen says "Treasure" ("Treasure x2" for two or more; under the shop's or rune wall's own lines) and finding it
+  is up to you.
 
 The overlay hides while the game is paused.
 
@@ -139,9 +140,11 @@ your gun.
 
 * **Gates:** take the half that adds the most. A rune gate where neither rune helps Holy: reroll it while you have dice.
 * **Permanent rune:** the rune that adds the most to what you keep past the boss.
-* **Rune wall and page seller:** ban every rune that does nothing for Holy (the game has no ban limit), favor the
-  ones that add +10% or more to your holy damage (a second holy rune counts: all holy runes fire together), leave
-  the rest.
+* **Rune wall and page seller:** ban every rune that does nothing for Holy (the game has no ban limit): nothing for
+  what you hold and nothing for the hits of any holy rune (gun runes such as fire rate are banned until you hold
+  Holy Laser or Holy Fervor). Favor the ones that add +10% or more to your holy damage (a second holy rune counts:
+  all holy runes fire together). Leave the rest; a rune left for a holy rune you do not have yet says which ("For
+  Collapse").
 * **Shop:** buy what helps Holy, best first, while you can pay; with dice, reroll while the shop still holds Holy
   gear.
 * **Gems:** the cup with the gem that helps most; when a merchant wants gems, which gem types to keep (the ones Holy would miss), or "Any 5 gems" when none matter; take the Turks deal when
@@ -153,8 +156,12 @@ your gun.
   regen), never Aura, Portals or a max HP cost.
 * Each recommendation shows a few words of why ("Starts Holy", "+45% holy", "Nothing for Bash"); the log has
   the numbers.
-* Single target only: Cleanse's area, the laser beam hitting a whole line and side cannons are not counted, so
-  Holy Laser is valued low.
+* **Level combat, not the boss:** every value is holy damage in an average level fight at your stage, from crowds
+  the helper measured: Holy Bash hits the enemies in its lanes (the Bash Gem widens it to nearly the whole track),
+  Collapse every enemy in each lane, Cleanse the ones near you, the laser your whole lane, Holy Bullet as many as it
+  pierces, and Lightning chains every holy hit to more enemies. Damage past an enemy's HP does not count, so early on
+  more damage per hit is worth less than reaching more enemies. An Eye of Saint X counts the gems its priests will
+  drop over the stages left. Side cannons and Bloodshots are not counted.
 * Every decision is logged in `logs\debug.txt` (lines starting with `gate:`, `rune pick:`, `rune wall plan:`
   and `shop:`).
 

@@ -129,7 +129,7 @@ class ShopMixin:
             log.info('rune pick: take %s (+%.2f holy/s, %s); offered %s; marked on screen: %s', best['name'],
                      best['value'], best.get('why'), ', '.join(r['name'] for r in rows), marked)
             self.log_decision('rune_pick', key, advised=best['name'],
-                              options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'), before=r.get('before'), after=r.get('after'))
+                              options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'), before=r.get('before'), after=r.get('after'), single=r.get('single'))
                                        for r in rows])
         return out
 
@@ -338,15 +338,33 @@ class ShopMixin:
         return lines
 
     def treasure_note(self):
-        """[('Treasure', False)] (a note: shop_object_shapes) while the room still holds treasure (the info panel, which shows it elsewhere, is hidden in
-        the shop), else []."""
+        """[('Treasure', False)] ('Treasure x2' for two or more) while the room still holds treasure, else []: a note
+        on the room's top plaque (the info panel is hidden in catacomb rooms). Each change of the count is logged
+        with the room."""
         if not self.opt('treasure'):
             return []
         try:
-            return [('Treasure', False)] if self.treasure_count() else []
+            n = self.treasure_count() or 0
         except Exception:
-            log_once('treasure count (shop)')
+            log_once('treasure count (room)')
             return []
+        key = (getattr(self, '_room_cls', None), n)
+        if key != getattr(self, '_treasure_logged', None):
+            self._treasure_logged = key
+            log.info('catacombs: %s, treasure left %d', key[0] or 'no room', n)
+        return [('Treasure' if n == 1 else 'Treasure x%d' % n, False)] if n else []
+
+    def room_notes(self, out, notes, w, h):
+        """A catacomb room's notes ('Treasure') under its top plaque's lines (the rune wall's 'Done'), or on a top
+        plaque of their own in a room with no advice."""
+        if not notes:
+            return out
+        lines = scaled(self.note_lines(notes), scale(h))
+        top = h * PLAQUE_TOP
+        for i, s in enumerate(out):
+            if s[0] == 'plaque' and s[2] == top:
+                return out[:i] + [s[:3] + (list(s[3]) + lines,) + s[4:]] + out[i + 1:]
+        return out + [('plaque', w / 2, top, lines)]
 
     def ban_pages_note(self, deal, kind, ids, ctx):
         """Vendor deal 'pay gold, then favor or ban a rune': one short note for the shop plaque, (text, actionable),
@@ -462,7 +480,7 @@ class ShopMixin:
             rows = [dict(id=i) for i in seen]
         self.log_decision('shop', (cur, tuple(seen), rr.get('dice')), buys=buy_ids, reroll=bool(rr.get('reroll')),
                           dice=rr.get('dice'), hope=rr.get('hope'), why=rr.get('why'),
-                          options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'), before=r.get('before'), after=r.get('after'),
+                          options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'), before=r.get('before'), after=r.get('after'), single=r.get('single'),
                                         price=r.get('price'), currency=r.get('currency'), buy=r['id'] in buy_ids)
                                    for r in rows])
         return rr, buys, runes

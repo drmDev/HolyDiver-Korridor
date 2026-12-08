@@ -245,13 +245,13 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
 
     def catacombs_shapes(self, ids, ctx, w, h):
         """Off the corridor: the rune pick, or a catacomb room (shop, rune wall, treasure rooms...). The info panel
-        shows on top of the room's own advice, except in the shop and at the rune wall (PANEL_HIDDEN_IN): there only
-        the advice for what to do."""
+        shows only at the rune pick: a catacomb room shows its own advice and notes ('Treasure') on its top plaque."""
         self._room_cls = None
+        self._rune_pick = False
         out = self.catacomb_room_shapes(ids, ctx, w, h)
         if out is None:                              # not in the catacombs (menus, win screen): nothing at all
             return []
-        if self.opt('panel') and self._room_cls not in PANEL_HIDDEN_IN:
+        if self.opt('panel') and self._rune_pick:
             try:
                 out = out + self.info_panel_shapes(None, ids, ctx, w, h)
             except Exception:
@@ -269,6 +269,7 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
                    'no runes offered yet' if not rc.get('items') else
                    'a rune was already picked' if rc.get('picked') else
                    'waiting for the runes to appear' if not self.rune_picker_ready(rc) else None)
+            self._rune_pick = True
             self.rune_pick_status(why, rc)
             if why:
                 return []
@@ -289,6 +290,8 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
             out += self.shop_shapes(cur, ids, ctx, w, h)
         elif cls == 'CatacombsInteractionManager_BanWall' and self.opt('runes'):
             out += self.banwall_shapes(cur, ids, ctx, w, h)
+        if not (cls == 'CatacombsInteractionManager_Shop' and self.opt('shop')):   # the shop adds its own notes
+            out = self.room_notes(out, self.treasure_note(), w, h)
         return self.declutter(out)
 
 

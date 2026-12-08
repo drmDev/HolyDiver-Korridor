@@ -46,7 +46,13 @@ The game has a Steam leaderboard (`EndGameUI`); runs that used extra lives must 
 
 ## Holy advice for level crowds, not one target
 
-The Holy calculator (`tools/holy.py`) counts single-target damage, which is the boss case; most of a run is level
+Status (0.9038): steps 1, 3 and 5 done: `holy.py` counts holy damage in an average level fight per stage
+(`holy.CROWD`, measured in run 9), with a soft HP cap and the Eyes priced; the single-target value is logged beside
+every option (`[one target ...]` in run_report). Next run: check the calls, then refine the constants (Bash's reach is
+now measured directly: `bash15` / `wide15`; priests per stage for every stage). Still open: the laser's length (30
+assumed), whether a cast's Bash hits land on the same enemies (assumed: pooled per cast), and step 4.
+
+The Holy calculator (`tools/holy.py`) counted single-target damage, which is the boss case; most of a run is level
 combat against groups. Plan:
 
 1. **Measure** (started: `tools/crowd.py`, `run_report --crowd`): once a second of level combat, count the enemies
@@ -66,4 +72,5 @@ combat against groups. Plan:
 An Eye (`trinket_priestsgive2gems*`) adds nothing now: it doubles the gems of one priest type for the rest of the
 run (docs/FORMULAS.md, Priest gems). Plan: value it as `holy.gain` of N more gems of its type, N = priests of
 that type killed per stage (measured: the crowd sampler's `priests` field, `run_report --crowd`) x the stages left
-(6 stages in a run, `LevelSettings.levels`). Waiting on one measured run.
+(6 stages in a run, `LevelSettings.levels`). Done in 0.9038 (`holy.eye_gems`, `PRIESTS_PER_STAGE` from stage 5 of
+run 9 only: refine with a full run).

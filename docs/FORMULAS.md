@@ -79,8 +79,9 @@ Holy Bullet   per activation: SpendHolyBullet flags the next shot (PlayerWeapon 
               shadow's copies (x ShadowDamageMultiplier). During a laser fervor each laser strike of that shot adds it
               instead (PlayerLaser.Strike). Rune: 800 damage, pierce 2; pierce = Pierce() + 3 + HolyBulletPierce().
               Copies: linear. The calculator counts the main cannon x (1 + Burst()) x (1 + shadow).
-Holy Bash     per activation: HolyBashAmount() = round(T(holyBashAmount)) hits (PlayerEffects.SingleHolyBash, a lane in
-              front, holyBashRange 15, holyBashWidth 1.2), each HolyBashDamage() = Armor() * 3 (x ShadowDamageMultiplier
+Holy Bash     per activation: HolyBashAmount() = round(T(holyBashAmount)) hits (PlayerEffects.SingleHolyBash: every
+              enemy within holyBashRange 15 ahead with |dx| < holyBashWidth 1.2 (x3 with WiderHolyBash, the Bash Gem)
+              + its size x R.SpawnSlotSize() / 2; SpawnSlotSize = track width / lanes, 7.5 / 6 = 1.25 measured), each HolyBashDamage() = Armor() * 3 (x ShadowDamageMultiplier
               for shadow copies). Not x DamageMultiplier. The rune also gives +30 armor, +30% armor multiplier, so copies
               grow faster than linear (hits x armor).
 Holy Collapse per activation: OpponentsManager.HolyCollapseDamage(row, mult) = HolyCollapseDamage() * mult per row,
@@ -88,7 +89,8 @@ Holy Collapse per activation: OpponentsManager.HolyCollapseDamage(row, mult) = H
               (rune: 4% of max HP, +200 max HP per level). LevelManager.HolyCollapseCoroutine hits the 6 lanes from
               the walls in, 0.1 s apart: lanes 0 and 5 (at the walls) x1, lanes 1 and 4 x0.5, lanes 2 and 3 x0.25;
               with HolyCollapseHasLessReduction (trinket_extensionholycollapse) x1, x0.75, x0.5.
-              Passed as damage type holyBash (9).
+              Passed as damage type holyBash (9). A lane's hit reaches every active enemy with that slotID
+              (no range check: OpponentsManager.HolyCollapseDamage).
 Holy Hammer   while fervor: PlayerEffects.HolyHammerUpdate ticks a timer and about once a second hits every enemy within
               HolyHammerSize() + 3 for HolyHammerDamage() (x ShadowDamageMultiplier for shadow copies),
               HolyHammerDamage() = (T(holyHammer) + 4000 * epiphany level) * DamageMultiplier()

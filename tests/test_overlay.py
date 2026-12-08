@@ -416,13 +416,23 @@ class InfoPanel(unittest.TestCase):
         e.declutter = lambda out: out
         return e
 
-    def test_panel_shows_in_the_other_catacomb_rooms(self):
-        """A treasure room keeps the panel (its treasure star); the shop and the rune wall show only their advice."""
-        for room in (None, 'CatacombsInteractionManager_Something'):
-            out = self.catacombs(room).catacombs_shapes([], {}, 1920, 1080)
-            self.assertIn(('rule', 1, 2, 3, '#8c6a36'), out, room)
-        out = self.catacombs('CatacombsInteractionManager_BanWall').catacombs_shapes([], {}, 1920, 1080)
-        self.assertNotIn(('rule', 1, 2, 3, '#8c6a36'), out)
+    def test_no_panel_in_any_catacomb_room(self):
+        """Every catacomb room shows only its own advice and notes; the panel is for the rune pick."""
+        for room in (None, 'CatacombsInteractionManager_Something', 'CatacombsInteractionManager_BanWall'):
+            e = self.catacombs(room)
+            e.treasure_count = lambda: 0
+            self.assertNotIn(('rule', 1, 2, 3, '#8c6a36'), e.catacombs_shapes([], {}, 1920, 1080), room)
+
+    def test_treasure_on_the_room_plaque(self):
+        e = self.catacombs('CatacombsInteractionManager_Something')
+        e.treasure_count = lambda: 2
+        self.assertEqual(plaque_lines(e.catacombs_shapes([], {}, 1920, 1080)), ['Treasure x2'])
+        e = self.catacombs('CatacombsInteractionManager_BanWall')         # under the wall's own line
+        e.treasure_count = lambda: 1
+        e.banwall_shapes = lambda cur, ids, ctx, w, h: [('plaque', 960, 1080 * esp.PLAQUE_TOP, [('✔ Done', '', 18, True)])]
+        out = e.catacombs_shapes([], {}, 1920, 1080)
+        self.assertEqual(plaque_lines(out), ['✔ Done', 'Treasure'])
+        self.assertEqual(len([s for s in out if s[0] == 'plaque']), 1)
 
     def test_panel_shows_at_the_permanent_rune_pick(self):
         e = self.catacombs(None, state='choosePermanentRune')
