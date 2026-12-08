@@ -16,10 +16,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 from version import __version__  # noqa: E402
 
-TOOLS = ['build_helper', 'catalog', 'holy', 'advice', 'archetypes', 'gamespeed', 'panel_art', 'esp', 'esp_common', 'esp_scene', 'esp_level', 'esp_panel', 'esp_shop', 'esp_secrets', 'live', 'memreader', 'unitynative', 'overlay', 'heapscan', 'update_data', 'gamepath', 'selfcheck', 'decisions', 'run_report', 'updater', 'il2cpp_code', 'dump_metadata',
+TOOLS = ['build_helper', 'catalog', 'holy', 'advice', 'gamespeed', 'panel_art', 'esp', 'esp_common', 'esp_scene', 'esp_level', 'esp_panel', 'esp_shop', 'esp_secrets', 'live', 'memreader', 'unitynative', 'overlay', 'heapscan', 'update_data', 'gamepath', 'selfcheck', 'decisions', 'run_report', 'updater', 'il2cpp_code', 'dump_metadata',
          'extract_catalog', 'extract_text', 'player_settings', 'unity_assets', 'version', 'paths']
 DOCS = ['README.md', 'CHANGELOG.md']
-CONFIG = ['config/archetypes.json', 'config/update.json', 'config/difficulty.ini', 'config/speed.ini']
+CONFIG = ['config/update.json', 'config/difficulty.ini', 'config/speed.ini']
 ASSETS = ['assets/fonts/PirataOne-Regular.ttf', 'assets/fonts/OFL-PirataOne.txt',   # overlay display font (SIL OFL,
           'assets/fonts/Cinzel-VariableFont.ttf', 'assets/fonts/OFL-Cinzel.txt']      # licence shipped alongside) and numerals
 ASSETS += ['assets/panel/%s.png' % n for n in ('icon_rosary', 'icon_speed', 'icon_weight', 'panel_frame', 'speed_frame')]   # the panel's icons
@@ -28,7 +28,7 @@ FILES = ['kh.bat', 'install.bat', 'requirements.txt'] + DOCS + CONFIG + ASSETS
 EMPTY_DIRS = ['logs', 'dump', 'data']
 EXE_NAME = 'KORRIDOR Helper'
 # imported inside functions or by name: listed so PyInstaller packs them for sure
-HIDDEN = ['esp', 'gamespeed', 'panel_art', 'PIL', 'PIL.ImageTk', 'holy', 'archetypes', 'updater', 'selfcheck', 'update_data', 'dump_metadata', 'extract_catalog', 'player_settings',
+HIDDEN = ['esp', 'gamespeed', 'panel_art', 'PIL', 'PIL.ImageTk', 'holy', 'advice', 'updater', 'selfcheck', 'update_data', 'dump_metadata', 'extract_catalog', 'player_settings',
           'extract_text', 'memreader', 'il2cpp_code', 'gamepath', 'heapscan', 'version', 'paths', 'live',
           'unitynative', 'overlay', 'unity_assets', 'numpy', 'pefile', 'capstone']
 

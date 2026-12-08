@@ -147,7 +147,7 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
     @staticmethod
     def run_context(run):
         """(item ids, ctx) of the run state: the ids normalised, ctx the gold, marks, stage and teeth, and the runes
-        kept past the boss ('rune_x-permanent'), in which the build archetype lives."""
+        kept past the boss ('rune_x-permanent'), which outlast the floor."""
         raw = [i for i in run.get('items') or [] if i]
         ctx = dict(gold=run.get('gold', 0), marks=run.get('marks', 0) or 0, stage=run.get('stage', 0) or 0,
                    teeth=run.get('teeth', 0) or 0,

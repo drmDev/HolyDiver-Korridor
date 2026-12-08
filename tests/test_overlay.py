@@ -170,12 +170,9 @@ class GateMark(unittest.TestCase):
         self.assertEqual(out[0][3][0][0], 'Either')                        # dice or not: just 'Either'
 
     def test_a_pick_shows_its_short_label_not_the_reason(self):
-        rows = [dict(self.ROWS[0], fit=0.9, short='Plague',
-                     why='pivot into Plague propagation (core rune), away from your Holy build. Next: x'), self.ROWS[1]]
+        rows = [dict(self.ROWS[0], short='+40% holy', why='+40% holy: Bash, Laser'), self.ROWS[1]]
         out = make_esp().gate_shapes(frame(), self.gate(5), rows, 1000, 800)
-        self.assertEqual(out[1][3], 'Plague')
-        bad = [dict(self.ROWS[0], fit=-0.3, short='Off-build', why='off-build: dilutes'), self.ROWS[1]]
-        self.assertEqual(make_esp().gate_shapes(frame(), self.gate(5), bad, 1000, 800)[1][3], 'Lesser evil')
+        self.assertEqual(out[1][3], '+40% holy')
 
     def test_when_a_reroll_is_advised_the_plaque_speaks_alone(self):
         e = make_esp()
@@ -726,8 +723,8 @@ class GateCheckMark(unittest.TestCase):
     """In the corridor a gate within range gets its check mark whatever the rune is: the panel and the markers on the
     game world are all there is, no spoken advice."""
     GEM = [dict(id='gem_reload', name='Fire rate gem', value=5.0), dict(id='gem_armor', name='Armor gem', value=1.0)]
-    CORE = [dict(id='rune_holybash', name='Holy Bash', value=40.0, fit=0.9, archetype='holy', why='stacks your Holy build'),
-            dict(id='rune_focus', name='Focus', value=10.0, fit=0.3, archetype=None)]
+    CORE = [dict(id='rune_holybash', name='Holy Bash', value=40.0, why='+40% holy: Bash'),
+            dict(id='rune_focus', name='Focus', value=0.0, why='Nothing for Bash')]
 
     def test_the_check_mark_shows_for_a_gem_gate_and_a_core_rune_gate(self):
         for rows in (self.GEM, self.CORE):
@@ -791,7 +788,7 @@ class RerollLine(unittest.TestCase):
     def test_shown_near_a_gate_worth_rerolling(self):
         e = make_esp()
         e.gate_reroll = self.INFO
-        rows = [dict(id='a', name='Hystery', fit=-0.6, value=5, why='off-build')]
+        rows = [dict(id='a', name='Hystery', value=0.0, why='Nothing for Bash')]
         out = e.reroll_shapes(frame(), self.gate(5), 1000, 800, rows)
         self.assertEqual(len(out), 1)                                       # one plaque
         self.assertEqual([t for t, *_ in out[0][3]], [
@@ -802,7 +799,7 @@ class RerollLine(unittest.TestCase):
         e = make_esp()
         e.gate_reroll = self.INFO
         e.smoothed = lambda name, ident, p: p
-        rows = [dict(id='a', name='Hystery', fit=-0.6, value=5, why='off-build')]
+        rows = [dict(id='a', name='Hystery', value=0.0, why='Nothing for Bash')]
         out = e.gate_shapes(frame(), self.gate(5), rows, 1000, 800)
         self.assertEqual([s[0] for s in out], ['badge'])                    # the check mark stays, no text
 
@@ -1160,8 +1157,8 @@ class RunePick(unittest.TestCase):
         self.assertEqual(e.rune_pick_marks(rows, {'rune_onde': (300, 400)}, 1000, 800), [])
 
     def test_a_clear_winner_is_the_only_ring(self):
-        rows = [dict(id='rune_holybullet', name='Holy Bullet', value=97.0, short='Holy', archetype='holy', why='core'),
-                dict(id='rune_plague', name='Plague', value=16.0, short='Status', archetype='status', why='away')]
+        rows = [dict(id='rune_holybullet', name='Holy Bullet', value=97.0, short='+50% holy', why='+50% holy: Bullet'),
+                dict(id='rune_plague', name='Plague', value=16.0, short='+5% holy', why='+5% holy: Bullet')]
         e = make_esp()
         out = e.rune_pick_marks(rows, {'rune_holybullet': (300, 400), 'rune_plague': (600, 400)}, 1000, 800)
         self.assertEqual({s[1:3] for s in out if s[0] == 'circle'}, {(300, 400)})

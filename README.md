@@ -22,10 +22,10 @@ console window it runs in and to `logs\debug.txt`.
 |---|---|
 | Danger marks (enemies whose hit kills you or costs most of your HP) | Reliable: read straight from the game |
 | Catacomb secrets (hidden spots, treasures, levers, doors) | Reliable |
-| Build advice (gates, rune pick, favor/ban wall, shop, gems) | Based on build archetypes that players reported winning with; not proven |
+| Holy advice (gates, rune pick, favor/ban wall, shop, gems) | From the game's own holy formulas; single target only |
 
-The advice is about your build only: the runes that make it and the items and gems that work with them. A choice
-with nothing for your build (two gems it does not use, a shop without its gear) gets no advice.
+The advice always steers toward a Holy build. A choice with nothing for Holy gets no pick; a rune gate with nothing
+for Holy says reroll while you have dice.
 
 ## Install
 
@@ -88,14 +88,13 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
 
 ## The overlay
 
-* **Info panel** (top left), an iron plaque read at a glance: your build's name ("Status", "Status?" while only
-  leaning, "Open" with none) and your Rosary count (green, amber at the last one, red at none with the F1 key);
+* **Info panel** (top left), an iron plaque read at a glance: "Holy" once you have a holy effect ("No Holy" before) and your Rosary count (green, amber at the last one, red at none with the F1 key);
   one row, no stat words. The game speed sits big in its own compartment on the right (blue below 1x, parchment at 1x, gold
   above, orange from 2x; its edge lights up and fades when it changes). Shown in the corridor (Epiphany
   included), every catacomb room and the permanent rune pick.
 * **Advice plaques:** in the catacombs a plaque at the top of the screen, where the speed change shows, says what to
   do in the shop ("Buy Red Mare, Reroll", "Skip", "Done") and, under it, which gems to hand over ("Give 5 Armor
-  Gem"). After a boss the permanent rune to take gets a gold ring, two when two builds are about as good.
+  Gem"). After a boss the permanent rune to take gets a gold ring and a few words of why.
 * **Enemies:** the only marks are warnings: small red triangles on enemies that can kill you in one hit, orange
   ones on enemies whose hit costs 75% of your HP or more (once you are below 60% HP); only the 3 nearest. Priests
   and imps get no mark: the game shows them.
@@ -103,18 +102,16 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
 * **Player ring:** below 60% HP, a ring under the hero whose colour and arc show your HP.
 * **During the Epiphany** only the info panel stays; every marker on the game world (warnings,
   hazards, the HP ring, gate marks) is hidden.
-* **Gates:** a check mark over the gate to take, labelled with the build it feeds in one word ("Holy", "Plague"),
-  or "Off-build", "Trap", "Lesser evil", as small text beside it; when neither is better, a small "Either" plaque. The full reason is in the log. On a rune gate, if you have reroll dice and a fresh gate is clearly better, a
-  "Reroll this gate" plaque says why.
+* **Gates:** a check mark over the gate to take, with what it adds in a few words ("+40% holy", "Starts Holy")
+  beside it; when neither is better, a small "Either" plaque. The full reason is in the log. On a rune gate where
+  neither rune helps Holy and you have reroll dice, a "Reroll" plaque says why.
 * **Permanent rune:** after a boss, a check mark on the rune to take and the reason.
-* **Rune wall and page seller:** every page says Favor, Ban or Leave. The plan is made once when you arrive (at
-  most 4 favors and one ban) and does not change as you act on it.
-* **Shop:** one plaque says what to do and where: buy your build's gear, reroll to hunt for it, or skip. Valuable
-  gear up to 1000 gold out of reach is still suggested, with a note to sell teeth and gems first. The nails (any trinket that costs
-  max HP, the True Nail included) are never suggested. With dice
-  it names the gear still in that shop and your odds of finding it. With 2000 gold or more left after buying, even
-  one die says reroll, whatever the odds (unless the shop holds no gear for your build at all). Also: which cup hides one of your build's gems,
-  whether the Turks deal is worth it, and which gems to hand over (never your build's own while others will do).
+* **Rune wall and page seller:** every page says Favor, Ban or Leave, with a few words of why. The plan is made once
+  when you arrive and does not change as you act on it.
+* **Shop:** one plaque says what to do and where: buy the Holy gear you can pay for, reroll to look for the Holy
+  gear still in that shop (it names it), or skip, with a few words of why under it. Also: which cup hides the gem
+  that helps Holy most, whether the Turks deal is worth it, and which gems to hand over (the ones Holy misses
+  least).
 * **Secrets:** hidden spots in the current room (trivia pages, levers, doors, items). Treasure is not marked: when the room you are in still holds some, the info panel shows a gold
   star and "Treasure" (or "Treasure x2") and finding it is up to you.
 
@@ -131,44 +128,33 @@ Every part is on by default. To turn one off, create `config\overlay.json` and p
 Keys: `panel`, `danger`, `hitbox`, `hazards`, `gates`, `runepick`, `runes`, `shop`,
 `secrets`, `treasure`, `update`. `"overlay": false` turns the whole overlay off.
 
-## Rune advice
+## Holy advice
 
-Runes are recommended for the build they lead to. The builds come from reported
-winning runs and player guidance and live in `config\archetypes.json`:
+The helper coaches one build: Holy. Every recommendation is what an option adds to your holy damage per second,
+worked out from the game's own formulas (`docs/FORMULAS.md`) for what you hold right now: Holy Bash, Bullet,
+Collapse, Hammer and Laser, the cooldown and fervor gems and items, Echo and Shadow, and what holy fervor adds to
+your gun.
 
-| Build | Core runes | Supported by (best first) |
-|---|---|---|
-| Holy | Holy Bash, Holy Collapse, Holy Bullet, Holy Laser, Holy Hammer | Focus (Holy Shot), Damocles (Armor), Goliath (Max Health), Holy Fervor, Lightning, Echo, Shadow |
-| Status (Flamethrower) | Fire, Plague, Aura | Spread, Lightning, Noise, Radius, Echo, Haste, Onde; fire rate gear, minus-weight items and the Fire rate gem |
-| Portal + Shadow | Portal, Shadow | Pierce, Plague |
-| Elemental spread | Aura, Lightning | Side Cannons, Shadow |
-| Heavy weapons | Destroyer | Liver of Saint Claire (Bust of Saint Antonio is gear too), Lightning, Aura |
-| Boss damage | Strength | Focus, Echo, Silver Bullet, Pierce, Shadow; damage gear and the Damage gem |
-| Rapid hit | Scar | Haste, Onde, Silver Bullet, Noise, Radius, Echo, Shadow; fire rate gear, minus-weight items and the Fire rate gem |
-| Blood | Bloodlust, Bloodshots, Bloodbat | Bloodbile, Spread, Goliath, Echo, Shadow; blood and regen gear, Regen then Fire rate gems |
-
-* With no build yet, a core rune or a flexible pick (Focus, Pierce, Silver Bullet) is recommended. Once a build is
-  set by a permanent core rune, more of it is, and unrelated runes count against it.
-* Goliath (+600 max HP per level) is a survival pick for every build: it beats flexible picks, support runes and
-  a switch to another build, and is never rerolled away. Only a core rune of the build you have or lean toward
-  (Holy with Holy runes, Plague or Aura with Fire) beats it.
-* Timing counts: no Portal on the first floor, Shadow only with Portal, Destroyer only with the Liver of Saint Claire (+1 damage per 10 weight). The Bust of Saint Antonio
-  (weight no longer slows movement) is not enough: weight barely slows you anyway and still divides fire rate.
-* Gate runes are lost after the boss, so your build is read from your permanent runes, gems and trinkets.
-* Hystery and Passion (more damage, -30% max HP) always count against your build.
-* **Weight divides fire rate**: you fire 1 / (1 + weight/100) as often (+80 weight: 1.8x slower). It barely slows
-  you down. The Status build lives on fire rate (burn and plague scale with hits), so minus-weight items are its
-  gear, and a heavy rune it did not ask for (Pierce +80, Burst +80, Silver Bullet +40, Destroyer +160) is worth
-  less to it; the reason says how much slower you would fire. Its own runes are heavy too (Aura +30, Spread +25,
-  Lightning +25), which is why Pierce, whose pierce Aura already gives, is no longer on its list.
-* Every decision is logged in `logs\debug.txt` (lines starting with `runes:`, `gate:` and `shop:`).
+* **Gates:** take the half that adds the most. A rune gate where neither rune helps Holy: reroll it while you have dice.
+* **Permanent rune:** the rune that adds the most to what you keep past the boss.
+* **Rune wall and page seller:** ban every rune that does nothing for Holy (the game has no ban limit), favor the
+  ones that grow a holy effect you already have, leave the holy runes you have not started yet.
+* **Shop:** buy what helps Holy, best first, while you can pay; with dice, reroll while the shop still holds Holy
+  gear.
+* **Gems:** the cup with the gem that helps most; hand over the gems Holy misses least; take the Turks deal when
+  its item adds more than the gems it costs.
+* Each recommendation shows a few words of why ("Starts Holy", "+45% holy", "Nothing for Bash"); the log has
+  the numbers.
+* Single target only: Hammer's area, the laser beam hitting a whole line and side cannons are not counted, so
+  Holy Laser is valued low.
+* Every decision is logged in `logs\debug.txt` (lines starting with `gate:`, `rune pick:`, `rune wall plan:`
+  and `shop:`).
 
 ## Settings and logs
 
 * `config\overlay.json`: which overlay parts are on.
 * `config\difficulty.ini`: the difficulty.
 * `config\speed.ini`: game speed settings.
-* `config\archetypes.json`: the builds behind all the advice, with the shop, reroll and rune wall settings.
 * `config\game_path.txt` (create it if needed): the game folder, the one with `GameAssembly.dll`. Only needed if
   the helper does not find the game itself.
 * `logs\debug.txt`: the same lines the console shows.
@@ -182,8 +168,8 @@ Settings are kept when you unpack a new version over the old folder.
 * **The helper** checks GitHub for a newer version on start and writes "version X is available" to the console.
   Nothing is downloaded and nothing about you is sent. Turn the check off with `"update": false` in
   `config\overlay.json`.
-* **The game:** after a KORRIDOR update the helper re-extracts its data. If the game added runes no build mentions, or renamed
-  items a build relies on, the console warns you, with details in `logs\selfcheck.txt`.
+* **The game:** after a KORRIDOR update the helper re-extracts its data. If it renamed or dropped a bonus the Holy
+  advice reads, the console warns you, with details in `logs\selfcheck.txt`.
 
 ## Troubleshooting
 
@@ -205,8 +191,8 @@ foundation of this mod: locating the item catalog in the game's asset files, rea
 game's machine code (`docs/FORMULAS.md`), mapping where the game keeps its data in memory (`docs/DATA_MAP.md`),
 the item, gate and shop rating model, and the overlay's enemy markers and catacomb secret finder.
 
-This fork reworked it into a window-less overlay mod with difficulty presets, game speed control, build-archetype
-rune advice. See `CHANGELOG.md` for the history.
+This fork reworked it into a window-less overlay mod with difficulty presets, game speed control, and Holy
+build advice. See `CHANGELOG.md` for the history.
 
 The display font is [Pirata One](https://fonts.google.com/specimen/Pirata+One) by Rodrigo Fuenzalida and Nicolas
 Massi, under the SIL Open Font License (`assets/fonts/OFL-PirataOne.txt`).

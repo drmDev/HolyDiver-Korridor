@@ -32,10 +32,3 @@ class Vitals(unittest.TestCase):
     def test_vitals_hp_per_level_counts_the_floor(self):
         c = cat(rune_giant=[('maxHPPerLevel', 100)])
         self.assertEqual(C.vitals(c, ['rune_giant'], {'stage': 2})['hp'], 600 + 100 * 3)
-
-
-class GemOfBonus(unittest.TestCase):
-    def test_gem_buffs_and_double_drops_name_their_gem(self):
-        self.assertIsNone(C.gem_of_bonus(None, 'holyGemBuff'))          # a paint: Holy gems give 50 gold, no stat
-        self.assertEqual(C.gem_of_bonus(None, 'priestsGive2Gems_Holy'), 'gem_holy')
-        self.assertIsNone(C.gem_of_bonus(None, 'baseDamage'))

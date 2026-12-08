@@ -4,8 +4,7 @@ Automatic, no game files leave the machine:
   1. every (Class, field) the code reads from memory still exists in the game metadata (scanned from tools/*.py);
   2. catalog sanity: items, shops, boss patterns, catacomb map;
   3. what changed against the previous catalog (items added / removed / repriced / rebalanced);
-  4. what the build engine cannot place: ids config/archetypes.json names that the game lost, new runes it names
-     nowhere;
+  4. what the Holy calculator cannot see: bonus types it reads (holy.BONUS_TYPES) that no item has any more;
   5. (optional) the running game: memory reading works (state, save, a level when you are in one).
 Result: logs/selfcheck.txt + a short summary for the helper's status line. `python tools/selfcheck.py [--live]`
 """
@@ -73,27 +72,14 @@ def has_field(types, cls, field):
     return False
 
 
-def _config_ids(node):
-    """Every item id (rune_, gem_, trinket_) named anywhere in the archetype config, keys included."""
-    out = set()
-    if isinstance(node, dict):
-        for k, v in node.items():
-            out |= _config_ids(k) | _config_ids(v)
-    elif isinstance(node, list):
-        for v in node:
-            out |= _config_ids(v)
-    elif isinstance(node, str) and node.startswith(('rune_', 'gem_', 'trinket_')):
-        out.add(node)
-    return out
-
-
-def archetype_gaps(cat, cfg, added=()):
-    """(ids config/archetypes.json names that are not in the catalog: renamed or removed by a game update,
-    runes among `added` (new in this update) that the config names nowhere: the build engine cannot place them)."""
-    named = _config_ids(cfg)
-    missing = sorted(i for i in named if i not in cat.items)
-    unplaced = sorted(i for i in added if i in cat.items and cat.items[i].get('typeName') == 'rune' and i not in named)
-    return missing, unplaced
+def holy_gaps(cat):
+    """The bonus types the Holy calculator reads (holy.BONUS_TYPES) that the game no longer has: a game update renamed
+    or dropped them, and the advice no longer sees what they did. Checked against the game's BonusType enum
+    (cat.bonus_types) when the catalog has it, else against the bonuses items give."""
+    import holy
+    have = getattr(cat, 'bonus_types', None) or {b.get('type') for it in cat.items.values()
+                                                 for b in it.get('bonuses') or ()}
+    return [t for t in holy.BONUS_TYPES if t not in have]
 
 
 def run(live=False):
@@ -142,17 +128,13 @@ def run(live=False):
                 notes.append('changed (price/bonuses): ' + ', '.join(cat.name(i) for i in changed))
         except Exception as ex:
             warns.append('comparison with the previous catalog failed: %s' % ex)
-    # 4. what the build engine cannot place
+    # 4. what the Holy calculator cannot see
     try:
-        import archetypes as A
-        missing, unplaced = archetype_gaps(cat, A.config(), added)
-        if missing:
-            warns.append('config/archetypes.json names items the game no longer has: ' + ', '.join(missing))
-        if unplaced:
-            warns.append('new runes no archetype mentions (no build advice for them): '
-                         + ', '.join(cat.name(i) for i in unplaced))
+        gaps = holy_gaps(cat)
+        if gaps:
+            warns.append('bonus types the Holy advice reads that no item has any more: ' + ', '.join(gaps))
     except Exception as ex:
-        warns.append('archetype check failed: %s' % ex)
+        warns.append('holy check failed: %s' % ex)
     # 5. the running game
     if live:
         try:

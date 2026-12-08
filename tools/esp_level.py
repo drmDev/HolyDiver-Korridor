@@ -299,10 +299,8 @@ class LevelMixin:
             return []
         px_, py_ = spot
         out = [('badge', px_, py_, 11, GREEN, '✔')]
-        label = rows[0].get('short') or rows[0].get('why', '').split('. Next:')[0]     # a few words; why goes to the log
+        label = rows[0].get('short') or ''                # a few words ('+40% holy'); why goes to the log
         if label and not self.reroll_on(fr, gate):       # the reroll plaque says it when it shows
-            if (rows[0].get('fit') or 0) < 0:                # both halves hurt the build: the lesser evil
-                label = 'Lesser evil'
             out.append(('textl', px_ + 16, py_, label[:1].upper() + label[1:], GREEN, GATE_WORD_SIZE))
         return out
 

@@ -1,7 +1,8 @@
 # KORRIDOR formulas (read from GameAssembly.dll)
 
-The mod uses only `MaxHP()` and `Armor()` (`catalog.vitals`, for the danger marks and the HP ring); its advice
-comes from build archetypes, not stats. The rest is kept as a reference to the game's rules.
+The mod's advice is the Holy calculator (`tools/holy.py`): the Holy section below, with `Damage()`, `ReloadTime()`,
+`MaxHP()` and `Armor()` (`catalog.vitals`, also behind the danger marks and the HP ring). The rest is kept as a
+reference to the game's rules.
 
 Source: the machine code of the `Player` class methods (IL2CPP -> x64), disassembler `tools\il2cpp_code.py`.
 `T(x)` = `Player.TotalAmountFromBonusType(x)`, the sum of bonus `x` over all items.
@@ -131,10 +132,8 @@ ReloadSpeed() = 1 * ReloadSpeedMultiplier() * (1 + T(fireRateMultiplier)/100) / 
                 * [tutorial 1.3] * [boss fight 3.5]
 ReloadTime()  = 0.2 / ReloadSpeed()         (shots per second = 1 / ReloadTime)
 ```
-**Weight divides fire rate**: +100% weight = you fire half as often. The advice uses it for the Status build
-(`config/archetypes.json`: `cuts: [weight]`, `value.weight_loss`): minus-weight items are its gear, a heavy rune
-outside its own list costs value.weight_loss x the share of your fire rate it takes (+160 on 20 weight: 57%). Blood and
-Rapid hit pay it too; Heavy weapons never does.
+**Weight divides fire rate**: +100% weight = you fire half as often. The Holy calculator counts it in what fervor
+adds to the gun and in the laser strikes (both scale with shots per second).
 
 ## Survival
 ```

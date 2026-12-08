@@ -1,4 +1,4 @@
-"""Self-check after a game update: what the build engine (config/archetypes.json) can no longer place."""
+"""Self-check after a game update: the bonus types the Holy calculator reads (holy.BONUS_TYPES) that no item has."""
 import os
 import sys
 import types
@@ -6,24 +6,29 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import holy  # noqa: E402
 import selfcheck as SC  # noqa: E402
 
-CFG = {'archetypes': {'holy': {'core': ['rune_holybash'], 'gems': ['gem_holy'], 'trinkets': ['trinket_renamed'],
-                               'rules': {'rune_holybash': {'needs_any': ['trinket_weight']}}}},
-       'general': {'rune_focus': {'value': 0.4}}, 'risky': {'runes': ['rune_hystery']}}
+
+def cat(bonus_types):
+    return types.SimpleNamespace(items={'item_%d' % n: {'bonuses': [{'type': t, 'amount': 1}]}
+                                        for n, t in enumerate(bonus_types)})
 
 
-def cat(*ids):
-    return types.SimpleNamespace(items={i: {'typeName': i.split('_')[0]} for i in ids})
+class HolyGaps(unittest.TestCase):
+    def test_holy_gaps_names_missing_bonus_types(self):
+        self.assertIn('holyLaser', SC.holy_gaps(cat([t for t in holy.BONUS_TYPES if t != 'holyLaser'])))
+
+    def test_no_gaps_when_every_type_is_there(self):
+        self.assertEqual(SC.holy_gaps(cat(holy.BONUS_TYPES)), [])
+
+    def test_the_games_bonus_enum_counts_even_without_an_item(self):
+        c = cat([])                                    # holyWeight: in the game's BonusType enum, no item gives it
+        c.bonus_types = set(holy.BONUS_TYPES)
+        self.assertEqual(SC.holy_gaps(c), [])
+        c.bonus_types = set(holy.BONUS_TYPES) - {'holyLaser'}
+        self.assertEqual(SC.holy_gaps(c), ['holyLaser'])
 
 
-class ArchetypeGaps(unittest.TestCase):
-    def test_ids_the_config_names_but_the_game_lost(self):
-        missing, _ = SC.archetype_gaps(cat('rune_holybash', 'gem_holy', 'trinket_weight', 'rune_focus',
-                                           'rune_hystery'), CFG)
-        self.assertEqual(missing, ['trinket_renamed'])
-
-    def test_only_new_runes_named_nowhere_are_flagged(self):
-        c = cat('rune_holybash', 'rune_focus', 'rune_onde', 'rune_brandnew', 'trinket_brandnew')
-        _, unplaced = SC.archetype_gaps(c, CFG, added=['rune_brandnew', 'trinket_brandnew', 'rune_focus'])
-        self.assertEqual(unplaced, ['rune_brandnew'])      # Onde is old and unassigned on purpose: no warning
+if __name__ == '__main__':
+    unittest.main()
