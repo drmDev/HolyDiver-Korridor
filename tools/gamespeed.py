@@ -28,23 +28,23 @@ RIP = re.compile(r'\[rip ([+-]) (0x[0-9a-f]+)\]')
 ACTIVE_STATES = ('play', 'boss')
 TOLERANCE = 1e-3
 
-SPEED_DEFAULTS = dict(default=1.0, step=0.5, min=0.5, max=10.0, slow=1.0, auto_slow=True)
+STEP = 1                      # one + / - press: exactly one whole speed (not a setting)
+MIN_SPEED = 1                 # the slowest the keys go
+SPEED_DEFAULTS = dict(default=1, max=10, slow=1, auto_slow=True)
 SPEED_TEMPLATE = """; KORRIDOR game speed (Unity Time.timeScale). The helper writes game memory to apply it.
-; In the game: + (or =, numpad +) faster, - (numpad -) slower. The panel left of the track shows the speed.
+; In the game: + (or =, numpad +) one speed faster, - (numpad -) one slower (whole numbers, 1x up to max). The panel
+; left of the track shows the speed.
 ; Edit and press F5 in the game (or restart the helper) to apply.
 
 [speed]
 ; speed each start of the helper begins with (1 = normal)
-default = 1.0
-; how much one + / - press changes it (hold the key to repeat)
-step = 0.5
-; limits for + / -
-min = 0.5
-max = 10.0
+default = 1
+; the fastest + can go
+max = 10
 ; auto-slow: when a boss fight starts the speed drops to `slow`; + / - still work during the fight, and the speed
 ; you had before comes back when the fight is over. true / false
 auto_slow = true
-slow = 1.0
+slow = 1
 """
 
 def load_speed(path):
@@ -65,28 +65,26 @@ def load_speed(path):
     except configparser.Error as ex:
         log.warning('speed: %s unreadable (%s), using defaults', path, ex)
         return cfg
-    for key in ('default', 'step', 'min', 'max', 'slow'):
+    for key in ('default', 'max', 'slow'):
         try:
             v = cp.getfloat('speed', key, fallback=cfg[key])
-            if v > 0:
-                cfg[key] = v
+            if v >= MIN_SPEED:
+                cfg[key] = int(round(v))                  # whole speeds only
             else:
-                log.warning('speed: %s = %r must be above 0, using %g', key, v, cfg[key])
+                log.warning('speed: %s = %r must be %d or more, using %g', key, v, MIN_SPEED, cfg[key])
         except ValueError:
             log.warning('speed: %s is not a number, using %g', key, cfg[key])
     try:
         cfg['auto_slow'] = cp.getboolean('speed', 'auto_slow', fallback=cfg['auto_slow'])
     except ValueError:
         log.warning('speed: auto_slow must be true or false, using %s', cfg['auto_slow'])
-    if cfg['min'] > cfg['max']:
-        cfg['min'], cfg['max'] = cfg['max'], cfg['min']
     cfg['default'] = clamp(cfg['default'], cfg)
     cfg['slow'] = clamp(cfg['slow'], cfg)
     return cfg
 
 
 def clamp(v, cfg):
-    return min(cfg['max'], max(cfg['min'], v))
+    return min(cfg['max'], max(MIN_SPEED, v))
 
 
 class SpeedControl:
@@ -100,9 +98,9 @@ class SpeedControl:
         self.lock = threading.Lock()          # the key thread (SpeedKeys) and the mod tick both change the speed
 
     def adjust(self, steps):
-        """+ / - pressed: change the target by `steps` steps (clamped). Returns the new speed."""
+        """+ / - pressed: change the target by `steps` whole speeds (STEP each, clamped). Returns the new speed."""
         with self.lock:
-            self.speed = clamp(round(self.speed + steps * self.cfg['step'], 2), self.cfg)   # 2 decimals: no drift
+            self.speed = clamp(round(self.speed) + steps * STEP, self.cfg)
             return self.speed
 
     def update(self, boss):

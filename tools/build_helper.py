@@ -394,8 +394,8 @@ class GameWriter:
         self.speed = GS.SpeedControl(GS.load_speed(SPEED_CFG))
         self.ts, self.ts_at, self.ts_err, self.ts_written = None, 0.0, None, False
         c = self.speed.cfg
-        self.log('speed: x%g at start, + / - by %g (x%g..x%g), boss auto-slow %s (config/speed.ini)' % (
-            c['default'], c['step'], c['min'], c['max'], ('to x%g' % c['slow']) if c['auto_slow'] else 'off'))
+        self.log('speed: x%g at start, + / - by 1 (x1..x%g), boss auto-slow %s (config/speed.ini)' % (
+            c['default'], c['max'], ('to x%g' % c['slow']) if c['auto_slow'] else 'off'))
         self.speed_live = False          # a level is being played: + / - may write Time.timeScale at once
         import overlay as O
         self.speed_keys = GS.SpeedKeys(self.speed, VK_FASTER, VK_SLOWER, O.game_is_foreground, self.write_speed_now,

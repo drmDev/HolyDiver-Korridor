@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9025
+- **The game speed moves in whole numbers.** + and - change it by exactly 1 (1x, 2x, 3x ... up to `max`, never below 1x); the `step` and `min` settings are gone from `config/speed.ini` (an old file is read and those lines ignored; a fractional default or slow speed is rounded). The speed banner and popup keep one width, with no "1.5x".
+
 ## 0.9024
 - **The rune wall favors far less once you are committed.** A level 5 Holy build was told to favor Noise and Haste: both were lifted to 70 by the damage floor (any rune that adds damage), though they belong to other builds. Two changes. (1) Plans for what persists (the wall, the page seller, bans) no longer lift another build's runes with that floor while a build leads; holy runes keep their lift. The gate still uses the floor, where one of two runes must be taken. (2) Once the run is committed, a favor needs `wall.committed_min` (55; was 20): the build's own core runes, the holy ones and Echo pass, support runes and other builds' runes are left, and the one ban goes to what dilutes the build most, since those runes now fall under the bar. Open and leaning runs keep the old bar of 20.
 

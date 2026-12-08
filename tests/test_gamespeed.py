@@ -14,30 +14,27 @@ def cfg(**kw):
 
 
 class Control(unittest.TestCase):
-    def test_steps_and_limits(self):
-        c = GS.SpeedControl(cfg(default=1.0, step=0.25, min=0.5, max=1.5))
-        self.assertEqual(c.adjust(1), 1.25)
-        self.assertEqual(c.adjust(1), 1.5)
-        self.assertEqual(c.adjust(1), 1.5)                  # capped at max
+    def test_every_press_is_exactly_one_whole_speed(self):
+        c = GS.SpeedControl(cfg(default=1, max=3))
+        self.assertEqual([c.adjust(1), c.adjust(1), c.adjust(1)], [2, 3, 3])      # capped at max
         for _ in range(10):
             c.adjust(-1)
-        self.assertEqual(c.speed, 0.5)                      # floored at min
+        self.assertEqual(c.speed, 1)                                              # floored at 1x
+        self.assertEqual(GS.STEP, 1)
 
-    def test_no_float_drift(self):
-        c = GS.SpeedControl(cfg(default=1.0, step=0.1, max=10.0))
-        for _ in range(7):
-            c.adjust(1)
-        self.assertEqual(c.speed, 1.7)
+    def test_a_fractional_speed_from_an_old_config_comes_back_whole(self):
+        c = GS.SpeedControl(cfg(default=1.5))
+        self.assertEqual(c.adjust(1), 3)       # rounds to 2, then one more
 
     def test_boss_auto_slow_and_restore(self):
-        c = GS.SpeedControl(cfg(default=3.0, slow=1.0))
+        c = GS.SpeedControl(cfg(default=3, slow=1))
         self.assertEqual(c.update(True), 'on')
-        self.assertEqual((c.speed, c.saved, c.auto_slow), (1.0, 3.0, True))
+        self.assertEqual((c.speed, c.saved, c.auto_slow), (1, 3, True))
         self.assertIsNone(c.update(True))
         c.adjust(1)                                         # + during the fight changes the fight speed only
-        self.assertEqual(c.speed, 1.5)
+        self.assertEqual(c.speed, 2)
         self.assertEqual(c.update(False), 'off')
-        self.assertEqual((c.speed, c.auto_slow), (3.0, False))
+        self.assertEqual((c.speed, c.auto_slow), (3, False))
 
     def test_auto_slow_off(self):
         c = GS.SpeedControl(cfg(default=3.0, auto_slow=False))
@@ -54,19 +51,17 @@ class Settings(unittest.TestCase):
 
     def test_values_bad_values_and_clamping(self):
         p = os.path.join(tempfile.mkdtemp(), 'speed.ini')
-        open(p, 'w').write('[speed]\ndefault = 20\nstep = abc\nmin = -1\nmax = 4\nauto_slow = no\n')
+        open(p, 'w').write('[speed]\ndefault = 20\nstep = 0.25\nmin = 0.5\nmax = 4\nslow = 0.2\nauto_slow = no\n')
         c = GS.load_speed(p)
-        self.assertEqual((c['default'], c['step'], c['min'], c['max'], c['auto_slow']), (4.0, 0.5, 0.5, 4.0, False))
-
-    def test_default_step_is_half(self):
-        self.assertEqual(GS.SPEED_DEFAULTS['step'], 0.5)
+        self.assertEqual((c['default'], c['max'], c['slow'], c['auto_slow']), (4, 4, 1, False))
+        self.assertNotIn('step', c)                                              # an old step / min is ignored
 
     def test_edited_file_is_kept(self):
         p = os.path.join(tempfile.mkdtemp(), 'speed.ini')
-        text = GS.SPEED_TEMPLATE.replace('max = 10.0', 'max = 6.0').replace('step = 0.5', 'step = 0.25')
+        text = GS.SPEED_TEMPLATE.replace('max = 10', 'max = 6')
         with open(p, 'w', encoding='utf-8', newline=chr(10)) as f:
             f.write(text)
-        self.assertEqual(GS.load_speed(p)['step'], 0.25)
+        self.assertEqual(GS.load_speed(p)['max'], 6)
         self.assertEqual(open(p, encoding='utf-8').read(), text)
 
     def test_shipped_file_matches_the_template(self):
@@ -78,7 +73,7 @@ class Keys(unittest.TestCase):
 
     def make(self, focused=True):
         self.down, self.writes, self.focus = set(), [], [focused]
-        c = GS.SpeedControl(cfg(default=1.0, step=0.5, min=0.5, max=10.0))
+        c = GS.SpeedControl(cfg(default=1, max=10))
         k = GS.SpeedKeys(c, (1, 2), (3,), lambda: self.focus[0], self.writes.append,
                          keystate=lambda vk: vk in self.down)
         return c, k
@@ -92,30 +87,31 @@ class Keys(unittest.TestCase):
             self.down = set()
             k.step(t + 0.02)
             t += 0.05
-        self.assertEqual(c.speed, 2.5)
-        self.assertEqual(self.writes, [1.5, 2.0, 2.5])
+        self.assertEqual(c.speed, 4)
+        self.assertEqual(self.writes, [2, 3, 4])
 
     def test_hold_repeats_after_delay(self):
         c, k = self.make()
         self.down = {2}
         k.step(0.0)
         k.step(0.2)                                           # before the repeat delay: nothing
-        self.assertEqual(c.speed, 1.5)
+        self.assertEqual(c.speed, 2)
         k.step(GS.KEY_REPEAT_DELAY)
         k.step(GS.KEY_REPEAT_DELAY + GS.KEY_REPEAT)
-        self.assertEqual(c.speed, 2.5)
+        self.assertEqual(c.speed, 4)
 
     def test_switch_direction_and_clamp(self):
         c, k = self.make()
         self.down = {3}
+        c.speed = 2
         k.step(0.0)
-        self.assertEqual(c.speed, 0.5)
+        self.assertEqual(c.speed, 1)
         k.step(0.01)
         self.down = set()
         k.step(0.02)
         self.down = {3}
-        k.step(0.03)                                          # at min: no write
-        self.assertEqual(self.writes, [0.5])
+        k.step(0.03)                                          # at 1x: no write
+        self.assertEqual(self.writes, [1])
 
     def test_press_in_another_window_is_ignored_until_released(self):
         c, k = self.make(focused=False)
@@ -128,7 +124,7 @@ class Keys(unittest.TestCase):
         k.step(1.1)
         self.down = {1}
         k.step(1.2)
-        self.assertEqual(c.speed, 1.5)
+        self.assertEqual(c.speed, 2)
 
 
 class PanelLine(unittest.TestCase):
@@ -141,13 +137,13 @@ class PanelLine(unittest.TestCase):
 
     def test_normal_speed_is_quiet(self):
         self.assertEqual(self.esp.Esp.speed_status(dict(speed=1.0)), ('1x', self.esp.P_PARCH))
-        self.assertEqual(self.esp.Esp.speed_status(dict(speed=1.25)), ('1.25x', self.esp.P_FAST))
+        self.assertEqual(self.esp.Esp.speed_status(dict(speed=1.5)), ('1.5x', self.esp.P_FAST))
         self.assertEqual(self.esp.Esp.speed_status(dict(speed=0.5)), ('0.5x', self.esp.P_SLOW))
         self.assertEqual(self.esp.Esp.speed_status(dict(speed=2.0)), ('2x', self.esp.P_FASTER))
 
     def test_boss_auto_slow_and_error(self):
-        out = self.esp.Esp.speed_status(dict(speed=1.0, speed_auto_slow=True, speed_after=2.5))
-        self.assertEqual(out[0], '1x → 2.5x')
+        out = self.esp.Esp.speed_status(dict(speed=1.0, speed_auto_slow=True, speed_after=3))
+        self.assertEqual(out[0], '1x → 3x')
         out = self.esp.Esp.speed_status(dict(speed=2.0, speed_error='icall not resolved yet'))
         self.assertEqual(out, ('n/a', self.esp.P_RED))
 
@@ -155,10 +151,10 @@ class PanelLine(unittest.TestCase):
         e = self.esp.Esp.__new__(self.esp.Esp)
         at = lambda sp, t, auto=False: e.speed_popup(dict(speed=sp, speed_auto_slow=auto), 1920, 1080, now=t)
         self.assertEqual(at(1.0, 0), [])                                      # the starting speed: no popup
-        out = at(1.5, 1)
-        self.assertEqual([l[0] for s in out for l in s[3]], ['SPEED', '1.5x'])
-        self.assertTrue(at(1.5, 1 + self.esp.SPEED_POPUP - 0.1))             # stays a moment...
-        self.assertEqual(at(1.5, 1 + self.esp.SPEED_POPUP + 0.1), [])        # ...then goes
+        out = at(2, 1)
+        self.assertEqual([l[0] for s in out for l in s[3]], ['SPEED', '2x'])
+        self.assertTrue(at(2, 1 + self.esp.SPEED_POPUP - 0.1))             # stays a moment...
+        self.assertEqual(at(2, 1 + self.esp.SPEED_POPUP + 0.1), [])        # ...then goes
         self.assertEqual(at(1.0, 10, auto=True), [])                          # boss auto-slow: the banner says it
 
 class TapKeyTests(unittest.TestCase):

@@ -59,8 +59,8 @@ All keys work only while the game has focus.
 
 | Key | Action |
 |---|---|
-| `+` (or `=`, numpad `+`) | Faster by one step (0.5x; hold to repeat) |
-| `-` (or numpad `-`) | Slower by one step |
+| `+` (or `=`, numpad `+`) | One whole speed faster (1x, 2x, 3x...; hold to repeat) |
+| `-` (or numpad `-`) | One whole speed slower (never below 1x) |
 | F4 | +3 Rosaries on top of the difficulty's (during a run) |
 | F5 | Reload the mod and its settings from disk (the game speed is restored, then reapplied) |
 | F7 | Hide or show the overlay |
@@ -84,7 +84,7 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
 * The info panel shows the current speed, and a short plaque pops up when it changes.
 * **Boss auto-slow:** when a boss fight starts the speed drops to 1x, and your speed comes back when the boss is
   down. `+` / `-` still work during the fight.
-* Settings in `config\speed.ini`: starting speed, step, minimum and maximum, and auto-slow on/off with its speed.
+* Settings in `config\speed.ini`: starting speed, the maximum, and auto-slow on/off with its speed.
 
 ## The overlay
 

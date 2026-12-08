@@ -289,11 +289,11 @@ class InfoPanel(unittest.TestCase):
         self.assertFalse(lit(e.info_panel_shapes(None, [], {}, 1920, 1080, now=100 + esp.SPEED_POPUP + 1)))
 
     def test_boss_auto_slow_shows_the_speed_that_comes_back(self):
-        out = panel_esp(STATUS, dict(speed=1.0, speed_auto_slow=True, speed_after=2.5)).info_panel_shapes(
+        out = panel_esp(STATUS, dict(speed=1.0, speed_auto_slow=True, speed_after=3)).info_panel_shapes(
             None, [], {}, 1920, 1080)
         texts = [s[3] for s in out if s[0] == 'textp']
         self.assertIn('1x', texts)
-        self.assertIn('→2.5x', texts)
+        self.assertIn('→3x', texts)
 
     def test_the_version_is_not_on_the_panel(self):
         out = panel_esp(STATUS).info_panel_shapes(None, [], {}, 1920, 1080)
