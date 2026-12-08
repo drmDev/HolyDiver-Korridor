@@ -2,7 +2,8 @@
 
 The mod's advice is the Holy calculator (`tools/holy.py`): the Holy section below, with `Damage()`, `ReloadTime()`,
 `MaxHP()` and `Armor()` (`catalog.vitals`, also behind the danger marks and the HP ring). The rest is kept as a
-reference to the game's rules.
+reference to the game's rules. `docs/RUNES.md` is the per-rune index: what each rune and gem does, and what was
+read from the code.
 
 Source: the machine code of the `Player` class methods (IL2CPP -> x64), disassembler `tools\il2cpp_code.py`.
 `T(x)` = `Player.TotalAmountFromBonusType(x)`, the sum of bonus `x` over all items.
@@ -228,8 +229,8 @@ Speed() = 4 * (acceleration) * (1 + T(moveSpeed)/100 ...)
 Weight barely slows movement (factor 0.085) but cuts fire rate hard.
 
 ## Not read from the code
-* The effects of the other special runes (lightning, aura and portals: see the Holy section): their logic lives in
-  other classes.
+* The special mechanics of the runes listed as Stats or Text in `docs/RUNES.md` (Damocles, Silver Bullet, Onde,
+  Revenge, Avenge, Plague, Fire, Scar, Bloodbat, Bloodbile, Destroyer's bullet size, Radius and Noise).
 * Regen()'s level multiplier: advice.fallback's pickup heal leaves it out (x1).
 
 ## Healing on pickup (Player.GetItem / GainMark)

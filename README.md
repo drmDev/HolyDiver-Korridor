@@ -146,6 +146,11 @@ your gun.
   gear.
 * **Gems:** the cup with the gem that helps most; hand over the gems Holy misses least; take the Turks deal when
   its item adds more than the gems it costs.
+* **Max HP costs:** Passion, Hystery and the nails cost max HP. One is recommended only when it adds at least as
+  much holy damage as the share of HP it takes (-30% HP needs +30% holy): "+50% holy, -30% HP", else "Not worth
+  -30% HP". Hystery, for instance, pays off once you have Holy Fervor. The rune wall never bans one for it.
+* **Nothing for Holy:** a gate shows a gold pick from simple rules instead (heal when hurt, more gun, armor,
+  regen), never Aura, Portals or a max HP cost.
 * Each recommendation shows a few words of why ("Starts Holy", "+45% holy", "Nothing for Bash"); the log has
   the numbers.
 * Single target only: Cleanse's area, the laser beam hitting a whole line and side cannons are not counted, so

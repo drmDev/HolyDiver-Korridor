@@ -96,6 +96,33 @@ class Fallback(unittest.TestCase):
         self.assertIsNone(self.fb(['rune_giant', 'rune_shadow'], ids=[]))
 
 
+class HpPrice(unittest.TestCase):
+    """An option that costs max HP helps only when its holy gain share beats the HP share it takes (HP_PRICE 1)."""
+    def setUp(self):
+        self.cat = HolyCat()
+
+    def test_passion_on_cleanse_is_not_worth_its_hp(self):         # +20% holy for -30% HP
+        r = AD.gain(self.cat, ['rune_holyhammer'], ctx(), 'rune_passion')
+        self.assertEqual((r['value'], r['short'], r['why']), (0.0, 'Not worth -30% HP', 'Not worth -30% HP (+20% holy)'))
+        self.assertGreater(r['raw_value'], 0)
+
+    def test_hystery_with_holy_fervor_pays_for_itself(self):       # the fervor part x1.5: +50% holy for -30% HP
+        r = AD.gain(self.cat, ['rune_holyfervor'], ctx(), 'rune_hystery')
+        self.assertGreater(r['value'], 0)
+        self.assertEqual(r['short'], '+50% holy, -30% HP')
+
+    def test_hystery_without_fire_rate_holy_does_nothing(self):
+        self.assertEqual(AD.gain(self.cat, ['rune_holyhammer'], ctx(), 'rune_hystery')['value'], 0.0)
+
+    def test_a_gate_with_a_costly_option_falls_back_to_the_other(self):
+        rows = AD.gate_choice(self.cat, ['rune_holyhammer'], ctx(), ['rune_passion', 'gem_armor'])
+        self.assertEqual((rows[0]['pick'], rows[0]['fallback']['id']), (False, 'gem_armor'))
+
+    def test_the_wall_leaves_it_for_later(self):                    # a ban lasts the run; Hystery may pay later
+        m = AD.wall_marks(self.cat, ['rune_holyhammer'], ctx(), ['rune_hystery'])['rune_hystery']
+        self.assertEqual((m['mark'], m['row']['short']), ('leave', 'Not worth -30% HP'))
+
+
 class Wall(unittest.TestCase):
     def test_wall_never_bans_lightning(self):
         m = AD.wall_marks(HolyCat(), BASH, ctx(), ['rune_lightning'])['rune_lightning']

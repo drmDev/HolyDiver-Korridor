@@ -2,6 +2,10 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9035
+- **Runes that cost max HP are priced.** Passion, Hystery and the nails are recommended only when the holy damage they add is at least the share of max HP they take (-30% HP needs +30% holy): "+50% holy, -30% HP", else "Not worth -30% HP". Hystery, for instance, pays off once you have Holy Fervor. The fallback pick never takes one, and the rune wall never bans one for its cost alone.
+- **docs/RUNES.md:** what every rune, its gem and each part of the gun does, marked by what was read from the game's code and what is only known from its stats or text.
+
 ## 0.9034
 - **An opened door loses its "Locked" label.** A catacomb door opened with its object (the fire, a key) kept "Locked: needs fire" and the padlock. The game's own rule (CatacombsDoor.Locked, read from its code) also asks whether that object is in the save's used objects; the label now follows it and goes within a second of opening the door.
 - **The crowd sampler measures close kills and bloodlust.** Every frame it counts the enemies that die within 3.2 (the range in which any death starts a bloodlust), 4 and 5 of you, and once a second your bloodlust stacks. `run_report --crowd` shows deaths near you per second and how often bloodlust is on, per stage: the numbers the bloodlust model will be built from (docs/FORMULAS.md, Blood: read from the game's code).

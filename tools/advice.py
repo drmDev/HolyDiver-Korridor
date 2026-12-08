@@ -1,6 +1,7 @@
 """What should the player do? Every decision ranks options by one measure, holy.gain: how much an option raises the
 single-target holy damage per second of what you hold right now (docs/FORMULAS.md). An option that adds nothing does
-not help Holy. A row is a holy.gain dict (id, name, value, pct, grows, why, short); shop rows add price and currency.
+not help Holy. A row is a holy.gain dict (id, name, value, pct, grows, why, short) priced by `gain`: an option that
+costs max HP helps only when its holy gain beats the HP it takes (HP_PRICE); shop rows add price and currency.
 
   gate             take the biggest gain; nothing helps or a tie: the fallback's pick, else no pick
   fallback         when Holy gives no answer: heal below half HP, Lightning with a holy effect, more gun damage,
@@ -22,6 +23,8 @@ import holy  # noqa: E402
 
 
 FAVOR_SHARE = 0.10                     # the rune wall favors a rune that adds this share of your holy damage or more
+HP_PRICE = 1.0                         # an option that costs max HP must add this many times the share it takes
+                                       # (Passion, -30% max HP: +30% holy or more), or it does not help
 HURT_SHARE = 0.5                       # the fallback heals first below this share of max HP
 REGEN_GEM_HEAL = 5                     # Player.GetItem: a regen gem heals 5 x Regen() at once (x2 with regenGemBuff)
 NEVER = ('aura', 'portals')            # never a fallback pick: Aura slows bullets until they vanish, Portals fire from a
@@ -31,13 +34,36 @@ FALLBACK_WORDS = ('Heal', 'Chains holy hits', 'More gun', 'More armor', 'More re
 LESS_LOSS = (None, None, 'Other slows the gun', 'Other costs armor', 'Other costs regen')
 
 
+def gain(cat, ids, ctx, option):
+    """holy.gain, priced: an option that lowers your max HP (Passion, Hystery, the nails: healthMultiplier) helps
+    only when its holy gain share is at least HP_PRICE x the share of max HP it takes. Then its words say both
+    ('+35% holy, -30% HP'); otherwise its value is 0 ('Not worth -30% HP'; raw_value keeps what it would add)."""
+    row = holy.gain(cat, ids, ctx, option)
+    if row['kind'] is None:
+        return row
+    before = holy.vitals(cat, ids, ctx)['hp']
+    after = holy.vitals(cat, list(ids or ()) + [row['id']], ctx)['hp']
+    cost = 1 - after / before if before > 0 and after < before else 0.0
+    if cost <= 0:
+        return row
+    row = dict(row, hp_cost=cost, raw_value=row['value'])
+    lost = '-%d%% HP' % round(cost * 100)
+    if row['value'] > holy.HELPS and row['pct'] is not None and row['pct'] >= HP_PRICE * cost:
+        row.update(short='%s, %s' % (row['short'], lost), why='%s, %s' % (row['why'], lost))
+    else:
+        worth = ('+%d%% holy' % round(row['pct'] * 100)) if row['pct'] is not None and row['value'] > holy.HELPS else ''
+        row.update(value=0.0, short='Not worth ' + lost,
+                   why='Not worth %s%s' % (lost, ' (%s)' % worth if worth else ''))
+    return row
+
+
 def helps(row):
     return row['value'] > holy.HELPS
 
 
 def _ranked(cat, ids, ctx, options):
     """holy.gain rows, best first; unknown ids last."""
-    rows = [holy.gain(cat, ids, ctx, o) for o in options]
+    rows = [gain(cat, ids, ctx, o) for o in options]
     return sorted(rows, key=lambda r: (r['kind'] is None, -r['value']))
 
 
@@ -105,11 +131,13 @@ def fallback(cat, ids, ctx, options):
     """When Holy gives no answer (nothing helps, or a tie): dict(id, name, why) or None (still a free choice).
     The rules, in order, each only when the ones before it tie: below HURT_SHARE of max HP the biggest heal on
     pickup ('Heal'); Lightning while you have a holy effect ('Chains holy hits'); the most gun damage per second
-    ('More gun', or 'Other slows the gun' when it adds none and the other costs some); then armor, then regen. Never Aura or Portals
-    (NEVER): beside one, the other option wins ('Skip Portals'); unknown ids are left out."""
+    ('More gun', or 'Other slows the gun' when it adds none and the other costs some); then armor, then regen.
+    Never Aura or Portals (NEVER), nor an option that costs max HP: beside one, the other option wins
+    ('Skip Portals'); unknown ids are left out."""
     ctx = ctx or {}
     known = [C.norm_id(o) for o in dict.fromkeys(options) if C.norm_id(o) in cat.items]
-    never = [o for o in known if any(C.totals(cat, [o])[t] > 0 for t in NEVER)]
+    never = [o for o in known if any(C.totals(cat, [o])[t] > 0 for t in NEVER)
+             or C.totals(cat, [o])['healthMultiplier'] < 0]                    # nor a max HP cost
     fine = [o for o in known if o not in never]
     if not fine or len(set(known)) < 2:
         return None
@@ -157,7 +185,7 @@ def wall_marks(cat, ids, ctx, pool):
     wide = None
     out = {}
     for i in pool:
-        row = holy.gain(cat, keep, ctx, i)
+        row = gain(cat, keep, ctx, i)
         if row['kind'] is None:
             mark = 'leave'
         elif helps(row):
@@ -177,7 +205,7 @@ def wall_marks(cat, ids, ctx, pool):
 
 def _offer(cat, ids, ctx, iid):
     it = cat.items.get(C.norm_id(iid)) or {}
-    return dict(holy.gain(cat, ids, ctx, iid), price=it.get('price') or 0,
+    return dict(gain(cat, ids, ctx, iid), price=it.get('price') or 0,
                 currency='marks' if it.get('currencyName') == 'marks' else 'gold')
 
 
