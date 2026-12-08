@@ -1,0 +1,611 @@
+"""Catacomb advice: shop shelves, the rune wall and picker, ban wall, gem handover, Turk deal."""
+import os
+import sys
+import time
+from collections import Counter
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import advice as AD  # noqa: E402
+import catalog as C  # noqa: E402
+import decisions as DEC  # noqa: E402
+import overlay as O  # noqa: E402
+from esp_common import (
+    CUP_NAMES, DIM, GEMS_REQUIRED, GEM_BY_INDEX, GREEN, PAGE_SELLER_X, PAGE_SELLER_Y, PLAQUE_SECOND,
+    PLAQUE_TOP, P_BRONZE, P_DIM, P_GOLD, P_GREEN, P_PARCH, P_RED, RED, RUNE_ACTION, RUNE_PICK_FALLBACK,
+    RUNE_PICK_RING, SHOP_HOLD, SHOP_SETTLE, WALL_LINE_SIZE, item_id, kicker, log, log_once, scale, scaled,
+    shelf_place
+)  # noqa: E402
+
+
+class ShopMixin:
+    """Catacomb advice: shop shelves, the rune wall and picker, ban wall, gem handover, Turk deal."""
+
+    def shop_shapes(self, cur, ids, ctx, w, h):
+        """Shop room: marks on the shelves and, while the merchant still wants gems, the list of gems to hand over."""
+        out = self.shop_object_shapes(cur, ids, ctx, w, h)
+        left, _ = self.gems_still_needed(cur, ids)
+        if left > 0 and not self._shop_offers_shown:          # gone once the offers are out (gems given, or none
+                                                              # wanted: Mephisto, marks shops)
+            # one gem for the whole handover: chosen for the full count on arrival, never re-ranked as you give
+            gem = self.encounter('shop gems').get((cur,), lambda: self.cheapest_gem(ids, ctx, left))
+            out += self.gem_suggest_shapes(gem, left, w, h)
+        self.shop_debug(cur, ids)
+        return out
+
+    def gems_handed_over(self, cur):
+        """Gem ids the game lists in Shop.currentGems, or None when that list cannot be read as gem ids."""
+        g = self.lv.g
+        try:
+            ptr = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'currentGems')
+            got = [C.norm_id(x) for x in g.list_str(ptr)] if ptr else None
+        except Exception:
+            log_once('shop: gems handed over')
+            return None
+        return got if got is not None and all(isinstance(x, str) and x.startswith('gem_') for x in got) else None
+
+    def gems_still_needed(self, cur, ids):
+        """(gems left to hand over, gems already handed over this visit).
+
+        The total is GEMS_REQUIRED when the shop's config says it wants gems (ShopConfig.requireGemsToMakeOffers, a
+        bool: read as one byte, the next byte is requireMarksToMakeOffers), 0 when it does not (Mephisto, marks
+        shops) or cannot be read (no handover advice beats a wrong one). The game's
+        requirementCount is the number handed over so far (logs/shop_debug.txt: 0 on arrival, 1 after one gem, 5 once
+        the offers show). What you gave is the largest of three readings: that counter, the game's list of handed-over
+        gems (type unverified) and the drop in your gem total since the first look at this shop. The baseline is kept
+        for the whole visit and starts over only for another shop or after you gained gems."""
+        g = self.lv.g
+        cfg = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopConfig')
+        if cfg:
+            g.learn(cfg)                                      # ShopConfig's fields are known only once one is seen
+        wants = g.num(cfg, 'ShopConfig', 'requireGemsToMakeOffers', 'b') if cfg else None
+        total = GEMS_REQUIRED if wants else 0                 # unknown is not 'wants gems': say nothing
+        progress = g.num(cur, 'CatacombsInteractionManager_Shop', 'requirementCount') or 0
+        have = len(self.gem_ids(ids))
+        base = getattr(self, '_gem_base', None)
+        if not base or base['cur'] != cur or have > base['total']:
+            base = dict(cur=cur, total=have)                  # first look at this shop visit
+        self._gem_base = base
+        listed = self.gems_handed_over(cur)
+        given = max(base['total'] - have, len(listed or []), progress, 0)
+        return max(0, total - given), given
+
+    def rune_pick_status(self, why, rc):
+        """Log each change of why the rune pick shows nothing (or that it shows), with what the game offers."""
+        if why != getattr(self, '_rune_pick_why', 0):
+            self._rune_pick_why = why
+            log.info('rune pick: %s (offered %s, canChoose=%s, picked=%s)', why or 'showing the recommendation',
+                     rc.get('items'), rc.get('can_choose'), rc.get('picked'))
+
+    def rune_picker_ready(self, rc):
+        """True once the runes have finished appearing after the boss: the game sets PermanentRuneChoiceManager.canChoose
+        when they can be picked. If that flag never comes (unverified), the mark shows RUNE_PICK_FALLBACK seconds
+        after the choice opened anyway."""
+        now = time.time()
+        since = getattr(self, '_rune_pick_since', None)
+        if since is None or now - getattr(self, '_rune_pick_seen', 0) > 2:     # a new choice: start the clock
+            since = self._rune_pick_since = now
+        self._rune_pick_seen = now
+        return bool(rc.get('can_choose')) or now - since >= RUNE_PICK_FALLBACK
+
+    def rune_picker_labels(self, rows, w, h):
+        """The permanent rune choice after a boss: where each offered rune is on screen (PermanentRuneChoiceManager
+        pickerDisplays, seen through the level camera), then rune_pick_marks."""
+        g = self.lv.g
+        rc = self.lv.singleton('PermanentRuneChoiceManager')
+        cm = self.lv.singleton('CameraMovement')
+        cam = g.ptr(cm, 'CameraMovement', 'camera') if cm else 0
+        spots = {}
+        if rc and cam:
+            ids_ = [C.norm_id(i) for i in g.list_str(g.ptr(rc, 'PermanentRuneChoiceManager', 'itemIDs'))]
+            pickers = self.obj_array(g.ptr(rc, 'PermanentRuneChoiceManager', 'pickerDisplays'))
+            for iid, obj in zip(ids_, pickers):
+                if obj:
+                    try:
+                        spots[iid] = self.obj_screen(obj, w, h, cam=cam, dy=0.8)
+                    except Exception:
+                        log_once('rune pick: picker position')
+        else:
+            log_once('rune pick: no %s' % ('PermanentRuneChoiceManager' if not rc else 'level camera'))
+        return self.rune_pick_marks(rows, spots, w, h)
+
+    def rune_pick_marks(self, rows, spots, w, h):
+        """The recommended permanent rune (rows from archetypes.rank_runes, best first). Which rune matters most:
+        a gold sigil ring around it (bronze and gold rings, four diamond studs) with its name on a plaque above,
+        and one framed plaque in the open floor between the runes and the player (the runes float in the upper
+        half, the player stands low). No plaque in the middle of the screen. When another build's core rune is about as good
+        (advice.pick_alternative: early in an open run), both are ringed. Nothing is drawn over the other runes.
+        Each new recommendation is logged once."""
+        best = next((r for r in rows if r.get('value') is not None), None)
+        if not best:
+            return []
+        alt = AD.pick_alternative(rows)
+        picks = [best] + ([alt] if alt else [])
+        k = scale(h)
+        out = []
+        marked = []
+        for pick in picks:
+            p = spots.get(pick['id'])
+            if p:
+                out += self.rune_pick_ring(p, pick['name'], k)
+            marked.append('%s at %.0f,%.0f' % (pick['name'], p[0], p[1]) if p else '%s: position unknown' % pick['name'])
+        key = (tuple(r['id'] for r in rows), best['id'], alt and alt['id'])
+        if getattr(self, '_rune_pick_logged', None) != key:
+            self._rune_pick_logged = key
+            log.info('rune pick: take %s (%s)%s; offered %s; marked on screen: %s', best['name'], best.get('why'),
+                     '; or %s (%s, %.0f vs %.0f)' % (alt['name'], alt.get('why'), alt['value'], best['value'])
+                     if alt else '', ', '.join(r['name'] for r in rows), '; '.join(marked))
+            self.log_decision('rune_pick', key, advised=best['name'], alt=alt['name'] if alt else None,
+                              options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'))
+                                       for r in rows])
+        return out
+
+    @staticmethod
+    def rune_pick_ring(p, name, k):
+        """The gold sigil ring around a recommended permanent rune (bronze and gold rings, four diamond studs) and
+        its name above it."""
+        r = RUNE_PICK_RING * k
+        out = [('circle', p[0], p[1], r, O.INK, int(10 * k)), ('circle', p[0], p[1], r, P_BRONZE, int(6 * k)),
+               ('circle', p[0], p[1], r, P_GOLD, max(2, int(2 * k))),
+               ('circle', p[0], p[1], r - 9 * k, P_BRONZE, 1)]
+        for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):            # studs: a sigil, not a target reticle
+            sx, sy = p[0] + dx * r, p[1] + dy * r
+            out += [('poly', O.diamond(sx, sy, 11 * k), O.INK, '', 0, ''),
+                    ('poly', O.diamond(sx, sy, 8 * k), P_GOLD, P_BRONZE, 1, '')]
+        out.append(('text', p[0], p[1] - r - 30 * k, name, P_GOLD, int(18 * k)))
+        return out
+
+    def cheapest_gem(self, ids, ctx, left):
+        """The gem type to hand over (advice.gems_to_hand_over: never the build's own gems while others cover it,
+        then the biggest pile). None when you hold no gems."""
+        gem = AD.gems_to_hand_over(self.cat, ids, ctx, left)
+        log.info('shop: gems suggested %d x %s (held: %s)', left, gem, ', '.join(
+            '%s %d' % (g, n) for g, n in Counter(self.gem_ids(ids)).most_common())
+            or 'no gems')
+        return gem
+
+    def gem_suggest_shapes(self, gem, left, w, h):
+        """One plaque at a fixed spot in the shop: 'GIVE / 5 Armor gem'. Gone when the
+        merchant has enough."""
+        if not gem:
+            return []
+        k = scale(h)
+        return [('plaque', w / 2, h * PLAQUE_SECOND, [kicker('GIVE', k),
+                                             ('%d %s' % (left, C.title(self.cat.name(gem))), P_GREEN, int(24 * k), True)])]
+
+    def rune_verdict(self, iid, ids, ctx):
+        """(text, colour) for one revealed rune (page seller, shop shelf): favor it when it is worth wall.favor_min
+        to the build, as on the rune wall (favoring only makes it show up more often: any build rune is worth it,
+        not only one that beats an average gate), ban it when banning raises next floor's gates and it is weak,
+        else leave it. Logged with the numbers."""
+        name = C.title(self.cat.name(iid))
+        try:
+            unlocked, banned, _ = self.rune_pool_state()
+            favor_min = AD.wall_config()['favor_min']
+            adv, base = AD.ban_advice(self.cat, ids, ctx, unlocked, banned, candidates=[iid])
+            value = (AD.rune_plan(self.cat, ids, ctx, pool=[iid])[0]['value'] or 0)
+            gain = adv[0]['ban_gain'] if adv else 0.0
+            act = ('favor' if value >= favor_min else 'ban' if gain > 1 and value < base * 0.6 else 'leave')
+            log.info('rune verdict: %s %s (value %.0f, favor from %d, ban gain %.1f, gate average %.1f)',
+                     act, name, value, favor_min, gain, base)
+            if act != 'leave':
+                self.log_decision(act, (iid, 'verdict', (ctx or {}).get('stage')), id=iid, name=name, value=value,
+                                  ban_gain=gain, gate_average=base, favor_min=favor_min)
+            return '%s %s' % (RUNE_ACTION[act][0], name), {'favor': GREEN, 'ban': RED, 'leave': DIM}[act]
+        except Exception:
+            log_once('rune advice')
+        return '%s %s' % (RUNE_ACTION['leave'][0], name), DIM
+
+    def save_file(self):
+        """The game's SaveFile object (static Data.saveFile), 0 when there is none yet."""
+        g = self.lv.g
+        return g.q(g.static('Data', 'saveFile'))
+
+    def rune_pool_state(self):
+        """(unlocked, banned, favored item ids) from the save: what decides the rune pool on gates. Read at most
+        once a second (the overlay asks every frame and every id is a string read from game memory)."""
+        return self.memo('rune_pool_state', int(time.time()), self.read_rune_pool_state)
+
+    def read_rune_pool_state(self):
+        g = self.lv.g
+        sf = self.save_file()
+        unlocked = g.list_str(g.ptr(sf, 'SaveFile', 'unlockedItems')) if sf else []
+        gs = g.ptr(sf, 'SaveFile', 'currentGameSave') if sf else 0
+
+        def ids_of(field):
+            return [C.norm_id(x) for x in g.list_str(g.ptr(gs, 'GameSave', field))] if gs else []
+        banned, favored = ids_of('bannedItems'), ids_of('favoredItems')
+        DEC.note_pool(banned, favored)                       # a favor or ban the player just did resolves its record
+        return unlocked, banned, favored
+
+    def shop_debug(self, cur, ids):
+        """What the shop room looks like to the helper (logs/shop_debug.txt, written when it changes)."""
+        now = time.time()
+        if now - getattr(self, '_shop_dbg_t', 0) < 2:
+            return
+        self._shop_dbg_t = now
+        try:
+            g = self.lv.g
+            disp = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopDisplay')
+            rows = []
+            for d in self.obj_array(g.ptr(disp, 'CatacombsShopDisplay', 'displays')) if disp else []:
+                if d:
+                    dcls = g.learn(d) or 'ShopOfferingDisplay'
+                    cfg = g.ptr(d, dcls, 'currentItem')
+                    iid = item_id(g, cfg) if cfg else None
+                    rows.append((iid, self.cat.items.get(iid, {}).get('typeName'), iid in ids))
+            base = getattr(self, '_gem_base', None) or {}
+            gems_total = len(self.gem_ids(ids))
+            cfg = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopConfig')
+            line = 'shown=%s displays=%s given=%s wants_gems=%s listed=%s gems=%d(start %s)' % (
+                self._shop_offers_shown, rows, g.num(cur, 'CatacombsInteractionManager_Shop', 'requirementCount'),
+                g.num(cfg, 'ShopConfig', 'requireGemsToMakeOffers', 'b') if cfg else None,
+                self.gems_handed_over(cur), gems_total, base.get('total'))
+            if line != getattr(self, '_shop_dbg', None):
+                self._shop_dbg = line
+                log.info('shop: %s', line)
+                with open(os.path.join(C.ROOT, 'logs', 'shop_debug.txt'), 'a', encoding='utf-8') as f:
+                    f.write(time.strftime('%H:%M:%S ') + line + '\n')
+        except Exception:
+            log_once('shop debug')
+
+    def shop_pool(self, cur, seen=()):
+        """(pool item ids, items per shelf) of the shop's config, read once per shop room (it does not change).
+        When the live ShopConfig gives no items, the pool comes from the game files instead (catalog 'shops'): the
+        shop whose offeredItems hold most of the items `seen` on its shelves (bought ones too). Logged once."""
+        if getattr(self, '_pool_key', None) == cur and self._pool_val[0]:
+            return self._pool_val
+        g = self.lv.g
+        val, raw = ([], 3), None
+        try:
+            cfg = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopConfig')
+            g.learn(cfg)
+            raw = [item_id(g, c) for c in g.list_ptrs(g.ptr(cfg, 'ShopConfig', 'offeredItems')) if c]
+            val = ([i for i in raw if i in self.cat.items], max(1, g.num(cfg, 'ShopConfig', 'offeringAmount') or 3))
+        except Exception:
+            log_once('shop: pool for the reroll advice')
+        src = 'live ShopConfig'
+        if not val[0] and seen:
+            shops = getattr(self.cat, 'shops', None) or {}
+            name = max(shops, key=lambda n: len(set(seen) & set(shops[n])), default=None)
+            if name and set(seen) & set(shops[name]):
+                val = ([i for i in shops[name] if i in self.cat.items], self.cat.shop_slots.get(name, 3))
+                src = 'game files, shop %s (live read gave %s)' % (name, 'an error' if raw is None else
+                                                                  '%d ids' % len(raw))
+        if getattr(self, '_pool_logged', None) != (cur, src):
+            self._pool_logged = (cur, src)
+            log.info('shop: pool of %d items, %d per shelf, from %s', len(val[0]), val[1], src)
+        self._pool_key, self._pool_val = cur, val
+        return val
+
+    def shop_only_one(self, cur):
+        """True when this shop sells one item per visit (CatacombsInteractionManager_Shop.onlyOneChoice). Read once
+        per shop room and logged; False when it cannot be read."""
+        if getattr(self, '_only_one_key', None) != cur:
+            val = False
+            try:
+                val = bool(self.lv.g.num(cur, 'CatacombsInteractionManager_Shop', 'onlyOneChoice', 'b'))
+            except Exception:
+                log_once('shop: onlyOneChoice')
+            self._only_one_key, self._only_one = cur, val
+            log.info('shop: %s', 'one item per visit (onlyOneChoice)' if val else 'buy as many as you like')
+        return self._only_one
+
+    def shop_plan(self, cur, ids, ctx, shelf, seen=()):
+        """advice.shop_plan for the shelf in front of you (what to buy, and whether to reroll for build gear), with
+        the shop's pool when you have dice. Each new plan is logged ('shop: ...')."""
+        dice = self.state.get('rerolls') or 0
+        try:
+            pool, k = self.shop_pool(cur, seen or shelf) if dice > 0 else ([], 3)
+            info = AD.shop_plan(self.cat, ids, ctx, shelf, pool, k, dice, only_one=self.shop_only_one(cur))
+        except Exception:
+            log_once('shop plan')                    # no advice for this shelf; cups, gems and the panel still show
+            return dict(buys=[], reroll=False, hunt=None, hope=[], p_build=0.0, p_hunt=0.0, dice=int(dice), why='')
+        log.info('shop: %s%s (%d dice, pool of %d for %d per shelf, gear chance %.0f%% per reroll, %.0f%% with all '
+                 'dice); %s', 'buy ' + ', '.join(r['id'] for r in info['buys']) if info['buys'] else 'buy nothing',
+                 ', then reroll' if info['reroll'] else '', dice, len(pool), k, info['p_build'] * 100,
+                 info['p_hunt'] * 100, info['why'])
+        return info
+
+    def shop_object_shapes(self, cur, ids, ctx, w, h):
+        """Marks on the shop shelves, the cups game and the hidden second shop (Turks deal)."""
+        g = self.lv.g
+        out = self.shelf_shapes(cur, ids, ctx, w, h)
+        for deal in self.obj_array(g.ptr(cur, 'CatacombsInteractionManager_Shop', 'deals')):
+            if not deal or not g.q(deal + 0x10):
+                continue
+            kind = g.learn(deal) or ''
+            if kind == 'CatacombsDeal_Cups':
+                out += self.cups_shapes(deal, kind, ids, ctx, w, h)
+            elif kind == 'CatacombsDeal_Turks':
+                out += self.turks_shapes(deal, kind, ids, ctx, w, h)
+            elif kind == 'CatacombsDeal_BanPages' and self.opt('runes'):
+                out += self.ban_pages_shapes(deal, kind, ids, ctx, w, h)
+        return out
+
+    def ban_pages_shapes(self, deal, kind, ids, ctx, w, h):
+        """Vendor deal 'pay gold, then favor or ban a rune': one small plaque on the right side of the room (clear of
+        the vendor in the middle and of the shop plaque on top) with a line per page: 'Pay to ban Damocles' (the
+        page is hidden until you pay, so it says what paying gets) or 'Noise: not worth paying for'. Nothing for
+        runes already banned or favored."""
+        g = self.lv.g
+        lines = []
+        unlocked, banned, favored = self.rune_pool_state()
+        done = set(banned) | set(favored)
+        pages = []
+        for page in self.obj_array(g.ptr(deal, kind, 'banPages')):
+            pc = (g.learn(page) or 'BanPage') if page else None
+            cfg = g.ptr(page, pc, 'currentConfig') if pc else 0
+            if not cfg:
+                continue
+            iid = item_id(g, cfg)
+            if iid and iid in self.cat.items:
+                pages.append(iid)
+        # verdicts planned once for this seller's pages (Encounter): paying gold or acting on a page changes nothing
+        plan = self.encounter('page seller').get((deal, tuple(pages)), lambda: {
+            i: self.rune_verdict(i, ids, ctx) for i in pages if i not in done})
+        for iid in pages:
+            if iid in done or iid not in plan:
+                continue
+            txt, col = plan[iid]
+            name = C.title(self.cat.name(iid))
+            if txt.startswith(RUNE_ACTION['leave'][0]):
+                lines.append(('Skip %s' % name, P_DIM))
+            else:                                        # the page is hidden until you pay: say what paying gets
+                act = 'ban' if txt.startswith(RUNE_ACTION['ban'][0]) else 'favor'
+                lines.append(('%s %s' % ('Ban' if act == 'ban' else 'Favor', name), P_RED if act == 'ban' else P_GREEN))
+        if not lines:
+            return []
+        k = scale(h)
+        return [('plaque', w * PAGE_SELLER_X, h * PAGE_SELLER_Y,
+                 [kicker('PAGES', k)]
+                 + [(t, c, max(8, int(17 * k)), True) for t, c in lines])]
+
+    def shelf_items(self, disp):
+        """[(display object, item id)] for the items currently on the shop shelves."""
+        g = self.lv.g
+        g.learn(disp)
+        items = []
+        for d in self.obj_array(g.ptr(disp, 'CatacombsShopDisplay', 'displays')):
+            if not d:
+                continue
+            dcls = g.learn(d) or 'ShopOfferingDisplay'           # per-city subclass, e.g. ShopOfferingDisplay_Rome
+            cfg = g.ptr(d, dcls, 'currentItem')
+            if cfg:
+                iid = item_id(g, cfg)
+                if iid:
+                    items.append((d, iid))
+        return items
+
+    def shelf_shapes(self, cur, ids, ctx, w, h):
+        """The best buy on the shelves gets a starred name, a revealed rune gets favor / keep / ban, and one line says
+        what to do when nothing is worth it (skip, or spend a reroll). Bought items get nothing. A shop that sells one
+        item per visit says Done once one is bought."""
+        self._shop_offers_shown = False
+        disp = self.lv.g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopDisplay')
+        if not disp:
+            return []
+        items = self.shelf_items(disp)
+        self._shop_offers_shown = bool(items)                # offers on the shelves: the vendor already has its gems
+        owned = Counter(ids)
+        bought = {i for _, i in items if owned[i] > 0}       # in your build = bought
+        seen = [i for _, i in items]
+        items = [(d, i) for d, i in items if i not in bought]
+        # the shelf's plan (Encounter): made once the shelf (displays, items incl. bought ones, dice) held still for
+        # SHOP_SETTLE (a reroll takes the die first, then refills the displays one by one), then kept as you buy:
+        # bought items drop off it and it never switches to another item
+        enc = self.encounter('shop shelf', SHOP_SETTLE)
+        plan = enc.get((cur, self.shelf_slots(disp, seen), tuple(seen), self.state.get('rerolls') or 0),
+                       lambda: self.shelf_plan(cur, ids, ctx, items, seen))
+        if not enc.ready:
+            held = enc.held(cur, SHOP_HOLD)          # mid-reroll: the last advice stays until the new shelf is planned
+            return self.shop_advice_line(*held[:2], w, h, planned=held[2]) if held else []
+        rr, buys, runes = plan
+        out = []
+        disp = {i: d for d, i in items}
+        for d, iid in items:
+            if iid in runes:
+                txt, col = runes[iid]
+                out += self.obj_label(d, txt, col, 16, w, h, dy=0.9)
+        # the displays' positions do not sit on the items: each item to buy gets a word for where it is
+        todo = [(i, self.shelf_hint(items, disp[i], w, h), b) for i, b in buys if i in disp]
+        if bought and self.shop_only_one(cur):              # one item per visit, and it is bought: nothing left to do
+            todo = []
+        if items or bought:
+            out += self.shop_advice_line(rr, todo, w, h, planned=bool(buys))
+            enc.say(cur, (rr, todo, bool(buys)))
+        return out
+
+    def shelf_slots(self, disp, seen):
+        """Number of shelf displays (a reroll empties and refills them): part of the shelf's encounter key."""
+        try:
+            return sum(1 for d in self.obj_array(self.lv.g.ptr(disp, 'CatacombsShopDisplay', 'displays')) if d)
+        except Exception:
+            log_once('shop: shelf slots')
+            return len(seen)
+
+    def shelf_plan(self, cur, ids, ctx, items, seen):
+        """(shop plan, [(item id, build name)] to buy, rune verdicts) for a settled shelf. Logged."""
+        rr = self.shop_plan(cur, ids, ctx, [i for _, i in items], seen)
+        buys = [(r['id'], r.get('build')) for r in rr['buys']]
+        runes = {i: self.rune_verdict(i, ids, ctx) for _, i in items
+                 if C.item_kind(self.cat, i) == 'rune' and self.opt('runes')}
+        log.info('shop: plan for this shelf (%s): %s%s%s', ', '.join(seen) or 'empty',
+                 'buy ' + ', '.join(r['id'] + (' (short: sell first)' if r.get('sell') else '') for r in rr['buys'])
+                 if buys else 'buy nothing',
+                 ', then reroll' if rr and rr['reroll'] else '',
+                 '; runes: ' + ', '.join(t for t, _ in runes.values()) if runes else '')
+        buy_ids = [i for i, _ in buys]
+        try:
+            rows = AD.offer_rows(self.cat, ids, ctx, list(seen))
+        except Exception:
+            log_once('decision log: shop rows')
+            rows = [dict(id=i) for i in seen]
+        sells = {r['id'] for r in rr['buys'] if r.get('sell')}
+        self.log_decision('shop', (cur, tuple(seen), rr.get('dice')), buys=buy_ids, reroll=bool(rr.get('reroll')),
+                          dice=rr.get('dice'), p_build=rr.get('p_build'), p_hunt=rr.get('p_hunt'),
+                          hunt=rr.get('hunt'), hope=rr.get('hope'), why=rr.get('why'),
+                          options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'),
+                                        price=r.get('price'), currency=r.get('currency'), buy=r['id'] in buy_ids,
+                                        sell=r['id'] in sells) for r in rows])
+        return rr, buys, runes
+
+    def shelf_hint(self, items, d, w, h):
+        """'  ↘' ...: where the display `d` is on screen relative to the other shelf displays (the arrow alone)."""
+        try:
+            pts = [self.obj_screen(o, w, h) for o, _ in items]
+            word = shelf_place(pts, [o for o, _ in items].index(d))
+        except Exception:
+            log_once('shop: shelf hint')
+            return ''
+        return '  ' + word.split()[0] if word else ''         # the arrow alone: '↘'
+
+    def shop_advice_line(self, rr, todo, w, h, planned=False):
+        """The shop's one instruction, on one plaque at the top: the action with the items NAMED and where they
+        are ('Buy Red Mare ↘, Reroll', '↻ Reroll', '★ Buy Red Mare ↘', '✖ Skip', '✔ Done' once the planned buys
+        are made). Nothing under a reroll: the odds are not shown.
+        todo: [(item id, where, build archetype or None)] still to buy from the shelf's plan; planned: the plan
+        had buys at all."""
+        k = scale(h)
+        name = ', '.join(C.title(self.cat.name(i)) + (where or '') for i, where, _ in todo)
+        build = next((b for _, _, b in todo if b), None)
+        left = {i for i, _, _ in todo}
+        short = any(r.get('sell') and r['id'] in left for r in (rr or {}).get('buys', ()))   # bought on credit
+        lines = []
+        if rr and rr['reroll']:
+            lines.append(('Buy %s, Reroll' % name if todo else '↻ Reroll', P_GOLD, 24))     # nothing under it
+        elif todo:
+            lines.append(('★ Buy %s' % name, P_GREEN, 24))
+        elif planned:
+            lines.append(('✔ Done', P_GREEN, 20))
+        else:
+            lines.append(('✖ Skip', P_RED, 20))
+        if todo and short:                           # the purse is short: what to sell is the player's choice
+            lines.append(('Sell teeth and gems first', P_PARCH, 15))
+        return [('plaque', w / 2, h * PLAQUE_TOP, scaled(lines, k))]
+
+    def cups_shapes(self, deal, kind, ids, ctx, w, h):
+        """Cups game: a starred name above the cup holding the build gem worth most; nothing when no cup holds one."""
+        g = self.lv.g
+        cups = []
+        for cup in self.obj_array(g.ptr(deal, kind, 'cups')):
+            if cup:
+                cups.append((cup, g.num(cup, g.learn(cup) or 'CatacombsCup', 'currentGemID')))
+        gem_of = {gid: GEM_BY_INDEX[gid] for _, gid in cups if 0 <= gid < len(GEM_BY_INDEX)}
+        best = AD.pick_gem(self.cat, ids, ctx, list(gem_of.values())) if len(set(gem_of.values())) > 1 else None
+        if not best:
+            return []
+        out = []
+        for cup, gid in cups:
+            if gem_of.get(gid) == best:
+                out += self.obj_label(cup, '★ ' + CUP_NAMES.get(gid, str(gid)), GREEN, 16, w, h, dy=0.6)
+        return out
+
+    def turks_shapes(self, deal, kind, ids, ctx, w, h):
+        """Turks deal: one line at a fixed spot (the displays' own positions do not sit on the items) with the best
+        build-gear item and the gems it costs, or that your build's gems are not worth paying (advice.turks_deal).
+        Nothing when no offer is build gear or you hold too few of the gem."""
+        g = self.lv.g
+        dm = g.ptr(deal, kind, 'dealMaker')
+        dmc = (g.learn(dm) or 'CatacombsDealMaker') if dm else None
+        need = (g.num(dm, dmc, 'offerAmount') or 1) if dm else 1
+        gem_idx = g.num(dm, dmc, 'gemID') if dm else None
+        gem = GEM_BY_INDEX[gem_idx] if gem_idx is not None and 0 <= gem_idx < len(GEM_BY_INDEX) else None
+        offers = []
+        for disp in self.obj_array(g.ptr(deal, kind, 'itemDisplays')):
+            cfg = g.ptr(disp, g.learn(disp) or 'DiegeticItemDisplay', 'itemConfig') if disp else 0
+            if not cfg:
+                continue
+            iid = item_id(g, cfg)
+            if iid in self.cat.items:
+                offers.append(iid)
+        deal = AD.turks_deal(self.cat, ids, ctx, offers, gem, need)
+        if not deal:
+            return []
+        iid = deal['pick']['id']
+        k = scale(h)
+        head = kicker('TURKS', k)
+        if deal['ok']:
+            return [('plaque', w / 2, h * PLAQUE_SECOND, [head, ('★ %s' % C.title(self.cat.name(iid)), P_GREEN, int(22 * k), True),
+                                                 ('%d× %s' % (need, C.title(self.cat.name(gem))), P_PARCH, int(15 * k), True)])]
+        return [('plaque', w / 2, h * PLAQUE_SECOND, [head, ('✖ Skip', P_RED, int(20 * k), True)])]
+
+    def banwall_shapes(self, cur, ids, ctx, w, h):
+        """Ban/favor advice above each uncovered page: favor the best rune for the next floor, ban the weakest."""
+        g = self.lv.g
+        pk = g.ptr(cur, 'CatacombsInteractionManager_BanWall', 'pickers')
+        if not pk:
+            return []
+        found = []
+        for p in self.obj_array(pk):
+            if not p:
+                continue
+            pc = g.learn(p)
+            cfg = g.ptr(p, pc, 'currentConfig') if pc else 0
+            if cfg:
+                iid = item_id(g, cfg)
+                if iid:
+                    found.append((p, iid))
+        if not found:
+            return []
+        # pool model (R.RandomItemIDsFromPool): banning a weak rune raises the chance of strong ones on gates
+        unlocked, banned, favored = self.rune_pool_state()
+        done = set(banned) | set(favored)                # already banned / favored: nothing more to say about them
+        # the plan (Encounter) is made ONCE per visit (this wall, its pages incl. acted-on ones) and kept
+        pool = [i for _, i in found if i not in done]
+        plan = self.encounter('rune wall').get((cur, tuple(i for _, i in found)),
+                                               lambda: self.banwall_verdict(ids, ctx, pool, unlocked, banned))
+        found = [(p, i) for p, i in found if i not in done]      # acted on: no chip any more
+        verdict = {i: plan[i] for _, i in found if i in plan}
+        return self.banwall_marks(found, verdict, 'ban' not in (a for a, _ in plan.values()), w, h)
+
+    def banwall_marks(self, found, verdict, can_ban, w, h):
+        """Every uncovered page gets a chip above it (Favor / Ban / Leave, RUNE_ACTION), and one small line at the top
+        edge sums it up out of the way ('★ Haste  ✖ Scar', or '✔ Done'), for pages off screen.
+        found: [(page object, rune id)]; verdict: {rune id: (action, rune name)} from banwall_verdict."""
+        k = scale(h)
+        acts = [a for a, _ in verdict.values()]
+        size = max(8, int(WALL_LINE_SIZE * k))
+        if 'favor' not in acts and 'ban' not in acts:
+            return [('plaque', w / 2, h * PLAQUE_TOP, [('✔ Done', P_GREEN, size, True)])]
+        out = []
+        for p, iid in found:                             # chips above the pages in the world
+            if iid in verdict:
+                text, col, csize = RUNE_ACTION[verdict[iid][0]]
+                out += self.obj_label(p, text, col, int(csize * k), w, h, dy=1.0)
+        parts = []                                       # one small line at the top edge: the chips say the rest
+        for act in ('favor', 'ban'):
+            names = [n for a, n in verdict.values() if a == act]
+            if names:
+                parts.append('%s %s' % (RUNE_ACTION[act][0].split()[0], ', '.join(names)))
+        col = RUNE_ACTION['favor'][1] if 'favor' in acts else RUNE_ACTION['ban'][1]
+        out.append(('plaque', w / 2, h * PLAQUE_TOP, [('  '.join(parts), col, size, True)]))
+        return out
+
+    def banwall_verdict(self, ids, ctx, pool, unlocked, banned):
+        """The whole plan for a wall visit, {rune id: (action, name)} for EVERY page, decided up front: 'favor' up
+        to max_favor runes worth at least favor_min (config "wall"), 'ban' the ONE rune whose removal raises the
+        expected gate value most (ties: the weakest rune; never a favored one or one the build wants (worth favor_min or more), only if banning gains anything),
+        'leave' the rest. Logged with the numbers behind it."""
+        if not pool:
+            return {}
+        cfg = AD.wall_config()
+        adv, _ = AD.ban_advice(self.cat, ids, ctx, unlocked, banned, candidates=pool)
+        adv = {r['id']: r for r in adv}
+        rows = {r['id']: r for r in AD.rune_plan(self.cat, ids, ctx, pool=pool)}
+        val = lambda i: rows[i]['value'] or 0
+        favs = [i for i in sorted(pool, key=val, reverse=True) if val(i) >= cfg['favor_min']][:cfg['max_favor']]
+        ban = max((i for i in pool if i in adv and i not in favs and val(i) < cfg['favor_min']),
+                  key=lambda i: (adv[i]['ban_gain'], -val(i)),
+                  default=None)
+        ban = ban if ban and adv[ban]['ban_gain'] > 0 else None
+        verdict = {i: ('favor' if i in favs else 'ban' if i == ban else 'leave', rows[i]['name']) for i in pool}
+        log.info('rune wall plan: %s', '; '.join('%s %s (value %.0f, ban gain %.1f, %s)' % (
+            verdict[i][0], rows[i]['name'], rows[i]['value'] or 0, adv[i]['ban_gain'] if i in adv else 0,
+            rows[i].get('why', '')) for i in pool))
+        names = {rows[i]['name']: verdict[i][0] for i in pool}
+        for i in pool:
+            if verdict[i][0] != 'leave':
+                self.log_decision(verdict[i][0], (i, 'wall', (ctx or {}).get('stage')), id=i, name=rows[i]['name'],
+                                  value=rows[i]['value'] or 0, ban_gain=adv[i]['ban_gain'] if i in adv else 0.0,
+                                  favor_min=cfg['favor_min'], why=rows[i].get('why', ''), verdict=names)
+        return verdict

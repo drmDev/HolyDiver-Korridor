@@ -2,6 +2,13 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9017
+- **One Holy build for every holy rune.** Holy Laser and Holy Hammer join Holy Bash, Collapse and Bullet as core runes; the separate Laser DoT build is gone. Holy cooldown now counts for every holy cooldown trinket, weighted by the holy share of your damage, against what one more Damage or Fire Rate gem adds (`holy_gem`).
+- **Affinity:** when the game says you already have a holy effect (`Player.HasHoly`), holy gear and holy runes no build lists are worth taking whatever build is in focus (`affinity` in `config/archetypes.json`).
+- **Rune wall favors up to 4 runes** (was 2): from level 2 runs are won on damage. The shop still rolls after buying when the purse is rich.
+- **Treasure here:** the info panel says "Treasure here" (or "Treasure x2") when the room still holds treasure; nothing is marked. New overlay key `treasure`.
+- **Cleanup:** `esp.py` split into mixins (`esp_level`, `esp_panel`, `esp_shop`, `esp_secrets`, `esp_scene`, `esp_common`); a version read failure is logged.
+
 ## 0.9016
 - **Restart gives the Rosaries again.** After F5 and the game's Restart the panel showed 0: the Rosaries had been added, then the restart emptied the list ("items lost: Rosary x3") and the mod still counted the run as granted. Items vanishing all at once (spending Rosaries takes them one at a time) now counts as a restart: the top-up runs again, logged as "rosary: the run was restarted". The top-up may also run while the first level is already playing when the item list is empty, since a restart has no menu in between; with items in the list it still waits for a quiet moment.
 - **A new run gets its Rosaries.** The log said "no room in the item list (added 0 of 3; size 0, capacity 0)": a new run's item list is empty with no spare room, and the mod never grew it, so a run started with no Rosaries until the list grew from pickups (and the top-up does not run mid-level). The list now gets a new backing array when it is full (`grow_list`: the header is copied from the current array, the entries follow, and the game's own Add replaces it by a normal array later); the Rosaries are added in the menu before stage 1 loads. If the growth fails it is logged with the sizes and the old limit holds.

@@ -94,3 +94,11 @@ def live_components(game, klass_ptrs, limit=2000):
                     good.append(o)
         out[k] = good
     return out
+
+
+def go_name(game, obj):
+    """The name of the GameObject a component sits on (native object 0x10, its GameObject 0x20, name pointer 0x50), or
+    None. A treasure spot is known to the save by this name (GameSave.treasureSpotData uniqueID)."""
+    nat = game.q(obj + 0x10)
+    go = game.q(nat + 0x20) if nat else 0
+    return game.cstr(game.q(go + 0x50), 80) if go else None

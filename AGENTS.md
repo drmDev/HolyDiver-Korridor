@@ -18,7 +18,7 @@ files; the existing ones (`shop_debug.txt`, `overlay_errors.txt`,
 
 **How to log.**
 - `log = logging.getLogger('<area>')` at module level; areas in use: `helper` (startup, game attach, run events),
-  `mod` (difficulty, Rosaries, memory writes), `overlay` (esp.py), `runes` (archetypes.py: build detection and every rune ranking),
+  `mod` (difficulty, Rosaries, memory writes), `overlay` (esp.py, esp_*.py), `runes` (archetypes.py: build detection and every rune ranking),
   `reload` (the F5 supervisor), `decide` (the decision log, see below). Never `print()`.
 - `log.info` for events: something started, changed or was decided (attached to the game, state play -> boss,
   item gained, difficulty applied, value written). `log.warning` for a recoverable problem; `log.error` /

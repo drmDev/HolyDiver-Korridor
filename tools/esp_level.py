@@ -1,0 +1,344 @@
+"""Floor hazards, danger marks, the HP ring, gate marks and rerolls: what is drawn in a level."""
+import os
+import sys
+import logging
+import math
+import time
+from collections import Counter
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import advice as AD  # noqa: E402
+import catalog as C  # noqa: E402
+import unitynative as U  # noqa: E402
+from esp_common import (
+    DEADLY_SIZE, GATE_HEIGHT, GATE_RANGE, GATE_TEXT_LIFT, GATE_WORD_SIZE, GREEN, HEAVY_HIT_COLOR,
+    HEAVY_HIT_RANGE, HEAVY_HIT_SHARE, HEAVY_HP_SHARE, HEAVY_SIZE, LOW_HP_SHARE, MAX_WARNINGS, ONE_SHOT_RANGE,
+    OneEuro, PLAQUE_TOP, PLAYER_HALF, P_DIM, P_GOLD, P_PARCH, RED, RING_DELAY, RING_LIFT, RING_SHOW_SHARE,
+    WARNING_LIFT, WARNING_RAISE, hp_color, log, log_once, scale, scaled
+)  # noqa: E402
+
+
+class LevelMixin:
+    """Floor hazards, danger marks, the HP ring, gate marks and rerolls: what is drawn in a level."""
+
+    def altar_segments(self):
+        """Segment numbers of the Epiphany altar statues (LevelSettings.altarSegments), read once."""
+        if getattr(self, '_altars', None) is None:
+            g = self.lv.g
+            ls = g.q(g.static('R', 'ls'))
+            g.learn(ls)
+            sp = g.ptr(ls, 'LevelSettings', 'altarSegments')
+            data, n = g.array(sp) if sp else (0, 0)
+            self._altars = [g.i32(data + 4 * k) for k in range(n)]
+        return self._altars
+
+    def corridor_panel_wanted(self):
+        """The info panel in the corridor: always (Info panel setting), Epiphany included."""
+        return bool(self.opt('panel'))
+
+    @staticmethod
+    def markers_wanted(epi_left):
+        """Markers on the game world (danger, hazards, HP ring, gates): not during Epiphany, the altar's
+        few seconds of all-out shooting; the panel stays."""
+        return not epi_left > 0
+
+    def gate_mark_wanted(self, st_, gate):
+        """Gate marks are useful only for a real choice ahead: not once the boss fight is on and not
+        for a gate that lies beyond an Epiphany altar. The last real gate before the boss keeps its mark even while
+        the boss is already in view (recordings: it appears about 40 m ahead of that gate). What follows is a
+        placeholder gate the game spawns beyond it, with segment 0: it never gets a mark."""
+        return bool(self.opt('gates') and gate and gate.get('seg') != 0 and st_.get('state') != 'boss'
+                    and not self.altar_between(st_.get('segment') or 0, gate))
+
+    def altar_between(self, segment, gate):
+        """True while an Epiphany altar lies between you and the gate (the gate is in a later segment than the altar):
+        the last gate before the altar, even one inside the altar's own segment, is still shown."""
+        if not gate or gate.get('seg') is None:
+            return False
+        try:
+            return any(segment <= a < gate['seg'] for a in self.altar_segments())
+        except Exception:
+            log_once('altar between you and the gate')
+            return False
+
+    def epiphany_left(self):
+        """Seconds of Epiphany (the altar statue's buff) left: Player.epiphanyT, counted down by the game. Gate
+        marks are hidden while it runs (gate_mark_wanted)."""
+        g = self.lv.g
+        a = g.static('Player', 'epiphanyT')
+        t = g.f32(a) if a else 0.0
+        return t if t and 0 < t < 60 else 0.0
+
+    def hazard_shapes(self, fr, w, h):
+        """Floor hazards (outline; telegraphed strikes with their seconds)."""
+        P = self.projector(fr, w, h)
+        out = []
+        hazards = fr.get('hazards') or []
+        pz = fr['player'][2]
+        # hazards: outline only (fire on the floor; telegraphed strikes with seconds)
+        for hz in (hazards if self.opt('hazards') else []):
+            a, b = P((hz['x0'], 0, max(hz['z0'], pz - 1))), P((hz['x1'], 0, min(hz['z1'], pz + 20)))
+            if a and b:
+                col = '#ff7a00' if hz['kind'] == 'zone' else RED
+                out.append(self.box(a, b, col, 2))
+                if hz['kind'] != 'zone':
+                    out.append(('text', (a[0] + b[0]) / 2, min(a[1], b[1]) - 8, '%.1f' % hz.get('at', 0), col, 11))
+        return out
+
+    def gate_advice(self, fr, ids, ctx, seg):
+        pz = fr['player'][2]
+        ahead = [x for x in fr['gates'] if x['pos'] and x['pos'][2] > pz and x['left'] and x['right']]
+        if not ahead:
+            return None, None
+        ahead.sort(key=lambda x: x['pos'][2])
+        gate = ahead[0]
+        key = (gate['left'], gate['right'], tuple(sorted(Counter(ids).items())), ctx['stage'], ctx.get('permanent'))
+
+        def choose():
+            rows = AD.gate_choice(self.cat, ids, ctx, [gate['left'], gate['right']])
+            log.info('gate: %s', '; '.join('%s %s%s' % (
+                r.get('name') or r['id'], ('%.1f' % r['value']) if r.get('value') is not None else 'no value',
+                ' (%s)' % r['why'] if r.get('why') else '') for r in rows)
+                     + ('; either is fine: %s' % rows[0]['either'] if rows and rows[0].get('either') else ''))
+            return rows
+        rows = self.memo('gate', key, choose)
+        self.gate_reroll = self.reroll_advice(gate, ids, ctx, key)
+        rr = self.gate_reroll
+        self.log_decision(
+            'gate', (gate['left'], gate['right'], ctx['stage']),
+            options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why')) for r in rows],
+            either=rows[0].get('either') if rows else None,
+            reroll=dict(advised=rr['reroll'], dice=rr['dice'], best=rr['best']['name'], best_value=rr['best']['value'],
+                        expected=rr['expected'], margin=rr['margin'], p_better=rr['p_better'], why=rr['why'])
+            if rr else None)
+        return gate, rows
+
+    def reroll_advice(self, gate, ids, ctx, key):
+        """advice.gate_reroll for a rune gate while you have reroll dice, computed once per gate, build and dice count
+        (the whole rune pool is ranked). Every new decision is logged ('runes: reroll ...')."""
+        dice = self.state.get('rerolls') or 0
+        if dice <= 0 or C.item_kind(self.cat, gate['left']) != 'rune' or C.item_kind(self.cat, gate['right']) != 'rune':
+            return None
+
+        def advise():
+            try:
+                unlocked, banned, _ = self.rune_pool_state()
+                info = AD.gate_reroll(self.cat, ids, ctx, [gate['left'], gate['right']], dice, unlocked, banned)
+            except Exception:
+                log_once('gate reroll advice')
+                return None
+            if info:
+                logging.getLogger('runes').info(
+                    'runes: reroll %s at gate %s / %s (%d dice): best here %s %.0f, fresh gate %.0f avg, margin %.0f, '
+                    '%.0f%% chance of better, best in pool %s; %s', 'YES' if info['reroll'] else 'no',
+                    self.cat.name(gate['left']), self.cat.name(gate['right']), dice, info['best']['name'],
+                    info['best']['value'], info['expected'], info['margin'], info['p_better'] * 100,
+                    ', '.join(info['hope']), info['why'])
+            return info
+        return self.memo('reroll', (key, dice), advise)
+
+    def reroll_on(self, fr, gate):
+        """The gate ahead is within range and rerolling it beats taking either rune (advice.gate_reroll)."""
+        info = getattr(self, 'gate_reroll', None)
+        return bool(info and info['reroll'] and gate and gate['pos'][2] - fr['player'][2] <= GATE_RANGE)
+
+    def reroll_shapes(self, fr, gate, w, h, rows=None):
+        """One plaque at the top when rerolling the rune gate ahead beats taking either rune: the action, the
+        reason, what a new gate could bring with the dice left, and the fallback pick if you keep your dice (the
+        gate's check mark marks it; its own reason line steps aside while this shows)."""
+        if not self.reroll_on(fr, gate):
+            return []
+        info = self.gate_reroll
+        k = scale(h)
+        lines = [('↻ Reroll', P_GOLD, 22)]                  # just the word: the reason is in the log
+        best = (rows or [None])[0]
+        if best and not best.get('pick', True):              # a tie: no half is better than the other
+            lines.append(('Else: either', P_DIM, 12))
+        elif best and best.get('name'):
+            lines.append(('Else: %s' % best['name'], P_DIM, 12))
+        # at the very top, above the gate's own labels (rune names and bonuses sit around 17-28% of the height)
+        return [('plaque', w / 2, h * PLAQUE_TOP, scaled(lines, k))]
+
+    @staticmethod
+    def threat(e, pz, hp_now, armor):
+        """'deadly' (its hit costs all your HP: health minus armor: what a body contact costs),
+        'heavy' (HEAVY_HIT_SHARE of it or more) or None. Deadly ones are only flagged within ONE_SHOT_RANGE, heavy
+        ones (and deadly ones just beyond) within HEAVY_HIT_RANGE: far away you may still shoot them down."""
+        if e.get('boss') or not hp_now:
+            return None
+        ahead, cost = e['pos'][2] - pz, e['hp'] - armor
+        if cost >= hp_now and ahead <= ONE_SHOT_RANGE:
+            return 'deadly'
+        if cost >= HEAVY_HIT_SHARE * hp_now and ahead <= HEAVY_HIT_RANGE:
+            return 'heavy'
+        return None
+
+    def guide_shapes(self, fr, w, h, hp_now=None, armor=0.0, boss_fight=False, hp_max=None):
+        """The only marks on enemies: a pulsing red caution triangle on one that can one-shot you, a still orange one
+        on one whose hit costs HEAVY_HIT_SHARE of your HP (see `threat`). Priests and imps get nothing: the game
+        marks them itself.
+        Quiet by design: small triangles, only the MAX_WARNINGS nearest, orange ones only below HEAVY_HP_SHARE of max HP
+        (hp_max unknown: shown). None during Epiphany (markers_wanted)."""
+        if not self.opt('danger'):
+            return []
+        out, P, pz = [], self.projector(fr, w, h), fr['player'][2]
+        hurt = not hp_max or hp_now is None or hp_now < HEAVY_HP_SHARE * hp_max
+        near = [e for e in fr['enemies'] if not e.get('boss') and pz - 0.5 <= e['pos'][2] <= pz + 30]
+        levels = {}
+        for i, e in enumerate(near):
+            lv = self.threat(e, pz, hp_now, armor)
+            if lv and (lv == 'deadly' or hurt):
+                levels[i] = lv
+        keep = set(sorted(levels, key=lambda i: near[i]['pos'][2])[:MAX_WARNINGS])
+        for i in sorted(keep):
+            x, y, z = near[i]['pos']
+            base, top = P((x, y, z)), P((x, y + 1.1, z))
+            if not base or not top:
+                continue
+            hh = max(10, base[1] - top[1])
+            out += self.warning_shapes(levels[i], top[0], top[1] - WARNING_LIFT, top[1], hh)
+        return out
+
+    def warning_shapes(self, level, cx, ty, head_y, hh):
+        """The caution triangle for one threatening enemy (no ring on the floor); deadly ones pulse."""
+        lo, hi, share = DEADLY_SIZE if level == 'deadly' else HEAVY_SIZE
+        r = min(hi, max(lo, hh * share))
+        if level == 'deadly':
+            col = RED
+            r *= 1.0 + 0.12 * math.sin(time.time() * 4 * math.pi)
+        else:
+            col = HEAVY_HIT_COLOR
+        ty -= WARNING_RAISE * (head_y - (ty - r * 1.1))          # floats WARNING_RAISE higher above the head
+        return self.warning_sign(cx, ty - r * 1.1, r, col)
+
+    def projector(self, fr, w, h):
+        cpos, crot = fr['cam']
+        return lambda p: U.project(cpos, crot, fr['fov'], w, h, p)
+
+    @staticmethod
+    def box(a, b, col, width):
+        """Outline rectangle through two projected corners (any order)."""
+        return ('rect', min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]), col, width)
+
+    @staticmethod
+    def polyline(pts, col, width):
+        """One 'path' shape through the projected points (None = behind the camera, skipped)."""
+        pts = [p for p in pts if p]
+        return [('path', [c for p in pts for c in p], col, width)] if len(pts) > 1 else []
+
+    def ring_ready(self, st_, now=None):
+        """The player ring waits RING_DELAY seconds into a level: at the start the camera is still settling (stage
+        transition) and the ring would drift off the player. A new level (stage change, or the segment counter going
+        back) starts the clock again; pausing keeps it running."""
+        now = time.time() if now is None else now
+        key, seg = (st_.get('level'), st_.get('stage')), st_.get('segment') or 0
+        since = getattr(self, '_level_since', None)
+        if since is None or key != getattr(self, '_level_key', None) or seg < getattr(self, '_level_seg', 0):
+            since = self._level_since = now
+        self._level_key, self._level_seg = key, seg
+        return now - since >= RING_DELAY
+
+    @staticmethod
+    def ring_wanted(hp_now, hp_max):
+        """The HP ring only once you are hurt (below RING_SHOW_SHARE; the game shows HP big already)."""
+        return bool(hp_max and hp_now is not None and hp_now / hp_max < RING_SHOW_SHARE)
+
+    def player_shapes(self, fr, hp_now, hp_max, w, h, now=None):
+        """The player's hitbox on the floor: a ring (PLAYER_HALF wide) that is also a health gauge - the coloured arc
+        is the share of HP left, green to red. Below LOW_HP_SHARE it pulses larger, gets a second ring and an HP
+        label, and the screen edge flashes, so a nearly dead player cannot miss it."""
+        if not hp_max or hp_now is None:
+            return []
+        frac = min(1.0, max(0.0, hp_now / hp_max))
+        px, _, pz = fr['player']
+        P = self.projector(fr, w, h)
+        now = time.time() if now is None else now
+        low = frac < LOW_HP_SHARE
+        beat = 0.5 + 0.5 * math.sin(now * 9) if low else 0.0
+        r = PLAYER_HALF * (1.25 + 0.35 * beat if low else 1.0)
+        col = hp_color(frac)
+
+        def arc(radius, share, color, width):
+            n = max(2, int(24 * share) + 1)
+            pts = [P((px + radius * math.sin(2 * math.pi * share * i / (n - 1)), RING_LIFT,
+                      pz - radius * math.cos(2 * math.pi * share * i / (n - 1)))) for i in range(n)]
+            return self.polyline(pts, color, width)
+        out = arc(r, 1.0, '#3a3f47', 3) + arc(r, max(frac, 0.02), col, 6 if low else 4)
+        c = P((px, RING_LIFT, pz))
+        if low:
+            out += arc(r * 1.45, 1.0, col, 2 + int(2 * beat))
+            if c:
+                out.append(('text', c[0], c[1] + 34, 'LOW HP' + ' %d%%' % round(frac * 100), col, 16))
+            out += self.edge_warning(w, h, col, beat)
+        elif frac < 0.6 and c:
+            out.append(('text', c[0], c[1] + 26, '%d%%' % round(frac * 100), col, 10))
+        return out
+
+    @staticmethod
+    def edge_warning(w, h, col, beat):
+        """Corner brackets at the screen edge, thicker on the beat."""
+        t, m, n = 3 + int(4 * beat), 14, min(w, h) * 0.12
+        out = []
+        for x, y, dx, dy in ((m, m, 1, 1), (w - m, m, -1, 1), (m, h - m, 1, -1), (w - m, h - m, -1, -1)):
+            out += [('line', x, y, x + dx * n, y, col, t), ('line', x, y, x, y + dy * n, col, t)]
+        return out
+
+    def gate_shapes(self, fr, gate, rows, w, h):
+        """Once the gate is within GATE_RANGE it always says something: a green check mark above the recommended
+        half (nothing on the other half), or, with no pick (advice.gate_choice 'either'), one line at its centre that
+        it is a free choice and, with dice, that no reroll is needed. A reroll worth making has its own plaque
+        (reroll_shapes), which then speaks alone."""
+        if not gate or not rows or gate['left'] == gate['right']:
+            return []
+        if gate['pos'][2] - fr['player'][2] > GATE_RANGE:      # only when you are close to it
+            return []
+        P = self.projector(fr, w, h)
+        if not rows[0].get('pick', rows[0].get('value') is not None):
+            return self.either_shapes(fr, gate, rows[0], P)
+        spot = self.gate_spot(P, gate, -1.75 if rows[0]['id'] == gate['left'] else 1.75)
+        if not spot:
+            return []
+        px_, py_ = spot
+        out = [('badge', px_, py_, 11, GREEN, '✔')]
+        label = rows[0].get('short') or rows[0].get('why', '').split('. Next:')[0]     # a few words; why goes to the log
+        if label and not self.reroll_on(fr, gate):       # the reroll plaque says it when it shows
+            if (rows[0].get('fit') or 0) < 0:                # both halves hurt the build: the lesser evil
+                label = 'Lesser evil'
+            out.append(('textl', px_ + 16, py_, label[:1].upper() + label[1:], GREEN, GATE_WORD_SIZE))
+        return out
+
+    def either_shapes(self, fr, gate, row, P):
+        """A free choice at the gate: 'Either' on a small plaque (the panel's plate, ember rim, serif); the reason (row['either']) goes to the log.
+        Nothing while the reroll plaque says to reroll (it is the only reroll hint)."""
+        if self.reroll_on(fr, gate):
+            return []
+        spot = self.gate_spot(P, gate, 0.0)
+        if not spot:
+            return []
+        return [('plaque', spot[0], spot[1] - 20, [('Either', P_PARCH, GATE_WORD_SIZE, True)])]   # a small house-style tag
+
+    def gate_spot(self, P, gate, x):
+        """Screen point for a gate mark at world x (a half's centre, or 0 for the middle): GATE_HEIGHT above the
+        floor, smoothed per gate and lifted GATE_TEXT_LIFT px. None when it is behind the camera."""
+        p = P((x, GATE_HEIGHT, gate['pos'][2]))
+        if not p:
+            return None
+        px_, py_ = self.smoothed('gate', (gate['left'], gate['right'], gate.get('seg')), p)
+        return px_, py_ - GATE_TEXT_LIFT
+
+    @staticmethod
+    def warning_sign(cx, cy, r, col):
+        """A caution triangle with "!" (apex up, white rim, no pointer): reads as "watch out", not as "aim here"."""
+        pts = [cx, cy - r * 1.15, cx + r * 1.3, cy + r * 0.95, cx - r * 1.3, cy + r * 0.95]
+        return [('poly', pts, col, '#ffffff', 3, ''), ('text', cx, cy + r * 0.2, '!', '#ffffff', max(9, int(r * 1.1)))]
+
+    def smoothed(self, name, ident, p):
+        """Screen point p run through a One Euro filter per marker (name); a different `ident` (another gate)
+        starts a new filter. The overlay redraws about 30 times a second while the game runs faster, so a marker that
+        grows closer would otherwise step and shake."""
+        slot = self.__dict__.setdefault('_smooth', {})
+        if name not in slot or slot[name][0] != ident:
+            slot[name] = (ident, OneEuro(), OneEuro())
+        _, fx, fy = slot[name]
+        now = time.time()
+        return fx(p[0], now), fy(p[1], now)

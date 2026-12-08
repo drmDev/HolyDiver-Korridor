@@ -173,14 +173,33 @@ def damage_need(cat, ids, ctx, source_runes, target):
     return need, power, enemy, weapons
 
 
-def holy_cooldown_gain(cat, ids, gem='gem_holy'):
-    """dict(gain, cooldown, after, floor, reduction): how much one more Holy gem raises how often the holy effects
-    fire. HolyCooldown() = baseHolyCooldown / (1 + T(holyCooldown)/100), never below HolyFervorDuration() = baseHolyDuration
+def holy_share(ids, source_runes):
+    """The share of your damage that is holy, 0..1: each holy spell you hold (damage source rune) is one more weapon
+    beside the gun (damage_power), so n spells are n / (1 + n). 0 with none: holy cooldown then cools nothing."""
+    n = sum(1 for i in ids if i in source_runes)
+    return n / (1.0 + n)
+
+
+def base_damage_share(ids, source_runes, scaling_runes):
+    """The share of your damage that base damage and fire rate raise, 0..1: the gun and the holy spells in
+    `scaling_runes` (Holy Laser strikes with Damage() on every shot) scale with them, the other holy spells (Bash is
+    armor x 3, Collapse max HP, Bullet holy damage) do not. Weapons are the gun plus every source rune you hold
+    (damage_power), so it is (1 + scaling spells held) / (1 + spells held)."""
+    n = sum(1 for i in ids if i in source_runes)
+    scaling = sum(1 for i in ids if i in scaling_runes)
+    return (1.0 + scaling) / (1.0 + n)
+
+
+def holy_cooldown_gain(cat, ids, gem='gem_holy', amount=None):
+    """dict(gain, cooldown, after, floor, reduction): how much more `amount` % of holy cooldown reduction (default: one
+    Holy gem's) raises how often the holy effects fire. HolyCooldown() = baseHolyCooldown / (1 + T(holyCooldown)/100), never below HolyFervorDuration() = baseHolyDuration
     x (1 + T(holyFervorDuration)/100) when the build has a holy fervor (HOLY_FERVOR); the casts per second are the inverse,
-    so one gem of `a` % adds cooldown / after - 1 (a / (100 + T) below the floor, nothing at the floor)."""
+    so `a` % more adds cooldown / after - 1 (a / (100 + T) below the floor, nothing at the floor). The boss fight's
+    extra halving (bossBonusHolyCooldownReduction) is not counted."""
     S = totals(cat, ids)
     P = getattr(cat, 'settings', None) or {}
-    amount = next((b['amount'] for b in (cat.items.get(gem) or {}).get('bonuses', ()) if b['type'] == 'holyCooldown'), 3.0)
+    if amount is None:
+        amount = next((b['amount'] for b in (cat.items.get(gem) or {}).get('bonuses', ()) if b['type'] == 'holyCooldown'), 3.0)
     base = P.get('baseHolyCooldown', 14.0)
     floor = P.get('baseHolyDuration', 3.0) * (1 + S['holyFervorDuration'] / 100.0)         if any(S.get(t, 0) > 0 for t in HOLY_FERVOR) else 0.0
     cd = max(floor, base / (1 + S['holyCooldown'] / 100.0))

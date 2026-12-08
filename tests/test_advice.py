@@ -463,3 +463,35 @@ class Nails(unittest.TestCase):
         self.assertTrue(S['blood'].is_gear(self.cat, 't_bloody'))
         self.assertFalse(S['holy'].is_gear(self.cat, 't_iron'))
         self.assertFalse(S['holy'].is_gear(self.cat, 't_bloody'))
+
+
+class DamageShopFromLevelTwo(unittest.TestCase):
+    """Screenshot, level 2, Holy Laser (the Laser build), 4491 gold, 2 dice: the Hand of Saint Maurice (armor 30, damage
+    +5%) for 1750 was not on the plan. Damage leads from level 2: buy it, then roll with what is left."""
+
+    def setUp(self):
+        self.cat = Shop(fillers=6)
+        self.cat.items['t_hand'] = dict(id='t_hand', typeName='trinket', unlockable=False, rare=False,
+                                        requirementName=None, price=1750, currencyName='gold',
+                                        bonuses=[dict(type='armor', amount=30.0), dict(type='damageMultiplier', amount=5.0)])
+        self.cat.items['t_dmg'] = dict(self.cat.items['t_filler0'], id='t_dmg', price=2000,
+                                       bonuses=[dict(type='baseDamage', amount=9.0)])
+
+    def plan(self, pool, dice=2, gold=4491):
+        return AD.shop_plan(self.cat, ['rune_holylaser'], dict(ctx(1), gold=gold), ['t_hand'], pool, 3, dice)
+
+    def test_it_buys_the_damage_item_then_rolls(self):
+        r = self.plan(['t_dmg'] + ['t_filler%d' % n for n in range(6)])
+        self.assertEqual([b['id'] for b in r['buys']], ['t_hand'])
+        self.assertTrue(r['reroll'])
+        self.assertIn('Damage', r['why'])                                  # 2741 gold is still rich, with two dice
+
+    def test_a_poor_purse_buys_and_keeps_the_dice(self):
+        r = self.plan(["t_dmg"] + ["t_filler%d" % n for n in range(6)], gold=2600)       # 850 left after the Hand
+        self.assertEqual([b['id'] for b in r['buys']], ['t_hand'])
+        self.assertFalse(r['reroll'])
+
+    def test_level_one_says_nothing_about_it(self):
+        r = AD.shop_plan(self.cat, ['rune_plague'], dict(ctx(0), gold=4491), ['t_dmg'], [], 3, 2)
+        self.assertEqual(r['buys'], [])
+

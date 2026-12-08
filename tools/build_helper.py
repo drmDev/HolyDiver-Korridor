@@ -593,6 +593,7 @@ class Mod:
         try:
             from version import __version__ as ver
         except Exception:
+            log.warning('version unreadable', exc_info=True)
             ver = '?'
         on = [k for k in E_DEFAULTS if self.opt(k)]
         off = [k for k in E_DEFAULTS if not self.opt(k)]

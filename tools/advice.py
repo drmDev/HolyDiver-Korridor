@@ -227,9 +227,10 @@ def shop_plan(cat, ids, ctx, shelf, pool, k, dice, only_one=False):
     # no build chosen yet (Open): gear has no build value, so nothing in the pool can be hunted by value. A rich
     # purse rolls then anyway, to find a build's gear; once a build is chosen the pool must hold some for it.
     nothing_chosen = A.describe(cat, ids, ctx)['state'] == 'open'
-    # with something worth buying on the shelf, buy it first: a blind roll is for an empty shelf, not a spare one.
-    # With one die the rich rule waits (shop.rich_min_dice): a single die rolls only on the odds (build_chance).
-    rich_roll = rich and (dice or 0) >= cfg['rich_min_dice'] and not buys
+    # buy what is worth buying first, then roll when the purse that is left is still rich (real_gold is after the buys:
+    # the Hand of Saint Maurice for 1750 out of 4491, 2 dice: buy, then roll). With one die the rich rule waits
+    # (shop.rich_min_dice): a single die rolls only on the odds (build_chance).
+    rich_roll = rich and (dice or 0) >= cfg['rich_min_dice']
     if rich_roll and (n < k or nothing_chosen):                 # unread pool, or no build yet
         why = '%d gold banked%s: roll for build gear' % (real_gold, ', no build chosen yet' if nothing_chosen else '')
         out.update(reroll=True, why=why)
@@ -247,7 +248,7 @@ def shop_plan(cat, ids, ctx, shelf, pool, k, dice, only_one=False):
         return out
     p_build = 1 - math.comb(n - len(gear), k) / math.comb(n, k)
     p_hunt = 1 - (1 - p_build) ** int(dice)          # every die is another fresh shelf
-    out.update(hunt=gear[0]['build'], hope=[r['name'] for r in gear[:2]], p_build=p_build, p_hunt=p_hunt,
+    out.update(hunt=gear[0]['build'] or gear[0].get('short') or 'build', hope=[r['name'] for r in gear[:2]], p_build=p_build, p_hunt=p_hunt,
                reroll=rich_roll or p_hunt >= cfg['build_chance'])
     out['why'] = ('Looking for %s gear: %s (%.0f%% chance with %d %s%s)' % (
         out['hunt'], ', '.join(out['hope']), p_hunt * 100, dice, 'die' if dice == 1 else 'dice',

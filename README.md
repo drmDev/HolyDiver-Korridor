@@ -108,14 +108,15 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
   "Reroll this gate" plaque says why.
 * **Permanent rune:** after a boss, a check mark on the rune to take and the reason.
 * **Rune wall and page seller:** every page says Favor, Ban or Leave. The plan is made once when you arrive (at
-  most 2 favors and one ban) and does not change as you act on it.
+  most 4 favors and one ban) and does not change as you act on it.
 * **Shop:** one plaque says what to do and where: buy your build's gear, reroll to hunt for it, or skip. Valuable
   gear up to 1000 gold out of reach is still suggested, with a note to sell teeth and gems first. Items that cost
   max HP (the nails) are only suggested when they name your build (the True Nail for Holy). With dice
   it names the gear still in that shop and your odds of finding it. With 2000 gold or more left after buying, even
   one die says reroll, whatever the odds (unless the shop holds no gear for your build at all). Also: which cup hides one of your build's gems,
   whether the Turks deal is worth it, and which gems to hand over (never your build's own while others will do).
-* **Secrets:** hidden spots in the current room (trivia pages, levers, doors, items). Treasures are left to the game.
+* **Secrets:** hidden spots in the current room (trivia pages, levers, doors, items). Treasure is not marked: when the room you are in still holds some, the info panel says
+  "Treasure here" (or "Treasure x2") and finding it is up to you.
 
 The overlay hides while the game is paused.
 
@@ -128,7 +129,7 @@ Every part is on by default. To turn one off, create `config\overlay.json` and p
 ```
 
 Keys: `panel`, `danger`, `hitbox`, `hazards`, `gates`, `runepick`, `runes`, `shop`,
-`secrets`, `update`. `"overlay": false` turns the whole overlay off.
+`secrets`, `treasure`, `update`. `"overlay": false` turns the whole overlay off.
 
 ## Rune advice
 
@@ -137,12 +138,11 @@ winning runs and player guidance and live in `config\archetypes.json`:
 
 | Build | Core runes | Supported by (best first) |
 |---|---|---|
-| Holy | Holy Bash, Holy Collapse, Holy Bullet | Focus (Holy Shot), Damocles (Armor), Goliath (Max Health), Holy Fervor, Lightning, Echo, Shadow |
+| Holy | Holy Bash, Holy Collapse, Holy Bullet, Holy Laser, Holy Hammer | Focus (Holy Shot), Damocles (Armor), Goliath (Max Health), Holy Fervor, Lightning, Echo, Shadow |
 | Status (Flamethrower) | Fire, Plague, Aura | Spread, Lightning, Noise, Radius, Echo, Haste, Onde; fire rate gear, minus-weight items and the Fire rate gem |
 | Portal + Shadow | Portal, Shadow | Pierce, Plague |
 | Elemental spread | Aura, Lightning | Side Cannons, Shadow |
 | Heavy weapons | Destroyer | Liver of Saint Claire (Bust of Saint Antonio is gear too), Lightning, Aura |
-| Laser DoT | Holy Laser | Plague, Side Cannons, Echo |
 | Boss damage | Strength | Focus, Echo, Silver Bullet, Pierce, Shadow; damage gear and the Damage gem |
 | Rapid hit | Scar | Haste, Onde, Silver Bullet, Noise, Radius, Echo, Shadow; fire rate gear, minus-weight items and the Fire rate gem |
 | Blood | Bloodlust, Bloodshots, Bloodbat | Bloodbile, Spread, Goliath, Echo, Shadow; blood and regen gear, Regen then Fire rate gems |

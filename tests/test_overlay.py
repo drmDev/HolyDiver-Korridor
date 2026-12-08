@@ -1309,6 +1309,70 @@ class RunePickerReady(unittest.TestCase):
             esp.time.time = real
 
 
+class TreasureNote(unittest.TestCase):
+    """The panel tells you a catacomb room still holds treasure (no marker, no pointer: finding it is the player's job)."""
+
+    def panel(self, count, frame_=None, **opts):
+        e = serif_esp(STATUS)
+        e.opts = dict(esp.DEFAULT_OPTS, **opts)
+        e.treasure_count = lambda: count
+        return e.info_panel_shapes(frame_, [], {}, 1920, 1080)
+
+    def words(self, shapes):
+        return [s[3] for s in shapes if s[0] == 'textp']
+
+    def test_a_room_with_treasure_says_so(self):
+        self.assertIn('Treasure here', self.words(self.panel(1)))
+        self.assertIn('Treasure x2', self.words(self.panel(2)))
+
+    def test_nothing_when_there_is_none_or_it_is_not_known_yet(self):
+        for count in (0, None):
+            self.assertFalse([w for w in self.words(self.panel(count)) if w.startswith('Treasure')])
+
+    def test_not_in_the_corridor_and_it_can_be_turned_off(self):
+        self.assertFalse([w for w in self.words(self.panel(2, frame())) if w.startswith('Treasure')])
+        self.assertFalse([w for w in self.words(self.panel(2, treasure=False)) if w.startswith('Treasure')])
+        self.assertTrue(esp.DEFAULT_OPTS['treasure'])
+
+    def test_the_plaque_grows_by_one_row_for_it(self):
+        with_note, without = plate_of(self.panel(1)), plate_of(self.panel(0))
+        self.assertGreater(with_note[4], without[4])
+
+    def test_a_failing_count_is_logged_not_raised(self):
+        e = serif_esp(STATUS)
+        e.opts = dict(esp.DEFAULT_OPTS)
+        def boom():
+            raise OSError('read failed')
+        e.treasure_count = boom
+        self.assertTrue(e.info_panel_shapes(None, [], {}, 1920, 1080))
+
+    def test_go_name_reads_the_gameobject_name(self):
+        mem = {0x1000 + 0x10: 0x2000, 0x2000 + 0x20: 0x3000, 0x3000 + 0x50: 0x4000}
+        g = types.SimpleNamespace(q=lambda a: mem.get(a, 0), cstr=lambda a, n=80: 'Spot_7' if a == 0x4000 else None)
+        self.assertEqual(esp.HS.go_name(g, 0x1000), 'Spot_7')
+        self.assertIsNone(esp.HS.go_name(g, 0x9000))
+
+    def spot(self, name, data, items=()):
+        """An Esp whose treasure spot `name` is read through fakes: treasure_open(obj, data)."""
+        e = make_esp()
+        e.state = dict(items=list(items))
+        e.cat = types.SimpleNamespace(items={})
+        e.lv = types.SimpleNamespace(g=object())
+        real = esp.HS.go_name
+        esp.HS.go_name = lambda g, obj: name
+        self.addCleanup(setattr, esp.HS, 'go_name', real)
+        return e.treasure_open(1, data)
+
+    def test_taken_empty_and_unlisted_spots(self):
+        self.assertFalse(self.spot('a', {'a': (1, True)}))             # taken
+        self.assertFalse(self.spot('a', {'a': (0, False)}))            # nothing inside
+        self.assertTrue(self.spot('a', {'a': (1, False)}))
+        self.assertTrue(self.spot('a', {}))                            # not in the save yet: counts as open
+
+    def test_a_holy_treasure_needs_a_holy_effect(self):
+        self.assertFalse(self.spot('a', {'a': (esp.TREASURE_HOLY, False)}))
+
+
 class EpiphanyShowsOnlyThePanel(unittest.TestCase):
     """During the altar's Epiphany the panel stays; every marker on the game world steps aside (danger
     triangles, hazards, chevrons, the HP ring, gate marks)."""

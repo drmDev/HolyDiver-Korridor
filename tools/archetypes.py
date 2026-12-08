@@ -50,6 +50,7 @@ REQUIRED = {'': ['gear', 'gear_extension'],
             'offense': ['bloodlust_stacks'], 'survival': ['early_stages', 'demote'],
             'shop': ['worth_min', 'build_chance', 'rich_gold', 'rich_min_dice', 'reroll_min_gold', 'sell_reach',
                      'sell_min'],
+            'holy_gem': ['id', 'weight', 'swing', 'item_ref', 'tie', 'scaling_runes'],
             'wall': ['max_favor', 'favor_min'], 'reroll': ['margin'], 'pick': ['alt_margin']}
 
 
@@ -103,6 +104,7 @@ SURVIVAL_BONUSES = set(BONUS_FAMILIES['survival'])
 # A stacking bonus's "gate": what the build's totals must have before the stack counts (config "stack": "gate").
 STACK_GATES = {
     'holy': C.has_holy,                     # holy cooldown does nothing without a holy effect to cool down
+    'blood': C.has_blood,                   # bloodlust stacks start only with a blood effect
 }
 
 
@@ -325,8 +327,10 @@ class Strategy:
             mech.update(BONUS_FAMILIES.get(name, (name,)))
         if mech and any(bn['type'] in mech for bn in bonuses):
             return V['mechanic_bonus'], "it is the build's own mechanic"
+        if b.damage_gear(iid):
+            return b.cfg['damage']['gear_boost'], 'it adds damage: from level 2 runs are won on damage'
         if b.late() and bonuses and all(bn['type'] in SURVIVAL_BONUSES for bn in bonuses):
-            return -b.cfg['damage']['late_gems'], 'survival only: the last levels are won on damage'
+            return -b.cfg['damage']['late_gems'], 'survival only: from level 2 runs are won on damage'
         enough = self.spec.get('survival_enough')
         if enough and bonuses and getattr(b.cat, 'settings', None) \
                 and all(bn['type'] in SURVIVAL_BONUSES for bn in bonuses):
@@ -467,8 +471,9 @@ class Build:
         return self._damage
 
     def late(self):
-        """True in the last levels of the basic game (config damage.late_stage on: levels 4-6, stage index 3 up): the
-        run is won or lost on damage against the enemies and bosses there."""
+        """True from level 2 of the basic game on (config damage.late_stage, a stage index: 1 = level 2): the run is
+        won or lost on damage against the enemies and bosses, so damage leads survival, synergy and the build's own
+        gear. Level 1 stays open for a build to form."""
         d = self.cfg.get('damage')
         return bool(d and self.stage >= d['late_stage'])
 
@@ -496,6 +501,37 @@ class Build:
         rune = it.get('associatedRune')
         if rune and rune != iid and rune in self.have and not _cuts_hp(it):    # the Bile Gem costs 20% max HP
             return self.cat.name(rune)
+        aff = self.affinity(iid)
+        if aff:
+            return aff[1]['label']
+        return 'Damage' if self.damage_gear(iid) else None
+
+    def damage_gear(self, iid):
+        """True for an item that adds damage or fire rate (OFFENSE_BONUSES) once damage leads (Build.late): gear for
+        every build, listed by none. An item that costs max HP is a trade, not gear (Strategy.is_gear)."""
+        it = self.cat.items.get(iid) or {}
+        return self.late() and not _cuts_hp(it) and any(
+            bn['amount'] > 0 and bn['type'] in OFFENSE_BONUSES for bn in it.get('bonuses', ()))
+
+    def affinity(self, iid):
+        """(family, config entry) when `iid` feeds an effect your items already have (config "affinity"), else None:
+        the generic answer to "is this good for Holy", from the game's own rule (STACK_GATES: Player.HasHoly) and the
+        item's own bonuses (BONUS_FAMILIES), with no build in focus needed. An item that costs max HP counts only
+        when one of its bonuses carries the family's word (the True Nail's holy cooldown), like Strategy.is_gear."""
+        if not hasattr(self, '_affinity_on'):
+            tot = C.totals(self.cat, self.ids)
+            self._affinity_on = [(fam, spec) for fam, spec in (self.cfg.get('affinity') or {}).items()
+                                 if not fam.startswith('_') and STACK_GATES[spec['gate']](tot)]
+        it = self.cat.items.get(iid) or {}
+        owner = it.get('associatedRune')
+        if owner and owner != iid and owner not in self.have:      # an extension does nothing without its rune
+            return None
+        for fam, spec in self._affinity_on:
+            mine = [bn for bn in it.get('bonuses', ())
+                    if bn['amount'] > 0 and (bn['type'] in BONUS_FAMILIES[fam]
+                                             or C.gem_of_bonus(self.cat, bn['type']) in spec.get('gems', ()))]
+            if mine and (not _cuts_hp(it) or any(fam in bn['type'].lower() for bn in mine)):
+                return fam, spec
         return None
 
 
@@ -514,6 +550,10 @@ def rune_fit(rune, b):
     if general:
         cands.append(general)
     source = _damage_source(rune, b)
+    aff = b.affinity(rune)
+    if aff:
+        cands.append(Candidate(aff[1]['rune_value'], 'adds to the %s effect your runes already have' % aff[1]['label'],
+                               None, 'Synergy'))
     owner = max((c for c in cands if c.key), key=lambda c: c.value, default=None)    # the build that lists it, if any
     if source:
         cands.append(source)
@@ -548,7 +588,7 @@ def rune_fit(rune, b):
 
 
 def _late_adjust(rune, b, v, why, short):
-    """(value, why, short) after the last-levels rule (Build.late, config damage.late_rune_min / late_rune_cut): a rune
+    """(value, why, short) after the damage-first rule (Build.late, config damage.late_rune_min / late_rune_cut): a rune
     that adds damage (base damage, damage multiplier, fire rate) is worth at least late_rune_min whatever build it
     belongs to, pivot and weight included; a rune that is only survival (Goliath) loses late_rune_cut."""
     if not b.late():
@@ -557,9 +597,9 @@ def _late_adjust(rune, b, v, why, short):
     types = {bn['type'] for bn in _bonuses(b.cat, rune) if bn['amount'] > 0}
     if types & OFFENSE_BONUSES:
         if v < d['late_rune_min']:
-            return d['late_rune_min'], why + '; the last levels are won on damage', 'Damage'
-    elif types & SURVIVAL_BONUSES:
-        return v - d['late_rune_cut'], why + '; survival matters less than damage in the last levels', short
+            return d['late_rune_min'], why + '; from level 2 runs are won on damage', 'Damage'
+    elif types & SURVIVAL_BONUSES and rune not in d['source_runes']:        # Holy Bash's armor is its damage (armor x 3)
+        return v - d['late_rune_cut'], why + '; survival matters less than damage from level 2', short
     return v, why, short
 
 
@@ -571,17 +611,23 @@ def _damage_source(rune, b):
         return None
     g = b.damage()
     if not g:
-        return Candidate(d['source_value'], 'a new damage source: it fires beside your gun', None, 'Damage')
-    gain = 100.0 / g['weapons']
-    why = 'a whole new damage source (about +%.0f%% damage)' % gain
-    if g['need'] > 0.05:
-        why += ', and your damage is low for this stage'
-    return Candidate(d['source_value'] + d['boost'] * g['need'], why, None, 'Damage')
+        cand = Candidate(d['source_value'], 'a new damage source: it fires beside your gun', None, 'Damage')
+    else:
+        gain = 100.0 / g['weapons']
+        why = 'a whole new damage source (about +%.0f%% damage)' % gain
+        if g['need'] > 0.05:
+            why += ', and your damage is low for this stage'
+        cand = Candidate(d['source_value'] + d['boost'] * g['need'], why, None, 'Damage')
+    more = d.get('holy_more')
+    if more and cand.value < more and C.has_holy(C.totals(b.cat, b.ids)):
+        return Candidate(more, 'another holy spell: holy runes are one build, they share your holy cooldown and gear',
+                         None, 'Holy')
+    return cand
 
 
 def damage_boost(b):
     """Points added to a damage gem: damage.boost_gems x need when your damage is low for the stage, and damage.late_gems
-    more in the last levels (Build.late), where damage is the one thing that matters."""
+    more from level 2 on (Build.late), where damage is the one thing that matters."""
     d, g = b.cfg.get('damage'), b.damage()
     if not d:
         return 0.0
@@ -615,28 +661,40 @@ def is_top(cfg, rune):
     return bool((cfg['general'].get(rune) or {}).get('top'))
 
 
-def _holy_gem_adjust(b, s):
-    """(points, note) for the Holy gem against the damage gems: the gain of one more Holy gem (catalog.
-    holy_cooldown_gain: how much more often the holy effects fire) x config holy_gem.weight (the holy effects are
-    this build's damage), against the better of one more Damage gem and one more Fire Rate gem
-    (catalog.offense_gains). Same scale as the damage / fire rate balance: a 4x difference is the whole
-    holy_gem.swing, up (the Holy gem leads) or down. Nothing without the game's base numbers."""
+def _holy_adjust(b, s, iid):
+    """(points, note) for an item that cuts the holy cooldown (a Holy gem, a holy cooldown trinket), (0, '') for any
+    other. Its gain is how much more often the holy effects fire for the item's own amount (catalog.holy_cooldown_gain:
+    cooldown / after - 1, nothing at the fervor floor) times the holy share of your damage (catalog.holy_share) times
+    config holy_gem.weight. That is set against what the alternative adds in damage per second: one more Damage or Fire
+    Rate gem for the Holy gem (catalog.offense_gains, times the share of your damage base damage and fire rate raise: the
+    gun and Holy Laser, not Bash, Collapse or Bullet: catalog.base_damage_share), holy_gem.item_ref for a trinket (about a damage trinket's +5%).
+    The ratio sets the points on the same scale as the damage / fire rate balance: a 4x ratio is the whole holy_gem.swing,
+    up (cooldown leads) or down (damage leads), and within holy_gem.tie (a log2 distance) it is a tie. So cooldown wins
+    while it still buys a lot of firing rate (14 s to 4 s) and damage wins once it buys little (3.0 s to 2.7 s).
+    Nothing without a holy effect (the cooldown cools nothing) or without the game's base numbers."""
     h = b.cfg['holy_gem']
-    if not getattr(b.cat, 'settings', None):
+    amount = sum(bn['amount'] for bn in _bonuses(b.cat, iid) if bn['type'] == 'holyCooldown' and bn['amount'] > 0)
+    if amount <= 0 or not getattr(b.cat, 'settings', None) or not C.has_holy(C.totals(b.cat, b.ids)):
         return 0.0, ''
-    o = b.cfg['offense']
-    dmg, rate = C.offense_gains(b.cat, b.ids, o['dmg_gem'], o['rate_gem'], o['bloodlust_stacks'])
-    ref = max(dmg, rate * s.hit_weight)
-    cool = C.holy_cooldown_gain(b.cat, b.ids, h['id'])
-    ratio = max(1e-6, cool['gain'] * h['weight'] / max(1e-9, ref))
-    x = max(-1.0, min(1.0, math.log2(ratio) / 2.0))
-    note = 'holy cooldown %.1fs%s: one more gem fires the holy effects %s more often, a damage gem adds %s' % (
-        cool['cooldown'], ' (at its %.1fs floor)' % cool['floor'] if cool['cooldown'] <= cool['floor'] + 1e-9 and
-        cool['floor'] else '', _pct(cool['gain']), _pct(ref))
+    cool = C.holy_cooldown_gain(b.cat, b.ids, amount=amount)
+    share = C.holy_share(b.ids, b.cfg['damage']['source_runes'])
+    gain = cool['gain'] * share * h['weight']
+    if iid == h['id']:
+        o = b.cfg['offense']
+        dmg, rate = C.offense_gains(b.cat, b.ids, o['dmg_gem'], o['rate_gem'], o['bloodlust_stacks'])
+        scales = C.base_damage_share(b.ids, b.cfg['damage']['source_runes'], h['scaling_runes'])
+        ref, vs = max(dmg, rate * (s.hit_weight if s else 1.0)) * scales, 'a damage gem adds'
+    else:
+        ref, vs = h['item_ref'], 'a damage item adds about'
+    dist = math.log2(max(1e-6, gain / max(1e-9, ref)))
+    x = 0.0 if abs(dist) < h['tie'] else max(-1.0, min(1.0, dist / 2.0))
+    note = 'holy cooldown %.1fs%s: %s fires the holy effects %s more often (%s of your damage is holy), %s %s' % (
+        cool['cooldown'], ' (at its %.1fs floor)' % cool['floor'] if cool['floor'] and cool['cooldown'] <= cool['floor'] + 1e-9
+        else '', 'one more gem' if iid == h['id'] else 'this item', _pct(cool['gain']), _pct(share), vs, _pct(ref))
     return h['swing'] * x, note
 
 
-def _item_row(b, iid, kind):
+def _item_row_base(b, iid, kind):
     """The row fields of a gem or trinket: the balanced pairs, the build's other gems by place, and gear that feeds
     the build (or extends a rune you own). Empty when it is nothing to the build."""
     cat, s = b.cat, b.strategy
@@ -648,9 +706,6 @@ def _item_row(b, iid, kind):
     if rank is not None:
         row = dict(value=b.cfg['gear'] - rank, why='feeds your %s build' % s.name, archetype=s.key, build=s.name,
                    short=gem_label(cat, iid))
-        if iid == (b.cfg.get('holy_gem') or {}).get('id'):
-            delta, note = _holy_gem_adjust(b, s)
-            row.update(value=row['value'] + delta, why=row['why'] + (' (%s)' % note if note else ''))
         return row
     serves = b.serves(iid)
     if not serves:
@@ -658,6 +713,12 @@ def _item_row(b, iid, kind):
     mine = s is not None and serves == s.name
     row = dict(value=b.cfg['gear'], why='feeds your %s build' % serves, build=serves,
                short='Synergy' if mine else 'Upgrade', archetype=s.key if mine else None)
+    if serves == 'Damage' and not mine and not b.affinity(iid):      # damage leads: no build needs to list it
+        return dict(value=b.cfg['gear'] + b.cfg['damage']['gear_boost'], why='adds damage: from level 2 runs are won on damage',
+                    build=None, short='Damage', archetype=None)
+    aff = None if mine else b.affinity(iid)
+    if aff and serves == aff[1]['label']:             # no build names it: the effect your runes have does
+        row.update(why='feeds the %s effect your runes already have' % serves, short='Synergy')
     if mine:
         delta, note = s.gear_adjust(b, iid)
         if delta:
@@ -666,6 +727,16 @@ def _item_row(b, iid, kind):
     if rune and rune != iid and rune in b.have:      # upgrades a rune you own (Bash Gem, Holy Bash)
         row.update(value=b.cfg['gear_extension'],
                    why='upgrades your %s (%s build)' % (cat.name(rune), serves))
+    return row
+
+
+def _item_row(b, iid, kind):
+    """_item_row_base plus the holy cooldown against damage (_holy_adjust) for an item that cuts the holy cooldown."""
+    row = _item_row_base(b, iid, kind)
+    if row.get('value') is not None:
+        delta, note = _holy_adjust(b, b.strategy, iid)
+        if delta or note:
+            row.update(value=row['value'] + delta, why=row['why'] + ' (%s)' % note)
     return row
 
 
