@@ -1,0 +1,84 @@
+"""Power spikes (tools/spikes.py): a rune or trinket gained, then the damage dealt per second jumps, measured by the
+crowd sampler's segments in the run file. python -m unittest tests.test_spikes"""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools'))
+import spikes as SP  # noqa: E402
+
+
+def seg(t, stage, segment, dealt, secs=10.0, killed=10, passed=5, arrived=20):
+    return dict(_t='2026-12-09 00:%s' % t, stage=stage, segment=segment, secs=secs,
+                flow=dict(arrived=arrived, arrived_hp=1000.0, killed=killed, passed=passed, dealt=dealt))
+
+
+def gain(t, **names):
+    return dict(type='items', t='2026-12-09 00:%s' % t, gained=names)
+
+
+class PowerChanges(unittest.TestCase):
+    def test_a_rune_that_doubles_the_damage_is_a_spike(self):
+        records = [seg('01:00', 1, 1, 1000), seg('01:10', 1, 2, 1100), seg('01:20', 1, 3, 900),
+                   seg('01:40', 1, 4, 2000, killed=40), seg('01:50', 1, 5, 2200), seg('02:00', 1, 6, 2100)]
+        events = [gain('01:25', **{'Holy Laser': 1}), dict(type='speed', t='2026-12-09 00:00:00', speed=1.0)]
+        ch = SP.power_changes(records, events)
+        self.assertEqual(len(ch), 1)
+        c = ch[0]
+        self.assertEqual((c['names'], c['stage'], c['kind']), (['Holy Laser'], 2, 'spike'))   # stage from 1
+        self.assertAlmostEqual(c['before'], 100.0)                       # median dealt per second
+        self.assertAlmostEqual(c['after'], 210.0)
+        self.assertAlmostEqual(c['ratio'], 2.1)
+
+    def test_gems_and_rosaries_are_not_gains_and_runes_close_together_are_one(self):
+        records = [seg('01:00', 0, 1, 1000), seg('01:10', 0, 2, 1000), seg('01:40', 0, 3, 1000)]
+        events = [gain('01:12', **{'Damage gem': 1}), gain('01:13', Rosary=3), gain('01:15', Portals=1),
+                  gain('01:18', Hystery=1)]
+        ch = SP.power_changes(records, events)
+        self.assertEqual([c['names'] for c in ch], [['Portals', 'Hystery']])
+        self.assertIsNone(ch[0]['kind'])                                 # no change: neither spike nor dip
+
+    def test_the_kinds_written_with_the_gain_decide_when_present(self):
+        ev = dict(gain('01:15', **{'Sketch of Crusaders': 1, 'Fire rate gem': 1}),
+                  kinds={'Sketch of Crusaders': 'trinket', 'Fire rate gem': 'gem'})
+        self.assertEqual(SP.gain_events([ev]), [('2026-12-09 00:01:15', ['Sketch of Crusaders'])])
+
+    def test_only_the_same_stage_counts_and_odd_segments_are_skipped(self):
+        """A stage's enemies have more HP: segments of another stage never count. Pauses (a very long segment), the
+        stage end (nothing arrived) and blips under a few seconds are not combat."""
+        records = [seg('01:00', 0, 30, 500), seg('01:10', 0, 31, 500),
+                   seg('02:00', 1, 0, 4000, secs=200.0), seg('02:10', 1, 1, 4000, secs=0.2),
+                   seg('02:20', 1, 2, 4000, arrived=0), seg('02:30', 1, 3, 3000)]
+        ch = SP.power_changes(records, [gain('01:30', Pierce=1)])
+        self.assertEqual(len(ch), 1)
+        self.assertIsNone(ch[0]['before'])                               # stage 1's segments do not count
+        self.assertIsNone(ch[0]['kind'])
+
+    def test_a_segment_that_spans_the_gain_counts_on_neither_side(self):
+        """The segment flushed just after the gain was mostly played before it (seconds = game seconds / speed)."""
+        records = [seg('01:00', 0, 1, 1000), seg('01:10', 0, 2, 1000), seg('01:20', 0, 3, 9000),
+                   seg('01:30', 0, 4, 1000), seg('01:40', 0, 5, 1000)]
+        events = [dict(type='speed', t='2026-12-09 00:00:00', speed=2.0), gain('01:18', Spread=1)]
+        c = SP.power_changes(records, events)[0]
+        self.assertAlmostEqual(c['after'], 100.0)                        # 01:20 started at 01:15: skipped
+
+    def test_the_model_says_what_it_expected(self):
+        records = [seg('01:00', 0, 1, 1000), seg('01:40', 0, 2, 3000)]
+        events = [dict(type='eval', t='2026-12-09 00:00:50', holy=100.0, shots=100.0),
+                  gain('01:20', **{'Holy Laser': 1}),
+                  dict(type='eval', t='2026-12-09 00:01:21', holy=500.0, shots=100.0)]
+        c = SP.power_changes(records, events)[0]
+        self.assertAlmostEqual(c['model'], 3.0)                          # (500 + 100) / (100 + 100)
+        self.assertEqual(c['kind'], 'spike')
+
+    def test_render(self):
+        records = [seg('01:00', 0, 1, 1000), seg('01:40', 0, 2, 3000, killed=30)]
+        lines = SP.render(SP.power_changes(records, [gain('01:20', **{'Holy Laser': 1})]))
+        text = '\n'.join(lines)
+        self.assertIn('| 00:01:20 | 1 | Holy Laser | 100 -> 300 (+200%) | 1.0 -> 3.0 | 33% -> 14% | n/a | spike |',
+                      text)
+        self.assertEqual(SP.render([]), [])
+
+
+if __name__ == '__main__':
+    unittest.main()

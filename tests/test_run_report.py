@@ -236,6 +236,7 @@ class RunFiles(Case):
                 rec('12:01:00', 'speed', speed=2.0, why='+'),
                 rec('12:05:00', 'decide', **GATE2),
                 rec('12:05:03', 'decide', seq=2, outcome='took Burst'),
+                rec('12:05:30', 'items', gained={'Burst': 1, 'Damage gem': 1}),
                 rec('12:06:00', 'crowd', **CROWD),
                 rec('12:07:00', 'decide', **GEM),
                 rec('12:07:02', 'decide', seq=3, outcome='took Fire rate gem'),
@@ -281,6 +282,16 @@ class RunFiles(Case):
         self.assertIn('[FAIL] Keeper: kept 12:00:05', out)
         self.assertIn('[look] Visual', out)
         self.assertNotIn('Old', out)                                  # Verified lines are not checked
+
+    def test_spikes(self):
+        runs = self.runs()
+        code, out, _ = self.report('--runs', runs, '--spikes')
+        self.assertEqual(code, 0)
+        self.assertIn('| 12:05:30 | ', out)
+        self.assertIn('| Burst |', out)
+        self.assertNotIn('Damage gem', out)
+        code, out, _ = self.report('--runs', runs, '--summary', '--watch', self.watch())
+        self.assertIn('Power spikes: none in 1 rune / trinket gains', out)
 
     def test_the_log_is_still_read_with_log(self):
         code, out, _ = self.report('--log', self.write('debug.txt', start('05:00:00', 1), decide('05:00:01', **GATE)))

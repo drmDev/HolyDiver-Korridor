@@ -34,7 +34,12 @@ Argument: $ARGUMENTS
 5. **Model vs measured:** per stage, compare the model's holy dps and parts with the flow (arrived HP/s, dealt/s)
    and burn measurements. Name the biggest gap and which part of the model it points to (crowd counts, fire/plague,
    kill cap). Quote the numbers.
-6. **Questionable decisions:** list calls that look wrong in hindsight (a reroll that skipped a good rune, a ban
+6. **Power spikes:** the summary's Power spikes table (`--spikes` for every gain): each rune or trinket after which
+   the damage dealt per second jumped (spike) or fell (dip) in the same stage, with the advisor's expected change in
+   `model`. A spike the model did not expect is an interaction it misses (say which rune and the numbers); an
+   expected gain that never showed is one it overrates. Gems picked up meanwhile and the altar segments add noise:
+   name a spike only when kills/s or walked past moved with it.
+7. **Questionable decisions:** list calls that look wrong in hindsight (a reroll that skipped a good rune, a ban
    that hurt, a shop buy that did nothing), each with the report line behind it and why the model made it.
 
 ## Report to the user
@@ -42,6 +47,7 @@ Argument: $ARGUMENTS
 Keep it short and lead with the verdicts:
 - **Watch list:** one line per Open item: verdict + the key number or line.
 - **Model vs game:** the one or two biggest gaps, with numbers.
+- **Power spikes:** the spikes and dips worth knowing, each with measured vs expected.
 - **Decisions to question:** at most five, most costly first.
 - **Proposed fixes:** a short numbered list, each with what it changes and how a later run would confirm it. Give
   your pick.

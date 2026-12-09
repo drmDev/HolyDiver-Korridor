@@ -688,7 +688,9 @@ class Mod:
             got, lost = items - self.items_last, self.items_last - items
             if got:
                 log.info('items gained: %s', ', '.join('%s x%d' % (self.cat.name(i), n) for i, n in got.items()))
-                runlog.write('items', gained={self.cat.name(i): n for i, n in got.items()})
+                runlog.write('items', gained={self.cat.name(i): n for i, n in got.items()},
+                             kinds={self.cat.name(i): C.item_kind(self.cat, i) for i in got}
+                             if getattr(self.cat, 'items', None) is not None else None)
                 decisions.note_gains(got, self.cat.name)
             if lost:
                 log.info('items lost: %s', ', '.join('%s x%d' % (self.cat.name(i), n) for i, n in lost.items()))

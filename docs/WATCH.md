@@ -11,6 +11,8 @@ check show as [look]: only the user or a screenshot settles them.
 
 ## Open
 
+- **Power spikes**: do the marked spikes match the moments a run felt stronger, and the dips the weaker ones? With
+  0.9054 from the start, the model column is filled: compare it with the measured change. (0.9054)
 - **Evaluator panel**: Held shares look right (the permanent holy rune near 100, a dead rune dim, a weight rune red
   with Laser), Wants names helpful runes you lack; no "Gun" anywhere. `eval:` lines in the log. (0.9053)
 - **Descend level in the records**: a Descend run's summary says `Mode: Descend (starts in Toulouse)` and the stage

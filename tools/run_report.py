@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog as C  # noqa: E402
 import crowd as CR  # noqa: E402
 import paths  # noqa: E402
+import spikes as SPK  # noqa: E402
 
 LINE = re.compile(r'^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (\w+)\s+(\S+)\s+(.*)$')   # build_helper.LOG_FORMAT
 START = re.compile(r'^decision log: run (\d+) (started|resumed)')
@@ -550,6 +551,13 @@ def render_summary(run, records, events, watch=None):
             out.append('| %d | %s | %.0f | %s | %s | %s | %s |' % (
                 st, C.level_name(r.get('level')) or 'n/a', r['secs'], num(r['supply'], '%.0f'),
                 num(r['dealt'], '%.0f'), num(r['model'], '%.0f'), share))
+    changes = SPK.power_changes(records, events)
+    marked = [c for c in changes if c['kind']]
+    if marked:
+        out += ['', '## Power spikes (dealt/s, %d segments before vs after, same stage; all gains: --spikes)'
+                % SPK.WINDOW] + SPK.render(marked)
+    elif changes:
+        out += ['', 'Power spikes: none in %d rune / trinket gains' % len(changes)]
     out += ['', 'Decisions: ' + '; '.join(decision_counts(run))]
     bad = anomalies(run, rows)
     if bad:
@@ -571,6 +579,15 @@ def render_summary(run, records, events, watch=None):
     return '\n'.join(out) + '\n'
 
 
+def render_spikes(run, records, events):
+    """--spikes: every rune / trinket gain of the run with the damage dealt per second before and after it."""
+    head = ['# Power spikes: ' + summary(run),
+            'Median dealt/s of up to %d combat segments before vs after each gain, same stage; spike from %+.0f%%, '
+            'dip from %+.0f%%; model = what the advisor expected (holy + shots).'
+            % (SPK.WINDOW, 100 * (SPK.SPIKE - 1), 100 * (SPK.DIP - 1)), '']
+    return '\n'.join(head + (SPK.render(SPK.power_changes(records, events)) or ['no rune or trinket gains'])) + '\n'
+
+
 def default_logs():
     base = os.path.join(paths.ROOT, 'logs')
     return [p for p in (os.path.join(base, 'debug.txt.1'), os.path.join(base, 'debug.txt')) if os.path.exists(p)]
@@ -583,6 +600,8 @@ def main(argv=None):
     ap.add_argument('--raw', action='store_true', help="also the run's `run:` and items lines")
     ap.add_argument('--crowd', action='store_true', help='the crowd measurements of the run, per stage')
     ap.add_argument('--summary', action='store_true', help='a short digest for the review, with the watch checks')
+    ap.add_argument('--spikes', action='store_true', help='every rune / trinket gain with the damage dealt per second '
+                    'before and after it (power spikes)')
     ap.add_argument('--log', action='append', metavar='PATH', help='a log file to read (repeatable)')
     ap.add_argument('--runs', metavar='DIR', help='the run files folder (default logs/runs)')
     ap.add_argument('--watch', metavar='PATH', help='the watch list for --summary (default docs/WATCH.md)')
@@ -605,6 +624,8 @@ def main(argv=None):
         run, records, events = picked
         if args.summary:
             sys.stdout.write(render_summary(run, records, events, watch))
+        elif args.spikes:
+            sys.stdout.write(render_spikes(run, records, events))
         elif args.crowd:
             sys.stdout.write(render_crowd(run, records))
         else:

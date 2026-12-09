@@ -2,6 +2,10 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9054
+- **Power spikes in the run report.** `run_report --spikes` lists every rune and trinket you gained with the damage you dealt per second over the few combat segments before and after it (same stage, medians), kills per second, the share of enemies that walked past and what the advisor expected; jumps of +30% or more are marked spike, falls of -23% or more dip. `--summary` shows the spikes and dips, and the run review checks each against the model. In the last run: Portals +140%, Holy Laser +105%, Hystery -32%.
+- The run file now records what kind each gained item is (rune, trinket, gem), so gems never count as a cause.
+
 ## 0.9053
 - **The info panel is the evaluator's view, for every holy build.** Under the top row: holy vs **shots** per second (your own shots; "gun" is gone from the overlay, the fallback now says "More shot damage"), the holy damage split by part, then **Held**: each rune you hold with its share of your holy damage now and over the run ("-" for a floor rune, red when it costs holy damage), and **Wants**: the helpful runes the advisor steers toward with their gain now and over the run (a plan's runes with Holy Bullet or Holy Fervor; otherwise the three best over the run). Logged as `eval:` and kept in the run file.
 - **Descend runs are told apart.** The menu's Descend starts the run in Toulouse (level 3 of 6) at stage 1; enemy HP follows the stage, but which enemies come follows the level. The log, the run file and every crowd segment now carry the level (and Descend), and `run_report --summary` shows the mode and a level column, so crowd measurements of Descend runs can be compared with Anagni starts.
