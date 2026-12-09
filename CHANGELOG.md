@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9060
+- **Treasure rings are per room.** X's rings stayed on into the next room and circled its treasure before you had looked. Every room now starts with them off; X turns them on for that room only.
+
 ## 0.9059
 - **X rings the treasure.** In a catacomb room, X shows or hides the shop's gold ring around each treasure you can still take; it is off at start (finding treasure stays your job), and the ring is sized to surround the item at its distance, not cover it. While the room holds treasure the plaque's last line says "[V]: Hide  [X]: Treasure".
 

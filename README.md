@@ -64,7 +64,7 @@ All keys work only while the game has focus.
 | F1 | +3 Rosaries on top of the difficulty's (during a run) |
 | F5 | Reload the mod and its settings from disk (the game speed is restored, then reapplied) |
 | V (or F7) | Hide or show the overlay; the mod keeps running (a room's plaque reminds you: "[V]: Hide") |
-| X | In a catacomb room: show or hide a gold ring around each treasure you can still take (off at start; the plaque says "[X]: Treasure" while the room holds some) |
+| X | In a catacomb room: show or hide a gold ring around each treasure you can still take (off in every new room, for that room only; the plaque says "[X]: Treasure" while the room holds some) |
 | End | Quit the mod (the game speed is restored first) |
 
 ## Difficulty

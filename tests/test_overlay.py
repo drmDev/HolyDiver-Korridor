@@ -558,6 +558,19 @@ class InfoPanel(unittest.TestCase):
         e.show_treasure = True
         self.assertIn(ring, e.catacombs_shapes([], {}, 1920, 1080))
 
+    def test_treasure_rings_go_off_in_a_new_room(self):
+        """X is for the room you press it in: the next room starts without rings (find it yourself first)."""
+        e = self.catacombs('CatacombsInteractionManager_Something')
+        e.treasure_count = lambda: 1
+        ring = ('circle', 500, 500, 40, '#ffc95a', 2)
+        e.treasure_rings = lambda w, h: [ring]
+        e.catacombs_shapes([], {}, 1920, 1080)                           # in room 2
+        e.show_treasure = True
+        self.assertIn(ring, e.catacombs_shapes([], {}, 1920, 1080))     # same room: still on
+        e.lv.g.ptr = lambda *a: 3                                        # walked into room 3
+        self.assertNotIn(ring, e.catacombs_shapes([], {}, 1920, 1080))
+        self.assertFalse(e.show_treasure)
+
     def test_panel_shows_at_the_permanent_rune_pick(self):
         e = self.catacombs(None, state='choosePermanentRune')
         e.rune_pick_status = lambda why, rc: None

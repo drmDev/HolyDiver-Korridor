@@ -32,7 +32,7 @@ from esp_secrets import SecretsMixin  # noqa: E402
 
 # ------------------------------------------------------------------------------------------------ overlay
 class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
-    show_treasure = False              # X: rings around the treasure of the current catacomb room (off at start)
+    show_treasure = False              # X: rings around the treasure of the current catacomb room (off in every new room)
 
     def __init__(self, root, cat=None, live=None):
         self.root = root
@@ -319,6 +319,10 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
         out = []
         if self.opt('secrets'):
             out += self.secret_shapes(w, h)
+        if cur != getattr(self, '_treasure_room', None):     # a new room: the rings start off again (X is per room)
+            if self.show_treasure:
+                log.info('treasure rings off: new room')
+            self._treasure_room, self.show_treasure = cur, False
         if self.show_treasure and self.opt('treasure'):
             out += self.treasure_rings(w, h)
         if cls == 'CatacombsInteractionManager_Shop' and self.opt('shop'):
