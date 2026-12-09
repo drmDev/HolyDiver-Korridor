@@ -11,6 +11,11 @@ check show as [look]: only the user or a screenshot settles them.
 
 ## Open
 
+- **Treasure rings on X**: in a room with treasure the plaque's last line reads "[V]: Hide  [X]: Treasure"; X puts
+  a gold ring around each treasure left (around it, not over it, near and far), X again clears them, and a taken
+  treasure's ring goes. Log `treasure rings on (X)` and `catacombs: N treasure ring(s) on screen`. Does X do
+  anything in the game itself? In game, screenshot. (0.9059)
+
 - **Rerolls kept once Holy is online**: with Holy held and nothing helping, a gate worth ~<10% expected (floor runes x0.25 + the permanent upside) says
   "...a new pair adds ~N%, keep the dice" and no ↻ Reroll plaque; pre-Holy gates still reroll. Count the dice used
   by the end of stage 1 (before: all 3). `run_report` gate lines "Reroll: no ... keep the dice". Does the harmless

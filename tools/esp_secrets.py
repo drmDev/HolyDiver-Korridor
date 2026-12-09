@@ -11,7 +11,8 @@ import heapscan as HS  # noqa: E402
 import overlay as O  # noqa: E402
 import unitynative as U  # noqa: E402
 from esp_common import (
-    DIM, GREEN, SECRET_CLASSES, SECRET_LABEL_RANGE, TREASURE_CLASS, TREASURE_HOLY, UNIQUE_NAMES, log, log_once
+    DIM, GREEN, SECRET_CLASSES, SECRET_LABEL_RANGE, TREASURE_CLASS, TREASURE_HOLY, TREASURE_RING_M, TREASURE_RING_MAX,
+    TREASURE_RING_MIN, UNIQUE_NAMES, log, log_once, scale
 )  # noqa: E402
 
 
@@ -186,6 +187,54 @@ class SecretsMixin:
         except Exception:
             log_once('treasure count')
             return None
+
+    def treasure_rings(self, w, h):
+        """The shop's gold ring (rune_pick_ring) around each treasure you can still take in the current room, while
+        X has them on (esp.show_treasure). Its radius is TREASURE_RING_M at the spot's distance, clamped, so it
+        surrounds the item instead of covering it. Each change of the count drawn is logged."""
+        try:
+            if not self.treasures:
+                return []
+            g = self.lv.g
+            cam = self.find_camera()
+            nat = self.scene.nat
+            if not cam:
+                return []
+            if not nat.lay:
+                nat.discover(cam)
+            cw, fov = self.scene.camera(cam)
+            cm = self.lv.singleton('CatacombsManager')
+            cur = g.ptr(cm, 'CatacombsManager', 'currentInteractionManager') if cm else 0
+            room_tr = nat.transform_of(cur) if cur else 0
+            if not cw or not room_tr:
+                return []
+            rooms = self.__dict__.setdefault('_secret_rooms', {})
+            data = self.treasure_data()
+            k = scale(h)
+            focal = h / 2 / math.tan(math.radians(fov) / 2)        # px per metre at 1 m
+            out, drawn = [], 0
+            for obj in self.treasures:
+                if not g.q(obj + 0x10):
+                    continue
+                inside = rooms.get((obj, room_tr))
+                if inside is None:
+                    inside = rooms[(obj, room_tr)] = U.is_descendant(nat, nat.transform_of(obj), room_tr)
+                if not inside or not self.treasure_open(obj, data):
+                    continue
+                pos = nat.position(obj)
+                p = U.project(cw[0], cw[1], fov, w, h, pos) if pos else None
+                if not p or not (0 <= p[0] <= w and 0 <= p[1] <= h):
+                    continue
+                r = focal * TREASURE_RING_M / max(0.5, math.dist(cw[0], pos)) / k
+                out += self.rune_pick_ring(p, None, k, max(TREASURE_RING_MIN, min(TREASURE_RING_MAX, r)))
+                drawn += 1
+            if drawn != getattr(self, '_rings_logged', None):
+                self._rings_logged = drawn
+                log.info('catacombs: %d treasure ring(s) on screen', drawn)
+            return out
+        except Exception:
+            log_once('treasure rings')
+            return []
 
     def treasure_open(self, obj, data):
         """True when this treasure spot still holds something you can take (GameSave.treasureSpotData: kind 0 is empty,

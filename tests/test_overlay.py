@@ -536,13 +536,27 @@ class InfoPanel(unittest.TestCase):
     def test_treasure_on_the_room_plaque(self):
         e = self.catacombs('CatacombsInteractionManager_Something')
         e.treasure_count = lambda: 2
-        self.assertEqual(plaque_lines(e.catacombs_shapes([], {}, 1920, 1080)), ['Treasure x2', esp.HIDE_HINT])
+        hint = esp.HIDE_HINT + '  ' + esp.TREASURE_HINT                    # the key that rings the treasure too
+        self.assertEqual(plaque_lines(e.catacombs_shapes([], {}, 1920, 1080)), ['Treasure x2', hint])
         e = self.catacombs('CatacombsInteractionManager_BanWall')         # under the wall's own line
         e.treasure_count = lambda: 1
         e.banwall_shapes = lambda cur, ids, ctx, w, h: [('plaque', 960, 1080 * esp.PLAQUE_TOP, [('✔ Done', '', 18, True)])]
         out = e.catacombs_shapes([], {}, 1920, 1080)
-        self.assertEqual(plaque_lines(out), ['✔ Done', 'Treasure', esp.HIDE_HINT])
+        self.assertEqual(plaque_lines(out), ['✔ Done', 'Treasure', hint])
         self.assertEqual(len([s for s in out if s[0] == 'plaque']), 1)
+        e.treasure_count = lambda: 0                                      # no treasure: only the hide key
+        e.banwall_shapes = lambda cur, ids, ctx, w, h: [('plaque', 960, 1080 * esp.PLAQUE_TOP, [('✔ Done', '', 18, True)])]
+        self.assertEqual(plaque_lines(e.catacombs_shapes([], {}, 1920, 1080)), ['✔ Done', esp.HIDE_HINT])
+
+    def test_treasure_rings_only_while_x_has_them_on(self):
+        e = self.catacombs('CatacombsInteractionManager_Something')
+        e.treasure_count = lambda: 1
+        ring = ('circle', 500, 500, 40, '#ffc95a', 2)
+        e.treasure_rings = lambda w, h: [ring]
+        self.assertFalse(e.show_treasure)                                  # off at start
+        self.assertNotIn(ring, e.catacombs_shapes([], {}, 1920, 1080))
+        e.show_treasure = True
+        self.assertIn(ring, e.catacombs_shapes([], {}, 1920, 1080))
 
     def test_panel_shows_at_the_permanent_rune_pick(self):
         e = self.catacombs(None, state='choosePermanentRune')

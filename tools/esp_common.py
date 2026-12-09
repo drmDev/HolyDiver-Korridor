@@ -151,6 +151,10 @@ LOW_HP_SHARE = 0.3                 # below this share of max HP the player marke
 HP_STOPS = ((0.0, (255, 59, 48)), (0.35, (255, 122, 0)), (0.6, (255, 176, 0)), (1.0, (109, 255, 58)))   # red..green
 HOTKEY_VKS = (0x56, 0x76)           # V (visible) or F7: hide / show the overlay in game; the mod keeps running
 HIDE_HINT = '[V]: Hide'               # the last line of a catacomb room's plaque
+TREASURE_VKS = (0x58,)              # X: show / hide rings around the room's treasure (off at start: finding it is the
+TREASURE_HINT = '[X]: Treasure'       # player's job, the rings are for when it cannot be spotted); joins HIDE_HINT
+TREASURE_RING_M = 0.7               # metres: the ring's radius around a treasure spot, so it surrounds the item, not on it
+TREASURE_RING_MIN, TREASURE_RING_MAX = 26, 110   # px at 1080p: the ring's radius clamped (far away / up close)
 # Info panel left of the track: the build, Rosaries and game speed as single words and numbers (info_panel_shapes).
 # panel look: blackened iron with gold and parchment lettering, shared by every plate and mark the overlay draws
 # (overlay.py's house style)
@@ -185,7 +189,7 @@ CUP_NAMES = {0: 'Damage', 1: 'Fire Rate', 2: 'Regen', 3: 'Armor', 4: 'Holy'}
 SECRET_CLASSES = {'CatacombsSecretTrivia': ('trivia', '#ff9cf0'), 'CatacombsUniqueObject': ('item', '#ffd84a'),
                   'CatacombsPathUnlocker': ('lever', '#2fd8ff'),
                   'CatacombsDoor': ('door', '#ff7a00')}
-TREASURE_CLASS = 'CatacombsTreasureSpot'    # scanned with the secrets, but only counted: a note on the panel, no marker
+TREASURE_CLASS = 'CatacombsTreasureSpot'    # scanned with the secrets: counted on the plaque, ringed only while X is on
 TREASURE_HOLY = 5                           # a holy treasure: TryObtain calls Player.HasHoly, nothing to take without one
 UNIQUE_NAMES = {1: 'Key: door Rome → Lyon', 2: 'Key: door Clermont → Paris', 3: 'Key: door to Lisbon',
              4: 'Fire: burns the door to Avignon', 5: 'Key: passage to Malta', 6: 'Key: door to Constantinople',

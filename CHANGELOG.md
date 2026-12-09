@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9059
+- **X rings the treasure.** In a catacomb room, X shows or hides the shop's gold ring around each treasure you can still take; it is off at start (finding treasure stays your job), and the ring is sized to surround the item at its distance, not cover it. While the room holds treasure the plaque's last line says "[V]: Hide  [X]: Treasure".
+
 ## 0.9058
 - **Fewer rerolls once Holy is online.** In the last run the three dice went: Holy Bash (a new Holy), Holy Collapse (+165%), then a duplicate Holy Bash for +1%. Floor runes vanish at the boss, so a rune is worth what it adds this stage (x0.25, `FLOOR_WEIGHT`; in full on the last stage, which has no pick after it) plus what it adds to the run as the permanent pick beyond the best floor rune you already hold (`run_gain`). Holding Holy, a useless pair spends a die only when a fresh pair is expected to be worth 10% (`REROLL_WORTH`) of your holy damage (the better of two random runes; `advice.reroll_worth`). Below that the gate says "Nothing for Bash, Collapse; a new pair adds ~4%, keep the dice" and the fallback pick (a harmless rune) is taken. Replayed on the last two runs: the Holy Collapse reroll (worth 13%) still goes; the duplicate-Bash one (4%) and the stage 1 rerolls of run 1 (2-8%) do not. Before Holy nothing changes: the first Holy always pays.
 
