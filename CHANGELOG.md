@@ -2,6 +2,11 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9042
+- **The crowd model uses two full runs.** Enemy counts, HP and deaths near you per stage are the mean of two runs: stage 2 enemies are tougher than thought (Echo and damage count for more early), fewer enemies stand in your lane late (the laser counts a little less), and enemies die near you more often (Bloodlust counts for more). Priests: about 4 of each gem type per stage, which prices the Eyes of Saint X.
+- **An option that costs holy damage says where:** "Hurts Laser" instead of "Nothing for Bash, Cleanse" (Spread and Bloodshots weigh the gun down, so the laser fires less).
+- **Cleanse's real reach, read from the game's code:** 3.2 with one Cleanse, 4.8 with two (it was taken as 4 and 5). The Cleanse Gem is now priced: it sets Bloodlust's range to Cleanse's reach, so it helps only with two or more Cleanse and a blood effect.
+
 ## 0.9041
 - **Code cleanup, no change in behavior.** Removed unused panel helpers, the gem handover reuses the gem cost function, room notes join the room plaque directly, and Bloodlust's fire rate is part of the main fire-rate sum.
 

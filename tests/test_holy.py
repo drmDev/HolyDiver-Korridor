@@ -119,7 +119,7 @@ class Gain(unittest.TestCase):
     def test_duration_at_the_floor_costs(self):
         g = gain(['rune_holybash', 'rune_holyhammer', 't_cd400'], 't_dur15')
         self.assertLess(g['value'], 0)
-        self.assertEqual(g['short'], 'Nothing for Bash, Cleanse')
+        self.assertEqual(g['short'], 'Hurts Bash')
 
     def test_armor_helps_only_bash(self):
         g = gain(['rune_holybash'], 'gem_armor')
@@ -211,6 +211,23 @@ class Crowd(unittest.TestCase):
         # its fire rate adds alike in and out of fervor, so Holy gains only where fervor's shots hit harder: lasers
         self.assertLessEqual(abs(crowd_gain(['rune_holyfervor'], 'rune_bloodlust')['value']), holy.HELPS)
         self.assertGreater(crowd_gain(['rune_holyfervor', 'rune_holylaser'], 'rune_bloodlust')['value'], 0)
+
+    def test_weight_hurts_the_laser(self):
+        g = crowd_gain(['rune_holyfervor', 'rune_holylaser'], 'rune_heavy')
+        self.assertLess(g['value'], 0)
+        self.assertEqual(g['short'], 'Hurts Laser, Fervor')
+
+    def test_cleanse_radius(self):
+        T = lambda ids: holy.C.totals(HolyCat(), ids)
+        self.assertAlmostEqual(holy.hammer_size(T(['rune_holyhammer'])), 3.2)
+        self.assertAlmostEqual(holy.hammer_size(T(['rune_holyhammer', 'rune_holyhammer'])), 4.8)
+
+    def test_cleanse_gem_sets_the_bloodlust_range(self):
+        laser = ['rune_holyfervor', 'rune_holylaser', 'rune_bloodlust']
+        self.assertEqual(crowd_gain(['rune_holyfervor', 'rune_holylaser'], 't_hammergem')['value'], 0)  # no blood
+        self.assertGreater(crowd_gain(laser + ['rune_holyhammer'] * 2, 't_hammergem')['value'], 0)   # 4.8 > 3.2
+        self.assertAlmostEqual(crowd_gain(laser + ['rune_holyhammer'], 't_hammergem')['value'], 0)   # 3.2 = 3.2
+        self.assertEqual(crowd_gain(laser, 't_hammergem')['short'], 'Hurts Laser')                   # 1.6 < 3.2
 
     def test_single_is_logged_beside_the_crowd_value(self):
         g = crowd_gain(['rune_holybash'], 'rune_echo')

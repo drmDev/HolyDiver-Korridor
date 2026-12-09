@@ -11,7 +11,7 @@ What a sample counts (world units; z grows ahead of the player, x across the lan
   bash15 / wide15     enemies Holy Bash reaches: ahead within 15 with |dx| < holyBashWidth 1.2 (3.6 with the Bash
                       Gem) + size x SpawnSlotSize 1.25 / 2 (PlayerEffects.SingleHolyBash)
   lane15 / lane30     the same in the player's own lane (|dx| <= LANE_HALF): Bash, the laser line, Holy Bullet pierce
-  near4 / near5 / near6  enemies within that distance of the player (x, z): Cleanse's radius is HolyHammerSize() + 3
+  near4 / near5 / near6  enemies within that distance of the player (x, z): Cleanse's radius: HolyHammerSize()
   hp / maxhp          mean current and max HP of the enemies ahead within 30 (for an overkill cap later)
   xs / px             where the enemies ahead / the player stand across the track (world x, rounded to 0.5): the
                       lanes show as peaks, so their width can be read off

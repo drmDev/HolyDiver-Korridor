@@ -58,8 +58,8 @@ combat against groups. Plan:
 1. **Measure** (started: `tools/crowd.py`, `run_report --crowd`): once a second of level combat, count the enemies
    ahead within 15 / 30, in the player's lane, within radius 4 / 5 / 6, their HP, and where they stand across the
    track. One or two full runs.
-2. **Read the missing code facts:** lane width, Cleanse's size in those units (HolyHammerSize() + 3), whether Collapse
-   hits every enemy in a lane, the laser's length, Holy Bullet's real pierce count.
+2. **Read the missing code facts:** lane width, Cleanse's size in those units (HolyHammerSize(), read: 3.2 with one
+   Cleanse), whether Collapse hits every enemy in a lane, the laser's length, Holy Bullet's real pierce count.
 3. **Change the measure** to holy damage per second against a level crowd: each part times the enemies it typically
    reaches (Bash its lane, Collapse lane weights x enemies per lane, Cleanse its radius, Laser its line, Holy Bullet
    pierce + 1 capped by its lane, Lightning +1 per bounce, Portals spread over the lanes, Aura's pierce and short

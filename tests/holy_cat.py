@@ -35,6 +35,8 @@ ITEMS = {
     't_widebash': ('trinket', [('widerHolyBash', 1)]),
     't_eyeholy': ('trinket', [('priestsGive2Gems_Holy', 1)]),
     'rune_bloodlust': ('rune', [('bloodlustReloadSpeedMultiplier', 200)]),
+    'rune_heavy': ('rune', [('weight', 25)]),
+    't_hammergem': ('trinket', [('holyHammerSizeIsBloodlustSize', 1)]),
 }
 
 

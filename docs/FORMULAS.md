@@ -92,7 +92,11 @@ Holy Collapse per activation: OpponentsManager.HolyCollapseDamage(row, mult) = H
               Passed as damage type holyBash (9). A lane's hit reaches every active enemy with that slotID
               (no range check: OpponentsManager.HolyCollapseDamage).
 Holy Hammer   while fervor: PlayerEffects.HolyHammerUpdate ticks a timer and about once a second hits every enemy within
-              HolyHammerSize() + 3 for HolyHammerDamage() (x ShadowDamageMultiplier for shadow copies),
+              HolyHammerSize() of the player (OpponentBehavior.InHolyHammerRange: 3D distance; an enemy of type 7
+              always counts) and less than HolyHammerSize() + 3 ahead, for HolyHammerDamage() (x ShadowDamageMultiplier
+              for shadow copies, measured from the shadow),
+              HolyHammerSize() = 3.2 x (0.5 + 0.5 x (T(holyHammerSize) + 0.7 if a manager flag)) x 3 under another
+              manager condition (both assumed off): 3.2 with one Cleanse, 4.8 with two (read 2026-12-08),
               HolyHammerDamage() = (T(holyHammer) + 4000 * epiphany level) * DamageMultiplier()
               (rune: 800, size +1; 0 when a flag on its manager is off). Copies: linear.
 ```

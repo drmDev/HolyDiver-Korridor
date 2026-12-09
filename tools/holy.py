@@ -7,7 +7,7 @@ Crowd model (the default; ctx 'single' gives the old single-target number, logge
   each hit lands on the enemies it reaches at the stage (CROWD), capped softly at their HP (no credit for overkill;
   HP spread around the stage's mean, see _crowd_parts.land); Bash: the enemies within 15 in the lanes its width reaches (BASH_LANES, all 6 nearly with the Bash Gem);
   Bullet: 1 + its pierce in your lane; Collapse: every enemy in each lane (no range check in
-  OpponentsManager.HolyCollapseDamage), x the lane's falloff; Cleanse: the enemies within HolyHammerSize() + 3;
+  OpponentsManager.HolyCollapseDamage), x the lane's falloff; Cleanse: the enemies within HolyHammerSize();
   Laser: your lane within 30; the gun in fervor: 1 + pierce in your lane. Lightning chains every non-shadow hit to
   that many more enemies (up to the enemies ahead within 30). Bloodlust stacks from the measured deaths near you.
   The boss fight is left out: it is a small part of a run.
@@ -52,7 +52,8 @@ BONUS_TYPES = ('holyCooldown', 'holyFervorDuration', 'holyDamage', 'goldToHolyDa
                'healthMultiplier', 'hpPerMark', 'burst', 'focus', 'pierce', 'holyBulletPierce', 'widerHolyBash',
                'holyHammerSize', 'lightning', 'lightingBouncesDamageMultiplierBonus', 'bloodlustReloadSpeedMultiplier',
                'bloodlustDuration', 'bloodlustMaxStacks', 'bloodlustRegenMultiplier', 'bloodlustSideCannonsPairBonus',
-               'bloodbat', 'bloodbileDamage', 'priestsGive2Gems_Holy', 'priestsGive2Gems_Armor',
+               'bloodbat', 'bloodbileDamage', 'holyHammerSizeIsBloodlustSize', 'priestsGive2Gems_Holy',
+               'priestsGive2Gems_Armor',
                'priestsGive2Gems_Damage', 'priestsGive2Gems_Regen', 'priestsGive2Gems_Reload')
 
 # 'hammer' is Holy Cleanse: the game's code calls it holy hammer (rune_holyhammer, holyHammer); the words use its
@@ -62,17 +63,18 @@ PART_WORDS = {'bash': 'Bash', 'bullet': 'Bullet', 'collapse': 'Collapse', 'hamme
               'fervor': 'Fervor'}
 HELPS = 1e-9                           # an option helps when it adds more than this (holy damage per second)
 
-# Level combat per stage (0..5), measured by the crowd sampler (run 9, 2026-12-08, `run_report --crowd`):
+# Level combat per stage (0..5), measured by the crowd sampler (`run_report --crowd`), the mean of two full runs
+# (2026-12-08; the second build killed faster, so its crowds were thinner and its deaths near you more frequent):
 # ahead15 / ahead30 = enemies ahead within 15 / 30 on every lane, lane30 = in your lane (+-0.6) within 30,
 # near4/5/6 = within that distance of you, hp = their mean HP, deaths = deaths within 3.2 of you per second
-# (stage 0 not measured: stage 1's). Deaths count enemies that walked past and despawned too: an upper bound.
+# (stage 0: the second run only). Deaths count enemies that walked past and despawned too: an upper bound.
 CROWD = (
-    dict(ahead15=17.24, ahead30=40.92, lane30=6.04, near4=2.58, near5=4.32, near6=6.28, hp=94.0, deaths=1.07),
-    dict(ahead15=18.36, ahead30=44.82, lane30=7.04, near4=2.44, near5=4.16, near6=6.03, hp=218.0, deaths=1.07),
-    dict(ahead15=13.39, ahead30=34.63, lane30=5.54, near4=1.70, near5=2.89, near6=4.11, hp=572.0, deaths=1.06),
-    dict(ahead15=16.77, ahead30=42.81, lane30=6.63, near4=0.94, near5=1.69, near6=3.05, hp=1283.0, deaths=1.11),
-    dict(ahead15=10.27, ahead30=29.06, lane30=4.74, near4=0.67, near5=1.12, near6=1.72, hp=2595.0, deaths=1.00),
-    dict(ahead15=11.85, ahead30=39.14, lane30=6.35, near4=0.72, near5=1.28, near6=1.98, hp=5439.0, deaths=0.95),
+    dict(ahead15=19.09, ahead30=44.94, lane30=7.03, near4=3.17, near5=5.03, near6=7.14, hp=98.0, deaths=2.65),
+    dict(ahead15=14.63, ahead30=35.73, lane30=5.87, near4=2.13, near5=3.38, near6=4.77, hp=292.0, deaths=1.87),
+    dict(ahead15=11.59, ahead30=30.62, lane30=4.96, near4=1.35, near5=2.29, near6=3.26, hp=554.0, deaths=1.44),
+    dict(ahead15=15.61, ahead30=40.18, lane30=6.21, near4=0.96, near5=1.85, near6=3.09, hp=1084.0, deaths=1.73),
+    dict(ahead15=8.39, ahead30=25.13, lane30=4.05, near4=0.56, near5=0.99, near6=1.44, hp=2046.0, deaths=1.15),
+    dict(ahead15=9.48, ahead30=31.28, lane30=4.44, near4=0.88, near5=1.43, near6=2.12, hp=5436.0, deaths=1.65),
 )
 STAGES = len(CROWD)                    # LevelSettings.levels: 6 stages in a run
 LANES = 6
@@ -82,16 +84,20 @@ LANES = 6
 BASH_LANES = 16.0 / 36.0
 BASH_LANES_WIDE = 30.0 / 36.0
 HOLY_BULLET_PIERCE = 3                 # Holy Bullet pierce = Pierce() + 3 + HolyBulletPierce()
-HAMMER_REACH = 3                       # Cleanse hits within HolyHammerSize() + 3
+# Player.HolyHammerSize() = 3.2 x (0.5 + 0.5 x T(holyHammerSize)): 3.2 with one Cleanse, 4.8 with two (a flag and
+# a x3 on another manager are assumed off). PlayerEffects.HolyHammerUpdate hits an enemy within that distance of you
+# (OpponentBehavior.InHolyHammerRange) and less than HolyHammerSize() + 3 ahead.
+HAMMER_SIZE = 3.2
 BLOODLUST_DURATION = 1.2               # Player.BloodlustDuration base
+BLOODLUST_RANGE = 3.2                  # Player.BloodlustRange: baseBloodlustRange; HolyHammerSize() with Cleanse Gem
 BLOOD_EFFECTS = ('bloodlustReloadSpeedMultiplier', 'bloodlustRegenMultiplier', 'bloodlustSideCannonsPairBonus',
                  'bloodbat', 'bloodbileDamage')     # Player.HasBloodEffect: any starts the stacks
 # Eye of Saint X (priestsGive2Gems_X): a priest of that gem type drops two gems (OpponentBehavior_Priest.DoubleGem).
-# Priests of each type killed per stage, measured (stage 5 of run 9 only: refine with more runs).
+# Priests of each type killed per stage, measured (every stage of one run and the last of another, 2026-12-08).
 EYES = {'priestsGive2Gems_Holy': 'gem_holy', 'priestsGive2Gems_Armor': 'gem_armor',
         'priestsGive2Gems_Damage': 'gem_damage', 'priestsGive2Gems_Regen': 'gem_regen',
         'priestsGive2Gems_Reload': 'gem_reload'}
-PRIESTS_PER_STAGE = {'gem_holy': 6, 'gem_armor': 2, 'gem_damage': 6, 'gem_regen': 8, 'gem_reload': 4}
+PRIESTS_PER_STAGE = {'gem_holy': 4.4, 'gem_armor': 4.4, 'gem_damage': 4.4, 'gem_regen': 4.4, 'gem_reload': 4.0}
 
 
 def crowd_at(ctx):
@@ -113,13 +119,21 @@ def near(crowd, r):
     return crowd['near6'] * (r / 6.0) ** 2
 
 
+def hammer_size(T):
+    """Player.HolyHammerSize(): Cleanse's radius."""
+    return HAMMER_SIZE * (0.5 + 0.5 * T['holyHammerSize'])
+
+
 def bloodlust_stacks(T, crowd):
     """Mean bloodlust stacks from the deaths near you: stacks last BloodlustDuration(), each death adds one up to
     the max (round(bloodlustMaxStacks) + 1, all refreshed at max). Mean = sum over k of P(at least k deaths in one
-    duration), deaths Poisson. 0 without a blood effect or a crowd."""
+    duration), deaths Poisson. Deaths count within BloodlustRange(); with the Cleanse Gem that is Cleanse's radius,
+    the deaths scaled by the enemies near you. 0 without a blood effect or a crowd."""
     if not crowd or not any(T[t] > 0 for t in BLOOD_EFFECTS):
         return 0.0
     lam = crowd['deaths'] * BLOODLUST_DURATION * max(0.0, 1 + T['bloodlustDuration'] / 100.0)
+    if T['holyHammerSizeIsBloodlustSize'] > 0:
+        lam *= near(crowd, hammer_size(T)) / near(crowd, BLOODLUST_RANGE)
     top = max(1, round(T['bloodlustMaxStacks']) + 1)
     term, below, out = math.exp(-lam), 0.0, 0.0
     for k in range(top):                       # P(N >= k+1) = 1 - P(N <= k)
@@ -288,7 +302,7 @@ def _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, u
         per_lane = crowd['ahead30'] / LANES
         parts['collapse'] = casts * 2 * sum(strike(collapse * m, per_lane) for m in lanes)   # both walls in
     if hammer_dmg > 0:
-        parts['hammer'] = uptime * with_shadow(hammer_dmg * dm, near(crowd, T['holyHammerSize'] + HAMMER_REACH))
+        parts['hammer'] = uptime * with_shadow(hammer_dmg * dm, near(crowd, hammer_size(T)))
     if fervor_on:
         bullets_on = shots(1) * with_shadow(damage(1) + focus, shot_n)
         bullets_off = shots(0) * with_shadow(damage(0) + focus, shot_n)
@@ -314,7 +328,8 @@ def gain(cat, ids, ctx, option):
     """What taking `option` adds to your holy damage per second: dict(id, name, kind, value, pct, before, after,
     grows, why, short). value = after - before; pct = value / before (None with no holy damage yet); grows = the words
     of the holy effects you already have that get bigger. short / why are the few words shown on the overlay and
-    written to the log: 'Starts Holy', '+45% holy' (why adds what grows: '+45% holy: Bash'), 'Nothing for Bash'."""
+    written to the log: 'Starts Holy', '+45% holy' (why adds what grows: '+45% holy: Bash'), 'Nothing for Bash',
+    'Hurts Laser' (a loss)."""
     iid = C.norm_id(option)
     kind = C.item_kind(cat, iid)
     name = C.title(cat.name(iid)) if kind else iid
@@ -332,6 +347,9 @@ def gain(cat, ids, ctx, option):
     if value > HELPS:
         short = 'Starts Holy' if pct is None else '+%d%% holy' % round(pct * 100)
         why = short + (': ' + ', '.join(grows) if grows and pct is not None else '')
+    elif value < -HELPS:                         # it costs holy damage (weight slows the gun, so the laser): say where
+        shrinks = [PART_WORDS[k] for k in PARTS if after['parts'][k] < base['parts'][k] - HELPS]
+        short = why = 'Hurts ' + (', '.join(shrinks[:2]) or 'Holy')
     else:
         short = why = nothing_for(held(cat, ids, ctx, base))
     row.update(value=value, pct=pct, after=after['total'], grows=grows, why=why, short=short)
