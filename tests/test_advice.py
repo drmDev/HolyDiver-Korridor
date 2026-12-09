@@ -128,6 +128,18 @@ class HpPrice(unittest.TestCase):
 
 
 class Wall(unittest.TestCase):
+    def test_wall_keeps_fire_and_plague_for_the_holy_hits(self):
+        cx = ctx(single=False, permanent=['rune_holylaser'])
+        laser = ['rune_holyfervor', 'rune_holylaser']
+        marks = AD.wall_marks(HolyCat(), laser, cx, ['rune_fire', 'rune_plague'])
+        self.assertEqual({k: m['mark'] for k, m in marks.items()}, {'rune_fire': 'favor', 'rune_plague': 'favor'})
+        m = AD.wall_marks(HolyCat(), [], ctx(single=False), ['rune_fire'])['rune_fire']    # nothing held yet
+        self.assertEqual((m['mark'], m['row']['short']), ('leave', 'For holy hits'))
+
+    def test_wall_still_bans_gun_runes_without_laser(self):    # laser strikes leave stacks, but you hold no laser
+        m = AD.wall_marks(HolyCat(), BASH, ctx(single=False, permanent=BASH), ['rune_hystery'])['rune_hystery']
+        self.assertEqual(m['mark'], 'ban')
+
     def test_wall_never_bans_lightning(self):
         m = AD.wall_marks(HolyCat(), BASH, ctx(), ['rune_lightning'])['rune_lightning']
         self.assertEqual((m['mark'], m['row']['short']), ('leave', 'Chains holy hits'))

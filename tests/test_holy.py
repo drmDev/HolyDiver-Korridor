@@ -76,7 +76,7 @@ class Effects(unittest.TestCase):
     def test_parts_sum_to_the_total(self):
         d = dps(['rune_holybash', 'rune_holyhammer', 'rune_holylaser', 'rune_echo'])
         self.assertAlmostEqual(sum(d['parts'].values()), d['total'], places=6)
-        self.assertEqual(set(d['parts']), {'bash', 'bullet', 'collapse', 'hammer', 'laser', 'fervor'})
+        self.assertEqual(set(d['parts']), set(holy.PARTS))
 
     def test_nothing_held(self):
         self.assertEqual(dps([])['total'], 0.0)
@@ -216,6 +216,22 @@ class Crowd(unittest.TestCase):
         g = crowd_gain(['rune_holyfervor', 'rune_holylaser'], 'rune_heavy')
         self.assertLess(g['value'], 0)
         self.assertEqual(g['short'], 'Hurts Laser, Fervor')
+
+    def test_fire_and_plague_ride_the_holy_hits(self):
+        self.assertEqual(crowd_gain([], 'rune_fire')['value'], 0)                          # no holy hit to carry it
+        for held in (['rune_holybash'], ['rune_holycollapse'], ['rune_holyhammer'],
+                     ['rune_holyfervor', 'rune_holylaser']):
+            g = crowd_gain(held, 'rune_fire')
+            self.assertGreater(g['value'], 0, held)
+            self.assertAlmostEqual(g['value'], holy.holy_dps(HolyCat(), held + ['rune_fire'], ctx(stage=2, single=False))
+                                   ['parts']['fire'], places=6, msg=held)
+        self.assertGreater(crowd_gain(['rune_holyfervor', 'rune_holylaser'], 'rune_plague')['value'], 0)
+        self.assertEqual(gain(['rune_holybash'], 'rune_fire')['value'], 0)               # not in the single number
+
+    def test_stacks_count_only_below_the_hp_cap(self):
+        late = crowd_gain(['rune_holyfervor', 'rune_holylaser'], 'rune_fire', stage=5)
+        early = crowd_gain(['rune_holyfervor', 'rune_holylaser'], 'rune_fire', stage=0)
+        self.assertGreater(late['pct'], early['pct'])                                    # tougher enemies, less waste
 
     def test_cleanse_radius(self):
         T = lambda ids: holy.C.totals(HolyCat(), ids)

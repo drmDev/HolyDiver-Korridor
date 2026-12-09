@@ -100,7 +100,11 @@ class Scene:
                 # gold per kill and width (OpponentConfig.moneyGiven / size)
                 self.extra[cfg] = (g.num(cfg, 'OpponentConfig', 'moneyGiven', 'f') or 0.0,
                                    g.num(cfg, 'OpponentConfig', 'size') or 1) if cfg else (0.0, 1)
-            hv = self.read_block(h, self.block_layout('OpponentHealth', dict(hp='f', maxHp='f'))) if h else None
+            # hp, max HP and the fire / plague stack lists (crowd.py counts them) in one read; hp alone until the
+            # stack fields are known
+            lay = (self.block_layout('OpponentHealth', dict(hp='f', maxHp='f', fireStacks='Q', plagueStacks='Q'))
+                   or self.block_layout('OpponentHealth', dict(hp='f', maxHp='f')))
+            hv = self.read_block(h, lay) if h else None
             hp = hv['hp'] if hv else 0
             if hp is None or not hp > 0:
                 continue
@@ -122,7 +126,8 @@ class Scene:
             enemies.append(dict(ptr=p, name=name, pos=pos, hp=hp, maxhp=hv['maxHp'] or hp,
                                 slot=v['slotID'], vz=vz, boss=name in self.boss_names,
                                 cls=cls, money=money if 0 <= money < 1e4 else 0.0,
-                                size=size if 0 < size < 6 else 1, item=item, troll=name.startswith('Troll')))
+                                size=size if 0 < size < 6 else 1, item=item, troll=name.startswith('Troll'),
+                                dots=(hv.get('fireStacks') or 0, hv.get('plagueStacks') or 0)))
         if len(self.hist) > 400:
             alive = {e['ptr'] for e in enemies}
             self.hist = {k: v for k, v in self.hist.items() if k in alive}

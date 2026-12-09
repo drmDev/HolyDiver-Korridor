@@ -10,6 +10,10 @@ Crowd model (the default; ctx 'single' gives the old single-target number, logge
   OpponentsManager.HolyCollapseDamage), x the lane's falloff; Cleanse: the enemies within HolyHammerSize();
   Laser: your lane within 30; the gun in fervor: 1 + pierce in your lane. Lightning chains every non-shadow hit to
   that many more enemies (up to the enemies ahead within 30). Bloodlust stacks from the measured deaths near you.
+  Fire and Plague: every holy hit (Bash, Collapse, Cleanse), laser strike and gun bullet adds a stack of 6 ticks to
+  each enemy it hits (OpponentBehavior.HandleNonBulletDamage / HandleBulletDamage); counted as the extra damage those
+  ticks land on the same enemies under the same soft cap (parts 'fire', 'plague'). In fervor only the stacks beyond
+  those the gun leaves outside it count: the laser's whole lane, or the faster bullets.
   The boss fight is left out: it is a small part of a run.
 
 Two kinds of holy effect share one cooldown (Player.StartHoly fires them all):
@@ -24,7 +28,9 @@ Left out on purpose:
   - Cleanse's manager on/off flag (HolyHammerManager, assumed on);
   - single target only (ctx 'single'): Cleanse's radius, the laser beam's line, Bullet's pierce;
   - side cannons and portal shots (the main cannon only), Bloodshots' cannons;
-  - Focus on holy hits (the game only reaches it on a hit that already killed): it counts on gun bullets only.
+  - Focus on holy hits (the game only reaches it on a hit that already killed): it counts on gun bullets only;
+  - Fire and Plague from lightning bounces, echo and shadow hits (1 to 3 ticks), Plague's spread (PlagueRange 2.5)
+    and the Fire Gem's early burst; none of them in the single-target number.
 Burst counts in the gun's bullets per second (the burst delay adds to the reload: PlayerWeapon.FireUpdate)."""
 import math
 import os
@@ -54,13 +60,13 @@ BONUS_TYPES = ('holyCooldown', 'holyFervorDuration', 'holyDamage', 'goldToHolyDa
                'bloodlustDuration', 'bloodlustMaxStacks', 'bloodlustRegenMultiplier', 'bloodlustSideCannonsPairBonus',
                'bloodbat', 'bloodbileDamage', 'holyHammerSizeIsBloodlustSize', 'priestsGive2Gems_Holy',
                'priestsGive2Gems_Armor',
-               'priestsGive2Gems_Damage', 'priestsGive2Gems_Regen', 'priestsGive2Gems_Reload')
+               'priestsGive2Gems_Damage', 'priestsGive2Gems_Regen', 'priestsGive2Gems_Reload', 'fire', 'plague')
 
 # 'hammer' is Holy Cleanse: the game's code calls it holy hammer (rune_holyhammer, holyHammer); the words use its
 # in-game name
-PARTS = ('bash', 'bullet', 'collapse', 'hammer', 'laser', 'fervor')
+PARTS = ('bash', 'bullet', 'collapse', 'hammer', 'laser', 'fervor', 'fire', 'plague')
 PART_WORDS = {'bash': 'Bash', 'bullet': 'Bullet', 'collapse': 'Collapse', 'hammer': 'Cleanse', 'laser': 'Laser',
-              'fervor': 'Fervor'}
+              'fervor': 'Fervor', 'fire': 'Fire', 'plague': 'Plague'}
 HELPS = 1e-9                           # an option helps when it adds more than this (holy damage per second)
 
 # Level combat per stage (0..5), measured by the crowd sampler (`run_report --crowd`), the mean of two full runs
@@ -90,6 +96,13 @@ HOLY_BULLET_PIERCE = 3                 # Holy Bullet pierce = Pierce() + 3 + Hol
 HAMMER_SIZE = 3.2
 BLOODLUST_DURATION = 1.2               # Player.BloodlustDuration base
 BLOODLUST_RANGE = 3.2                  # Player.BloodlustRange: baseBloodlustRange; HolyHammerSize() with Cleanse Gem
+# OpponentBehavior.TryAddFire / TryAddPlague(n): a stack of n ticks, only while FireDamage() / PlagueDamage() > 0.
+# n = 6 for holyBash (Bash, Collapse), holyHammer (Cleanse) and main-cannon laser hits (3 from side cannons).
+# OpponentHealth.FireUpdate: every 0.4375 s each stack deals FireDamage() = T(fire) (+ modifiers not identified,
+# taken as none) x DamageMultiplier(); PlagueUpdate: every 0.875 s, PlagueDamage() = T(plague) x DamageMultiplier().
+DOT_TICKS = 6
+FIRE_TICK = 0.4375
+PLAGUE_TICK = 0.875
 BLOOD_EFFECTS = ('bloodlustReloadSpeedMultiplier', 'bloodlustRegenMultiplier', 'bloodlustSideCannonsPairBonus',
                  'bloodbat', 'bloodbileDamage')     # Player.HasBloodEffect: any starts the stacks
 # Eye of Saint X (priestsGive2Gems_X): a priest of that gem type drops two gems (OpponentBehavior_Priest.DoubleGem).
@@ -287,12 +300,34 @@ def _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, u
     def with_shadow(dmg, n):
         return strike(dmg, n, 1 + shadow)
 
+    fire_hit = DOT_TICKS * T['fire'] * dm if T['fire'] > 0 else 0.0          # one stack's damage
+    plague_hit = DOT_TICKS * T['plague'] * dm if T['plague'] > 0 else 0.0
+    dot = dict(fire=0.0, plague=0.0)
+
+    def dot_of(direct, n, rate):
+        """rate x what the stacks of one hit of `direct` on n enemies land on top of the hit, under the same soft
+        cap (fire and plague together)."""
+        both = fire_hit + plague_hit
+        if both <= 0 or n <= 0 or rate <= 0:
+            return 0.0
+        return (land(direct + both, n) - land(direct, n)) * rate
+
+    def stacks(extra):
+        """Credit `extra` (from dot_of) to fire and plague, split by their damage."""
+        both = fire_hit + plague_hit
+        if both > 0 and extra > 0:
+            dot['fire'] += extra * fire_hit / both
+            dot['plague'] += extra * plague_hit / both
+
     lane = crowd['lane30']
     pierce = max(0.0, T['pierce'])
     shot_n = min(1 + pierce, lane)                                   # a gun bullet: the front enemy + its pierce
     parts = dict.fromkeys(PARTS, 0.0)
     bash_n = crowd['ahead15'] * (BASH_LANES_WIDE if T['widerHolyBash'] > 0 else BASH_LANES)
-    parts['bash'] = casts * with_shadow(round(T['holyBashAmount']) * vit['armor'] * BASH_ARMOR, bash_n)
+    bash = round(T['holyBashAmount']) * vit['armor'] * BASH_ARMOR
+    parts['bash'] = casts * with_shadow(bash, bash_n)
+    if bash > 0:
+        stacks(dot_of(bash * (1 + shadow), bash_n, casts * round(T['holyBashAmount'])))
     if T['holyBulletDamage'] > 0:
         extra = round(holy_dmg + T['holyBulletDamage'] * dm)
         bullet_n = min(1 + pierce + HOLY_BULLET_PIERCE + T['holyBulletPierce'], lane)
@@ -301,15 +336,27 @@ def _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, u
     if collapse > 0:
         per_lane = crowd['ahead30'] / LANES
         parts['collapse'] = casts * 2 * sum(strike(collapse * m, per_lane) for m in lanes)   # both walls in
+        for m in lanes:
+            stacks(dot_of(collapse * m, per_lane, casts * 2))
     if hammer_dmg > 0:
         parts['hammer'] = uptime * with_shadow(hammer_dmg * dm, near(crowd, hammer_size(T)))
+        stacks(dot_of(hammer_dmg * dm * (1 + shadow), near(crowd, hammer_size(T)), uptime))
     if fervor_on:
         bullets_on = shots(1) * with_shadow(damage(1) + focus, shot_n)
         bullets_off = shots(0) * with_shadow(damage(0) + focus, shot_n)
         if T['holyLaser'] > 0:                   # lasers replace the bullets: the whole lane, no Focus
             lasers_on = shots(1) * with_shadow(damage(1) + T['holyLaser'], lane)
             parts['laser'] = max(0.0, lasers_on - bullets_on) * uptime
+        # gun bullets leave stacks too (HandleBulletDamage: 6 ticks, 3 from side cannons), so what holy adds is
+        # the stacks of the strikes or the faster fervor bullets over those of the bullets they replace
+        gun_on = dot_of((damage(1) + focus) * (1 + shadow), shot_n, shots(1) * uptime)
+        gun_off = dot_of((damage(0) + focus) * (1 + shadow), shot_n, shots(0) * uptime)
+        if T['holyLaser'] > 0:
+            stacks(dot_of((damage(1) + T['holyLaser']) * (1 + shadow), lane, shots(1) * uptime) - gun_off)
+        else:
+            stacks(gun_on - gun_off)
         parts['fervor'] = max(0.0, bullets_on - bullets_off) * uptime
+    parts.update(dot)
     return parts
 
 

@@ -201,7 +201,7 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
         except Exception:
             log_once('epiphany timer')
             epi_left = 0.0
-        self.crowd_sample(fr, run, ctx, epi_left)
+        self.crowd_sample(fr, run, ctx, epi_left, ids=ids)
         hp_now = run.get('hp') or vit['hp']          # low HP: the pulsing ring and screen edge say it (player_shapes);
         # no boss advice (strikes, spawns, walls, "move here"): the overlay does not read the boss pattern
         gate, gate_rows = self.gate_advice(fr, ids, ctx, run.get('segment') or 0)
@@ -224,18 +224,30 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
         self.ov.draw(shapes)
 
 
-    def crowd_sample(self, fr, run, ctx, epi_left, now=None):
+    def crowd_sample(self, fr, run, ctx, epi_left, now=None, ids=None):
         """The crowd sampler (crowd.py, logging only): level combat only; the boss fight and Epiphany end the
-        segment being summed."""
+        segment being summed. With the build (ids) it also counts the enemies' fire and plague stacks and what they
+        deal per second."""
         try:
             if run.get('state') == 'play' and not epi_left > 0:
                 sampler = self.__dict__.setdefault('crowd', CR.CrowdSampler())
+                read = per_tick = None
+                if ids is not None and getattr(self, 'scene', None) is not None:
+                    read = self.scene.g.list_i32
+                    per_tick = self.memo('dot per tick', self.build_key(ids, ctx), lambda: self.dot_per_tick(ids))
                 sampler.sample(fr, DEC.current_run(), ctx.get('stage'), run.get('segment') or 0,
-                               time.time() if now is None else now)
+                               time.time() if now is None else now, read=read, per_tick=per_tick)
             else:
                 self.crowd_flush()
         except Exception:
             log_once('crowd sampler')
+
+    def dot_per_tick(self, ids):
+        """{fire, plague}: the damage one stack deals per tick for this build (Player.FireDamage() / PlagueDamage()
+        x DamageMultiplier(), the full-HP bonus left out)."""
+        T = C.totals(self.cat, ids)
+        dm = 1 + T['damageMultiplier'] / 100.0
+        return dict(fire=max(0.0, T['fire']) * dm, plague=max(0.0, T['plague']) * dm)
 
     def crowd_flush(self):
         try:

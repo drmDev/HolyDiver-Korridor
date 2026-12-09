@@ -82,8 +82,8 @@ Stats only: their mechanic was not read. The bonuses in bold have a known formul
 | Avenge | revenge 40, avengeRange 16, **regenMultiplier +40%** | avengeRange +15 |
 | Bloodbat | bloodbat 1, bloodbatDamage 10 | **bloodlustDuration +50%** |
 | Bloodbile | bloodbileSlow 15, bloodbileDuration 3, bloodbileDamage 10 | **bloodlustRegenMultiplier +200%**, **healthMultiplier -20%** |
-| Plague | plague 3 | plagueHeals |
-| Fire | fire 4 | fireCombusts |
+| Plague | plague 3 (every holy hit, laser strike and bullet adds a 6-tick stack; 3 x DamageMultiplier() every 0.875 s per stack) | plagueHeals |
+| Fire | fire 4 (every holy hit, laser strike and bullet adds a 6-tick stack; 4 x DamageMultiplier() every 0.4375 s per stack) | fireCombusts (pending fire >= HP: dealt at once) |
 | Scar | scarDamage 60, **weight 5** | scarActivationMultiplier 100, scarDamageMultiplier 400 |
 
 Bloodbat and Bloodbile are blood effects: holding one starts bloodlust stacks on close deaths (`HasBloodEffect()`), so

@@ -187,6 +187,32 @@ type reaches Focus only on a hit that already killed the enemy (HP <= 0), so Bas
 whatever the game text says ("triggers on all sources of damage"). The calculator adds FocusDamage() to gun bullets,
 not to laser strikes.
 
+Fire and Plague (OpponentBehavior.HandleNonBulletDamage, HandleBulletDamage, TryAddFire / TryAddPlague,
+OpponentHealth.FireUpdate / PlagueUpdate, read 2026-12-08; in the calculator's crowd model as parts fire / plague):
+```
+who applies  HandleNonBulletDamage(type, damage, fromSide) switches on the DamageType:
+               laser (5)                 TryScar, TryAddFire(n), TryAddPlague(n); n = 6, or 3 when fromSide
+               holyHammer (8), holyBash (9)  TryScar, TryAddFire(6), TryAddPlague(6), then the lightning chain
+               bile, focus, echo, bloodbat, shadow (6, 11, 14, 16, 17)  TryScar, TryAddFire(1), TryAddPlague(1)
+               revenge, lightning (2, 4) TryScar, TryAddFire(3), TryAddPlague(3)
+               fire (3)                  TryScar only (fire does not feed itself); plague (10): TryScar, PlagueHeals
+               damocles, troll, gold     nothing
+             Collapse passes holyBash (OpponentsManager.HolyCollapseDamage -> HandleNonBulletDamage): 6 ticks.
+             Gun bullets (HandleBulletDamage): a stack of 6 ticks each (3 from side cannons) while FireDamage() /
+             PlagueDamage() > 0, so lasers add stacks only over the bullets they replace (whole lane vs 1 + pierce).
+stacks       TryAddFire(n) does nothing unless FireDamage() > 0; else it appends n (ticks left) to the enemy's fire
+             list (OpponentHealth +0x58). No cap seen: every hit adds a stack. Plague alike (list +0x68).
+fire tick    every 0.4375 s (0.21875 under a condition not yet read): each stack deals FireDamage() and loses a
+             tick; the sum x DamageMultiplier() is dealt as DamageType fire. FireDamage() = T(fire) (rune_fire 4)
+             + the value of every entry of type 4 in a static modifier list (not identified; taken as none). So one
+             laser strike = 6 ticks x 4 = 24 x DamageMultiplier() over 2.6 s. Echo repeats fire ticks (type 3).
+fire gem     FireCombusts() (trinket_extensionfire): when the sum of all pending fire (stacks x FireDamage() x
+             DamageMultiplier()) reaches the enemy's HP, it is dealt at once (the enemy dies without waiting).
+plague tick  every 0.875 s (0.4375 under a condition): each stack deals PlagueDamage() = T(plague) (rune_plague 3);
+             x DamageMultiplier(); one laser strike = 6 x 3 = 18 x DamageMultiplier() over 5.25 s.
+             PlagueRange() = 2.5 (spread to neighbours, not yet read, not counted).
+```
+
 Blood (Player, OpponentBehavior.Die, read 2026-12-08; not yet in the calculator, docs/PLANS.md):
 ```
 trigger      OpponentBehavior.Die (once per enemy, whatever killed it) -> TryStartBloodlust when the enemy is within

@@ -11,12 +11,18 @@ What a sample counts (world units; z grows ahead of the player, x across the lan
   bash15 / wide15     enemies Holy Bash reaches: ahead within 15 with |dx| < holyBashWidth 1.2 (3.6 with the Bash
                       Gem) + size x SpawnSlotSize 1.25 / 2 (PlayerEffects.SingleHolyBash)
   lane15 / lane30     the same in the player's own lane (|dx| <= LANE_HALF): Bash, the laser line, Holy Bullet pierce
-  near4 / near5 / near6  enemies within that distance of the player (x, z): Cleanse's radius: HolyHammerSize()
+  near3 / near4 / near5 / near6  enemies within 3.2 / 4 / 5 / 6 of the player (x, z): Cleanse's radius is
+                      HolyHammerSize() (3.2 with one Cleanse, 4.8 with two)
   hp / maxhp          mean current and max HP of the enemies ahead within 30 (for an overkill cap later)
   xs / px             where the enemies ahead / the player stand across the track (world x, rounded to 0.5): the
                       lanes show as peaks, so their width can be read off
   bl                  bloodlust stacks (Player.activeBloodlusts, the frame's bl_stacks): mean and share of samples
                       with one or more
+  dots                fire and plague on every living non-boss enemy (OpponentHealth.fireStacks / plagueStacks: a
+                      list of ticks left per stack): fire_on = enemies burning, fire_stacks = stacks alive,
+                      fire_ticks = ticks still to come, fire_dps = the damage per second those stacks deal (each
+                      stack ticks every 0.4375 s for the build's damage per tick); plague_* alike (0.875 s). Read
+                      only when the sampler is given a list reader.
 Checked every frame, not once a second:
   die3.2 / die4 / die5  enemies that died within that distance of the player: gone from the frame, or back far away
                       (the game reuses enemy objects). Any death within BloodlustRange() 3.2 starts a bloodlust
@@ -36,11 +42,31 @@ log = logging.getLogger('crowd')
 
 PERIOD = 1.0                    # seconds between samples
 LANE_HALF = 0.6                 # half of Holy Bash's lane (holyBashWidth 1.2)
-RADII = (4, 5, 6)
+RADII = (3.2, 4, 5, 6)                     # near3 = within 3.2: one Cleanse's radius
 COUNTS = ('ahead15', 'ahead30', 'lane15', 'lane30', 'bash15', 'wide15') + tuple('near%d' % r for r in RADII)
 BASH_WIDTH = 1.2                # PlayerSettings.holyBashWidth; x3 with WiderHolyBash
 SLOT = 1.25                     # R.SpawnSlotSize: track width 7.5 / 6 lanes (the measured lanes are 1.25 apart)
 DEATH_RADII = (3.2, 4, 5)       # 3.2: Player.BloodlustRange (baseBloodlustRange)
+DOT_TICK = dict(fire=0.4375, plague=0.875)   # OpponentHealth.FireUpdate / PlagueUpdate: seconds per tick
+DOTS = tuple('%s_%s' % (d, k) for d in DOT_TICK for k in ('on', 'stacks', 'ticks', 'dps'))
+
+
+def dots(fr, read, per_tick):
+    """{fire_on, fire_stacks, fire_ticks, fire_dps, plague_*} over the frame's living non-boss enemies. read(list
+    address) -> [ticks left per stack]; per_tick = {fire, plague}: the build's damage per tick."""
+    out = dict.fromkeys(DOTS, 0.0)
+    for e in fr.get('enemies') or ():
+        if e.get('boss'):
+            continue
+        for d, addr in zip(DOT_TICK, e.get('dots') or ()):
+            ticks = read(addr) if addr else []
+            if not ticks:
+                continue
+            out[d + '_on'] += 1
+            out[d + '_stacks'] += len(ticks)
+            out[d + '_ticks'] += sum(t for t in ticks if t > 0)
+            out[d + '_dps'] += len(ticks) * (per_tick or {}).get(d, 0.0) / DOT_TICK[d]
+    return out
 RESPAWN_JUMP = 8.0              # an enemy object seen again this much further along z was reused: the old one died
 BEHIND = -1.0                   # a priest last seen further behind the player than this walked past, not killed
 
@@ -107,9 +133,11 @@ class CrowdSampler:
         self.hp = []                # (mean hp, mean maxhp) of samples with someone ahead
         self.xs = Counter()
         self.px = Counter()
+        self.dots = Counter()       # DOTS summed over the samples
 
-    def sample(self, fr, run, stage, segment, now):
-        """Count this frame if PERIOD has passed; a new (run, stage, segment) flushes the old one first."""
+    def sample(self, fr, run, stage, segment, now, read=None, per_tick=None):
+        """Count this frame if PERIOD has passed; a new (run, stage, segment) flushes the old one first. With read
+        (a List<int> reader) the enemies' fire and plague stacks are counted too (dots)."""
         key = (run, stage, segment)
         if key != self.key:
             self.flush()
@@ -130,6 +158,8 @@ class CrowdSampler:
             self.hp.append((s['hp'], s['maxhp']))
         self.xs.update(s['xs'])
         self.px[s['px']] += 1
+        if read is not None:
+            self.dots.update(dots(fr, read, per_tick))
 
     def watch(self, fr, now):
         """Every frame: count the enemies that died near the player since the last frame (DEATH_RADII)."""
@@ -178,6 +208,7 @@ class CrowdSampler:
                        deaths={'%g' % r: self.deaths[r] for r in DEATH_RADII},
                        bl=round(sum(self.bl) / len(self.bl), 2) if self.bl else 0.0,
                        bl_on=round(sum(1 for b in self.bl if b > 0) / len(self.bl), 2) if self.bl else 0.0,
+                       dots={k: round(self.dots[k] / self.n, 2) for k in DOTS},
                        priests={g: dict(seen=self.pseen[g], killed=self.pkilled[g])
                                 for g in sorted(set(self.pseen) | set(self.pkilled))})
             log.info('crowd %s', json.dumps(rec, separators=(',', ':')))
@@ -191,6 +222,7 @@ def summary(records):
     for r in records:
         s = out.setdefault(r.get('stage'), dict(samples=0, segments=0, sums=Counter(), peak=Counter(), hp=[],
                                                 xs=Counter(), secs=0.0, deaths=Counter(), bl=0.0, bl_on=0.0,
+                                                dots=Counter(), dot_samples=0,
                                                 pseen=Counter(), pkilled=Counter()))
         n = r.get('samples') or 0
         s['samples'] += n
@@ -206,6 +238,10 @@ def summary(records):
         s['deaths'].update(r.get('deaths') or {})
         s['bl'] += (r.get('bl') or 0.0) * n
         s['bl_on'] += (r.get('bl_on') or 0.0) * n
+        if r.get('dots'):
+            s['dot_samples'] += n
+            for k, v in r['dots'].items():
+                s['dots'][k] += v * n
         for g, c in (r.get('priests') or {}).items():
             s['pseen'][g] += c.get('seen') or 0
             s['pkilled'][g] += c.get('killed') or 0
@@ -214,6 +250,7 @@ def summary(records):
         s['mean'] = {k: s['sums'][k] / n for k in COUNTS}
         s['death_rate'] = {k: c / s['secs'] for k, c in s['deaths'].items()} if s['secs'] > 0 else {}
         s['bl'], s['bl_on'] = s['bl'] / n, s['bl_on'] / n
+        s['dots'] = {k: s['dots'][k] / s['dot_samples'] for k in DOTS} if s['dot_samples'] else None
         w = sum(c for _, _, c in s['hp']) or 1
         s['hp'], s['maxhp'] = (sum(h * c for h, _, c in s['hp']) / w if s['hp'] else None,
                                sum(m * c for _, m, c in s['hp']) / w if s['hp'] else None)

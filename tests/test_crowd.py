@@ -68,6 +68,25 @@ class Sampler(unittest.TestCase):
         c.sample(frame(foe(0, 40.0, ptr=4)), 1, 1, 1, 10.2)                # 4 reused far away: it died at 3
         self.assertEqual(dict(c.deaths), {3.2: 2, 4: 2, 5: 3})
 
+    def test_fire_and_plague_stacks_in_the_line(self):
+        lists = {10: [6, 2], 11: [3], 20: [5]}                       # list address -> ticks left per stack
+        burning = dict(foe(0, 5.0), dots=(10, 20))
+        other = dict(foe(1, 8.0), dots=(11, 0))
+        boss = dict(foe(0, 3.0, boss=True), dots=(10, 20))          # the boss is left out
+        c = CR.CrowdSampler()
+        with self.assertLogs('crowd', 'INFO') as cm:
+            c.sample(frame(burning, other, boss), 1, 3, 1, 10.0, read=lists.get, per_tick=dict(fire=4.0, plague=3.0))
+            c.sample(frame(foe(0, 5.0)), 1, 3, 1, 11.0, read=lists.get, per_tick=dict(fire=4.0, plague=3.0))
+            c.flush()
+        rec = json.loads(cm.output[0].split('crowd ', 1)[1])
+        d = rec['dots']                                              # two samples: the second has no stacks
+        self.assertEqual((d['fire_on'], d['fire_stacks'], d['fire_ticks']), (1.0, 1.5, 5.5))
+        self.assertAlmostEqual(d['fire_dps'], round(3 * 4.0 / 0.4375 / 2, 2))
+        self.assertEqual((d['plague_on'], d['plague_stacks']), (0.5, 0.5))
+        s = CR.summary([rec])[3]
+        self.assertEqual(s['dots']['fire_stacks'], 1.5)
+        self.assertIsNone(CR.summary([dict(rec, dots=None)])[3]['dots'])  # older lines: no stacks counted
+
     def test_bloodlust_and_deaths_in_the_line(self):
         c = CR.CrowdSampler()
         with self.assertLogs('crowd', 'INFO') as cm:

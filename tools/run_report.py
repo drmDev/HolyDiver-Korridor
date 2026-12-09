@@ -266,6 +266,11 @@ def render_crowd(run, records):
                    'the time' % (', '.join('within %s %.2f' % (k, v) for k, v in sorted(s['death_rate'].items(),
                                                                                          key=lambda t: float(t[0])))
                                  or 'n/a', s['secs'], s['bl'], 100 * s['bl_on']))
+        if s.get('dots'):
+            d = s['dots']
+            out.append('Stacks on the enemies: ' + ' | '.join(
+                '%s: %.1f enemies, %.1f stacks, about %.0f damage/s' % (k.title(), d[k + '_on'], d[k + '_stacks'],
+                                                                       d[k + '_dps']) for k in CR.DOT_TICK))
         gems = sorted(set(s['pseen']) | set(s['pkilled']))
         out.append('Priests (killed / seen): ' + (', '.join('%s %d / %d' % (g.replace('gem_', ''), s['pkilled'][g],
                                                                           s['pseen'][g]) for g in gems) or 'none'))

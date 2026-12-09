@@ -210,15 +210,24 @@ def holy_kit(cat):
 
 
 HOLY_HITS = ('bash', 'bullet', 'collapse', 'hammer')   # the holy hits; laser and fervor ride the gun
+DOTS = ('fire', 'plague')                              # the stacks the holy hits leave (and laser strikes)
+
+
+def hit_kit(cat):
+    """holy_kit without the runes that only ride the gun (Laser, Fervor): their parts, and the fire and plague
+    their strikes leave, grow with every gun rune, so nothing would ever be banned."""
+    return [i for i in holy_kit(cat)
+            if any(holy.holy_dps(cat, [i], dict(stage=0))['parts'][k] > holy.HELPS for k in HOLY_HITS)]
 
 
 def wall_marks(cat, ids, ctx, pool):
     """{rune id: dict(mark, row)} for every page of a rune wall or page seller. A ban lasts the run, so 'ban' only a
-    rune that adds nothing to what you hold nor to a holy hit (HOLY_HITS: Bash, Bullet, Collapse, Cleanse) of the
-    widest Holy build (holy_kit): it does nothing for Holy. The laser and what fervor adds to the gun do not count
-    there: they grow with every gun rune, so nothing would ever be banned; once you hold Laser or Fervor, a gun
-    rune helps what you hold and is kept. A rune left for the widest build says which hit it is for ('For Collapse'). Lightning
-    (CHAINS) is never banned: it chains holy hits to the crowd around the target.
+    rune that adds nothing to what you hold, nor to a holy hit (HOLY_HITS: Bash, Bullet, Collapse, Cleanse) of the
+    widest Holy build (hit_kit), nor to the fire and plague stacks those hits leave: it does nothing for Holy. The
+    laser and what fervor adds to the gun do not count there: they grow with every gun rune, so nothing would ever
+    be banned; once you hold Laser or Fervor, a gun rune helps what you hold and is kept. A rune left for the widest
+    build says which hit it is for ('For Collapse'; 'For holy hits' for Fire and Plague). Lightning (CHAINS) is
+    never banned: it chains holy hits to the crowd around the target.
     'favor' one that adds FAVOR_SHARE (+10%) or more to the holy damage of what you keep past the boss (a new holy
     rune counts: they all fire on the one trigger), 'leave' the rest (a smaller gain, or no holy damage yet to
     compare with) and any rune the catalog does not know."""
@@ -238,13 +247,14 @@ def wall_marks(cat, ids, ctx, pool):
             row = dict(row, why='Chains holy hits', short='Chains holy hits')
         else:
             if wide is None:
-                wide = list(ids) + holy_kit(cat)
+                wide = list(ids) + hit_kit(cat)
                 wide_dps = holy.holy_dps(cat, wide, ctx)['parts']
             more = holy.holy_dps(cat, wide + [row['id']], ctx)['parts']
             grows = [holy.PART_WORDS[k] for k in HOLY_HITS if more[k] > wide_dps[k] + holy.HELPS]
-            mark = 'leave' if grows else 'ban'
-            if grows:                            # nothing for you now, but for a holy rune you may still take
-                words = 'For ' + ', '.join(grows[:2])
+            stacks = any(more[k] > wide_dps[k] + holy.HELPS for k in DOTS)
+            mark = 'leave' if grows or stacks else 'ban'
+            if grows or stacks:                  # nothing for you now, but for a holy rune you may still take
+                words = 'For ' + ', '.join(grows[:2]) if grows else 'For holy hits'
                 row = dict(row, why='%s (%s now)' % (words, row['why']), short=words)
         out[row['id']] = dict(mark=mark, row=row)
     return out

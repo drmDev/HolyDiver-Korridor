@@ -36,6 +36,8 @@ ITEMS = {
     't_eyeholy': ('trinket', [('priestsGive2Gems_Holy', 1)]),
     'rune_bloodlust': ('rune', [('bloodlustReloadSpeedMultiplier', 200)]),
     'rune_heavy': ('rune', [('weight', 25)]),
+    'rune_fire': ('rune', [('fire', 4)]),
+    'rune_plague': ('rune', [('plague', 3)]),
     't_hammergem': ('trinket', [('holyHammerSizeIsBloodlustSize', 1)]),
 }
 
