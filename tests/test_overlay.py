@@ -1628,3 +1628,25 @@ class DecisionRecords(unittest.TestCase):
         with self.assertLogs('decide', 'INFO') as cm:
             e.log_decision('gate', 'k', options=[])
         self.assertEqual(len(cm.output), 1)
+
+
+class IronStyle(unittest.TestCase):
+    """Every overlay graphic is the panel's blackened iron: cut corners, the plate scale clamped."""
+
+    def test_octagon_has_cut_corners(self):
+        import overlay as O
+        self.assertEqual(O.octagon(0, 0, 100, 40, 8), [8, 0, 92, 0, 100, 8, 100, 32, 92, 40, 8, 40, 0, 32, 0, 8])
+
+    def test_plate_k_is_clamped(self):
+        import overlay as O
+        self.assertEqual((O.plate_k(10), O.plate_k(48), O.plate_k(500)), (0.5, 1.0, 1.5))
+
+    def test_label_box_has_no_point_room(self):
+        """No pointed ends any more: a plated label's box is its text plus the iron's padding on each side."""
+        import overlay as O
+        ov = O.Overlay.__new__(O.Overlay)
+        ov.measure = lambda text, size, serif=True: 100
+        ov.font = lambda size, serif=False: types.SimpleNamespace(metrics=lambda what: 20)
+        x0, y0, x1, y1, plated = ov.label_box(500, 100, 'Hello', 20)
+        self.assertTrue(plated)
+        self.assertEqual(x1 - x0, 100 + 2 * (12 + 0.4 * 20))

@@ -4,12 +4,12 @@ Usage from other modules:
     ov = Overlay(root); ov.follow_game(); ov.draw(shapes)
 shapes: list of ('path', [x, y, ...], color, width) (a polyline, far cheaper than many lines) | ('rect', x0, y0, x1, y1, color, width) | ('line', x0, y0, x1, y1, color, width)
         | ('text', x, y, str, color, size) | ('circle', x, y, r, color, width)
-        | ('plaque', cx, y_top, [(str, color, size, serif), ...][, 'left']): several centred lines in one framed
-          plaque; with 'left', cx is the plaque's left edge instead of its centre
+        | ('plaque', cx, y_top, [(str, color, size, serif), ...][, 'left']): several centred lines on one iron
+          plate; with 'left', cx is the plaque's left edge instead of its centre
         | ('image', x, y, name, height, anchor): procedural / replaceable art (panel_art.Images)
         | ('plate', x0, y0, x1, y1, k, (sx0, sy0, sx1, sy1)): the info panel's iron plaque with its speed slot
-        | ('chip', cx, cy, str, color, size, above, above_color, above_size): a compact plate rimmed in `color` (no
-          spiked ends), its text centred; `above` (may be '') in small shadowed serif just over it (rune wall)
+        | ('chip', cx, cy, str, color, size, above, above_color, above_size): a small flat iron plate with a hairline in
+          `color`, its text centred; `above` (may be '') in small shadowed serif just over it (rune wall)
 """
 import ctypes
 import ctypes.wintypes as wt
@@ -26,13 +26,17 @@ GWL_EXSTYLE = -20
 WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE = 0x80000, 0x20, 0x80, 0x08000000
 
 
-# --- house style: hell. Blood-black plates in a crimson rim with a hot ember edge, spiked banner ends with ember
-# chevrons, gold and parchment serif lettering. The info panel (panel_art), the hint plaques and the rune pick share it.
-P_PLATE, P_BAND, P_BRONZE, P_HAIR = '#170606', '#2a0a09', '#8e1c12', '#4a130d'
-P_EMBER, P_EMBER_DIM = '#ff5a24', '#b8341a'      # the hot edge of every frame, and its dim echo
+# --- house style: the info panel's blackened iron. Every plate the overlay draws is that iron: the big ones the panel's
+# own 9-sliced frame (frame()), the small ones the same cut-corner plate in flat shapes (iron()). A thin hairline in
+# the meaning's colour (green good, red bad, gold) sits inside the band; gold and parchment lettering, Pirata One
+# headlines and Cinzel numbers, as on the panel.
+P_BRONZE = '#8e1c12'                             # the rune pick's dark ring
+P_EMBER, P_EMBER_DIM = '#ff5a24', '#b8341a'      # the panel's ember hairline, and its dim echo (plaque kicker rule)
 P_GOLD, P_AMBER, P_PARCH, P_LABEL, P_DIM = '#ffc95a', '#ff9a3a', '#f3e4c8', '#d0905e', '#9a8478'
 P_GREEN, P_RED, P_CYAN = '#93e06c', '#ff4a3a', '#72d2ea'
 INK = '#0b0304'
+# the panel's iron (panel_art.draw_frame): the face, and the bevelled band lit from the top left
+IRON_FACE, IRON_HI, IRON_LO = '#1e1714', '#544c46', '#24201e'
 # hint text arrives in the bright marker colours (green = good, red = bad...): on a plaque it is set in the
 # matching tone of the theme, so a hint reads as part of the same UI as the panel
 TONE = {'#6dff3a': P_GREEN, '#ff3b30': P_RED, '#ffb000': P_GOLD, '#f2efe6': P_PARCH, '#8d9199': P_DIM,
@@ -49,15 +53,19 @@ PLATE_MIN_SIZE = 14           # smaller text stays plain (it sits on top of othe
 _fonts = {}
 
 
+def octagon(x0, y0, x1, y1, c):
+    """A box with cut corners (c px): the outline of the panel's iron plates, clockwise from the top left."""
+    return [x0 + c, y0, x1 - c, y0, x1, y0 + c, x1, y1 - c, x1 - c, y1, x0 + c, y1, x0, y1 - c, x0, y0 + c]
+
+
+def plate_k(h):
+    """The panel_art scale of an iron plate h px tall (the panel's own plate is about 48 px at k 1)."""
+    return min(1.5, max(0.5, h / 48))
+
+
 def diamond(x, y, r):
     """A small rhombus: the stud of the plaques and of the rune pick ring."""
     return [x, y - r, x + r * 0.75, y, x, y + r, x - r * 0.75, y]
-
-
-def spiked(x0, y0, x1, y1):
-    """Banner outline with pointed ends: the plate shape of every plaque."""
-    e, m = (y1 - y0) * 0.38, (y0 + y1) / 2
-    return [x0 + e, y0, x1 - e, y0, x1, m, x1 - e, y1, x0 + e, y1, x0, m]
 
 
 def hexagon(x, y, r):
@@ -157,29 +165,40 @@ class Overlay:
         return tw
 
     def frame(self, x0, y0, x1, y1, accent):
-        """The plaque: a banner with pointed ends. A hard shadow, a thick black rim, a crimson band with a hot ember
-        edge (the glow, faked with solid strokes: the window has no alpha), a blood-black plate, a dark inner
-        hairline; little horns at both ends and an ember chevron beyond each point, in the accent colour."""
-        c, m = self.canvas, (y0 + y1) / 2
-        hh = y1 - y0
-        e = hh * 0.38
-        c.create_polygon(spiked(x0 + 3, y0 + 4, x1 + 3, y1 + 4), fill=INK, outline=INK, width=6)
-        for side in (-1, 1):                     # horns: spikes rising from both ends of the top edge
-            bx = x0 + e if side < 0 else x1 - e
-            for dy, sgn in ((y0, -1), (y1, 1)):
-                tip = (bx + side * hh * 0.42, dy + sgn * hh * 0.26)
-                pts = [bx - side * hh * 0.05, dy, bx + side * hh * 0.22, dy, *tip]
-                c.create_polygon(pts, fill=P_BRONZE, outline=INK, width=2)
-        c.create_polygon(spiked(x0, y0, x1, y1), fill=P_PLATE, outline=INK, width=6)
-        c.create_polygon(spiked(x0, y0, x1, y1), fill='', outline=P_BRONZE, width=3)
-        c.create_polygon(spiked(x0, y0, x1, y1), fill='', outline=P_EMBER, width=1)
-        c.create_polygon(spiked(x0 + 6, y0 + 5, x1 - 6, y1 - 5), fill='', outline=P_HAIR, width=1)
-        r = min(9, hh / 4)
-        for x, side in ((x0, -1), (x1, 1)):      # chevrons pointing out of the banner's ends
-            cx = x + side * (r + 6)
-            pts = [cx - side * r * 0.5, m - r, cx + side * r * 0.5, m, cx - side * r * 0.5, m + r]
-            c.create_line(*pts, fill=INK, width=6, capstyle='round', joinstyle='miter')
-            c.create_line(*pts, fill=accent, width=3, capstyle='round', joinstyle='miter')
+        """The plaque: the info panel's own iron plate (panel_art's panel_frame, 9-sliced to this size) with a thin
+        hairline in `accent` inside the band, so the plaque's meaning (green, red, gold) shows on neutral iron. Should
+        the image fail, the flat iron of iron() stands in (logged once)."""
+        k = plate_k(y1 - y0)
+        try:
+            self.plate(x0, y0, x1, y1, k)
+        except Exception:
+            if not getattr(self, '_bad_plate', False):
+                self._bad_plate = True
+                log.warning('iron plate could not be drawn, using the flat one', exc_info=True)
+            self.iron(x0, y0, x1, y1, accent)
+            return
+        i = 6 * k + 1                            # the face's edge in panel_art (band + inner, design units x k)
+        self.canvas.create_polygon(octagon(x0 + i, y0 + i, x1 - i, y1 - i, max(2, 6 * k)), fill='', outline=accent,
+                                   width=max(1, round(k)))
+
+    @staticmethod
+    def label_pad(size):
+        """Room left and right of a plated label's text (the iron's band and a little air)."""
+        return 12 + size * 0.4
+
+    def iron(self, x0, y0, x1, y1, accent, cut=None):
+        """A small iron plate drawn with flat shapes (too small for the panel's texture to show): a hard shadow, a
+        black rim, the bevelled band (light top left, dark bottom right), the dark face and a hairline in `accent`."""
+        c = self.canvas
+        k = min(8, (y1 - y0) / 4) if cut is None else cut
+        c.create_polygon(octagon(x0 + 2, y0 + 3, x1 + 2, y1 + 3, k), fill=INK, outline=INK, width=4)
+        c.create_polygon(octagon(x0, y0, x1, y1, k), fill=INK, outline=INK, width=3)
+        b0, b1 = (x0 + 2, y0 + 2), (x1 - 2, y1 - 2)
+        c.create_polygon(octagon(*b0, *b1, k - 1), fill=IRON_LO, outline='')
+        c.create_polygon([b0[0] + k - 1, b0[1], b1[0] - k + 1, b0[1], b1[0], b0[1] + k - 1, b0[0], b1[1] - k + 1,
+                          b0[0], b0[1] + k - 1], fill=IRON_HI, outline='')
+        c.create_polygon(octagon(x0 + 4, y0 + 4, x1 - 4, y1 - 4, max(1, k - 2)), fill=IRON_FACE, outline=INK, width=1)
+        c.create_polygon(octagon(x0 + 5, y0 + 5, x1 - 5, y1 - 5, max(1, k - 3)), fill='', outline=accent, width=1)
 
     def label_box(self, x, y, text, size, left=False):
         """(x0, y0, x1, y1, plated) of a 'text' / 'textl' label as label() draws it: the banner's frame for a big
@@ -189,7 +208,7 @@ class Overlay:
         if size < PLATE_MIN_SIZE or len(text) < 2:
             x0 = x if left else x - tw / 2
             return x0, y - th / 2, x0 + tw, y + th / 2, False
-        pad = 16 + size * 0.3 + th * 0.35                 # room for the pointed ends
+        pad = self.label_pad(size)
         x0 = x - pad if left else x - tw / 2 - pad
         return x0, y - th / 2 - 5, x0 + tw + 2 * pad, y + th / 2 + 5, True
 
@@ -204,7 +223,7 @@ class Overlay:
             c.create_text(x + 1, y + 1, text=text, fill=INK, font=f, anchor=anchor)
             c.create_text(x, y, text=text, fill=col, font=f, anchor=anchor)
             return
-        pad = 16 + size * 0.3 + f.metrics('linespace') * 0.35
+        pad = self.label_pad(size)
         self.frame(x0, y0, x1, y1, col)
         c.create_text(x0 + pad + 1, y + 1, text=text, fill=INK, font=f, anchor='w')
         c.create_text(x0 + pad, y, text=text, fill=col, font=f, anchor='w')
@@ -225,7 +244,7 @@ class Overlay:
         tw = max(self.measure(t, size, serif) for t, _, size, serif in lines)
         y0 = y
         y1 = y0 + 12 + sum(hs) + gap * (len(lines) - 1) + 12
-        pad = 22 + max(size for _, _, size, _ in lines) * 0.4 + (y1 - y0) * 0.3     # room for the pointed ends
+        pad = 22 + max(size for _, _, size, _ in lines) * 0.4
         if anchor == 'left':
             cx = cx + pad + tw / 2
         x0, x1 = cx - tw / 2 - pad, cx + tw / 2 + pad
@@ -242,16 +261,14 @@ class Overlay:
                 c.create_polygon(diamond(cx, ry, 4), fill=P_EMBER, outline='')
 
     def chip(self, cx, cy, text, col, size, above='', above_col=P_PARCH, above_size=10):
-        """A compact chip: a small square-cornered plate with a thin rim in the theme's tone of `col` and a hard
-        shadow, its text centred; `above` sits just over it. For many marks side by side (the rune wall)."""
+        """A compact chip: a small iron plate (iron()) with its hairline in the theme's tone of `col`, its text
+        centred in that colour; `above` sits just over it. For many marks side by side (the rune wall)."""
         c, col = self.canvas, TONE.get(col, col)
         f = self.font(size, True)
         tw, th = self.measure(text, size), f.metrics('linespace')
-        px, py = size * 0.5, size * 0.12
+        px, py = size * 0.5 + 4, size * 0.12 + 3                  # clear of the band
         x0, y0, x1, y1 = cx - tw / 2 - px, cy - th / 2 - py, cx + tw / 2 + px, cy + th / 2 + py
-        c.create_rectangle(x0 + 2, y0 + 3, x1 + 2, y1 + 3, fill=INK, outline=INK)
-        c.create_rectangle(x0, y0, x1, y1, fill=P_PLATE, outline=INK, width=4)
-        c.create_rectangle(x0, y0, x1, y1, fill='', outline=col, width=2)
+        self.iron(x0, y0, x1, y1, col)
         c.create_text(cx + 1, cy + 1, text=text, fill=INK, font=f)
         c.create_text(cx, cy, text=text, fill=col, font=f)
         if above:
@@ -346,7 +363,7 @@ class Overlay:
                     if not getattr(self, '_bad_plate', False):
                         self._bad_plate = True
                         log.warning('panel plate could not be drawn', exc_info=True)
-                    c.create_rectangle(s[1], s[2], s[3], s[4], fill=P_PLATE, outline=INK, width=3)
+                    self.iron(s[1], s[2], s[3], s[4], P_EMBER_DIM)
 
 
 if __name__ == '__main__':

@@ -329,7 +329,7 @@ class Images:
         img = self.cache.get(key)
         if img is None:
             from PIL import ImageTk
-            if sum(1 for c in self.cache if c[0] == 'plate') > 12:          # a resized window: drop old plates
+            if sum(1 for c in self.cache if c[0] == 'plate') > 48:          # plaques of many sizes, or a resized window
                 for c in [c for c in self.cache if c[0] == 'plate']:
                     del self.cache[c]
             img = self.cache[key] = ImageTk.PhotoImage(draw_plate(w, h, k, socket, self.art_dir), master=self.master)
