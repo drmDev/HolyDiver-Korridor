@@ -197,13 +197,65 @@ def fallback(cat, ids, ctx, options):
     return dict(id=best, name=name(best), why=why, rule=FALLBACK_WORDS[rule])
 
 
+REROLL_WORTH = 0.10                    # holding Holy, a die is spent only when a fresh pair is expected to add this
+                                       # share of your holy damage (see reroll_worth)
+FLOOR_WEIGHT = 0.25                    # a floor rune serves only the rest of this stage: it vanishes at the boss unless
+                                       # you pick it as the permanent rune (counted in full, as run_gain, for that)
+_pair_cache = {}
+
+
+def _row_share(row):
+    """What a gain row adds as a share of the holy damage before it; 1 when it starts Holy, 0 when it adds nothing."""
+    if row['kind'] is None or row['value'] <= holy.HELPS:
+        return 0.0
+    return row['value'] / row['before'] if row['before'] > holy.HELPS else 1.0
+
+
+def reroll_worth(cat, ids, ctx, pool=None):
+    """What a fresh pair of runes is expected to be worth, as a share of your holy damage. Floor runes vanish at the
+    boss; only the permanent pick (one of the floor runes you hold, judged over the stages ahead on what persists)
+    stays. So a rune counts for what it adds this stage, x FLOOR_WEIGHT, plus what it adds to the run as a permanent
+    pick beyond the best one you already hold (run_gain). The last stage has no pick after it: its floor runes count
+    in full. The pair's worth is the mean of the better of two random runes of `pool` (default: every rune of the
+    catalog you do not hold; the gate's real pool is not known)."""
+    ctx = ctx or {}
+    last = int(ctx.get('stage') or 0) >= holy.STAGES - 1
+    key = (tuple(sorted(ids)), tuple(sorted(ctx.get('permanent') or ())), ctx.get('stage'))
+    if key not in _pair_cache:
+        keep = persistent(cat, ids, ctx)
+        floor = [i for i in ids if i not in keep and (cat.items.get(C.norm_id(i)) or {}).get('typeName') == 'rune']
+        held_best = max([_row_share(run_gain(cat, keep, ctx, c)) for c in floor] or [0.0])
+        runes = pool if pool is not None else [i for i, it in cat.items.items()
+                                               if it.get('typeName') == 'rune' and i not in ids]
+        values = []
+        for r in runes:
+            use = _row_share(gain(cat, ids, ctx, r))
+            up = 0.0 if last else max(0.0, _row_share(run_gain(cat, keep, ctx, r)) - held_best)
+            values.append((1.0 if last else FLOOR_WEIGHT) * use + up)
+        values.sort()
+        n = len(values)
+        # the better of two draws without replacement: the rank-i value wins in (i - 1) of the C(n, 2) pairs
+        _pair_cache[key] = sum(v * i for i, v in enumerate(values)) / (n * (n - 1) / 2) if n > 1 else 0.0
+    return _pair_cache[key]
+
+
 def gate_reroll(cat, ids, ctx, offered, dice):
-    """For a rune gate while you have dice: dict(reroll, best, dice, why); reroll when no offered rune helps and,
-    before you hold Holy, none is good for many holy builds (keeper). None for any other gate or without dice."""
+    """For a rune gate while you have dice: dict(reroll, best, dice, why, expected); reroll when no offered rune
+    helps and, before you hold Holy, none is good for many holy builds (keeper). Once you hold Holy a die is worth
+    spending only while a fresh pair is expected to be worth REROLL_WORTH of your holy damage (`expected`,
+    reroll_worth: floor runes vanish at the boss, so mostly what a better permanent pick would add): with a full
+    build the best pair is mostly a duplicate for +1%, and the dice are better kept. None for any other gate or
+    without dice."""
     if not dice or dice <= 0 or len(offered) != 2 or any(C.item_kind(cat, C.norm_id(o)) != 'rune' for o in offered):
         return None
     best = gate_choice(cat, ids, ctx, offered)[0]
-    return dict(reroll=not helps(best) and not best.get('keeper'), best=best, dice=int(dice), why=best['why'])
+    reroll = not helps(best) and not best.get('keeper')
+    expected, why = None, best['why']
+    if reroll and holy.held(cat, ids, ctx):
+        expected = reroll_worth(cat, ids, ctx)
+        if expected < REROLL_WORTH:
+            reroll, why = False, '%s; a new pair adds ~%d%%, keep the dice' % (why, round(100 * expected))
+    return dict(reroll=reroll, best=best, dice=int(dice), why=why, expected=expected)
 
 
 def rank_runes(cat, ids, ctx, options):

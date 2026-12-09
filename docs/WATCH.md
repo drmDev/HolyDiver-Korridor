@@ -11,6 +11,11 @@ check show as [look]: only the user or a screenshot settles them.
 
 ## Open
 
+- **Rerolls kept once Holy is online**: with Holy held and nothing helping, a gate worth ~<10% expected (floor runes x0.25 + the permanent upside) says
+  "...a new pair adds ~N%, keep the dice" and no ↻ Reroll plaque; pre-Holy gates still reroll. Count the dice used
+  by the end of stage 1 (before: all 3). `run_report` gate lines "Reroll: no ... keep the dice". Does the harmless
+  pick taken instead cost anything (weight, HP), and did a kept die later buy something (shop, a later gate)?
+  (0.9058)
 - **Spikes model column is real**: the Power spikes table's `model` is no longer +0% for every row; compare it with
   the measured change (the last run re-read: Haste +16% vs +91%, Scar +9% vs +72%, Lightning -7% / -1% vs +31% /
   +35%). Lightning chains the gun in a crowd now (shots line up on Lightning); if the model still says Lightning

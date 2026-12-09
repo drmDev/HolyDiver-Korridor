@@ -34,6 +34,24 @@ class Gates(unittest.TestCase):
         info = AD.gate_reroll(self.cat, BASH, ctx(), ['rune_burst', 'rune_giant'], 2)
         self.assertEqual((info['reroll'], info['why'], info['dice']), (True, 'Nothing for Bash', 2))
 
+    def test_holding_holy_a_die_needs_a_fresh_pair_worth_it(self):
+        """Run 2: the last die went for a duplicate Bash at +1%. With Holy held, a useless pair keeps the dice when
+        a fresh pair is not expected to add REROLL_WORTH of the holy damage."""
+        from unittest import mock
+        offered = ['rune_burst', 'rune_giant']
+        with mock.patch.object(AD, 'REROLL_WORTH', 0.0):
+            self.assertTrue(AD.gate_reroll(self.cat, BASH, ctx(), offered, 2)['reroll'])
+        with mock.patch.object(AD, 'REROLL_WORTH', 10.0):
+            info = AD.gate_reroll(self.cat, BASH, ctx(), offered, 2)
+        self.assertFalse(info['reroll'])
+        self.assertIn('keep the dice', info['why'])
+        self.assertIsNotNone(info['expected'])
+
+    def test_before_holy_the_worth_test_does_not_apply(self):
+        from unittest import mock
+        with mock.patch.object(AD, 'REROLL_WORTH', 10.0):
+            self.assertTrue(AD.gate_reroll(self.cat, [], ctx(), ['rune_giant', 'rune_sidecannons'], 2)['reroll'])
+
     def test_take_when_something_helps(self):
         info = AD.gate_reroll(self.cat, BASH, ctx(), ['rune_burst', 'rune_holybash'], 2)
         self.assertEqual((info['reroll'], info['best']['id']), (False, 'rune_holybash'))
