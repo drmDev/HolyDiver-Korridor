@@ -12,14 +12,13 @@ Each line: **what**: what to look for (in game, or in which `run_report` output)
   word, shelf why), rune-wall chip, gate badge, hazard triangle and secret mark is the panel's blackened iron with a
   hairline / rim in its colour; no crimson spiked banner left. Each still reads at a glance over gameplay (bright
   floors, fire); the slightly larger rune-wall chips do not crowd each other. In game, screenshots. (unreleased)
-- **Shop: tight purse buys per gold**: when the gold cannot pay for every item that helps, the cheaper buy with
-  more gain per gold wins (stage 6 run: Collapse Gem 2500 +6% over Bust 3000 +7%). `run_report` shop lines:
-  check the buys when the shelf's helpful items cost more than the gold. (0.9049)
 - **Laser crowd model vs measured**: the model gave Holy Laser 69% of holy damage per second at stage 6 (17,181 of
   24,998), so anything that speeds the gun (the Bust's -10 weight) outranks a +29% Collapse. Single target the
   laser is far smaller (Bust +2.6/s vs Collapse Gem +23.8/s). Compare the model's laser part with the measured
   flow (dealt vs arrived HP) in `run_report --crowd`; if the laser stage totals exceed what arrives, the laser
   crowd count needs the kill cap first. (0.9049)
+  Run 3 (Dec 8): crowd stage 2 model holy 1436/s vs 1017 HP/s arriving (141%); stage 4 10,628 vs 11,243 (95%)
+  with the gun dealing too. The model reaches past what there is to kill: the kill cap is due.
 - **Rune wall chips**: compact green/red/dim chips with the why above; readable, clear of the page names, not
   overlapping each other; no summary plaque at the top; "✔ Done" when nothing is left. In game, screenshot. (0.9049)
 - **Shop rings without a shelf line**: the room plaque names no ringed item; only "Buy, then reroll" or nothing.
@@ -29,17 +28,23 @@ Each line: **what**: what to look for (in game, or in which `run_report` output)
   (0.9049)
 - **Burst as separate bullets**: Burst's gain with Holy Bullet is no longer +0% in stage 1 (model says about +17%);
   later stages close to before. `run_report` gate/wall lines that mention Burst. (0.9048)
-- **"+<1% holy" instead of "+0% holy"**: no option shows +0% holy anywhere. In game and `run_report`. (0.9048)
+  Run 3 (Dec 8): never offered in stage 1; later +13% to +19%.
 - **Heal at 40%**: the fallback puts healing first only below 40% max HP. `run_report` gate lines with `fallback`
   and the HP in their context. (0.9047)
+  Run 3 (Dec 8): not checkable: the decide record carries no current HP (one fallback "Heal" at stage 1, 20:37:20).
 - **Model vs measured flow**: per stage, the model's holy damage per second against the HP that arrived and the
   damage dealt (`run_report --crowd`, Flow and Model lines). Run 4: stage 1 dealt 92% of what arrived. If the model
   stays far above what arrives, that is the case for the kill cap (`docs/PLANS.md` step 5). (0.9047)
-- **Fire and plague overrating**: measured burn damage vs the model's Fire / Plague parts (run 3: 2 to 12 times
-  below the model); where the burning enemies are (behind, past 30, farthest). `run_report --crowd`. (0.9047)
-- **Pre-Holy keeper**: before Holy, a gate with a rune for 2+ holy builds keeps the dice ("For Bash, Fervor")
-  instead of rerolling. `run_report` gate lines with `keeper`. (0.9046)
+  Run 3 (Dec 8): above in stage 2 (141% of arrival), at it in stage 4 (95%), close in stage 5 (model 56k, dealt
+  55k of 72k). Below in stage 3 (model 5.7k, dealt 14.8k: a dense stage, only 174 s sampled).
 
 ## Verified
 
-(none yet)
+- **Shop: tight purse buys per gold**: when the gold cannot pay for every item that helps, the cheaper buy with
+  more gain per gold wins (stage 6 run: Collapse Gem 2500 +6% over Bust 3000 +7%). `run_report` shop lines:
+  check the buys when the shelf's helpful items cost more than the gold. (0.9049) Run 3 (Dec 8), 21:55:40, after F5 into the fix: same shelf, 5451 gold, Collapse Gem bought over the Bust. (run 3, v0.9049)
+- **"+<1% holy" instead of "+0% holy"**: no option shows +0% holy anywhere. In game and `run_report`. (0.9048) 42 "+<1% holy", no "+0% holy" after 0.9048 loaded (the 5 seen were before 20:53). (run 3, v0.9049)
+- **Fire and plague overrating**: measured burn damage vs the model's Fire / Plague parts (run 3: 2 to 12 times
+  below the model); where the burning enemies are (behind, past 30, farthest). `run_report --crowd`. (0.9047) Run 3 (Dec 8): Fire now close: measured 169/s vs model 189 (crowd stage 2), 536 vs 562 (stage 4). Plague measured 96/s vs model 15 (stage 1): the rest is non-holy plague the model does not count. (run 3, v0.9049)
+- **Pre-Holy keeper**: before Holy, a gate with a rune for 2+ holy builds keeps the dice ("For Bash, Fervor")
+  instead of rerolling. `run_report` gate lines with `keeper`. (0.9046) Run 3: Pierce "For Bullet, Fervor (no Holy yet)", dice kept (20:38:39), taken. (run 3, v0.9049)
