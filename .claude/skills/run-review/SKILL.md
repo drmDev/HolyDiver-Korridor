@@ -18,20 +18,23 @@ Argument: $ARGUMENTS
 
 1. **Read the watch list first:** `docs/WATCH.md`. Its Open lines are the questions this run should answer.
    Also note the current version (`tools/version.py`) and the top section of `CHANGELOG.md`.
-2. **Get the run:**
-   - `python tools/run_report.py` (add `--run N` if given): gates, rune picks, wall, shop, gems with context and
-     outcome. Check the version the log shows for the run; changes newer than that version were not in it.
-   - `python tools/run_report.py --crowd` (same run): per-stage crowd, flow (arrived HP, dealt), burning
-     positions and the model's holy damage per second beside them.
-   - If a question needs more, `--raw`, or grep `logs/debug.txt` for the run's `decide`, `plan:`, `crowd` lines.
-     Read the log in parts; it is large.
-3. **Check each Open watch line** against the run: **Confirmed**, **Wrong** (with the evidence), or **Not seen**
-   (the run never reached the situation). In-game visual lines (chips, plaques) can only be confirmed by the user
-   or a screenshot: ask in one line, do not guess.
-4. **Model vs measured:** per stage, compare the model's holy dps and parts with the flow (arrived HP/s, dealt/s)
+2. **Start from the summary:** `python tools/run_report.py --summary` (add `--run N` if given). One page: the
+   versions the run used (changes newer than those were not in it), the stage table (model holy dps vs the HP that
+   arrived and the damage dealt, per game second), decision counts, anomalies, and every Open watch line with its
+   `check:` results ([pass] / [FAIL] / [n/a]) or [look] when no check can settle it.
+3. **Drill down only where the summary points:** a [FAIL], an anomaly, or a [look] line the run can answer.
+   - `python tools/run_report.py` (same run): gates, rune picks, wall, shop, gems with context and outcome.
+   - `python tools/run_report.py --crowd`: per-stage crowd, flow and burning positions.
+   - `--raw` for the records themselves. The run files are `logs/runs/*.jsonl` (one JSON object per line, small);
+     `logs/debug.txt` only for what the run files do not hold (memory, errors). Read the log in parts.
+4. **Check each Open watch line**: **Confirmed**, **Wrong** (with the evidence), or **Not seen** (the run never
+   reached the situation). A [pass] / [FAIL] check is evidence, not the verdict: glance at the line behind it.
+   In-game visual lines (chips, plaques) can only be confirmed by the user or a screenshot: ask in one line, do not
+   guess.
+5. **Model vs measured:** per stage, compare the model's holy dps and parts with the flow (arrived HP/s, dealt/s)
    and burn measurements. Name the biggest gap and which part of the model it points to (crowd counts, fire/plague,
    kill cap). Quote the numbers.
-5. **Questionable decisions:** list calls that look wrong in hindsight (a reroll that skipped a good rune, a ban
+6. **Questionable decisions:** list calls that look wrong in hindsight (a reroll that skipped a good rune, a ban
    that hurt, a shop buy that did nothing), each with the report line behind it and why the model made it.
 
 ## Report to the user
@@ -51,4 +54,5 @@ Keep it short and lead with the verdicts:
 - This file edit is the only change the skill makes. Say that you made it.
 
 When the user accepts a fix and it is implemented later, add an Open line for it to `docs/WATCH.md`, so the next
-run checks it.
+run checks it. Give it a `check:` line when one of the summary's checks can settle it (`absent "TEXT"`, `present "TEXT"`,
+`model_below_supply`, `not_keeper RUNE_ID`); a new kind of check is added in `run_report.run_check`.

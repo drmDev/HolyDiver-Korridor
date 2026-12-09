@@ -201,3 +201,85 @@ class Output(Case):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def rec(t, type_, **f):
+    return json.dumps(dict(t='2026-12-09 ' + t, type=type_, **f))
+
+
+KEEP = dict(seq=1, run=1, kind='gate', stage=1, build='No Holy', holy_dps=0.0, holy_parts={},
+            options=[dict(id='rune_pierce', name='Pierce', value=0.0, why='For Bullet, Fervor (no Holy yet)'),
+                     dict(id='rune_x', name='Hystery', value=0.0, why='Nothing for Holy')])
+GATE2 = dict(seq=2, run=1, kind='gate', stage=3, build='Holy', holy_dps=1500.0, holy_parts=dict(laser=1500.0),
+             options=[dict(id='rune_a', name='Echo', value=300.0, why='+20% holy: Laser'),
+                      dict(id='rune_b', name='Burst', value=100.0, why='+<1% holy: Laser')])
+GEM = dict(seq=3, run=1, kind='gate', stage=3, build='Holy', options=[],
+           fallback=dict(id='gem_fireRate', name='Fire Rate Gem', why='More gun damage'))
+BAN = dict(seq=1, run=1, kind='ban', stage=3, id='rune_pierce', name='Pierce', value=-40.0, why='Hurts Laser')
+CROWD = dict(run=1, stage=2, segment=0, samples=10, mean=dict.fromkeys(['ahead15'], 2.0), peak=dict(ahead15=4),
+             hp=500.0, maxhp=800.0, xs={'0.0': 10}, px={'0.0': 10}, secs=100.0,
+             flow=dict(arrived=150, arrived_hp=100000.0, killed=140, passed=10, dealt=95000.0))
+
+
+class RunFiles(Case):
+    """logs/runs/*.jsonl (runlog.py): one file per run, read without the log; --summary for the review."""
+
+    def runs(self):
+        d = os.path.join(self.dir.name, 'runs')
+        os.makedirs(d)
+        with open(os.path.join(d, '2026-12-09_120000.jsonl'), 'w', encoding='utf-8') as f:
+            f.write('\n'.join([
+                rec('12:00:00', 'start', version='0.9050'),
+                rec('12:00:05', 'decide', **KEEP),
+                rec('12:00:09', 'decide', seq=1, outcome='took Pierce'),
+                rec('12:01:00', 'speed', speed=2.0, why='+'),
+                rec('12:05:00', 'decide', **GATE2),
+                rec('12:05:03', 'decide', seq=2, outcome='took Burst'),
+                rec('12:06:00', 'crowd', **CROWD),
+                rec('12:07:00', 'decide', **GEM),
+                rec('12:07:02', 'decide', seq=3, outcome='took Fire rate gem'),
+                rec('12:10:00', 'resume', version='0.9051'),
+                rec('12:10:05', 'decide', **BAN),
+                rec('12:10:09', 'decide', seq=1, outcome='banned rune_pierce'),
+                rec('12:20:00', 'end')]) + '\n')
+        return d
+
+    def watch(self):
+        p = os.path.join(self.dir.name, 'WATCH.md')
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write('# Watch list\n\n## Open\n\n'
+                    '- **No plus zero**: nothing says +0% holy. (0.9048)\n  check: absent "+0% holy"\n'
+                    '- **Tiny gains**: say +<1%. (0.9048)\n  check: present "+<1% holy"\n'
+                    '- **Supply cap**: below the supply. (0.9050)\n  check: model_below_supply\n'
+                    '- **Keeper**: Pierce is no keeper. (0.9050)\n  check: not_keeper rune_pierce\n'
+                    '- **Visual**: in game only. (0.9050)\n\n## Verified\n\n- **Old**: done.\n  check: absent "x"\n')
+        return p
+
+    def test_a_run_file_is_a_run(self):
+        code, out, _ = self.report('--runs', self.runs(), '--list')
+        self.assertEqual(code, 0)
+        self.assertIn('run 1 | 2026-12-09 12:00:00 -> 12:20:00 | 4 decisions | deepest stage 3', out)
+        code, out, _ = self.report('--runs', os.path.join(self.dir.name, 'runs'))
+        self.assertIn('Outcome: took Pierce', out)
+        self.assertIn('Outcome: banned rune_pierce', out)            # seq 1 again after the reload: its own outcome
+
+    def test_summary(self):
+        code, out, _ = self.report('--runs', self.runs(), '--summary', '--watch', self.watch())
+        self.assertEqual(code, 0)
+        self.assertIn('Versions: 0.9050 at 12:00:00, 0.9051 at 12:10:00 (F5)', out)
+        self.assertIn('| 3 | 100 | 1000 | 950 | 1500 | 150% |', out)    # stage 3: game s, supply, dealt, model, share
+        self.assertIn('gate 3 (advice followed 2 of 3)', out)    # the gem: names differ only in case
+        self.assertIn('Kept before Holy, banned later: Pierce', out)
+        self.assertIn('Model above the supply: stage 3 (150%)', out)
+        self.assertIn('Not followed: 12:05:00 gate: advised Echo, took Burst', out)
+        self.assertNotIn('took Fire rate gem', out)
+        self.assertIn('[pass] No plus zero', out)
+        self.assertIn('[pass] Tiny gains', out)
+        self.assertIn('[FAIL] Supply cap: stage 3 at 150% of the supply', out)
+        self.assertIn('[FAIL] Keeper: kept 12:00:05', out)
+        self.assertIn('[look] Visual', out)
+        self.assertNotIn('Old', out)                                  # Verified lines are not checked
+
+    def test_the_log_is_still_read_with_log(self):
+        code, out, _ = self.report('--log', self.write('debug.txt', start('05:00:00', 1), decide('05:00:01', **GATE)))
+        self.assertIn('Damocles', out)

@@ -4,11 +4,14 @@
     python tools/run_report.py --list         every run in the log
     python tools/run_report.py --run 3        one run (the number --list shows)
     python tools/run_report.py --raw          also the run's `run:` and `items` lines, in time order
+    python tools/run_report.py --summary      a short digest for the review: versions, a table per stage, decision
+                                              counts, anomalies, and the docs/WATCH.md checks (`check:` lines)
     python tools/run_report.py --log PATH     read this log instead (repeatable; a log someone sent you)
 
-Reads logs/debug.txt.1 and logs/debug.txt (the helper's one log, see AGENTS.md) and uses the `decide {json}` records
-written by tools/decisions.py. Run numbers count the runs in what was read, in order: the game-side run id starts
-again at 1 whenever the helper restarts (F5 too)."""
+Reads the run files logs/runs/*.jsonl (runlog.py, from 0.9052: one file per run, F5 reloads included) when there are
+any, else logs/debug.txt.1 and logs/debug.txt (the helper's one log, see AGENTS.md) with the `decide {json}` records
+written by tools/decisions.py. Run numbers count the runs in what was read, in order. Stages are numbered from 1 in
+every output (the crowd records count from 0 inside)."""
 import argparse
 import json
 import os
@@ -36,7 +39,8 @@ class Run:
 
     @property
     def last_ts(self):
-        return self.decisions[-1]['_full'] if self.decisions else self.start_ts
+        end = getattr(self, 'end_ts', None)              # a run file's last line
+        return end or (self.decisions[-1]['_full'] if self.decisions else self.start_ts)
 
     @property
     def first_ts(self):
@@ -267,7 +271,8 @@ def render_crowd(run, records):
     models = model_means(records)
     for stage, s in sorted(CR.summary(records).items(), key=lambda t: (t[0] is None, t[0] or 0)):
         out.append('')
-        out.append('## Stage %s: %d samples over %d segments' % (stage, s['samples'], s['segments']))
+        out.append('## Stage %s: %d samples over %d segments' % (stage + 1 if stage is not None else '?', s['samples'],
+                                                                 s['segments']))
         out.append('  '.join('%s %.2f (peak %d)' % (k, s['mean'][k], s['peak'][k]) for k in CR.COUNTS
                              if s['mean'][k] is not None))
         out.append('HP ahead: mean %s, max HP mean %s' % (num(s['hp'], '%.0f'), num(s['maxhp'], '%.0f')))
@@ -319,6 +324,243 @@ def model_means(records):
     return {st: {k: v / secs[st] for k, v in acc.items()} for st, acc in sums.items()}
 
 
+# ---------------------------------------------------------------- run files (runlog.py)
+def run_files(runs_dir):
+    """The run files in runs_dir, oldest first (their names are their start times)."""
+    if not os.path.isdir(runs_dir):
+        return []
+    return [os.path.join(runs_dir, n) for n in sorted(os.listdir(runs_dir)) if n.endswith('.jsonl')]
+
+
+def load_run_file(path, n):
+    """(Run, crowd records, events) of one run file. Decisions get their outcomes by seq (seq counts from 1 again
+    after an F5 reload: a resume line starts a new count); each crowd record gets '_model', the holy damage per second
+    of the last decision before it (as crowd_for does for the log)."""
+    run = Run(n, 'file', 0, None)
+    run.path, run.versions = path, []
+    records, events, by_seq, model = [], [], {}, None
+    with open(path, encoding='utf-8', errors='replace') as f:
+        lines = f.readlines()
+    for i, raw in enumerate(lines):
+        try:
+            r = json.loads(raw)
+        except ValueError:
+            continue                                   # a line cut off when the game or the helper stopped
+        t, typ = r.pop('t', None), r.pop('type', None)
+        if run.start_ts is None:
+            run.start_ts = t
+        run.end_ts = t
+        if typ in ('start', 'resume'):
+            run.versions.append((t, typ, r.get('version')))
+            by_seq.clear()
+        if typ == 'decide':
+            if 'outcome' in r:
+                if r.get('seq') in by_seq:
+                    by_seq[r['seq']]['outcome'] = r['outcome']
+                continue
+            r['_full'], r['_ts'], r['_i'] = t, (t or '')[11:], i
+            run.decisions.append(r)
+            by_seq[r.get('seq')] = r
+            if r.get('holy_dps') is not None:
+                model = dict(r.get('holy_parts') or {}, total=r['holy_dps'])
+        elif typ == 'crowd':
+            records.append(dict(r, _model=model, _t=t))
+        else:
+            events.append(dict(r, t=t, type=typ))
+    return run, records, events
+
+
+def load_runs(runs_dir):
+    """[(Run, records, events)] of every run file that holds a decision, numbered 1.. oldest first."""
+    out = []
+    for p in run_files(runs_dir):
+        run, records, events = load_run_file(p, len(out) + 1)
+        if run.decisions:
+            out.append((run, records, events))
+    return out
+
+
+# ---------------------------------------------------------------- the summary
+def advised_name(d):
+    """The option a gate, rune pick or shop advised (its name), or None."""
+    if d.get('kind') == 'gate':
+        fb = d.get('fallback')
+        if fb:
+            return fb.get('name') or fb.get('id')
+        opts = d.get('options') or []
+        return (opts[0].get('name') or opts[0].get('id')) if opts else None
+    if d.get('kind') == 'rune_pick':
+        return d.get('advised')
+    return None
+
+
+def followed(d):
+    """True when a taken outcome is the advised option (names compared without case: the game's label for a gem
+    is 'Fire rate gem', the catalog's 'Fire Rate Gem'), False when another was taken, None when nothing was."""
+    adv, oc = advised_name(d), d.get('outcome') or ''
+    if not adv or not oc.startswith('took '):
+        return None
+    return oc[5:].strip().casefold() == adv.strip().casefold()
+
+
+def stage_rows(records):
+    """{stage (from 1): dict(secs, supply, dealt, model)} from the crowd records (secs: game seconds from 0.9050)."""
+    models = model_means(records)
+    out = {}
+    for stage, s in CR.summary(records).items():
+        if stage is None:
+            continue
+        f = s.get('flow') or {}
+        m = models.get(stage) or {}
+        out[stage + 1] = dict(secs=s['secs'], supply=f.get('supply'), dealt=f.get('dealt'), model=m.get('total'))
+    return out
+
+
+def anomalies(run, rows):
+    """{name: [lines]}: what a review should look at first."""
+    out = {}
+    over = ['stage %d (%.0f%%)' % (st, 100.0 * r['model'] / r['supply']) for st, r in sorted(rows.items())
+            if r['model'] and r['supply'] and r['model'] > r['supply']]
+    if over:
+        out['Model above the supply'] = [', '.join(over)]
+    banned = {d.get('id'): d for d in run.decisions if d.get('kind') == 'ban'}
+    kept = []
+    for d in run.decisions:
+        if d.get('kind') != 'gate':
+            continue
+        for o in d.get('options') or []:
+            if '(no Holy yet)' in (o.get('why') or '') and o.get('id') in banned:
+                kept.append(o.get('name') or o.get('id'))
+    if kept:
+        out['Kept before Holy, banned later'] = [', '.join(sorted(set(kept)))]
+    missed = []
+    for d in run.decisions:
+        if d.get('kind') in ('gate', 'rune_pick') and followed(d) is False:
+            missed.append('%s %s: advised %s, %s' % (d.get('_ts'), d.get('kind'), advised_name(d), d['outcome']))
+    if missed:
+        out['Not followed'] = missed[:8] + (['... %d more' % (len(missed) - 8)] if len(missed) > 8 else [])
+    return out
+
+
+def decision_counts(run):
+    lines = []
+    for kind in ('gate', 'rune_pick', 'shop', 'favor', 'ban'):
+        ds = [d for d in run.decisions if d.get('kind') == kind]
+        if not ds:
+            continue
+        if kind in ('gate', 'rune_pick'):
+            taken = [d for d in ds if (d.get('outcome') or '').startswith('took ')]
+            ok = sum(1 for d in taken if followed(d))
+            extra = ' (advice followed %d of %d)' % (ok, len(taken))
+            if kind == 'gate':
+                rer = sum(1 for d in ds if (d.get('reroll') or {}).get('advised'))
+                extra += ', reroll advised %d' % rer if rer else ''
+        elif kind == 'shop':
+            extra = ' (bought %d)' % sum(1 for d in ds if (d.get('outcome') or '').startswith('took '))
+        else:
+            extra = ' (acted on %d)' % sum(1 for d in ds if d.get('outcome', '').startswith(('favored', 'banned')))
+        lines.append('%s %d%s' % (kind, len(ds), extra))
+    return lines
+
+
+def option_texts(run):
+    """Every few words of why the run showed (options, reroll reasons, wall marks)."""
+    out = []
+    for d in run.decisions:
+        out += [o.get('why') or '' for o in d.get('options') or []]
+        out.append(d.get('why') or '')
+        out.append((d.get('reroll') or {}).get('why') or '')
+    return out
+
+
+CHECK = re.compile(r'^\s+check:\s*(\w+)\s*(.*)$')
+ITEM = re.compile(r'^- \*\*(.+?)\*\*')
+
+
+def watch_items(path):
+    """[(title, [(check, arg)])] of the Open section of docs/WATCH.md: each `- **Title**` line and the `check:` lines
+    under it."""
+    items, inside = [], False
+    try:
+        with open(path, encoding='utf-8') as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return []
+    for ln in lines:
+        if ln.startswith('## '):
+            inside = ln.strip() == '## Open'
+            continue
+        if not inside:
+            continue
+        m = ITEM.match(ln)
+        if m:
+            items.append((m.group(1), []))
+            continue
+        c = CHECK.match(ln)
+        if c and items:
+            items[-1][1].append((c.group(1), c.group(2).strip().strip('"')))
+    return items
+
+
+def run_check(name, arg, run, rows):
+    """('pass' | 'FAIL' | 'n/a', detail) of one watch check against the run."""
+    if name in ('absent', 'present'):
+        hits = sum(1 for t in option_texts(run) if arg in t)
+        if name == 'absent':
+            return ('pass', '') if not hits else ('FAIL', '%d times' % hits)
+        return ('pass', '%d times' % hits) if hits else ('FAIL', 'never shown')
+    if name == 'model_below_supply':
+        known = [(st, r) for st, r in sorted(rows.items()) if r['model'] and r['supply']]
+        if not known:
+            return 'n/a', 'no stage with both numbers'
+        over = ['stage %d at %.0f%% of the supply' % (st, 100.0 * r['model'] / r['supply']) for st, r in known
+                if r['model'] > r['supply']]
+        return ('FAIL', ', '.join(over)) if over else ('pass', '%d stages' % len(known))
+    if name == 'not_keeper':
+        kept = [d.get('_full') for d in run.decisions for o in d.get('options') or []
+                if o.get('id') == arg and '(no Holy yet)' in (o.get('why') or '')]
+        return ('FAIL', 'kept ' + ', '.join(t[11:] for t in kept)) if kept else ('pass', '')
+    return 'n/a', 'unknown check %r' % name
+
+
+def render_summary(run, records, events, watch=None):
+    """The review digest: a header, one table row per stage, decision counts, anomalies and the watch checks."""
+    out = ['# Summary: ' + summary(run)]
+    versions = getattr(run, 'versions', None) or []
+    if versions:
+        out.append('Versions: ' + ', '.join('%s at %s%s' % (v, (t or '')[11:], ' (F5)' if typ == 'resume' else '')
+                                             for t, typ, v in versions))
+    speeds = [e for e in events if e.get('type') == 'speed']
+    if speeds:
+        out.append('Speed changes: %d (last x%g)' % (len(speeds), speeds[-1].get('speed') or 1))
+    rows = stage_rows(records)
+    if rows:
+        out += ['', '| stage | game s | supply/s | dealt/s | model holy/s | model / supply |', '|---|---|---|---|---|---|']
+        for st, r in sorted(rows.items()):
+            share = '%.0f%%' % (100.0 * r['model'] / r['supply']) if r['model'] and r['supply'] else 'n/a'
+            out.append('| %d | %.0f | %s | %s | %s | %s |' % (st, r['secs'], num(r['supply'], '%.0f'),
+                                                             num(r['dealt'], '%.0f'), num(r['model'], '%.0f'), share))
+    out += ['', 'Decisions: ' + '; '.join(decision_counts(run))]
+    bad = anomalies(run, rows)
+    if bad:
+        out += ['', '## Anomalies']
+        for k, lines in bad.items():
+            out += ['%s: %s' % (k, lines[0])] + ['  ' + ln for ln in lines[1:]]
+    items = watch_items(watch) if watch else []
+    if items:
+        out += ['', '## Watch checks']
+        for title_, checks in items:
+            if not checks:
+                out.append('[look] %s' % title_)
+                continue
+            res = [run_check(c, a, run, rows) for c, a in checks]
+            verdict = 'FAIL' if any(r[0] == 'FAIL' for r in res) else 'n/a' if all(r[0] == 'n/a' for r in res) \
+                else 'pass'
+            detail = '; '.join(d for _, d in res if d)
+            out.append('[%s] %s%s' % (verdict, title_, ': ' + detail if detail else ''))
+    return '\n'.join(out) + '\n'
+
+
 def default_logs():
     base = os.path.join(paths.ROOT, 'logs')
     return [p for p in (os.path.join(base, 'debug.txt.1'), os.path.join(base, 'debug.txt')) if os.path.exists(p)]
@@ -330,12 +572,34 @@ def main(argv=None):
     ap.add_argument('--run', type=int, help='the run number --list shows (default: the latest)')
     ap.add_argument('--raw', action='store_true', help="also the run's `run:` and items lines")
     ap.add_argument('--crowd', action='store_true', help='the crowd measurements of the run, per stage')
+    ap.add_argument('--summary', action='store_true', help='a short digest for the review, with the watch checks')
     ap.add_argument('--log', action='append', metavar='PATH', help='a log file to read (repeatable)')
+    ap.add_argument('--runs', metavar='DIR', help='the run files folder (default logs/runs)')
+    ap.add_argument('--watch', metavar='PATH', help='the watch list for --summary (default docs/WATCH.md)')
     args = ap.parse_args(argv)
     try:
         sys.stdout.reconfigure(errors='replace')               # item names the console code page cannot show
     except (AttributeError, ValueError):
         pass
+    watch = args.watch or os.path.join(paths.ROOT, 'docs', 'WATCH.md')
+    files = [] if args.log else load_runs(args.runs or os.path.join(paths.ROOT, 'logs', 'runs'))
+    if files:
+        if args.list:
+            for run, _, _ in files:
+                print(summary(run))
+            return 0
+        picked = files[-1] if args.run is None else next((f for f in files if f[0].n == args.run), None)
+        if picked is None:
+            print('no run %d (have %s)' % (args.run, ', '.join(str(f[0].n) for f in files)), file=sys.stderr)
+            return 1
+        run, records, events = picked
+        if args.summary:
+            sys.stdout.write(render_summary(run, records, events, watch))
+        elif args.crowd:
+            sys.stdout.write(render_crowd(run, records))
+        else:
+            sys.stdout.write(render(run))
+        return 0
     logs = args.log or default_logs()
     if not logs:
         print('no log found in %s' % os.path.join(paths.ROOT, 'logs'), file=sys.stderr)
@@ -361,6 +625,9 @@ def main(argv=None):
     else:
         numbered = [r for r in runs if r.game_id is not None]
         picked = (numbered or runs)[-1]
+    if args.summary:
+        sys.stdout.write(render_summary(picked, crowd_for(entries, picked, runs), [], watch))
+        return 0
     if args.crowd:
         sys.stdout.write(render_crowd(picked, crowd_for(entries, picked, runs)))
         return 0

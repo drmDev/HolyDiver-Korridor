@@ -5,8 +5,17 @@ whenever a change needs a run to confirm it; `/run-review` checks the open lines
 the settled ones down to Verified, with the run and version that settled them.
 
 Each line: **what**: what to look for (in game, or in which `run_report` output). (since version)
+A line may carry `check:` lines under it, which `run_report --summary` runs and reports as pass / FAIL: `absent
+"TEXT"` (no option's why shows it), `present "TEXT"`, `model_below_supply`, `not_keeper RUNE_ID`. Lines without a
+check show as [look]: only the user or a screenshot settles them.
 
 ## Open
+
+- **Cups label goes after the win**: win the cups game and take the gem: the "★ Damage" (etc.) label over the cup
+  is gone at once; the log says `cups: a gem_... was taken, label off`. (0.9052)
+- **Run files and the summary**: after a run, `logs/runs/` holds one file for it (F5 reloads in the same file),
+  and `run_report --summary` gives versions, the stage table (game seconds), decision counts, anomalies and these
+  checks. (0.9052)
 
 - **Holy Fervor panel**: with Holy Fervor permanent, heading "Holy Fervor", holy vs gun, "Fervor N% · X vs Y shots/s",
   then Fire / Plague / Destroyer / Focus / Pierce / Burst now and run. Does the ranking match the run? Does the
@@ -19,8 +28,10 @@ Each line: **what**: what to look for (in game, or in which `run_report` output)
   stage's Model holy is below its Flow supply (now per game second); gains shrink near the cap (more of the same
   holy buys less), and the wall still favors runes for the stages ahead. Compare the supply per stage with
   `holy.CROWD` and refine it. (0.9050)
+  check: model_below_supply
 - **Keeper: Fervor needs Laser too**: before Holy, Pierce (and any rune that slows Holy Laser) is no longer kept
   "For Bullet, Fervor"; Echo, Burst, Lightning still are. `run_report` gate lines with "(no Holy yet)". (0.9050)
+  check: not_keeper rune_pierce
 
 - **Iron style everywhere**: every plaque (top centre, second row, far-left room plaque), banner (LOW HP, gate
   word, shelf why), rune-wall chip, gate badge, hazard triangle and secret mark is the panel's blackened iron with a

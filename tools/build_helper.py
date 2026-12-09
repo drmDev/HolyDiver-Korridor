@@ -48,12 +48,23 @@ _add_user_site()
 import catalog as C  # noqa: E402
 import gamespeed as GS  # noqa: E402
 import decisions  # noqa: E402
+import runlog  # noqa: E402
 import logging  # noqa: E402
 import logging.handlers  # noqa: E402
 
 log = logging.getLogger('helper')
 LOG_FILE = os.path.join(C.ROOT, 'logs', 'debug.txt')
 LOG_FORMAT = '%(asctime)s %(levelname)-7s %(name)-7s %(message)s'         # time LEVEL area message (AGENTS.md)
+
+
+def _version():
+    """tools/version.py's version, '?' when unreadable (the run file's start line)."""
+    try:
+        from version import __version__
+        return __version__
+    except Exception:
+        logging.getLogger('helper').warning('version unreadable', exc_info=True)
+        return '?'
 
 
 def debug_wanted(argv=None, env=None):
@@ -422,6 +433,8 @@ class GameWriter:
         self.log('speed: x%g -> x%g (%s pressed)%s' % (old, new, '+' if sign > 0 else '-',
                  ' during boss auto-slow, x%g comes back after the fight' % self.speed.saved
                  if self.speed.auto_slow else ''))
+        if not self.speed.auto_slow:
+            runlog.write('speed', speed=new, why='+' if sign > 0 else '-')
 
     def write_speed_now(self, speed):
         """Key thread: write a new speed at once when a level is being played and Time.timeScale is known; otherwise
@@ -440,8 +453,10 @@ class GameWriter:
         ev = self.speed.update(bool(st.get('in_level') and st.get('started') and fight))
         if ev == 'on':
             self.log('speed: boss fight, auto-slow to x%g (x%g comes back after)' % (self.speed.speed, self.speed.saved))
+            runlog.write('speed', speed=self.speed.speed, why='boss')
         elif ev == 'off':
             self.log('speed: boss fight over, back to x%g' % self.speed.speed)
+            runlog.write('speed', speed=self.speed.speed, why='boss over')
         self.speed_live = bool(st.get('in_level') and st.get('started') and state in GS.ACTIVE_STATES)
         if not self.speed_live:
             self.restore_stock(st)
@@ -656,20 +671,26 @@ class Mod:
                 # attaching (or reloading with F5) in the middle of a run: it goes on, it is not a new one
                 midrun = self.run_last is None and ((st.get('gold') or 0) > 0 or (st.get('stage') or 0) > 0)
                 log.info('decision log: run %d %s', decisions.start_run(), 'resumed' if midrun else 'started')
+                runlog.start(midrun, _version())
             elif was_running and not run[1]:
                 decisions.end_run()
+                runlog.end()
             self.run_last = run
             log.info('run: in_level=%s started=%s state=%s stage=%s gold=%s marks=%s hp=%.0f',
                      run[0], run[1], run[2], (run[3] or 0) + 1 if run[1] else '-', st.get('gold'), st.get('marks'),
                      st.get('hp') or 0)
+            runlog.write('run', in_level=run[0], state=run[2], stage=(run[3] or 0) + 1 if run[1] else None,
+                         gold=st.get('gold'), marks=st.get('marks'), hp=round(st.get('hp') or 0))
         items = Counter(C.norm_id(i) for i in (st.get('items') or []) if i)
         if self.items_last is not None and items != self.items_last:
             got, lost = items - self.items_last, self.items_last - items
             if got:
                 log.info('items gained: %s', ', '.join('%s x%d' % (self.cat.name(i), n) for i, n in got.items()))
+                runlog.write('items', gained={self.cat.name(i): n for i, n in got.items()})
                 decisions.note_gains(got, self.cat.name)
             if lost:
                 log.info('items lost: %s', ', '.join('%s x%d' % (self.cat.name(i), n) for i, n in lost.items()))
+                runlog.write('items', lost={self.cat.name(i): n for i, n in lost.items()})
         self.items_last = items
 
 
@@ -779,6 +800,7 @@ def main():
     import faulthandler
     import traceback
     setup_logging()
+    runlog.enable()                                   # logs/runs/<start>.jsonl, one file per run
     d = os.path.join(C.ROOT, 'logs')
     os.makedirs(d, exist_ok=True)
     faulthandler.enable(open(os.path.join(d, 'helper_crash.txt'), 'a', encoding='utf-8'))   # native crashes only

@@ -8,6 +8,8 @@ import json
 import logging
 import math
 
+import runlog
+
 log = logging.getLogger('decide')
 
 _run = None            # current run id, None outside a run
@@ -62,6 +64,7 @@ def clean(v):
 
 def emit(payload):
     log.info('decide %s', json.dumps(payload, ensure_ascii=True, separators=(',', ':')))
+    runlog.write('decide', payload)                  # the run file too (runlog.py)
 
 
 def record(kind, key, **fields):

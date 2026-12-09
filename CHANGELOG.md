@@ -2,6 +2,12 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9052
+- **Cups game: the label goes once you take the gem.** The starred gem name over the cup stayed after you won and took it; it now goes as soon as one of your gem piles grows, and stays gone for that cups game.
+- **No Rosaries left shows red.** At 0 Rosaries the info panel's rim turns red and the Rosary icon is struck through in red beside the 0: the next death ends the run.
+- **One file per run for the review.** Each run writes `logs/runs/<start>.jsonl`, one JSON record per line (run events, items, speed changes, decisions, crowd segments, build plans); an F5 reload continues the same file. `run_report` reads these instead of the large `debug.txt` (`--log` still reads the log).
+- **`run_report --summary`:** one page per run with the versions it used, a stage table (the model's holy damage per second beside the HP that arrived and the damage dealt, per game second), decision counts, anomalies, and the watch list's `check:` lines run as pass / FAIL. Stages are numbered from 1 in the reports, as in the game.
+
 ## 0.9051
 - **Evaluator view for Holy Fervor.** With Holy Fervor as your permanent rune, the panel's heading says "Holy Fervor" and it shows holy vs gun damage per second, a line with the share of the time fervor is on and the gun's shots per second in fervor and out of it ("Fervor 21% · 20 vs 5 shots/s"), then Fire, Plague, Destroyer, Focus, Pierce and Burst with their gain now and over the run. Holding both Holy Bullet and Holy Fervor, the one doing more holy damage names the panel. Each new plan is logged (`plan: Holy Fervor: ...`).
 

@@ -745,6 +745,34 @@ class FollowTheAdvice(unittest.TestCase):
         self.assertEqual(title(['t_mare', 't_paint']), 'Shelf: buy X, Y, reroll')        # the new shelf's plan
         self.assertEqual(len(calls), 2)
 
+    def test_cups_label_goes_once_the_won_gem_is_taken(self):
+        """The screenshot: after winning the cups game and taking the Damage gem, '★ Damage' stayed over the cup.
+        Once a gem pile grows during the cups encounter the label is gone for good, even while gems are handed over
+        to the merchant (piles shrink first) and whatever the evaluator would pick next."""
+        import esp_shop
+        e = make_esp()
+        e.cat = None
+        e.gem_ids = lambda ids: [i for i in ids if i.startswith('gem_')]
+        gid = {11: 0, 12: 1, 13: 4}                                   # cup -> Damage, Fire Rate, Holy
+        e.lv = types.SimpleNamespace(g=types.SimpleNamespace(ptr=lambda *a: 1, learn=lambda p: 'CatacombsCup',
+                                                             num=lambda cup, *a: gid[cup]))
+        e.obj_array = lambda p: [11, 12, 13]
+        e.obj_label = lambda obj, text, col, size, w, h, dy=0: [('label', obj, text)]
+        real = esp_shop.AD.pick_gem
+        self.addCleanup(setattr, esp_shop.AD, 'pick_gem', real)
+        # naive: the gem you hold fewest of (it changes its mind as soon as one is taken)
+        esp_shop.AD.pick_gem = lambda cat, ids, ctx, gems: min(gems, key=lambda g: (ids.count(g), g))
+
+        def label(ids, deal=7):
+            out = e.cups_shapes(deal, 'CatacombsDeal_Cups', ids, {}, 1920, 1080)
+            return [s[2] for s in out]
+        held = ['gem_regen', 'gem_regen', 'gem_holy']
+        self.assertEqual(label(held), ['★ Damage'])
+        self.assertEqual(label(held[1:]), ['★ Damage'])               # a gem handed over: still shown
+        self.assertEqual(label(held[1:] + ['gem_damage']), [])        # won and taken: gone
+        self.assertEqual(label(held[2:] + ['gem_damage']), [])        # and stays gone
+        self.assertEqual(label(held, deal=8), ['★ Damage'])           # another cups game: shown again
+
     def test_a_one_item_shop_is_done_after_one_buy(self):
         """The screenshot: a shop that sells one item per visit (onlyOneChoice). After buying one, the plaque said
         'Buy Wooden Nail' for an item the shop no longer sells you: it says Done, whichever item was bought."""

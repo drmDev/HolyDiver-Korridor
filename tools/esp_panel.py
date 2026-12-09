@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import advice as AD  # noqa: E402
 import holy as H  # noqa: E402
 import overlay as O  # noqa: E402
+import runlog  # noqa: E402
 from esp_common import (
     MIN_PANEL_H, PANEL_LEFT, PANEL_MAX_RIGHT, PANEL_TOP, PLAQUE_TOP, P_AMBER, P_CYAN, P_DIM, P_GOLD, P_GREEN, P_GUN, P_HOLY,
     VERSION, P_BRASS, P_LABEL, P_PARCH, P_RED, ROSARY_POPUP, SPEED_BANNER, SPEED_POPUP, blend, kicker, log,
@@ -260,6 +261,14 @@ class PanelMixin:
                          plan['title'], plan['holy'], plan['gun'], own, plan['interval'],
                          ', '.join('%s now %+.1f%% run %+.1f%%' % (lv['name'], 100 * lv['now'], 100 * lv['run'])
                                    for lv in plan['levers']))
+                # the run file keeps a plan only when its title or the runes' order changes (every gem changed it)
+                sig = (plan['title'], (ctx or {}).get('stage'), tuple(lv['id'] for lv in plan['levers']))
+                if sig != getattr(self, '_plan_sig', None):
+                    self._plan_sig = sig
+                    runlog.write('plan', {k: v for k, v in plan.items() if k != 'levers'},
+                                 stage=((ctx or {}).get('stage') or 0) + 1,
+                                 levers=[dict(name=lv['name'], now=round(lv['now'], 4), run=round(lv['run'], 4))
+                                         for lv in plan['levers']])
             return plan
         try:
             return self.memo('build plan', (tuple(sorted(ids)), (ctx or {}).get('stage'), (ctx or {}).get('permanent')),

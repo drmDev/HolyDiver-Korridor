@@ -16,6 +16,12 @@ and to `logs/debug.txt` (rotated at 1 MB, one backup). Format: `time LEVEL area 
 files; the existing ones (`shop_debug.txt`, `overlay_errors.txt`,
 `helper_crash.txt` for native crashes, `selftest.txt`) stay for their specific consumers.
 
+**Run files.** Besides the log, `tools/runlog.py` writes one JSON-lines file per run to `logs/runs/<start>.jsonl`
+(an F5 reload within 30 minutes continues the same file through `logs/runs/current.json`): `start`, `run`, `items`,
+`speed`, `decide`, `crowd`, `plan`, `end` records, each with `ts`. It is off until `main()` calls `runlog.enable()`,
+so tests never write there. `run_report.py` reads these files first (`--summary` for the one-page review) and falls
+back to `logs/debug.txt` with `--log`. A new record kind for the review goes through `runlog.write(type, ...)`.
+
 **How to log.**
 - `log = logging.getLogger('<area>')` at module level; areas in use: `helper` (startup, game attach, run events),
   `mod` (difficulty, Rosaries, memory writes), `overlay` (esp.py, esp_*.py), `runes` (the rune gate reroll advice),

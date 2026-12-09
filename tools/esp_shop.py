@@ -580,8 +580,18 @@ class ShopMixin:
 
     def cups_shapes(self, deal, kind, ids, ctx, w, h):
         """Cups game: a starred name above the cup holding the gem that adds most to Holy (advice.pick_gem); nothing
-        when no cup holds one that helps."""
+        when no cup holds one that helps, and nothing once the won gem is taken: a gem pile grew since the cups were
+        first seen (the low mark per type, as handing gems to the merchant shrinks piles first). Done stays done for
+        this cups game: its cups still sit on the table and still read their gem ids."""
         g = self.lv.g
+        plan = self.encounter('cups').get((deal,), lambda: dict(low=Counter(self.gem_ids(ids)), done=False))
+        now = Counter(self.gem_ids(ids))
+        if not plan['done'] and any(n > plan['low'][gem] for gem, n in now.items()):
+            plan['done'] = True
+            log.info('cups: a %s was taken, label off', ', '.join(gem for gem, n in now.items() if n > plan['low'][gem]))
+        if plan['done']:
+            return []
+        plan['low'] = plan['low'] & now
         cups = []
         for cup in self.obj_array(g.ptr(deal, kind, 'cups')):
             if cup:

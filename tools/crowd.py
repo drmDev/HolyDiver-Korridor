@@ -50,6 +50,8 @@ import logging
 import math
 from collections import Counter
 
+import runlog
+
 log = logging.getLogger('crowd')
 
 PERIOD = 1.0                    # seconds between samples
@@ -260,6 +262,7 @@ class CrowdSampler:
                        priests={g: dict(seen=self.pseen[g], killed=self.pkilled[g])
                                 for g in sorted(set(self.pseen) | set(self.pkilled))})
             log.info('crowd %s', json.dumps(rec, separators=(',', ':')))
+            runlog.write('crowd', rec)
         self.reset()
 
 

@@ -180,7 +180,7 @@ class Report(unittest.TestCase):
             entries, _ = RR.parse_log([p])
             runs = [r for r in RR.group_runs(entries) if r.decisions]
             text = RR.render_crowd(runs[-1], RR.crowd_for(entries, runs[-1], runs))
-        self.assertIn('## Stage 2: 5 samples over 1 segments', text)
+        self.assertIn('## Stage 3: 5 samples over 1 segments', text)      # the third stage, as the decisions number it
         self.assertIn('lane15 1.50 (peak 4)', text)
         self.assertIn('0: 100%', text)
         self.assertIn('Flow: 2.00 enemies/s arrive with 800 HP/s; 1.50/s killed, 0.50/s walk past; damage dealt 200/s '
