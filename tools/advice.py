@@ -250,20 +250,23 @@ def holy_builds(cat):
 def keeper(cat, ids, ctx, option):
     """Before you hold Holy: is `option` a rune good for many holy builds? dict(builds, score, short, why) when it
     adds KEEPER_SHARE (+5%) or more to the holy damage of KEEPER_BUILDS (2) or more holy builds (holy_builds: you
-    plus that build's holy rune, priced by gain); score = the sum of those shares. None for a holy rune, a non-rune,
-    Aura or Portals (NEVER), or a rune for fewer builds (Giant: Collapse only)."""
+    plus that build's holy rune, priced by gain); score = the sum of those shares. A build of several runes counts
+    only when the rune helps every one of them: 'Fervor' needs both Holy Laser and Holy Fervor (Pierce's damage grows
+    Fervor's gun but its weight slows the laser). None for a holy rune, a non-rune, Aura or Portals (NEVER), or a rune
+    for fewer builds (Giant: Collapse only)."""
     iid = C.norm_id(option)
     if C.item_kind(cat, iid) != 'rune' or C.has_holy(C.totals(cat, [iid])) \
             or any(C.totals(cat, [iid])[t] > 0 for t in NEVER):
         return None
     builds = holy_builds(cat)
-    words, score = [], 0.0
+    passed, score = {}, {}
     for word, k in builds:
         row = gain(cat, list(ids) + [k], ctx, iid)
-        if helps(row) and row['pct'] is not None and row['pct'] >= KEEPER_SHARE:
-            score += row['pct']
-            if word not in words:
-                words.append(word)
+        ok = helps(row) and row['pct'] is not None and row['pct'] >= KEEPER_SHARE
+        passed[word] = passed.get(word, True) and ok
+        score[word] = score.get(word, 0.0) + (row['pct'] if ok else 0.0)
+    words = [w for w in passed if passed[w]]
+    score = sum(score[w] for w in words)
     if len(words) < KEEPER_BUILDS:
         return None
     short = 'For any Holy' if len(words) == len({w for w, _ in builds}) else 'For ' + ', '.join(words[:2])
@@ -335,8 +338,8 @@ def wall_marks(cat, ids, ctx, pool):
         else:
             if wide is None:
                 wide = list(ids) + hit_kit(cat)
-                wide_dps = holy.holy_dps(cat, wide, ctx)['parts']
-            more = holy.holy_dps(cat, wide + [row['id']], ctx)['parts']
+                wide_dps = holy.holy_dps(cat, wide, ctx)['raw_parts']        # before the supply cap
+            more = holy.holy_dps(cat, wide + [row['id']], ctx)['raw_parts']
             grows = [holy.PART_WORDS[k] for k in HOLY_HITS if more[k] > wide_dps[k] + holy.HELPS]
             stacks = any(more[k] > wide_dps[k] + holy.HELPS for k in DOTS)
             mark = 'leave' if grows or stacks else 'ban'

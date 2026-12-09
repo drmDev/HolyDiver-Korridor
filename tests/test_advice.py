@@ -58,6 +58,17 @@ class Gates(unittest.TestCase):
         self.assertEqual(AD.keeper(self.cat, [], ctx(), 'rune_giant'), None)       # Collapse only
         self.assertEqual(AD.keeper(self.cat, [], ctx(), 'rune_holybash'), None)    # a holy rune is not a keeper
 
+    def test_fervor_counts_only_when_it_helps_laser_too(self):
+        """Pierce: its +6 damage grows Holy Fervor's gun, its weight slows Holy Laser's strikes. 'Fervor' is one
+        build of two runes, so a keeper must help both (run 3, 2026-12-08: Pierce was kept 'For Bullet, Fervor', then
+        cost the laser)."""
+        cx = ctx(single=False)
+        self.assertGreater(AD.gain(self.cat, ['rune_holyfervor'], cx, 'rune_pierce')['value'], 0)
+        self.assertLess(AD.gain(self.cat, ['rune_holylaser'], cx, 'rune_pierce')['value'], 0)
+        self.assertGreater(AD.gain(self.cat, ['rune_holybullet'], cx, 'rune_pierce')['value'], 0)
+        self.assertIsNone(AD.keeper(self.cat, [], cx, 'rune_pierce'))            # Bullet alone: one build
+        self.assertIn('Fervor', AD.keeper(self.cat, [], cx, 'rune_echo')['builds'])   # helps both: still Fervor
+
     def test_no_reroll_advice_without_dice(self):
         self.assertIsNone(AD.gate_reroll(self.cat, BASH, ctx(), ['rune_burst', 'rune_giant'], 0))
 

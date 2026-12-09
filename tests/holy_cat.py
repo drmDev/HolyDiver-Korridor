@@ -20,6 +20,7 @@ ITEMS = {
     'rune_focus': ('rune', [('focus', 15), ('fireRate', 30)]),
     'rune_lightning': ('rune', [('lightning', 1), ('weight', 25)]),
     'rune_aura': ('rune', [('aura', 1), ('pierce', 3), ('weight', 30)]),
+    'rune_pierce': ('rune', [('pierce', 2), ('baseDamage', 6), ('weight', 80)]),
     'rune_portals': ('rune', [('portals', 1), ('fireRateMultiplier', 50)]),
     't_regenbuff': ('trinket', [('regenGemBuff', 1)]),
     'gem_holy': ('gem', [('holyCooldown', 3)]),
