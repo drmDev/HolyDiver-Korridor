@@ -18,7 +18,7 @@ Status:
 | Fire rate | `ReloadSpeed() = (1 + additive fire rate %/100) x (1 + fireRateMultiplier/100) / (1 + weight/100)`. The additive sum holds `fireRate`, gold, Holy Fervor x fervor on, Bloodlust x stacks, full-HP bonus. Weight divides. Boss fight x3.5, Epiphany x3..7.5. | Code |
 | Burst | `Burst()` extra repeats of the whole shot, `0.066 / ReloadSpeed()` s apart, added to the cycle. Bullets/s = `(1+B) x RS / (0.2 + 0.066 B)`. Each repeat is a full shot: every cannon, portals, shadow, Holy Bullet flag, laser strikes. | Code |
 | Side cannons | `SideCannonsPairAmount()` pairs, each bullet `round(Damage() x 0.5)`, pair k angled `+-k x step`, spread `66 + sideCannonsSpread` (1 pair: +-16.5 deg; 2 pairs: +-11, +-22 deg). Fire with every main shot. | Code |
-| Lasers | Only in a Holy Laser fervor: one laser per cannon (main + each side cannon); they replace the bullets. Each strike `Damage() + T(holyLaser)` to every enemy on the line. | Code |
+| Lasers | Only in a Holy Laser fervor: one laser per cannon (main + each side cannon); they replace the bullets. Each strike `Damage() + T(holyLaser)` to every enemy on the line, side lasers too (full damage; only their fire/plague stacks are 3 ticks, not 6). Radius and Noise do not touch lasers: they are read only by `PlayerCannon.Fire`, which a laser fervor skips. | Code |
 | Portals | Every bullet and laser strike leaves from a random lane of six. | Code |
 | Shadow | A mirror image copies shots and holy hits at `ShadowDamageMultiplier()`. | Code (holy hits, laser); bullets not read |
 | Echo | Every damage hit (but echo itself) is repeated after a delay at `EchoDamageMultiplier()`. | Code |
@@ -72,10 +72,10 @@ Stats only: their mechanic was not read. The bonuses in bold have a known formul
 | Destroyer | **baseDamage +50**, **damageMultiplier +20%**, **weight 160**, bulletSize 0.5 | bulletOverkill |
 | Reload | **fireRate +70**, moveSpeed +5 | **damageMultiplier +15%** |
 | Pierce | pierce 2, **baseDamage +6**, **weight 80** | pierce +1 |
-| Side Cannons | **sideCannonsPairAmount 1**, **weight 25** | **sideCannonsSpread -25** |
+| Side Cannons (Spread) | **sideCannonsPairAmount 1**, **weight 25** (a pair at +-16.5 deg; in a laser fervor two more full-damage beams) | **sideCannonsSpread -25** (narrower: the side beams stay on the track longer) |
 | Giant | bodySize 10, **maxHPPerLevel +600**, moveSpeed +15 | **hpPerMark +10** |
-| Radius | gunSpread 50, **fireRate +75** | bulletNoise -1 |
-| Noise | bulletNoise 2, **fireRate +80** | randomBulletSize 0.5, moveSpeed +10 |
+| Radius | gunSpread 50 (`GunRadius()`: a bigger bullet, bullets only), **fireRate +75** | bulletNoise -1 |
+| Noise | bulletNoise 2 (`BulletNoise()`: a random angle on each bullet, bullets only), **fireRate +80** | randomBulletSize 0.5, moveSpeed +10 |
 | Onde | ondeFireRateMultiplier 90, **fireRate +120** | ondeSpeedMultiplier 75 |
 | Silver Bullet | silverBullet 40, silverBulletPierce 2, **weight 40** | megaSilverBullet, **weight 20** |
 | Revenge | revenge 40, revengeRange 8, **regenMultiplier +30%** | revengeRange +3 |

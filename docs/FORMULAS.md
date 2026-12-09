@@ -187,6 +187,22 @@ type reaches Focus only on a hit that already killed the enemy (HP <= 0), so Bas
 whatever the game text says ("triggers on all sources of damage"). The calculator adds FocusDamage() to gun bullets,
 not to laser strikes.
 
+Spread, Radius, Noise (read 2026-12-08; side cannons in the calculator's fervor parts):
+```
+side cannons SideCannonsPairAmount() = round(T(sideCannonsPairAmount)) + HolySideCannonsPairAmount() while
+             HolyEffectOn() (round(T(holySideCannonsPairBonus)): the Laser Gem, +1 pair in holy) + bloodlust pairs.
+             PlayerWeapon.RefreshSideCannons turns pair k by +-k x SideCannonSpread() / (4, 6, 9.96, 14.24).
+lasers       PlayerLaser.Strike(fromSide): damage = Damage() + T(holyLaser) for every cannon's laser, side ones too;
+             fromSide only halves the fire / plague stack (3 ticks). An angled beam leaves the 7.5-wide track
+             after about 3.75 / sin(angle) (12.7 at 16.5 deg): the calculator counts your lane's enemies over that
+             length.
+Radius       GunRadius() = PlayerSettings.gunRadius 0.08 + a term in T(gunSpread) and ReloadSpeed(): the bullet's
+             radius (also its look, PlayerDisplay). Read only by PlayerCannon.Fire.
+Noise        BulletNoise(): a random angle per bullet from T(bulletNoise) and ReloadSpeed(). Read only by
+             PlayerCannon.Fire. PlayerWeapon.Fire skips PlayerCannon.Fire in a laser fervor, so for lasers both
+             runes are their fire rate only (+75% / +80%).
+```
+
 Fire and Plague (OpponentBehavior.HandleNonBulletDamage, HandleBulletDamage, TryAddFire / TryAddPlague,
 OpponentHealth.FireUpdate / PlagueUpdate, read 2026-12-08; in the calculator's crowd model as parts fire / plague):
 ```

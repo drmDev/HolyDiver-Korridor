@@ -38,6 +38,9 @@ ITEMS = {
     'rune_heavy': ('rune', [('weight', 25)]),
     'rune_fire': ('rune', [('fire', 4)]),
     'rune_plague': ('rune', [('plague', 3)]),
+    'rune_sidecannons': ('rune', [('sideCannonsPairAmount', 1), ('weight', 25)]),
+    't_lasergem': ('trinket', [('holySideCannonsPairBonus', 1)]),
+    't_cannongem': ('trinket', [('sideCannonsSpread', -25)]),
     't_hammergem': ('trinket', [('holyHammerSizeIsBloodlustSize', 1)]),
 }
 

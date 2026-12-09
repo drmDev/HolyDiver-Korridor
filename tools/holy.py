@@ -27,7 +27,9 @@ Left out on purpose:
   - temporary buffs, bloodlust stacks, holy charges (no item gives holyCharges);
   - Cleanse's manager on/off flag (HolyHammerManager, assumed on);
   - single target only (ctx 'single'): Cleanse's radius, the laser beam's line, Bullet's pierce;
-  - side cannons and portal shots (the main cannon only), Bloodshots' cannons;
+  - portal shots, Bloodshots' cannons (bloodlust only), and side cannons outside fervor (the gun is not holy);
+    in fervor every side cannon's bullet, or its laser in a laser fervor, counts (side_angles: an angled beam
+    reaches your lane's count over the length it stays on the track);
   - Focus on holy hits (the game only reaches it on a hit that already killed): it counts on gun bullets only;
   - Fire and Plague from lightning bounces, echo and shadow hits (1 to 3 ticks), Plague's spread (PlagueRange 2.5)
     and the Fire Gem's early burst; none of them in the single-target number.
@@ -60,7 +62,8 @@ BONUS_TYPES = ('holyCooldown', 'holyFervorDuration', 'holyDamage', 'goldToHolyDa
                'bloodlustDuration', 'bloodlustMaxStacks', 'bloodlustRegenMultiplier', 'bloodlustSideCannonsPairBonus',
                'bloodbat', 'bloodbileDamage', 'holyHammerSizeIsBloodlustSize', 'priestsGive2Gems_Holy',
                'priestsGive2Gems_Armor',
-               'priestsGive2Gems_Damage', 'priestsGive2Gems_Regen', 'priestsGive2Gems_Reload', 'fire', 'plague')
+               'priestsGive2Gems_Damage', 'priestsGive2Gems_Regen', 'priestsGive2Gems_Reload', 'fire', 'plague',
+               'sideCannonsPairAmount', 'holySideCannonsPairBonus', 'sideCannonsSpread')
 
 # 'hammer' is Holy Cleanse: the game's code calls it holy hammer (rune_holyhammer, holyHammer); the words use its
 # in-game name
@@ -101,6 +104,16 @@ BLOODLUST_RANGE = 3.2                  # Player.BloodlustRange: baseBloodlustRan
 # OpponentHealth.FireUpdate: every 0.4375 s each stack deals FireDamage() = T(fire) (+ modifiers not identified,
 # taken as none) x DamageMultiplier(); PlagueUpdate: every 0.875 s, PlagueDamage() = T(plague) x DamageMultiplier().
 DOT_TICKS = 6
+SIDE_TICKS = 3                         # a side cannon's bullet or laser strike: a stack of 3 ticks
+# Side cannons (PlayerWeapon.RefreshSideCannons): SideCannonsPairAmount() pairs = round(T(sideCannonsPairAmount)) +
+# round(T(holySideCannonsPairBonus)) while holy is on (the Laser Gem); pair k is turned +-k x step, step =
+# SideCannonSpread() / SIDE_STEP_DIV[pairs - 1], SideCannonSpread() = max(0, 66 + T(sideCannonsSpread)) degrees.
+# A side bullet does round(Damage() x 0.5) (Player.SideCannonDamage); in a laser fervor every cannon strikes its own
+# laser for the full Damage() + T(holyLaser) (PlayerLaser.Strike: fromSide changes only the stacks).
+SIDE_SPREAD = 66.0
+SIDE_STEP_DIV = (4.0, 6.0, 9.96, 14.24)
+HALF_TRACK = 3.75                      # half the track's width (7.5 / 2): an angled beam leaves it this far across
+LASER_LENGTH = 30                      # the laser beam's reach, assumed (crowd lane30 counts within 30)
 FIRE_TICK = 0.4375
 PLAGUE_TICK = 0.875
 BLOOD_EFFECTS = ('bloodlustReloadSpeedMultiplier', 'bloodlustRegenMultiplier', 'bloodlustSideCannonsPairBonus',
@@ -135,6 +148,14 @@ def near(crowd, r):
 def hammer_size(T):
     """Player.HolyHammerSize(): Cleanse's radius."""
     return HAMMER_SIZE * (0.5 + 0.5 * T['holyHammerSize'])
+
+
+def side_angles(T, pairs):
+    """The side cannons' angles in degrees from straight ahead, each pair's both sides: [16.5, 16.5] for one pair."""
+    if pairs <= 0:
+        return []
+    step = max(0.0, SIDE_SPREAD + T['sideCannonsSpread']) / SIDE_STEP_DIV[min(pairs, len(SIDE_STEP_DIV)) - 1]
+    return [k * step for k in range(1, pairs + 1) for _ in (0, 1)]
 
 
 def bloodlust_stacks(T, crowd):
@@ -304,10 +325,10 @@ def _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, u
     plague_hit = DOT_TICKS * T['plague'] * dm if T['plague'] > 0 else 0.0
     dot = dict(fire=0.0, plague=0.0)
 
-    def dot_of(direct, n, rate):
-        """rate x what the stacks of one hit of `direct` on n enemies land on top of the hit, under the same soft
-        cap (fire and plague together)."""
-        both = fire_hit + plague_hit
+    def dot_of(direct, n, rate, ticks=DOT_TICKS):
+        """rate x what the stacks (of `ticks` ticks) of one hit of `direct` on n enemies land on top of the hit,
+        under the same soft cap (fire and plague together)."""
+        both = (fire_hit + plague_hit) * ticks / DOT_TICKS
         if both <= 0 or n <= 0 or rate <= 0:
             return 0.0
         return (land(direct + both, n) - land(direct, n)) * rate
@@ -342,19 +363,40 @@ def _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, u
         parts['hammer'] = uptime * with_shadow(hammer_dmg * dm, near(crowd, hammer_size(T)))
         stacks(dot_of(hammer_dmg * dm * (1 + shadow), near(crowd, hammer_size(T)), uptime))
     if fervor_on:
-        bullets_on = shots(1) * with_shadow(damage(1) + focus, shot_n)
-        bullets_off = shots(0) * with_shadow(damage(0) + focus, shot_n)
-        if T['holyLaser'] > 0:                   # lasers replace the bullets: the whole lane, no Focus
-            lasers_on = shots(1) * with_shadow(damage(1) + T['holyLaser'], lane)
+        pairs_off = max(0, round(T['sideCannonsPairAmount']))
+        pairs_on = pairs_off + max(0, round(T['holySideCannonsPairBonus']))     # the Laser Gem: while holy is on
+        on, off = side_angles(T, pairs_on), side_angles(T, pairs_off)
+
+        def beam_n(angle):
+            """Enemies an angled beam reaches: your lane's count over the length it stays on the track."""
+            s = math.sin(math.radians(angle))
+            return lane * (min(LASER_LENGTH, HALF_TRACK / s) / LASER_LENGTH if s > 1e-6 else 1.0)
+
+        def volley(fervors, angles):
+            """One shot's bullets: the main one (its Focus on the front enemy) and each side cannon's half bullet,
+            as many enemies as it pierces along its line; and their stacks (6 ticks, 3 from the sides)."""
+            d, side = damage(fervors) + focus, round(damage(fervors) * 0.5)
+            hit = with_shadow(d, shot_n) + sum(with_shadow(side, min(1 + pierce, beam_n(a))) for a in angles)
+            return hit, (d * (1 + shadow), shot_n), [(side * (1 + shadow), min(1 + pierce, beam_n(a))) for a in angles]
+
+        b_on, main_on, sides_on = volley(1, on)
+        b_off, main_off, sides_off = volley(0, off)
+        bullets_on, bullets_off = shots(1) * b_on, shots(0) * b_off
+
+        def volley_dot(main, sides, rate):
+            return dot_of(*main, rate) + sum(dot_of(d, n, rate, SIDE_TICKS) for d, n in sides)
+
+        # gun bullets leave stacks too (HandleBulletDamage), so what holy adds is the stacks of the strikes or the
+        # faster fervor bullets over those of the bullets they replace
+        gun_off = volley_dot(main_off, sides_off, shots(0) * uptime)
+        if T['holyLaser'] > 0:                   # lasers replace the bullets: every cannon's beam, no Focus
+            beam_hit = damage(1) + T['holyLaser']
+            lasers_on = shots(1) * (with_shadow(beam_hit, lane) + sum(with_shadow(beam_hit, beam_n(a)) for a in on))
             parts['laser'] = max(0.0, lasers_on - bullets_on) * uptime
-        # gun bullets leave stacks too (HandleBulletDamage: 6 ticks, 3 from side cannons), so what holy adds is
-        # the stacks of the strikes or the faster fervor bullets over those of the bullets they replace
-        gun_on = dot_of((damage(1) + focus) * (1 + shadow), shot_n, shots(1) * uptime)
-        gun_off = dot_of((damage(0) + focus) * (1 + shadow), shot_n, shots(0) * uptime)
-        if T['holyLaser'] > 0:
-            stacks(dot_of((damage(1) + T['holyLaser']) * (1 + shadow), lane, shots(1) * uptime) - gun_off)
+            stacks(volley_dot((beam_hit * (1 + shadow), lane), [(beam_hit * (1 + shadow), beam_n(a)) for a in on],
+                              shots(1) * uptime) - gun_off)
         else:
-            stacks(gun_on - gun_off)
+            stacks(volley_dot(main_on, sides_on, shots(1) * uptime) - gun_off)
         parts['fervor'] = max(0.0, bullets_on - bullets_off) * uptime
     parts.update(dot)
     return parts

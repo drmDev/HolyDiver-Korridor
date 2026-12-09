@@ -233,6 +233,22 @@ class Crowd(unittest.TestCase):
         early = crowd_gain(['rune_holyfervor', 'rune_holylaser'], 'rune_fire', stage=0)
         self.assertGreater(late['pct'], early['pct'])                                    # tougher enemies, less waste
 
+    def test_side_cannon_angles(self):
+        T = lambda ids: holy.C.totals(HolyCat(), ids)
+        self.assertEqual(holy.side_angles(T(['rune_sidecannons']), 1), [16.5, 16.5])
+        self.assertEqual(holy.side_angles(T([]), 2), [11.0, 11.0, 22.0, 22.0])
+        self.assertEqual(holy.side_angles(T(['t_cannongem']), 1), [10.25, 10.25])        # (66 - 25) / 4
+
+    def test_every_cannon_strikes_its_own_laser(self):
+        laser = ['rune_holyfervor', 'rune_holylaser']
+        beams = crowd_gain(laser, 't_lasergem')['value']                                 # two more beams in holy
+        bullets = crowd_gain(['rune_holybash'], 't_lasergem')['value']                   # two half bullets in holy
+        self.assertGreater(beams, 5 * bullets)
+        self.assertGreater(crowd_gain(laser, 'rune_sidecannons')['value'], 0)            # beams beat its weight
+        self.assertEqual(crowd_gain(laser, 't_cannongem')['value'], 0)                   # no side cannons to turn
+        # a narrower spread keeps the side beams on the track longer
+        self.assertGreater(crowd_gain(laser + ['rune_sidecannons'], 't_cannongem')['value'], 0)
+
     def test_cleanse_radius(self):
         T = lambda ids: holy.C.totals(HolyCat(), ids)
         self.assertAlmostEqual(holy.hammer_size(T(['rune_holyhammer'])), 3.2)

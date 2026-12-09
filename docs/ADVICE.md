@@ -38,7 +38,7 @@ The overlay (`tools/esp_level.py` for gates, `tools/esp_shop.py` for shops, the 
    | Bullet | The next shot after a trigger hits harder and pierces further. |
    | Collapse | Hits every enemy from both walls in, scaled by your max HP. |
    | Cleanse | The game's code calls it holy hammer: a hit about once a second around you while fervor is on. |
-   | Laser | While fervor is on, beams replace the gun's bullets and hit every enemy in your lane. |
+   | Laser | While fervor is on, beams replace the gun's bullets and hit every enemy in your lane; each side cannon fires its own full-damage beam at an angle. |
    | Fervor | What fervor adds to the gun (more damage or fire rate while it is on). |
    | Fire, Plague | Stacks every holy hit and laser strike leaves on each enemy it hits; they tick over a few seconds. Only the stacks beyond those the gun would leave anyway count. |
 

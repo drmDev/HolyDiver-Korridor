@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9045
+- **Side cannons count in fervor.** Read from the game's code: in a Holy Laser fervor every side cannon fires its own full-damage beam at an angle (it counts for the length it stays on the track), and in a bullet fervor each side cannon's half bullet counts, with its 3-tick fire and plague stacks. Side Cannons, the Laser Gem (an extra pair while holy is on) and the Cannon Gem (a narrower spread) are now priced for Holy.
+
 ## 0.9044
 - **Shop items to buy get a ring.** Each recommended item on the shelf is circled with the rune pick's gold ring and "Buy" ("Buy 1", "Buy 2" for several); the plaque still names them. Where each ring went is logged (`shop: rings ...`) to check it against the game.
 - **The version shows under the info panel**, small and dim, so an F5 reload shows which version is running.
