@@ -319,6 +319,8 @@ class Overlay:
         self.last = list(shapes)
         c = self.canvas
         c.delete('all')
+        if self.images is not None:
+            self.images.new_frame()
         for s in shapes:
             kind = s[0]
             if kind == 'rect':

@@ -66,5 +66,35 @@ class Art(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(ROOT, 'tools', 'demon.py')))
 
 
+class PlateCache(unittest.TestCase):
+    """Every plaque is a plate now: the cache must never drop a plate drawn in the current frame (Tk blanks the
+    canvas items of a PhotoImage that is let go, and a static screen is not redrawn)."""
+
+    def setUp(self):
+        from PIL import ImageTk
+        self._saved = (PA.draw_plate, ImageTk.PhotoImage)
+        PA.draw_plate = lambda w, h, k, socket, art_dir: (w, h)
+        ImageTk.PhotoImage = lambda img, master=None: object()
+
+    def tearDown(self):
+        from PIL import ImageTk
+        PA.draw_plate, ImageTk.PhotoImage = self._saved
+
+    def test_plates_of_this_frame_survive_a_clear(self):
+        im = PA.Images(None)
+        im.new_frame()
+        drawn = [im.plate(100 + i, 40, 1.0, None) for i in range(60)]        # more sizes than the cap, one frame
+        self.assertEqual([im.plate(100 + i, 40, 1.0, None) for i in range(60)], drawn)
+
+    def test_a_new_frame_lets_the_old_sizes_go(self):
+        im = PA.Images(None)
+        im.new_frame()
+        for i in range(60):
+            im.plate(100 + i, 40, 1.0, None)
+        im.new_frame()
+        im.plate(500, 40, 1.0, None)
+        self.assertLessEqual(sum(1 for c in im.cache if c[0] == 'plate'), 49)
+
+
 if __name__ == '__main__':
     unittest.main()

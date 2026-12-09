@@ -314,6 +314,11 @@ class Images:
     def __init__(self, master, art_dir=ART_DIR):
         self.master, self.art_dir = master, art_dir
         self.cache = {}
+        self.in_frame = set()          # plate keys drawn since new_frame(): never dropped (Tk would blank them)
+
+    def new_frame(self):
+        """A new overlay frame starts: the plates of the last one may be dropped from now on."""
+        self.in_frame = set()
 
     def get(self, name, height):
         key = (name, int(height))
@@ -326,11 +331,12 @@ class Images:
     def plate(self, w, h, k, socket):
         """The panel plaque (draw_plate) as a PhotoImage, made once per size."""
         key = ('plate', int(w), int(h), round(k, 3), tuple(int(v) for v in socket) if socket else None)
+        self.in_frame.add(key)
         img = self.cache.get(key)
         if img is None:
             from PIL import ImageTk
-            if sum(1 for c in self.cache if c[0] == 'plate') > 48:          # plaques of many sizes, or a resized window
-                for c in [c for c in self.cache if c[0] == 'plate']:
+            if sum(1 for c in self.cache if c[0] == 'plate') >= 48:         # plaques of many sizes, or a resized window
+                for c in [c for c in self.cache if c[0] == 'plate' and c not in self.in_frame]:
                     del self.cache[c]
             img = self.cache[key] = ImageTk.PhotoImage(draw_plate(w, h, k, socket, self.art_dir), master=self.master)
             log.info('art: panel plate %dx%d', w, h)
