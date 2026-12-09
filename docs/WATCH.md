@@ -11,6 +11,9 @@ check show as [look]: only the user or a screenshot settles them.
 
 ## Open
 
+- **Scar priced**: with a holy rune, Scar and the Scar Gem show a gain (never banned at the wall); the panel's holy
+  split shows "Scar" while you hold it; after taking it, `run_report --spikes` shows the measured change beside the
+  model's. (0.9055)
 - **Power spikes**: do the marked spikes match the moments a run felt stronger, and the dips the weaker ones? With
   0.9054 from the start, the model column is filled: compare it with the measured change. (0.9054)
 - **Evaluator panel**: Held shares look right (the permanent holy rune near 100, a dead rune dim, a weight rune red

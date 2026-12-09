@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9055
+- **Scar counts for Holy.** Read from the game's code: every hit fills the enemy's scar counter (a holy Bash, Cleanse or Collapse hit 16 points, a bullet or laser strike 4, a side cannon's 2) and every 16 points (32 with the Scar Gem) it takes a scar hit of 60 x your damage multiplier (300 with the gem). The advisor now counts what your holy hits and the fervor's extra bullets or laser strikes add that way, as the holy part **Scar** (on the panel's split and in the gains: "+10% holy: Scar"), and the scar on ordinary bullets in your shots per second. Before, Scar read "Nothing for Holy" and the rune wall banned it; with Holy Laser it is now worth about +10% (the Scar Gem more on top). `docs/RUNES.md` and `docs/FORMULAS.md` explain the mechanic.
+
 ## 0.9054
 - **Power spikes in the run report.** `run_report --spikes` lists every rune and trinket you gained with the damage you dealt per second over the few combat segments before and after it (same stage, medians), kills per second, the share of enemies that walked past and what the advisor expected; jumps of +30% or more are marked spike, falls of -23% or more dip. `--summary` shows the spikes and dips, and the run review checks each against the model. In the last run: Portals +140%, Holy Laser +105%, Hystery -32%.
 - The run file now records what kind each gained item is (rune, trinket, gem), so gems never count as a cause.

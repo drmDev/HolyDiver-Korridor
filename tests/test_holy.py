@@ -316,3 +316,37 @@ class Supply(unittest.TestCase):
     def test_the_single_target_number_has_no_cap(self):
         d = dps(self.BIG)
         self.assertNotIn('potential', d)
+
+
+class Scar(unittest.TestCase):
+    """Scar (docs/FORMULAS.md, Scar): every hit fills the enemy's scar counter (a holy Bash, Cleanse or Collapse hit
+    16, a bullet or laser strike 4); every 16 x ScarActivationMultiplier() points it takes ScarDamage() = round(60 x
+    (1 + scarDamageMultiplier/100) x DamageMultiplier()). The part 'scar' is what the holy hits add that way."""
+    WEIGHT = 1 / 1.05                                   # Scar's weight 5 slows the gun
+
+    def test_every_bash_hit_is_a_whole_scar_hit(self):
+        d = dps(['rune_holybash', 'rune_scar'])
+        self.assertAlmostEqual(d['parts']['scar'], 60 / 14.0)          # one Bash hit per cast, 14 s apart
+
+    def test_the_gem_needs_twice_the_points_for_five_times_the_damage(self):
+        d = dps(['rune_holybash', 'rune_scar', 't_scargem'])
+        self.assertAlmostEqual(d['parts']['scar'], 300 / 2 / 14.0)
+
+    def test_cleanse_hits_once_a_second_in_fervor(self):
+        d = dps(['rune_holyhammer', 'rune_scar'])
+        self.assertAlmostEqual(d['parts']['scar'], 60 * d['uptime'])
+
+    def test_fervor_adds_the_scar_of_its_extra_bullets(self):
+        d = dps(['rune_holyfervor', 'rune_scar'])
+        on, off = d['shots']['on'], d['shots']['off']
+        self.assertAlmostEqual(d['parts']['scar'], 15 * (on - off) * d['uptime'])   # 4 points: 60 / 4 per bullet
+
+    def test_no_holy_no_scar_part_but_the_shots_carry_it(self):
+        d = dps(['rune_scar'])
+        self.assertEqual(d['total'], 0)
+        self.assertAlmostEqual(d['gun'], (6 + 15) * 5 * self.WEIGHT)    # each bullet: 6 + a quarter scar hit
+
+    def test_in_a_crowd_scar_helps_bash_and_is_kept_for_holy_hits(self):
+        self.assertGreater(crowd(['rune_holybash', 'rune_scar'])['raw_parts']['scar'], 0)
+        self.assertGreater(crowd_gain(['rune_holybash'], 'rune_scar')['value'], 0)
+        self.assertEqual(crowd_gain([], 'rune_scar')['short'], 'Nothing for Holy')

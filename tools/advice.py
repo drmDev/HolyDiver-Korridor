@@ -218,7 +218,7 @@ def holy_kit(cat):
 
 
 HOLY_HITS = ('bash', 'bullet', 'collapse', 'hammer')   # the holy hits; laser and fervor ride the gun
-DOTS = ('fire', 'plague')                              # the stacks the holy hits leave (and laser strikes)
+DOTS = ('fire', 'plague', 'scar')                      # what the holy hits leave on top (and laser strikes)
 
 
 def hit_kit(cat):

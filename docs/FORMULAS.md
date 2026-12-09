@@ -233,7 +233,7 @@ plague tick  every 0.875 s (0.4375 under a condition): each stack deals PlagueDa
 ```
 
 Scar (OpponentBehavior.TryScar, HandleNonBulletDamage, HandleBulletDamage, Player.ScarDamage /
-ScarActivationMultiplier, read 2026-12-09; not in the calculator):
+ScarActivationMultiplier, read 2026-12-09; in the calculator from 0.9055 as part scar, see holy.SCAR_*):
 ```
 counter      every enemy keeps a scar counter (OpponentHealth.scar, +0x50), kept until it dies. Each hit adds
              points to it, but only while ScarDamage() > 0 (you hold Scar):

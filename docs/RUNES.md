@@ -79,8 +79,10 @@ lasts until the enemy dies. The scar hit itself adds no fire, plague, lightning 
 
 So Scar is a flat add-on per hit: early it is about +250% on a 6-damage bullet, and it shrinks as damage gems raise
 `Damage()`. With the holy hits it adds 60 x DamageMultiplier() to every enemy each Bash, Cleanse or Collapse touches.
-It does not grow with holy damage, armor or max HP. The advisor's calculator does not count it yet. Formulas in
-`docs/FORMULAS.md` (Scar).
+It does not grow with holy damage, armor or max HP. The advisor counts it from 0.9055 as the holy part **Scar**: what
+the holy hits (16 points) and the fervor's extra bullets or laser strikes (4, side cannons 2) add, under the same
+soft HP cap as every hit; the scar on your ordinary bullets goes into the shots per second. Lightning, fire, plague,
+echo and shadow points (1-2 each) are left out. Formulas in `docs/FORMULAS.md` (Scar).
 
 ## The other runes
 

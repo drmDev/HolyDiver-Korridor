@@ -43,6 +43,8 @@ ITEMS = {
     't_lasergem': ('trinket', [('holySideCannonsPairBonus', 1)]),
     't_cannongem': ('trinket', [('sideCannonsSpread', -25)]),
     't_hammergem': ('trinket', [('holyHammerSizeIsBloodlustSize', 1)]),
+    'rune_scar': ('rune', [('scarDamage', 60), ('weight', 5)]),
+    't_scargem': ('trinket', [('scarActivationMultiplier', 100), ('scarDamageMultiplier', 400)]),
 }
 
 
