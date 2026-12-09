@@ -65,7 +65,12 @@ combat against groups. Plan:
    pierce + 1 capped by its lane, Lightning +1 per bounce, Portals spread over the lanes, Aura's pierce and short
    reach). One table of constants, documented in docs/FORMULAS.md; the single-target number stays in the log.
 4. **Drop the special cases** (advice.NEVER, CHAINS, Lightning's never-ban); the fallback keeps its survival rules.
-5. Later, maybe: an overkill cap from the typical enemy HP per stage.
+5. **A cap at the enemy HP the game sends** (measuring: 0.9047, the sampler's `flow`). Run 3 of 2026-12-08 (a
+   laser build) thinned its crowd far below `holy.CROWD` (lane30 0.3 to 1.8 vs 4 to 6 in stages 4 to 6) and the
+   model's fire part was 2 to 12 times what the stacks measured: the fixed crowd overrates whatever hits many enemies
+   once a build outkills what arrives. Plan: delivered = supply x (1 - e^(-potential / supply)), supply = the
+   measured arriving max HP per second per stage; then retune FAVOR_SHARE, KEEPER_SHARE and HP_PRICE. The same run
+   had 17 burning enemies with 6.9 within 30 ahead: `fire_past30` / `fire_far` settle the laser's length.
 
 ## Pricing the Eyes (priests drop two gems)
 

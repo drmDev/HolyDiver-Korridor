@@ -48,7 +48,9 @@ advice and rating code (runes, shop, key targets) where a wrong result needs exp
   (`--list`, `--run N`, `--raw`, `--log PATH`): that is what to paste when a decision needs questioning.
 * The crowd sampler (`crowd {json}` lines, `tools/crowd.py`): one line per segment of level combat (not the boss
   fight, not Epiphany) with the mean and peak number of enemies ahead, in the player's lane and near the player, their
-  HP, and where enemies stand across the track. `python tools/run_report.py --crowd` averages them per stage. It
+  HP, and where enemies stand across the track; the fire and plague stacks on them (and where the burning ones are);
+  the flow (enemies arriving per second with their HP, kills, walk-pasts, the damage dealt). `python
+  tools/run_report.py --crowd` averages them per stage, beside the holy damage the decisions' model logged. It
   measures crowds for the Holy calculator and changes no advice.
 * Overlay errors (each distinct error once, with a traceback), shop state, an available update.
 

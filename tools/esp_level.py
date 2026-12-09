@@ -93,7 +93,7 @@ class LevelMixin:
         ahead.sort(key=lambda x: x['pos'][2])
         gate = ahead[0]
         key = (gate['left'], gate['right'], tuple(sorted(Counter(ids).items())), ctx['stage'], ctx.get('permanent'),
-               AD.hurt(self.cat, ids, ctx))                 # below half HP the fallback heals first
+               AD.hurt(self.cat, ids, ctx))                 # below 40% HP the fallback heals first
 
         def choose():
             rows = AD.gate_choice(self.cat, ids, ctx, [gate['left'], gate['right']])

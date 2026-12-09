@@ -232,21 +232,28 @@ def render(run, raw=None, skipped=0):
 
 def crowd_for(entries, run, runs):
     """The crowd records (crowd.py) of a run: `crowd` lines made in a run, from its start (or first decision) to the
-    next run's."""
+    next run's. Each carries '_model': the holy damage per second (total and parts) the last decision before it
+    logged, to set beside what the segment measured."""
     def first(r):
         return r.start_i if r.start_i is not None else (r.decisions[0]['_i'] if r.decisions else None)
     lo = first(run) or 0
     later = [first(r) for r in runs if first(r) is not None and first(r) > lo]
     hi = min(later) if later else float('inf')
-    out = []
+    out, model = [], None
     for e in entries:
+        if e['area'] == 'decide' and lo <= e['i'] < hi and '"holy_dps"' in e['text']:
+            try:
+                d = json.loads(e['text'][len('decide '):])
+                model = dict(d.get('holy_parts') or {}, total=d['holy_dps'])
+            except (ValueError, KeyError):
+                pass
         if e['area'] == 'crowd' and e['text'].startswith('crowd ') and lo <= e['i'] < hi:
             try:
                 d = json.loads(e['text'][len('crowd '):])
             except ValueError:
                 continue
             if d.get('run') is not None:              # an F5 reload gives the same run a new id: the window decides
-                out.append(d)
+                out.append(dict(d, _model=model))
     return out
 
 
@@ -257,10 +264,12 @@ def render_crowd(run, records):
     if not records:
         out.append('No crowd records in this run (it needs version 0.9033 or later, and level combat).')
         return '\n'.join(out) + '\n'
+    models = model_means(records)
     for stage, s in sorted(CR.summary(records).items(), key=lambda t: (t[0] is None, t[0] or 0)):
         out.append('')
         out.append('## Stage %s: %d samples over %d segments' % (stage, s['samples'], s['segments']))
-        out.append('  '.join('%s %.2f (peak %d)' % (k, s['mean'][k], s['peak'][k]) for k in CR.COUNTS))
+        out.append('  '.join('%s %.2f (peak %d)' % (k, s['mean'][k], s['peak'][k]) for k in CR.COUNTS
+                             if s['mean'][k] is not None))
         out.append('HP ahead: mean %s, max HP mean %s' % (num(s['hp'], '%.0f'), num(s['maxhp'], '%.0f')))
         out.append('Deaths near you per second: %s (over %.0f s) | bloodlust: %.2f stacks on average, on %.0f%% of '
                    'the time' % (', '.join('within %s %.2f' % (k, v) for k, v in sorted(s['death_rate'].items(),
@@ -271,6 +280,21 @@ def render_crowd(run, records):
             out.append('Stacks on the enemies: ' + ' | '.join(
                 '%s: %.1f enemies, %.1f stacks, about %.0f damage/s' % (k.title(), d[k + '_on'], d[k + '_stacks'],
                                                                        d[k + '_dps']) for k in CR.DOT_TICK))
+            if all(d.get(k + '_behind') is not None for k in CR.DOT_TICK) and s['mean']['behind'] is not None:
+                out.append('Burning where: ' + ' | '.join(
+                    '%s: %.1f behind you, %.1f past 30 ahead, farthest %.1f ahead' % (
+                        k.title(), d[k + '_behind'], d[k + '_past30'], d[k + '_far'])
+                    for k in CR.DOT_TICK if d[k + '_on'] > 0) + ' (enemies: %.1f behind, %.1f past 30)' % (
+                    s['mean']['behind'], s['mean']['past30']))
+        f = s.get('flow')
+        if f:
+            out.append('Flow: %.2f enemies/s arrive with %.0f HP/s; %.2f/s killed, %.2f/s walk past; damage dealt %.0f/s '
+                       '(%.0f%% of what arrives)' % (f['arrive_rate'], f['supply'], f['kill_rate'], f['pass_rate'],
+                                                     f['dealt'], 100.0 * f['dealt'] / f['supply'] if f['supply'] else 0))
+        m = models.get(stage)
+        if m:
+            out.append('Model (the last decision before each segment, by time): holy %.0f/s' % m['total'] + ''.join(
+                ', %s %.0f' % (k, m[k]) for k in sorted(m) if k != 'total' and m[k] > 0))
         gems = sorted(set(s['pseen']) | set(s['pkilled']))
         out.append('Priests (killed / seen): ' + (', '.join('%s %d / %d' % (g.replace('gem_', ''), s['pkilled'][g],
                                                                           s['pseen'][g]) for g in gems) or 'none'))
@@ -278,6 +302,21 @@ def render_crowd(run, records):
         out.append('Enemies across the track (x: share): ' + ', '.join(
             '%g: %.0f%%' % (x, 100.0 * n / total) for x, n in sorted(s['xs'].items()) if n / total >= 0.01))
     return '\n'.join(out) + '\n'
+
+
+def model_means(records):
+    """{stage: {part: mean}}: the holy damage per second the decisions logged ('_model', see crowd_for), weighted
+    by each segment's seconds; stages without one are left out."""
+    sums, secs = {}, {}
+    for r in records:
+        m, w = r.get('_model'), r.get('secs') or 0.0
+        if not m or w <= 0:
+            continue
+        acc = sums.setdefault(r.get('stage'), {})
+        for k, v in m.items():
+            acc[k] = acc.get(k, 0.0) + (v or 0.0) * w
+        secs[r.get('stage')] = secs.get(r.get('stage'), 0.0) + w
+    return {st: {k: v / secs[st] for k, v in acc.items()} for st, acc in sums.items()}
 
 
 def default_logs():

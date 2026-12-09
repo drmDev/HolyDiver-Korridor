@@ -93,6 +93,10 @@ class Fallback(unittest.TestCase):
         f = self.fb(['gem_armor', 'gem_regen'], ids=[], hp=200)
         self.assertEqual((f['id'], f['why']), ('gem_regen', 'Heal'))
 
+    def test_no_heal_first_above_40_percent(self):    # 270 of 600 HP (45%): armor before regen still
+        self.assertEqual(self.fb(['gem_armor', 'gem_regen'], ids=[], hp=270)['id'], 'gem_armor')
+        self.assertEqual(self.fb(['gem_armor', 'gem_regen'], ids=[], hp=230)['id'], 'gem_regen')  # 38%
+
     def test_regen_gem_heal(self):                    # 5 x (12 + 6), x2 with the gem buff, capped at what is missing
         self.assertEqual(AD.pickup_heal(self.cat, [], ctx(hp=100), 'gem_regen'), 90)
         self.assertEqual(AD.pickup_heal(self.cat, ['t_regenbuff'], ctx(hp=100), 'gem_regen'), 180)

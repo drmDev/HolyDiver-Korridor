@@ -116,6 +116,38 @@ class Sampler(unittest.TestCase):
         self.assertEqual(dict(s['pseen']), {'gem_holy': 2, 'gem_armor': 1})
         self.assertEqual(dict(s['pkilled']), {'gem_holy': 1, 'gem_armor': 1})
 
+    def test_flow_arrivals_damage_kills_and_walk_pasts(self):
+        """Every frame: an enemy new to the segment arrived (not on its first frame: those were already there) with
+        its max HP; HP lost by an enemy still there was dealt, and one that vanished ahead was killed with the HP it
+        had left; one that vanished behind walked past."""
+        c = CR.CrowdSampler()
+        with self.assertLogs('crowd', 'INFO') as cm:
+            c.sample(frame(foe(0, 10.0, hp=100.0, ptr=1), foe(0, -0.5, hp=50.0, ptr=2)), 1, 1, 1, 10.0)
+            c.sample(frame(foe(0, 9.0, hp=70.0, ptr=1), foe(0, -3.0, hp=50.0, ptr=2),
+                           foe(1, 29.0, hp=300.0, ptr=3)), 1, 1, 1, 10.5)          # 1 loses 30; 3 arrives (600 max)
+            c.sample(frame(foe(1, 28.0, hp=250.0, ptr=3)), 1, 1, 1, 11.0)        # 1 killed (70 left), 2 walked past
+            c.sample(frame(foe(1, 40.0, hp=300.0, ptr=3)), 1, 1, 1, 12.0)        # 3 reused far away: killed + arrived
+            c.flush()
+        f = json.loads(cm.output[0].split('crowd ', 1)[1])['flow']
+        self.assertEqual(f, dict(arrived=2, arrived_hp=1200.0, killed=2, passed=1, dealt=30.0 + 70.0 + 50.0 + 250.0))
+        s = CR.summary([json.loads(cm.output[0].split('crowd ', 1)[1])])[1]
+        self.assertEqual((s['flow']['arrive_rate'], s['flow']['supply'], s['flow']['dealt']), (1.0, 600.0, 200.0))
+        self.assertIsNone(CR.summary([dict(stage=1, samples=1, secs=2.0)])[1]['flow'])   # older lines: no flow
+
+    def test_burning_enemies_by_distance(self):
+        """Where the burning enemies are: behind you, past 30 ahead, and the farthest one ahead (the laser's reach)."""
+        lists = {10: [6]}
+        c = CR.CrowdSampler()
+        with self.assertLogs('crowd', 'INFO') as cm:
+            c.sample(frame(dict(foe(0, -2.0), dots=(10, 0)), dict(foe(0, 12.0), dots=(10, 0)),
+                           dict(foe(0, 45.0), dots=(10, 0)), foe(0, 50.0)), 1, 3, 1, 10.0,
+                     read=lists.get, per_tick=dict(fire=4.0, plague=0.0))
+            c.flush()
+        rec = json.loads(cm.output[0].split('crowd ', 1)[1])
+        d = rec['dots']
+        self.assertEqual((d['fire_on'], d['fire_behind'], d['fire_past30'], d['fire_far']), (3.0, 1.0, 1.0, 45.0))
+        self.assertEqual((rec['mean']['behind'], rec['mean']['past30']), (1.0, 2.0))
+
     def test_flush_without_samples_writes_nothing(self):
         c = CR.CrowdSampler()
         with self.assertNoLogs('crowd', 'INFO'):
@@ -134,8 +166,11 @@ class Report(unittest.TestCase):
 
     def test_run_report_crowd(self):
         rec = dict(run=1, stage=2, segment=3, samples=5, mean=dict.fromkeys(CR.COUNTS, 1.5),
-                   peak=dict.fromkeys(CR.COUNTS, 4), hp=80.0, maxhp=120.0, xs={'0.0': 5}, px={'0.0': 5})
+                   peak=dict.fromkeys(CR.COUNTS, 4), hp=80.0, maxhp=120.0, xs={'0.0': 5}, px={'0.0': 5}, secs=10.0,
+                   flow=dict(arrived=20, arrived_hp=8000.0, killed=15, passed=5, dealt=2000.0))
+        model = dict(seq=0, run=1, kind='gate', stage=2, holy_dps=900.0, holy_parts=dict(laser=700.0, fire=200.0))
         lines = ['2026-12-08 12:00:00 INFO     helper   decision log: run 1 started',
+                 '2026-12-08 12:00:01 INFO     decide   decide ' + json.dumps(model),
                  '2026-12-08 12:00:05 INFO     crowd    crowd ' + json.dumps(rec),
                  '2026-12-08 12:00:06 INFO     decide   decide ' + json.dumps(dict(seq=1, run=1, kind='gate', stage=2))]
         with tempfile.TemporaryDirectory() as d:
@@ -148,6 +183,9 @@ class Report(unittest.TestCase):
         self.assertIn('## Stage 2: 5 samples over 1 segments', text)
         self.assertIn('lane15 1.50 (peak 4)', text)
         self.assertIn('0: 100%', text)
+        self.assertIn('Flow: 2.00 enemies/s arrive with 800 HP/s; 1.50/s killed, 0.50/s walk past; damage dealt 200/s '
+                      '(25% of what arrives)', text)
+        self.assertIn('holy 900/s, fire 200, laser 700', text)
 
 
 if __name__ == '__main__':

@@ -4,7 +4,7 @@ not help Holy. A row is a holy.gain dict (id, name, value, pct, grows, why, shor
 costs max HP helps only when its holy gain beats the HP it takes (HP_PRICE); shop rows add price and currency.
 
   gate             take the biggest gain; nothing helps or a tie: the fallback's pick, else no pick
-  fallback         when Holy gives no answer: heal below half HP, Lightning with a holy effect, more gun damage,
+  fallback         when Holy gives no answer: heal below 40% HP, Lightning with a holy effect, more gun damage,
                    more armor, more regen; never Aura or Portals
   rune gate reroll with dice, reroll when no offered rune helps; before Holy, a rune good for many holy builds
                    (keeper: +5% for 2+ of Bash, Bullet, Collapse, Cleanse, Fervor) is the pick and keeps the dice
@@ -26,7 +26,7 @@ import holy  # noqa: E402
 FAVOR_SHARE = 0.10                     # the rune wall favors a rune that adds this share of your holy damage or more
 HP_PRICE = 1.0                         # an option that costs max HP must add this many times the share it takes
                                        # (Passion, -30% max HP: +30% holy or more), or it does not help
-HURT_SHARE = 0.5                       # the fallback heals first below this share of max HP
+HURT_SHARE = 0.4                       # the fallback heals first below this share of max HP
 REGEN_GEM_HEAL = 5                     # Player.GetItem: a regen gem heals 5 x Regen() at once (x2 with regenGemBuff)
 NEVER = ('aura', 'portals')            # never a fallback pick: Aura slows bullets until they vanish, Portals fire from a
                                        # random lane (single target: about a quarter of the hits)

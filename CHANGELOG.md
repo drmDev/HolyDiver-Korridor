@@ -2,6 +2,10 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9047
+- **More crowd measurements (logging only).** The crowd sampler now logs the flow of each segment: enemies arriving per second and their HP, kills, enemies walking past, and the damage actually dealt per second. It also logs where the burning enemies are (behind you, past 30 ahead, the farthest one) and how many enemies stand behind you or past 30. `run_report --crowd` prints these per stage beside the holy damage per second the advisor's model gave, to measure how far a strong build outruns the enemies the game sends.
+- **Healing is advised a little later:** when Holy gives no answer, the fallback puts healing first below 40% of your max HP (was 50%).
+
 ## 0.9046
 - **Fewer rerolls before Holy.** Until you hold a holy rune, a rune gate with a rune good for several holy builds is no longer rerolled: that rune gets the check mark ("For Bash, Fervor", "For any Holy") and you keep your dice. It counts when it adds +5% or more for at least two of Bash, Bullet, Collapse, Cleanse and Fervor (Holy Laser and Holy Fervor as one): Lightning, Echo, Fire, Plague, Shadow, Destroyer, Pierce. Once you hold Holy, the gate rerolls as before when nothing helps what you hold.
 
