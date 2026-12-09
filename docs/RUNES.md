@@ -62,6 +62,26 @@ Holy gems and items: `gem_holy` +3% holy cooldown; cooldown and duration trinket
 | Passion | damageMultiplier +20%, baseDamage +8, healthMultiplier -30% | Damage multiplier scales Bullet, Collapse, Cleanse, laser; not Bash. Gem: +25% damage multiplier at full HP, -20% HP. | Stats (formulas Code) |
 | Hystery | fireRateMultiplier +50%, healthMultiplier -30% | Multiplies all fire rate, fervor included. Gem: +50% fire rate at full HP, -20% HP. | Stats (formulas Code) |
 
+## Scar (Code)
+
+Scar marks every enemy you hit and bursts once enough marks pile up. Each enemy has its own scar counter that fills as
+you hit it: 4 per gun bullet or laser strike (2 from a side cannon), **16 per holy Bash, Cleanse or Collapse hit**,
+2 per lightning or revenge hit, 1 per fire or plague tick and per echo, shadow, focus, bile or bloodbat hit. At 16 the
+counter drops by 16 and the enemy takes a scar hit of `60 x DamageMultiplier()`. The rest carries over, and the counter
+lasts until the enemy dies. The scar hit itself adds no fire, plague, lightning chain or scar.
+
+| | Rune (scarDamage 60, **weight 5**) | With the Scar Gem (scarActivationMultiplier +100, scarDamageMultiplier +400) |
+|---|---|---|
+| Points per scar hit | 16 | 32 |
+| Damage of a scar hit | 60 x DamageMultiplier() | 300 x DamageMultiplier() |
+| Per gun bullet / laser strike | 15 (one hit per 4) | 37.5 (one per 8) |
+| Per holy Bash, Cleanse or Collapse hit | 60: every holy hit procs | 150 (one 300 hit per 2 holy hits) |
+
+So Scar is a flat add-on per hit: early it is about +250% on a 6-damage bullet, and it shrinks as damage gems raise
+`Damage()`. With the holy hits it adds 60 x DamageMultiplier() to every enemy each Bash, Cleanse or Collapse touches.
+It does not grow with holy damage, armor or max HP. The advisor's calculator does not count it yet. Formulas in
+`docs/FORMULAS.md` (Scar).
+
 ## The other runes
 
 Stats only: their mechanic was not read. The bonuses in bold have a known formula.
@@ -84,7 +104,6 @@ Stats only: their mechanic was not read. The bonuses in bold have a known formul
 | Bloodbile | bloodbileSlow 15, bloodbileDuration 3, bloodbileDamage 10 | **bloodlustRegenMultiplier +200%**, **healthMultiplier -20%** |
 | Plague | plague 3 (every holy hit, laser strike and bullet adds a 6-tick stack; 3 x DamageMultiplier() every 0.875 s per stack) | plagueHeals |
 | Fire | fire 4 (every holy hit, laser strike and bullet adds a 6-tick stack; 4 x DamageMultiplier() every 0.4375 s per stack) | fireCombusts (pending fire >= HP: dealt at once) |
-| Scar | scarDamage 60, **weight 5** | scarActivationMultiplier 100, scarDamageMultiplier 400 |
 
 Bloodbat and Bloodbile are blood effects: holding one starts bloodlust stacks on close deaths (`HasBloodEffect()`), so
 with the Bloodlust or Bloodshots runes they share the stacks.

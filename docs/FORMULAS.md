@@ -232,6 +232,34 @@ plague tick  every 0.875 s (0.4375 under a condition): each stack deals PlagueDa
              PlagueRange() = 2.5 (spread to neighbours, not yet read, not counted).
 ```
 
+Scar (OpponentBehavior.TryScar, HandleNonBulletDamage, HandleBulletDamage, Player.ScarDamage /
+ScarActivationMultiplier, read 2026-12-09; not in the calculator):
+```
+counter      every enemy keeps a scar counter (OpponentHealth.scar, +0x50), kept until it dies. Each hit adds
+             points to it, but only while ScarDamage() > 0 (you hold Scar):
+               gun bullet                     4  (side cannon 2; a Shadow bullet half: 2, side 1)
+               laser strike (5)               4  (side cannon's laser 2)
+               holyHammer, holyBash (8, 9)    16 (Bash, Cleanse and Collapse, which passes holyBash)
+               revenge, lightning (2, 4)      2
+               fire tick (3), plague tick (10)  1 per tick (one tick deals all the stacks at once)
+               bile, focus, echo, bloodbat, shadow (6, 11, 14, 16, 17)  1
+               damocles, troll, gold, scar itself (12, 13, 15, 7)        0
+proc         when the counter reaches 16 x ScarActivationMultiplier() it loses that much (the rest carries over)
+             and the enemy takes ScarDamage() as its own hit, DamageType scar (7): no fire, plague, lightning
+             chain or scar from it (HandleNonBulletDamage plays only its FX).
+damage       ScarDamage() = round( T(scarDamage) * (1 + T(scarDamageMultiplier)/100) * DamageMultiplier() )
+               rune_scar: scarDamage 60 -> 60 x DamageMultiplier() per proc
+ScarActivationMultiplier() = 1 + T(scarActivationMultiplier)/100
+gem          Scar Gem (trinket_extensionscar): activation +100% (32 points per proc) and damage +400% (300 per
+             proc): 2.5x the damage per point.
+side         SideCannonScarDamage() = ScarDamage() x baseSideCannonMultiplier 0.5 exists, but TryScar always deals
+             ScarDamage(); side cannons count instead by adding half the points.
+```
+So with the rune alone: every 4th bullet or laser strike on the same enemy adds 60 x DamageMultiplier(), about
+15 per bullet (2.5x a 6-damage starting bullet; less as Damage() grows). Every holy Bash, Cleanse or Collapse hit is
+16 points: a whole proc by itself, so each holy hit on an enemy also deals 60 x DamageMultiplier() (with the Scar
+Gem: 300 every second holy hit). Weight 5 slows the gun a little (ReloadSpeed divides by 1 + weight/100).
+
 Blood (Player, OpponentBehavior.Die, read 2026-12-08; not yet in the calculator, docs/PLANS.md):
 ```
 trigger      OpponentBehavior.Die (once per enemy, whatever killed it) -> TryStartBloodlust when the enemy is within
@@ -281,7 +309,8 @@ Weight barely slows movement (factor 0.085) but cuts fire rate hard.
 
 ## Not read from the code
 * The special mechanics of the runes listed as Stats or Text in `docs/RUNES.md` (Damocles, Silver Bullet, Onde,
-  Revenge, Avenge, Plague, Fire, Scar, Bloodbat, Bloodbile, Destroyer's bullet size, Radius and Noise).
+  Revenge, Avenge, Plague, Fire, Bloodbat, Bloodbile, Destroyer's bullet size, Radius and Noise). Scar was read
+  2026-12-09 (above, after Fire and Plague).
 * Regen()'s level multiplier: advice.fallback's pickup heal leaves it out (x1).
 
 ## Healing on pickup (Player.GetItem / GainMark)
