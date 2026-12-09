@@ -2,6 +2,10 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9044
+- **Shop items to buy get a ring.** Each recommended item on the shelf is circled with the rune pick's gold ring and "Buy" ("Buy 1", "Buy 2" for several); the plaque still names them. Where each ring went is logged (`shop: rings ...`) to check it against the game.
+- **The version shows under the info panel**, small and dim, so an F5 reload shows which version is running.
+
 ## 0.9043
 - **Fire and Plague count for Holy.** Read from the game's code: every Holy Bash, Collapse and Cleanse hit and every laser strike leaves a 6-tick fire and plague stack on each enemy it hits. The advisor now counts the damage those stacks add (beyond what your gun's bullets would leave anyway), so with Holy Laser, Fire and Plague are favored instead of banned.
 - **The crowd sampler measures the stacks:** enemies burning or plagued, stacks alive and the damage per second they deal, shown by `run_report --crowd`; it also counts enemies within 3.2 (one Cleanse's reach).

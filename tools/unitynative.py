@@ -143,6 +143,16 @@ class Native:
         w = self.world(tr) if tr else None
         return w[0] if w else None
 
+    def go_position(self, managed_go):
+        """World position of a managed GameObject: its native object holds the component array itself (component 0
+        is its Transform), unlike a component, which reaches it through its GameObject."""
+        g, L = self.g, self.lay
+        nat = g.q(managed_go + CACHED_PTR) if managed_go else 0
+        arr = g.q(nat + L['comp']) if nat and L else 0
+        tr = g.q(arr + 8) if arr else 0
+        w = self.world(tr) if tr else None
+        return w[0] if w else None
+
 
 def project(cam_pos, cam_rot, fov_deg, width, height, p):
     """Unity perspective camera: looks along +Z of its rotation, vertical fov. Returns screen (x, y) or None."""

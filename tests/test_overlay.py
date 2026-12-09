@@ -302,9 +302,12 @@ class InfoPanel(unittest.TestCase):
         self.assertIn('1x', texts)
         self.assertIn('→3x', texts)
 
-    def test_the_version_is_not_on_the_panel(self):
+    def test_the_version_sits_under_the_panel(self):          # to see that an F5 reload took
         out = panel_esp(HOLY).info_panel_shapes(None, [], {}, 1920, 1080)
-        self.assertFalse([s for s in out if s[0] == 'textp' and s[3] == 'v' + esp.VERSION])
+        plate = next(s for s in out if s[0] == 'plate')
+        v = [s for s in out if s[0] == 'textp' and s[3] == 'v' + esp.VERSION]
+        self.assertEqual(len(v), 1)
+        self.assertGreater(v[0][2], plate[4])                 # below the plate's bottom edge
 
     def test_numbers_are_set_in_the_numeral_face(self):
         out = panel_esp(HOLY, dict(speed=1.0)).info_panel_shapes(None, ['trinket_revive'] * 3, {}, 1920, 1080)

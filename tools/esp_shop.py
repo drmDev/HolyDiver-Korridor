@@ -13,8 +13,8 @@ import overlay as O  # noqa: E402
 from esp_common import (
     CUP_NAMES, DIM, GEMS_REQUIRED, GEM_BY_INDEX, GREEN, PLAQUE_SECOND,
     PLAQUE_TOP, P_BRONZE, P_GOLD, P_GREEN, P_PARCH, P_RED, RED, RUNE_ACTION, RUNE_PICK_FALLBACK,
-    RUNE_PICK_RING, RUNE_PICK_WHY_DY, SHOP_HOLD, SHOP_SETTLE, WALL_LINE_SIZE, item_id, log, log_once, scale, scaled,
-    shelf_place
+    RUNE_PICK_RING, RUNE_PICK_WHY_DY, SHELF_RING, SHELF_SPOTS, SHOP_HOLD, SHOP_SETTLE, WALL_LINE_SIZE, item_id, log,
+    log_once, scale, scaled, shelf_place
 )  # noqa: E402
 
 
@@ -136,11 +136,12 @@ class ShopMixin:
         return out
 
     @staticmethod
-    def rune_pick_ring(p, why, k):
+    def rune_pick_ring(p, why, k, radius=RUNE_PICK_RING, why_dy=RUNE_PICK_WHY_DY):
         """The gold sigil ring around a recommended permanent rune (bronze and gold rings, four diamond studs) and
         its few words of why ('Starts Holy') on one label well below it, under the game's text box (above it the
-        label covered the rune's name); just the ring when there are none. No name: the game shows it when you look at the rune."""
-        r = RUNE_PICK_RING * k
+        label covered the rune's name); just the ring when there are none. No name: the game shows it when you look
+        at the rune. The shop shelf rings its items to buy with it too (radius SHELF_RING)."""
+        r = radius * k
         out = [('circle', p[0], p[1], r, O.INK, int(10 * k)), ('circle', p[0], p[1], r, P_BRONZE, int(6 * k)),
                ('circle', p[0], p[1], r, P_GOLD, max(2, int(2 * k))),
                ('circle', p[0], p[1], r - 9 * k, P_BRONZE, 1)]
@@ -149,7 +150,7 @@ class ShopMixin:
             out += [('poly', O.diamond(sx, sy, 11 * k), O.INK, '', 0, ''),
                     ('poly', O.diamond(sx, sy, 8 * k), P_GOLD, P_BRONZE, 1, '')]
         if why:                                  # below: the game shows the name above and its text box under the rune
-            out.append(('text', p[0], p[1] + RUNE_PICK_WHY_DY * k, why, P_GOLD, int(18 * k)))
+            out.append(('text', p[0], p[1] + why_dy * k, why, P_GOLD, int(18 * k)))
         return out
 
     def gems_to_give(self, ids, ctx, left):
@@ -447,14 +448,61 @@ class ShopMixin:
             if iid in runes:
                 txt, col = runes[iid]
                 out += self.obj_label(d, txt, col, 16, w, h, dy=0.9)
-        # the displays' positions do not sit on the items: each item to buy gets a word for where it is
-        todo = [(i, self.shelf_hint(items, disp[i], w, h), b) for i, b in buys if i in disp]
+        todo = [(i, b) for i, b in buys if i in disp]
         if bought and self.shop_only_one(cur):              # one item per visit, and it is bought: nothing left to do
             todo = []
+        # each item to buy gets the rune pick's ring where the item stands (shelf_spot); without a spot, a word on
+        # the plaque says where it is among the shelf's displays (the display itself does not sit on its item)
+        k = scale(h)
+        spots = {i: self.shelf_spot(disp[i], w, h) for i, _ in todo}
+        for n, (i, _) in enumerate(todo):
+            p = spots[i][0]
+            if p:
+                out += self.rune_pick_ring(p, 'Buy %d' % (n + 1) if len(todo) > 1 else 'Buy', k, SHELF_RING,
+                                           SHELF_RING + 22)
+        self.log_shelf_spots(cur, todo, spots)
+        todo = [(i, '' if spots[i][0] else self.shelf_hint(items, disp[i], w, h), b) for i, b in todo]
         if items or bought:
             out += self.shop_advice_line(rr, todo, w, h, planned=bool(buys))
             enc.say(cur, (rr, todo, bool(buys)))
         return out
+
+    def shelf_spot(self, d, w, h):
+        """((x, y) or None, source): where a shelf display's item is on screen, from the first of SHELF_SPOTS that
+        has a position (the item's model, then its placeholder), else the display itself ('display')."""
+        g = self.lv.g
+        try:
+            c = g.learn(d) or 'ShopOfferingDisplay'
+        except Exception:
+            log_once('shop: shelf spot class')
+            return None, 'none'
+        for f in SHELF_SPOTS:
+            try:
+                p = g.ptr(d, c, f)
+                if not p:
+                    continue
+                s = self.go_screen(p, w, h) if (g.learn(p) or '') == 'GameObject' else self.obj_screen(p, w, h)
+            except Exception:
+                log_once('shop: shelf spot ' + f)
+                continue
+            if s:
+                return s, f
+        try:
+            return self.obj_screen(d, w, h), 'display'
+        except Exception:
+            log_once('shop: shelf spot display')
+            return None, 'none'
+
+    def log_shelf_spots(self, cur, todo, spots):
+        """Log once per shelf plan where each item to buy was ringed and which part gave the spot, to check the
+        rings against a screenshot."""
+        key = (cur, tuple(i for i, _ in todo))
+        if not todo or getattr(self, '_shelf_spots_logged', None) == key:
+            return
+        self._shelf_spots_logged = key
+        log.info('shop: rings %s', '; '.join(
+            '%s at %s (%s)' % (i, '%.0f,%.0f' % spots[i][0] if spots[i][0] else 'unknown', spots[i][1])
+            for i, _ in todo))
 
     def shelf_slots(self, disp, seen):
         """Number of shelf displays (a reroll empties and refills them): part of the shelf's encounter key."""

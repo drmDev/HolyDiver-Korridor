@@ -9,7 +9,7 @@ import holy as H  # noqa: E402
 import overlay as O  # noqa: E402
 from esp_common import (
     MIN_PANEL_H, PANEL_LEFT, PANEL_MAX_RIGHT, PANEL_TOP, PLAQUE_TOP, P_AMBER, P_CYAN, P_GOLD, P_GREEN,
-    P_BRASS, P_LABEL, P_PARCH, P_RED, ROSARY_POPUP, SPEED_BANNER, SPEED_POPUP, blend, kicker, log,
+    VERSION, P_BRASS, P_LABEL, P_PARCH, P_RED, ROSARY_POPUP, SPEED_BANNER, SPEED_POPUP, blend, kicker, log,
     log_once, scale, speed_color
 )  # noqa: E402
 
@@ -147,7 +147,8 @@ class PanelMixin:
 
         An iron plaque read at a glance, one row: the heading ('Holy' in gold, 'No Holy' in parchment), a gold star
         in a catacomb room that still holds treasure ('x2' beside it for two or more), the Rosary count with its
-        icon and the F1 hint, and the game speed big in its own compartment. No sentences, no rune names. The plate
+        icon and the F1 hint, and the game speed big in its own compartment; the mod's version tiny under the plate
+        (to see that an F5 reload took). No sentences, no rune names. The plate
         is as wide as its widest content ('No Holy', or 'Holy' with the star and its count) and keeps that one width
         in every state."""
         k = scale(h)
@@ -209,6 +210,8 @@ class PanelMixin:
                     out.append(('textp', sx + r + 4 * k, cy, label, P_GOLD, ts, 'serif'))
         if m['speed']:
             out += self.speed_slot_shapes(m['speed'], slot, k, hint_size, now)
+        # the version, tiny and dim just under the plate's left edge: an F5 reload shows the new one at once
+        out.append(('textp', x0 + pad, y1 + 9 * k, 'v' + VERSION, P_LABEL, hint_size))
         return out
 
     def panel_text_w(self, text, size, style):

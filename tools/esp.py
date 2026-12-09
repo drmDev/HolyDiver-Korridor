@@ -372,6 +372,13 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
         pos = nat.position(obj) if cw else None
         return U.project(cw[0], cw[1], fov, w, h, (pos[0], pos[1] + dy, pos[2])) if pos else None
 
+    def go_screen(self, go, w, h, dy=0.0):
+        """Screen position of a managed GameObject `dy` metres above it, or None."""
+        cam = self.find_camera()
+        cw, fov = self.scene.camera(cam) if cam else (None, None)
+        pos = self.scene.nat.go_position(go) if cw else None
+        return U.project(cw[0], cw[1], fov, w, h, (pos[0], pos[1] + dy, pos[2])) if pos else None
+
     def obj_label(self, obj, text, col, size, w, h, cam=None, dy=1.2):
         """Text above a world object (managed component) using the given or the catacomb camera."""
         s = self.obj_screen(obj, w, h, cam, dy)
