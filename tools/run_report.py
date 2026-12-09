@@ -383,28 +383,6 @@ def load_runs(runs_dir):
 
 
 # ---------------------------------------------------------------- the summary
-def advised_name(d):
-    """The option a gate, rune pick or shop advised (its name), or None."""
-    if d.get('kind') == 'gate':
-        fb = d.get('fallback')
-        if fb:
-            return fb.get('name') or fb.get('id')
-        opts = d.get('options') or []
-        return (opts[0].get('name') or opts[0].get('id')) if opts else None
-    if d.get('kind') == 'rune_pick':
-        return d.get('advised')
-    return None
-
-
-def followed(d):
-    """True when a taken outcome is the advised option (names compared without case: the game's label for a gem
-    is 'Fire rate gem', the catalog's 'Fire Rate Gem'), False when another was taken, None when nothing was."""
-    adv, oc = advised_name(d), d.get('outcome') or ''
-    if not adv or not oc.startswith('took '):
-        return None
-    return oc[5:].strip().casefold() == adv.strip().casefold()
-
-
 def stage_rows(records):
     """{stage (from 1): dict(secs, supply, dealt, model)} from the crowd records (secs: game seconds from 0.9050)."""
     models = model_means(records)
@@ -438,32 +416,24 @@ def anomalies(run, rows):
                 kept.append(o.get('name') or o.get('id'))
     if kept:
         out['Kept before Holy, banned later'] = [', '.join(sorted(set(kept)))]
-    missed = []
-    for d in run.decisions:
-        if d.get('kind') in ('gate', 'rune_pick') and followed(d) is False:
-            missed.append('%s %s: advised %s, %s' % (d.get('_ts'), d.get('kind'), advised_name(d), d['outcome']))
-    if missed:
-        out['Not followed'] = missed[:8] + (['... %d more' % (len(missed) - 8)] if len(missed) > 8 else [])
     return out
 
 
 def decision_counts(run):
+    """What the advisor decided, by kind. Never what the player took: fast, inaccurate play (high game speed, gates
+    missed) says nothing about the advice, which is judged on its own."""
     lines = []
     for kind in ('gate', 'rune_pick', 'shop', 'favor', 'ban'):
         ds = [d for d in run.decisions if d.get('kind') == kind]
         if not ds:
             continue
-        if kind in ('gate', 'rune_pick'):
-            taken = [d for d in ds if (d.get('outcome') or '').startswith('took ')]
-            ok = sum(1 for d in taken if followed(d))
-            extra = ' (advice followed %d of %d)' % (ok, len(taken))
-            if kind == 'gate':
-                rer = sum(1 for d in ds if (d.get('reroll') or {}).get('advised'))
-                extra += ', reroll advised %d' % rer if rer else ''
+        extra = ''
+        if kind == 'gate':
+            rer = sum(1 for d in ds if (d.get('reroll') or {}).get('advised'))
+            extra = ' (reroll advised %d)' % rer if rer else ''
         elif kind == 'shop':
-            extra = ' (bought %d)' % sum(1 for d in ds if (d.get('outcome') or '').startswith('took '))
-        else:
-            extra = ' (acted on %d)' % sum(1 for d in ds if d.get('outcome', '').startswith(('favored', 'banned')))
+            buys = sum(1 for d in ds if d.get('buys'))
+            extra = ' (a buy advised %d)' % buys if buys else ''
         lines.append('%s %d%s' % (kind, len(ds), extra))
     return lines
 
@@ -556,12 +526,17 @@ def render_summary(run, records, events, watch=None):
                 st, C.level_name(r.get('level')) or 'n/a', r['secs'], num(r['supply'], '%.0f'),
                 num(r['dealt'], '%.0f'), num(r['model'], '%.0f'), share))
     changes = SPK.power_changes(records, events)
-    marked = [c for c in changes if c['kind']]
+    marked = [c for c in changes if c['kind'] in ('spike', 'dip')]
     if marked:
         out += ['', '## Power spikes (dealt/s, %d segments before vs after, same stage; all gains: --spikes)'
                 % SPK.WINDOW] + SPK.render(marked)
     elif changes:
         out += ['', 'Power spikes: none in %d rune / trinket gains' % len(changes)]
+    unread = [c for c in changes if c['kind'] in ('bound', 'arrivals')]
+    if unread:
+        out.append('No reading for %d gains: %d supply-bound (nobody got away), %d following the arrivals (--spikes)'
+                   % (len(unread), sum(c['kind'] == 'bound' for c in unread),
+                      sum(c['kind'] == 'arrivals' for c in unread)))
     out += ['', 'Decisions: ' + '; '.join(decision_counts(run))]
     bad = anomalies(run, rows)
     if bad:
@@ -587,8 +562,10 @@ def render_spikes(run, records, events):
     """--spikes: every rune / trinket gain of the run with the damage dealt per second before and after it."""
     head = ['# Power spikes: ' + summary(run),
             'Median dealt/s of up to %d combat segments before vs after each gain, same stage; spike from %+.0f%%, '
-            'dip from %+.0f%%; model = what the advisor expected (holy + shots).'
-            % (SPK.WINDOW, 100 * (SPK.SPIKE - 1), 100 * (SPK.DIP - 1)), '']
+            'dip from %+.0f%%; model = what the advisor expected (holy + shots). Supply-bound: at most %.0f%% walked '
+            'past on both sides, so dealt/s followed the arrivals; dealt / arrived is the share of the arriving HP '
+            'dealt, which the arrivals do not move.'
+            % (SPK.WINDOW, 100 * (SPK.SPIKE - 1), 100 * (SPK.DIP - 1), 100 * SPK.BOUND_PASSED), '']
     return '\n'.join(head + (SPK.render(SPK.power_changes(records, events)) or ['no rune or trinket gains'])) + '\n'
 
 

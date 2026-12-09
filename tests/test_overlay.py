@@ -806,6 +806,39 @@ class FollowTheAdvice(unittest.TestCase):
         self.assertEqual(title(['t_mare', 't_paint']), 'Shelf: buy X, Y, reroll')        # the new shelf's plan
         self.assertEqual(len(calls), 2)
 
+    def test_buying_a_die_is_no_reroll(self):
+        """The screenshot: a Wooden Die adds a die. With the dice count in the shelf's key, buying it re-planned the
+        shelf (the bought display keeps its item) and rang the bought die again: 'Buy Wooden Die' stuck."""
+        clock = self.clock()
+        e = make_esp()
+        names = {'t_die': 'Wooden Die', 't_x': 'X'}
+        e.cat = types.SimpleNamespace(name=names.get, items={i: {'typeName': 'trinket'} for i in names})
+        e.lv = types.SimpleNamespace(g=types.SimpleNamespace(ptr=lambda *a: 1))
+        e.state = {'rerolls': 1}
+        e.obj_array = lambda p: [1, 2]
+        e.shop.shelf_hint = lambda items, d, w, h: ''
+        e.shop.shop_only_one = lambda cur: False
+        e.plans.build_key = lambda ids, ctx: 0
+        e.shop.shelf_items = lambda disp: [('d1', 't_die'), ('d2', 't_x')]
+        calls = []
+
+        def advice(cur, ids, ctx, shelf_ids, seen=()):             # naive: the die while it is on the shelf
+            calls.append(tuple(shelf_ids))
+            return dict(reroll=False, buys=[dict(id='t_die', build=None)], hunt=None, hope=[], dice=e.state['rerolls'])
+        e.shop.shop_plan = advice
+
+        def title(ids):
+            out = e.shop.shelf_shapes(1, ids, {}, 1920, 1080)
+            return out and ', '.join(l[0] for l in [s for s in out if s[0] == 'plaque'][0][3])
+        self.assertFalse(title([]))
+        clock[0] += esp_shop.SHOP_SETTLE + 0.1
+        self.assertEqual(title([]), 'Shelf: buy Wooden Die')
+        e.state['rerolls'] = 2                                          # bought: one more die
+        self.assertEqual(title(['t_die']), 'Shelf: done')
+        clock[0] += esp_shop.SHOP_SETTLE + 0.1
+        self.assertEqual(title(['t_die']), 'Shelf: done')
+        self.assertEqual(len(calls), 1)
+
     def test_two_of_one_item_get_two_rings_and_a_buy_plaque(self):
         """The screenshot: two Ale and two Mutton on the shelf, the plan 'Ale, Ale, Mutton'. Both Ale rings sat on one
         display ('Buy 2' over 'Buy 1'), buying one Ale would have hidden both, and the rings sat at the tables' foot.

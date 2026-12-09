@@ -2,6 +2,11 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9063
+- **A bought die no longer re-plans the shop.** Buying a Wooden Die added a die, the shelf took that for a reroll, re-planned and rang the die you had just bought. The shelf now re-plans only when a die is spent in that room.
+- **Power spikes read honestly.** When almost nobody walks past (5% or less on both sides), damage dealt per second only follows what the level sends, so such a gain is marked "supply-bound: no reading" (run 3 of Dec 9: Burst's +140% was this); one where the arriving HP moved the same way is "follows the arrivals". `--spikes` adds the arrived HP per second and the share of it dealt; `--summary` lists only real spikes and dips and counts the rest.
+- **Run reviews judge the advice, not the player.** The summary no longer counts whether the advice was followed: fast play says nothing about the advice.
+
 ## 0.9062
 - **Plenty of dice rerolls.** With 3 or more reroll dice, a rune gate where nothing helps Holy says reroll even once you hold Holy (stage 3 with 5 dice said "keep the dice"). With 2 or fewer, the 10% worth test still decides; the last stage always rerolls.
 - **Treasure off screen gets a pointer.** X drew nothing when the room's treasure sat just past the screen edge (the Rome shop's, at x=1941 on a 1920 screen). It now draws a gold arrow at the edge with "Treasure", pointing at it; the log says which treasures got no ring and why.

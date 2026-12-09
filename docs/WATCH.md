@@ -11,26 +11,26 @@ check show as [look]: only the user or a screenshot settles them.
 
 ## Open
 
+- **Bought die ticks off**: buying a Wooden Die (or any die) the shelf rings drops its ring and the 'Buy Wooden Die'
+  plaque at once and the shelf is not re-planned (no second `shop: plan for this shelf` line with the same items
+  right after `items gained: Wooden Die`); a real reroll still re-plans the new shelf. In-game: confirm by screenshot.
+  (0.9063)
+- **Spike readings**: `--summary`'s Power spikes table lists only gains where enemies still got away and the
+  arrivals held still; the rest are counted on the 'No reading for N gains' line. In `--spikes`, do the remaining
+  spikes line up with a rise in 'dealt / arrived', and is 5% walked past (`BOUND_PASSED`) the right cutoff? Run 3 of
+  Dec 9 replayed: 14 of 50 gains supply-bound (Burst's +140% among them), 2 following the arrivals. (0.9063)
 - **Treasure pointer and room version**: in a room whose treasure is off screen, X draws a gold arrow at the
   screen edge with 'Treasure', pointing at it (the Rome shop's spot sat at x=1941 on a 1920 screen); walking that way
   finds it. The room plaque's last line ends with the version ('v0.9062'), so an F5 reload shows. The log line
   'treasure ring(s) on screen; not drawn: ...' says why a spot got no ring. (0.9062)
 - **Plenty of dice rerolls**: with 3 or more dice, a rune gate where nothing helps Holy shows the ↻ Reroll plaque
   even with Holy held (no "keep the dice" in its gate line); with 2 or fewer the worth test still decides.
-  `run_report` gate lines: "Reroll: YES" with dice >= 3. Does spending down to 2 leave enough for later shops? (unreleased)
-- **Overlay and writers after the module split**: no behaviour change is intended. The overlay's features are now
-  objects (`esp.level`, `esp.panel`, `esp.shop`, `esp.secrets`), the plans live in `plans.Planner`, and the memory
-  writers live in `game_writer.py` (`GameWriter.start()`). In game, everything should look and act as before: the
-  corridor markers and panel, the rune pick ring, shop rings and plaque, rune wall chips, the gem handover, secrets,
-  X treasure rings, the + / - speed, F1 Rosaries, End restoring the stock speed, and F5 reloading. Nothing new should
-  appear in `logs/overlay_errors.txt` or as "failed" lines in `logs/debug.txt`. (unreleased, branch
-  refactor/deepen-modules)
+  `run_report` gate lines: "Reroll: YES" with dice >= 3. Does spending down to 2 leave enough for later shops? (0.9062)
 - **Supply by level**: the summary's model / supply stays at or under 100% on thin levels (Inab, Cluny) as well as
   dense ones (Toulouse, Sorbonne); compare each stage's measured supply with `LEVEL_RATE[level] x ARRIVE_HP[stage]`
   and refine the two tables (Marseille has no rate yet). (0.9061)
   check: model_below_supply
-- **Last stage spends its dice**: on the last stage no gate line says "keep the dice"; a run that reaches it with
-  dice ends with fewer unused. `run_report` gate lines of the last stage. (0.9061)
+  Run 3 (Dec 9): pass on 6 stages (15% to 64%); Marseille (stage 3) still has no rate.
 - **Bloodlust model vs measured**: Bloodlust's model gain in `--spikes` is now small (the bloodlust time is capped at
   15%); compare with the measured change and the crowd report's "bloodlust: on N% of the time". (0.9061)
 
@@ -41,6 +41,8 @@ check show as [look]: only the user or a screenshot settles them.
   (0.9058)
   Run 2: not seen in stage 1 (it ran 0.9057 and spent all 3 dice there; stages 2-4 had none). Stage 6: "keep the
   dice" twice with 3 dice, and the run ended with all 3 unused: on the last stage a die has no later use.
+  Run 3 (Dec 9, v0.9061): stages 2-3 said "keep the dice" with 5 dice (~1% and ~4% expected); superseded by
+  "Plenty of dice rerolls" (0.9062).
 - **Shop rings on the item**: the shelf rings sit on their items (lifted 0.11 of the screen height from the table's
   foot; tuned on one shop's screenshot: check other shops), the same item twice gets two rings, and the plaque under
   the tables ("Buy 1 Ale · 2 Ale · 3 Mutton") does not cover anything. Buying the second of two copies first may leave
@@ -93,6 +95,7 @@ check show as [look]: only the user or a screenshot settles them.
 - **Burst as separate bullets**: Burst's gain with Holy Bullet is no longer +0% in stage 1 (model says about +17%);
   later stages close to before. `run_report` gate/wall lines that mention Burst. (0.9048)
   Run 3 (Dec 8): never offered in stage 1; later +13% to +19%.
+  Run 3 (Dec 9): stage 4 Burst measured +140% (kills/s 2.2 -> 5.0) vs model +6%; stage 5 -26% vs +9%.
 - **Model vs measured flow**: per stage, the model's holy damage per second against the HP that arrived and the
   damage dealt (`run_report --crowd`, Flow and Model lines). Run 4: stage 1 dealt 92% of what arrived. If the model
   stays far above what arrives, that is the case for the kill cap (`docs/PLANS.md` step 5). (0.9047)
@@ -103,6 +106,17 @@ check show as [look]: only the user or a screenshot settles them.
 
 ## Verified
 
+- **Overlay and writers after the module split**: no behaviour change is intended. The overlay's features are now
+  objects (`esp.level`, `esp.panel`, `esp.shop`, `esp.secrets`), the plans live in `plans.Planner`, and the memory
+  writers live in `game_writer.py` (`GameWriter.start()`). In game, everything should look and act as before: the
+  corridor markers and panel, the rune pick ring, shop rings and plaque, rune wall chips, the gem handover, secrets,
+  X treasure rings, the + / - speed, F1 Rosaries, End restoring the stock speed, and F5 reloading. Nothing new should
+  appear in `logs/overlay_errors.txt` or as "failed" lines in `logs/debug.txt`. (run 3 of Dec 9, v0.9062)
+  Run 3 (Dec 9): ran from 15:26 on; no "failed" lines and no overlay_errors.txt; shop rings, rune pick, wall,
+  gem handover, secrets and F5 all logged as before (End's speed restore not checked).
+- **Last stage spends its dice**: on the last stage no gate line says "keep the dice"; a run that reaches it with
+  dice ends with fewer unused. `run_report` gate lines of the last stage. (run 3 of Dec 9, v0.9061)
+  Run 3 (Dec 9): no "keep the dice" on stage 6; the one useless gate (Hystery) rerolled with 4 dice.
 - **Heal at 40%**: the fallback puts healing first only below 40% max HP. `run_report` gate lines with `fallback`
   and the HP in their context. (0.9047)
   Confirmed by the user in play (Dec 8); the decide record carries no current HP, so the report cannot show it. (run 3, v0.9049)

@@ -39,8 +39,11 @@ Argument: $ARGUMENTS
    `model`. A spike the model did not expect is an interaction it misses (say which rune and the numbers); an
    expected gain that never showed is one it overrates. Gems picked up meanwhile and the altar segments add noise:
    name a spike only when kills/s or walked past moved with it.
-7. **Questionable decisions:** list calls that look wrong in hindsight (a reroll that skipped a good rune, a ban
-   that hurt, a shop buy that did nothing), each with the report line behind it and why the model made it.
+7. **Questionable decisions:** list advice that looks wrong in hindsight (a reroll that skipped a good rune, a ban
+   that hurt, a shop buy that did nothing), each with the report line behind it and why the model made it. Judge
+   what the advisor recommended at each point, never what the player took: the user often plays at very high game
+   speed to gather data, so picks miss gates and differ from the advice. A pick that differs from the advice is not
+   a finding, and it does not count against the advice.
 
 ## Report to the user
 

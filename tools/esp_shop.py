@@ -79,6 +79,7 @@ class Shop:
         self._rune_pick_seen = 0
         self._rune_pick_logged = self._shelf_spots_logged = self._treasure_logged = None
         self._shop_dbg_t, self._shop_dbg = 0, None
+        self._dice_seen = None                   # (room, dice last seen, dice spent there): shelf_rerolls
 
     def shop_shapes(self, cur, ids, ctx, w, h):
         """Shop room: marks on the shelves and, while the merchant still wants gems, the list of gems to hand over."""
@@ -480,7 +481,7 @@ class Shop:
         # goes inactive), so what was bought is counted: how many more of each item you hold than when the plan was
         # made (two Ale on the shelf: buying one leaves the other to buy)
         enc = self.core.plans.encounter('shop shelf', SHOP_SETTLE)
-        plan = enc.get((cur, self.shelf_slots(disp, seen), tuple(seen), self.core.state.get('rerolls') or 0),
+        plan = enc.get((cur, self.shelf_slots(disp, seen), tuple(seen), self.shelf_rerolls(cur)),
                        lambda: self.shelf_plan(cur, ids, ctx, items, seen) + (Counter(ids),))
         if not enc.ready:
             held = enc.held(cur, SHOP_HOLD)          # mid-reroll: the last advice stays until the new shelf is planned
@@ -578,6 +579,15 @@ class Shop:
         self._shelf_spots_logged = key
         log.info('shop: rings %s', '; '.join(
             '%s at %s (%s)' % (i, '%.0f,%.0f' % p if p else 'unknown', src) for (i, _), (p, src) in zip(todo, spots)))
+
+    def shelf_rerolls(self, cur):
+        """Dice spent in this shop room so far (each one a shelf reroll): part of the shelf's encounter key. Not the
+        dice count: a bought Wooden Die adds a die, which re-planned the shelf and rang the bought die again."""
+        dice = self.core.state.get('rerolls') or 0
+        room, last, spent = self._dice_seen if self._dice_seen and self._dice_seen[0] == cur else (cur, dice, 0)
+        spent += max(0, last - dice)
+        self._dice_seen = (cur, dice, spent)
+        return spent
 
     def shelf_slots(self, disp, seen):
         """Number of shelf displays (a reroll empties and refills them): part of the shelf's encounter key."""

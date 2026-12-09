@@ -271,11 +271,11 @@ class RunFiles(Case):
         self.assertIn('Versions: 0.9050 at 12:00:00, 0.9051 at 12:10:00 (F5)', out)
         self.assertIn('Mode: Descend (first level recorded: Toulouse)', out)
         self.assertIn('| 3 | Toulouse | 100 | 1000 | 950 | 1500 | 150% |', out)    # stage 3: level, game s, supply, dealt, model, share
-        self.assertIn('gate 3 (advice followed 2 of 3)', out)    # the gem: names differ only in case
+        self.assertIn('Decisions: gate 3', out)
+        self.assertNotIn('followed', out)       # the player's picks are not the advice's verdict (fast, inaccurate play)
         self.assertIn('Kept before Holy, banned later: Pierce', out)
         self.assertIn('Model above the supply: stage 3 (150%)', out)
-        self.assertIn('Not followed: 12:05:00 gate: advised Echo, took Burst', out)
-        self.assertNotIn('took Fire rate gem', out)
+        self.assertNotIn('took ', out)                                # what was taken is not judged in the summary
         self.assertIn('[pass] No plus zero', out)
         self.assertIn('[pass] Tiny gains', out)
         self.assertIn('[FAIL] Supply cap: stage 3 at 150% of the supply', out)
