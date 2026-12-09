@@ -8,6 +8,10 @@ Each line: **what**: what to look for (in game, or in which `run_report` output)
 
 ## Open
 
+- **Holy Fervor panel**: with Holy Fervor permanent, heading "Holy Fervor", holy vs gun, "Fervor N% · X vs Y shots/s",
+  then Fire / Plague / Destroyer / Focus / Pierce / Burst now and run. Does the ranking match the run? Does the
+  fervor share match how often the game's fervor is on? Log `plan: Holy Fervor` lines. (0.9051)
+
 - **No speed plaque on + / -**: pressing + or - shows no top-centre plaque; the panel's speed compartment shows
   the new speed and lights up for a moment. The boss auto-slow banner still shows. In game. (0.9050)
 

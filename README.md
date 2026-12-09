@@ -94,7 +94,9 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
   included) and at the permanent rune pick; never in a catacomb room (the room's plaque says what matters there).
   With Holy Bullet as your permanent rune, the heading says "Holy Bullet" and the panel grows taller to show what
   the advisor sees: holy vs gun damage per second, and Lightning, Burst, Echo and Shadow with their gain now (a gate) and over the run (the
-  wall). Other builds get theirs later.
+  wall). With Holy Fervor it says "Holy Fervor": holy vs gun, how much of the time fervor is on and the gun's shots
+  per second in fervor and out of it, then Fire, Plague, Destroyer, Focus, Pierce and Burst. Other builds get theirs
+  later.
 * **One look:** every plaque, banner, chip and mark is the info panel's blackened iron, with a thin line in its
   colour (green good, red bad, gold).
 * **Advice plaques:** in a catacomb room one compact plaque on the far left, under the gold and dice counters, says

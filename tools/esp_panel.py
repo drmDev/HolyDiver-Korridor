@@ -239,16 +239,21 @@ class PanelMixin:
         return out
 
     def build_plan(self, ids, ctx):
-        """advice.build_plan (Holy Bullet only for now), planned once per build (not per purse: gold changes every
-        pickup, the plan does not); each new plan is logged ('plan: ...'). None without one or on an error."""
+        """advice.build_plan (Holy Bullet, Holy Fervor), planned once per build (not per purse: gold changes every
+        pickup, the plan does not); each new plan is logged ('plan: ...', with the plan's own numbers). None without
+        one or on an error."""
         def make():
             plan = AD.build_plan(self.cat, ids, ctx)
             if plan:
-                log.info('plan: %s: holy %.1f/s, gun %.1f/s, hit %s vs HP %s, %s hit, every %.2f s; %s',
-                         plan['title'], plan['holy'], plan['gun'], plan['hit'], plan['hp'], plan['hits'],
-                         plan['interval'], ', '.join('%s now %+.1f%% run %+.1f%%' % (lv['name'], 100 * lv['now'],
-                                                                                    100 * lv['run'])
-                                                     for lv in plan['levers']))
+                if 'hit' in plan:
+                    own = 'hit %s vs HP %s, %s hit' % (plan['hit'], plan['hp'], plan['hits'])
+                else:
+                    own = 'fervor %.0f%% of the time, %.1f vs %.1f shots/s' % (100 * plan['uptime'], plan['shots_on'],
+                                                                               plan['shots_off'])
+                log.info('plan: %s: holy %.1f/s, gun %.1f/s, %s, every %.2f s; %s',
+                         plan['title'], plan['holy'], plan['gun'], own, plan['interval'],
+                         ', '.join('%s now %+.1f%% run %+.1f%%' % (lv['name'], 100 * lv['now'], 100 * lv['run'])
+                                   for lv in plan['levers']))
             return plan
         try:
             return self.memo('build plan', (tuple(sorted(ids)), (ctx or {}).get('stage'), (ctx or {}).get('permanent')),
@@ -276,6 +281,8 @@ class PanelMixin:
         holy, gun = 'Holy %d/s' % round(plan['holy']), 'Gun %d/s' % round(plan['gun'])
         rows = [row('%s · %s' % (holy, gun), P_PARCH, 13,                   # each in its own colour
                     parts=[(holy, P_HOLY), (' · ', P_DIM), (gun, P_GUN)])]
+        if plan.get('note'):                                # the plan's own numbers (Holy Fervor: its share, shots/s)
+            rows.append(row(plan['note'], P_LABEL, 11))
         rows.append(row('', P_LABEL, 10, [('now', P_LABEL), ('run', P_LABEL)]))
         for lv in plan['levers']:
             rows.append(row(lv['name'], P_PARCH if lv['helps'] else P_DIM, 13,

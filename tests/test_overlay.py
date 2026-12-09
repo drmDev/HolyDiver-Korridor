@@ -295,6 +295,22 @@ class InfoPanel(unittest.TestCase):
         e.opts['plan'] = False
         self.assertEqual(plate_of(e.info_panel_shapes(None, [], {}, 1920, 1080)), p0)
 
+    def test_holy_fervor_plan_adds_its_note_under_holy_and_gun(self):
+        """Holy Fervor's plan: the same rows, plus its note (fervor share, shots per second in and out) under holy
+        vs gun."""
+        plan = dict(title='Holy Fervor', holy=19.3, gun=30.0, interval=14.0, uptime=0.21, shots_on=20.0,
+                    shots_off=5.0, note='Fervor 21% · 20 vs 5 shots/s',
+                    levers=[dict(id='rune_fire', name='Fire', now=3.5, run=3.9, helps=True)])
+        e = panel_esp(HOLY)
+        e.memo = lambda key, bk, fn: HOLY if key == 'panel_build' else plan if key == 'build plan' else None
+        out = e.info_panel_shapes(None, [], {}, 1920, 1080)
+        p0 = plate_of(panel_esp(HOLY).info_panel_shapes(None, [], {}, 1920, 1080))
+        heading = next(s for s in out if s[0] == 'textp' and s[6] == 'display')
+        self.assertEqual(heading[3], 'Holy Fervor')
+        texts = [s[3] for s in out if s[0] == 'textp' and s[2] > p0[4] and not s[3].startswith('v0.')]
+        self.assertEqual(texts, ['Holy 19/s', ' · ', 'Gun 30/s', 'Fervor 21% · 20 vs 5 shots/s',
+                                 'now', 'run', 'Fire', '+350', '+390'])
+
     def test_the_plate_is_one_row_tall_and_the_heading_is_centred(self):
         out = panel_esp(HOLY).info_panel_shapes(None, [], {}, 1920, 1080)
         p = plate_of(out)

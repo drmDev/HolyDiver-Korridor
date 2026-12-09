@@ -110,6 +110,33 @@ class BuildPlan(unittest.TestCase):
         self.assertIsNone(AD.build_plan(self.cat, ['rune_holybullet'], ctx(single=False)))   # a floor rune
         self.assertIsNone(AD.build_plan(self.cat, ['rune_holybash'], ctx(permanent=frozenset(['rune_holybash']))))
 
+    def test_holy_fervor_plan_shows_the_fervor_numbers(self):
+        """Holy Fervor: holy vs gun damage per second, the share of the time fervor is on, the gun's shots per second
+        in fervor and out of it; its runes are the gun runes that grow the fervor's bullets."""
+        ids = ['rune_holyfervor']
+        c = ctx(permanent=frozenset(ids), single=False)
+        plan = AD.build_plan(self.cat, ids, c)
+        dps = holy.holy_dps(self.cat, ids, c)
+        self.assertEqual(plan['title'], 'Holy Fervor')
+        self.assertAlmostEqual(plan['holy'], dps['total'])
+        self.assertAlmostEqual(plan['gun'], dps['gun'])
+        self.assertAlmostEqual(plan['uptime'], 3 / 14)                       # fervor 3 s of every 14
+        self.assertAlmostEqual(plan['shots_off'], 5.0)                       # 1 / 0.2 s reload
+        self.assertAlmostEqual(plan['shots_on'], 20.0)                       # +300% reload speed in fervor
+        self.assertEqual(plan['note'], 'Fervor 21% · 20 vs 5 shots/s')
+        ids_ = {lv['id'] for lv in plan['levers']}
+        self.assertTrue({'rune_fire', 'rune_plague', 'rune_burst', 'rune_focus', 'rune_pierce'} <= ids_)
+        self.assertNotIn('rune_holybullet', ids_)
+        runs = [lv['run'] for lv in plan['levers']]
+        self.assertEqual(runs, sorted(runs, reverse=True))
+
+    def test_with_both_the_bigger_part_names_the_plan(self):
+        ids = ['rune_holyfervor', 'rune_holybullet']
+        c = ctx(permanent=frozenset(ids), single=False)
+        parts = holy.holy_dps(self.cat, ids, c)['parts']
+        want = 'Holy Bullet' if parts['bullet'] >= parts['fervor'] else 'Holy Fervor'
+        self.assertEqual(AD.build_plan(self.cat, ids, c)['title'], want)
+
 
 class Fallback(unittest.TestCase):
     """When Holy gives no answer: heal when hurt, Lightning with a holy effect, more gun, armor, regen; never Aura or

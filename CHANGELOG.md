@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9051
+- **Evaluator view for Holy Fervor.** With Holy Fervor as your permanent rune, the panel's heading says "Holy Fervor" and it shows holy vs gun damage per second, a line with the share of the time fervor is on and the gun's shots per second in fervor and out of it ("Fervor 21% · 20 vs 5 shots/s"), then Fire, Plague, Destroyer, Focus, Pierce and Burst with their gain now and over the run. Holding both Holy Bullet and Holy Fervor, the one doing more holy damage names the panel. Each new plan is logged (`plan: Holy Fervor: ...`).
+
 ## 0.9050
 - **One iron look for the whole overlay.** Every plaque (top centre, under it, the room plaque on the left), banner (LOW HP, the gate words, the shelf's why), rune-wall chip, gate badge, hazard triangle and secret mark is now the info panel's blackened iron: cut corners, rivets, a thin line in its colour (green good, red bad, gold). The crimson spiked banners and the neon hexagons are gone.
 - **Holy damage is capped at what the stage sends.** The advisor's holy damage per second can no longer pass the enemy HP that arrives per second (measured per stage): delivered = supply x (1 - e^(-potential / supply)). In the last run the model gave about 1.5 times what arrived from stage 3 on; now more of the same holy buys less once you outkill the stage, and what helps the stages ahead still counts.

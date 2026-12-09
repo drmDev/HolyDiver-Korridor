@@ -281,33 +281,50 @@ def keeper(cat, ids, ctx, option):
 # help, so they are not listed.
 BULLET_RUNES = ('rune_lightning', 'rune_burst', 'rune_echo', 'rune_shadow')   # Pierce left out: one bullet
                                        # already reaches most lanes, and its weight drags the gun
+# Holy Fervor: while fervor is on (its share of the time: duration / cooldown) the gun fires +300% faster and every
+# bullet carries the holy damage, so its runes are the gun runes that grow those bullets: the stacks each bullet
+# leaves (Fire, Plague), more damage per bullet (Destroyer, Focus), more enemies per bullet (Pierce) and more bullets
+# (Burst). Lightning, Echo and Shadow help too but less (+60% and under with Holy Fervor alone, 2026-12-09).
+FERVOR_RUNES = ('rune_fire', 'rune_plague', 'rune_destroyer', 'rune_focus', 'rune_pierce', 'rune_burst')
+PLANS = (('rune_holybullet', 'Holy Bullet', 'bullet', BULLET_RUNES),     # (rune, title, its holy part, its runes)
+         ('rune_holyfervor', 'Holy Fervor', 'fervor', FERVOR_RUNES))
 
 
 def build_plan(cat, ids, ctx):
-    """With Holy Bullet as a permanent rune, what the evaluator sees: dict(title, holy = holy damage per second,
-    gun = the gun's (holy_dps), hit = what each bullet of the flagged shot adds, hp = the stage's mean enemy HP, hits
-    = enemies one bullet reaches in your lane, interval = seconds between casts, levers = [dict(id, name, now, run,
-    helps)]: each of BULLET_RUNES the catalog knows, its gain share now (gain: what a gate judges) and over the stages
-    ahead on what you keep (run_gain: the wall and the permanent pick), best over the run first). None for any other
-    build."""
+    """With Holy Bullet or Holy Fervor as a permanent rune (PLANS; both: the one whose holy part is bigger), what
+    the evaluator sees: dict(title, holy = holy damage per second, gun = the gun's (holy_dps), interval = seconds
+    between casts, note = one more line for the panel or None, levers = [dict(id, name, now, run, helps)]: each of the
+    plan's runes the catalog knows, its gain share now (gain: what a gate judges) and over the stages ahead on what
+    you keep (run_gain: the wall and the permanent pick), best over the run first) and the plan's own numbers. Holy
+    Bullet: hit = what each bullet of the flagged shot adds, hp = the stage's mean enemy HP, hits = enemies one bullet
+    reaches in your lane. Holy Fervor: uptime = the share of the time fervor is on, shots_on / shots_off = the gun's
+    bullets per second in fervor and outside it. None for any other build."""
     perm = {C.norm_id(i) for i in (ctx or {}).get('permanent') or ()}
-    if 'rune_holybullet' not in perm:
+    mine = [p for p in PLANS if p[0] in perm]
+    if not mine:
         return None
     dps = holy.holy_dps(cat, ids, ctx)
+    rune, title, part, runes = max(mine, key=lambda p: dps['parts'][p[2]])
     crowd = holy.crowd_at(ctx) or {}
     keep = persistent(cat, ids, ctx)
     levers = []
-    for rid in BULLET_RUNES:
+    for rid in runes:
         if rid not in cat.items:
             continue
         now, run = gain(cat, ids, ctx, rid), run_gain(cat, keep, ctx, rid)
         levers.append(dict(id=rid, name=C.title(cat.name(rid)), now=now['pct'] or 0.0, run=run['pct'] or 0.0,
                            helps=helps(now) or helps(run)))
     levers.sort(key=lambda lv: -lv['run'])
-    lane = crowd.get('lane30')
-    return dict(title='Holy Bullet', holy=dps['total'], gun=dps['gun'], hit=dps['bullet']['hit'],
-                hp=crowd.get('hp'), hits=min(dps['bullet']['reach'], lane) if lane is not None else None,
-                interval=dps['cooldown'], levers=levers)
+    plan = dict(title=title, holy=dps['total'], gun=dps['gun'], interval=dps['cooldown'], levers=levers, note=None)
+    if rune == 'rune_holybullet':
+        lane = crowd.get('lane30')
+        plan.update(hit=dps['bullet']['hit'], hp=crowd.get('hp'),
+                    hits=min(dps['bullet']['reach'], lane) if lane is not None else None)
+    else:
+        on, off = dps['shots']['on'], dps['shots']['off']
+        plan.update(uptime=dps['uptime'], shots_on=on, shots_off=off,
+                    note='Fervor %d%% · %s vs %s shots/s' % (round(100 * dps['uptime']), '%.3g' % on, '%.3g' % off))
+    return plan
 
 
 def wall_marks(cat, ids, ctx, pool):
