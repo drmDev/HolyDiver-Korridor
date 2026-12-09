@@ -6,7 +6,8 @@ costs max HP helps only when its holy gain beats the HP it takes (HP_PRICE); sho
   gate             take the biggest gain; nothing helps or a tie: the fallback's pick, else no pick
   fallback         when Holy gives no answer: heal below half HP, Lightning with a holy effect, more gun damage,
                    more armor, more regen; never Aura or Portals
-  rune gate reroll with dice, reroll when no offered rune helps
+  rune gate reroll with dice, reroll when no offered rune helps; before Holy, a rune good for many holy builds
+                   (keeper: +5% for 2+ of Bash, Bullet, Collapse, Cleanse, Fervor) is the pick and keeps the dice
   permanent pick   the biggest gain on what survives the boss
   rune wall        ban what does nothing for Holy, favor what adds +10% or more, leave the rest
   shop             buy what helps, best first, while the purse pays; reroll for helping gear the pool still holds
@@ -118,6 +119,13 @@ def gate_choice(cat, ids, ctx, options):
     top = rows[0]
     clear = len(rows) == 1 or top['value'] > rows[1]['value'] + holy.HELPS
     top['pick'] = helps(top) and clear
+    if not helps(top) and not holy.held(cat, ids, ctx):     # no Holy yet: a rune good for many holy builds
+        keep = [(k, r) for r in rows if r['kind'] is not None for k in [keeper(cat, ids, ctx, r['id'])] if k]
+        if keep:
+            k, r = max(keep, key=lambda kr: (len(kr[0]['builds']), kr[0]['score']))
+            rows.remove(r)
+            rows.insert(0, dict(r, pick=True, keeper=k['builds'], short=k['short'], why=k['why']))
+            return rows
     if not top['pick']:
         top['either'] = 'No Holy option' if not helps(top) else 'Same for Holy'
         tied = [r['id'] for r in rows if r['kind'] is not None and r['value'] >= top['value'] - holy.HELPS]
@@ -190,12 +198,12 @@ def fallback(cat, ids, ctx, options):
 
 
 def gate_reroll(cat, ids, ctx, offered, dice):
-    """For a rune gate while you have dice: dict(reroll, best, dice, why); reroll when no offered rune helps.
-    None for any other gate or without dice."""
+    """For a rune gate while you have dice: dict(reroll, best, dice, why); reroll when no offered rune helps and,
+    before you hold Holy, none is good for many holy builds (keeper). None for any other gate or without dice."""
     if not dice or dice <= 0 or len(offered) != 2 or any(C.item_kind(cat, C.norm_id(o)) != 'rune' for o in offered):
         return None
-    best = _ranked(cat, ids, ctx, offered)[0]
-    return dict(reroll=not helps(best), best=best, dice=int(dice), why=best['why'])
+    best = gate_choice(cat, ids, ctx, offered)[0]
+    return dict(reroll=not helps(best) and not best.get('keeper'), best=best, dice=int(dice), why=best['why'])
 
 
 def rank_runes(cat, ids, ctx, options):
@@ -218,6 +226,48 @@ def hit_kit(cat):
     their strikes leave, grow with every gun rune, so nothing would ever be banned."""
     return [i for i in holy_kit(cat)
             if any(holy.holy_dps(cat, [i], dict(stage=0))['parts'][k] > holy.HELPS for k in HOLY_HITS)]
+
+
+KEEPER_SHARE = 0.05                    # a rune counts for a holy build when it adds this share to its holy damage
+KEEPER_BUILDS = 2                      # before Holy, a rune that does so for this many builds keeps the dice
+
+
+def holy_builds(cat):
+    """The holy builds a rune is judged against before you hold Holy: (word, rune) for every rune of holy_kit. The
+    word is its holy hit ('Bash'); Laser and Fervor ride the gun during fervor and are one build, 'Fervor' (almost any gun rune helps
+    both, so counting them apart would pass a pure gun rune)."""
+    hits = set(hit_kit(cat))
+    out = []
+    for k in holy_kit(cat):
+        word = 'Fervor'
+        if k in hits:
+            parts = holy.holy_dps(cat, [k], dict(stage=0))['parts']
+            word = next((holy.PART_WORDS[p] for p in HOLY_HITS if parts[p] > holy.HELPS), 'Holy')
+        out.append((word, k))
+    return out
+
+
+def keeper(cat, ids, ctx, option):
+    """Before you hold Holy: is `option` a rune good for many holy builds? dict(builds, score, short, why) when it
+    adds KEEPER_SHARE (+5%) or more to the holy damage of KEEPER_BUILDS (2) or more holy builds (holy_builds: you
+    plus that build's holy rune, priced by gain); score = the sum of those shares. None for a holy rune, a non-rune,
+    Aura or Portals (NEVER), or a rune for fewer builds (Giant: Collapse only)."""
+    iid = C.norm_id(option)
+    if C.item_kind(cat, iid) != 'rune' or C.has_holy(C.totals(cat, [iid])) \
+            or any(C.totals(cat, [iid])[t] > 0 for t in NEVER):
+        return None
+    builds = holy_builds(cat)
+    words, score = [], 0.0
+    for word, k in builds:
+        row = gain(cat, list(ids) + [k], ctx, iid)
+        if helps(row) and row['pct'] is not None and row['pct'] >= KEEPER_SHARE:
+            score += row['pct']
+            if word not in words:
+                words.append(word)
+    if len(words) < KEEPER_BUILDS:
+        return None
+    short = 'For any Holy' if len(words) == len({w for w, _ in builds}) else 'For ' + ', '.join(words[:2])
+    return dict(builds=words, score=score, short=short, why='For %s (no Holy yet)' % ', '.join(words))
 
 
 def wall_marks(cat, ids, ctx, pool):

@@ -2,6 +2,9 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9046
+- **Fewer rerolls before Holy.** Until you hold a holy rune, a rune gate with a rune good for several holy builds is no longer rerolled: that rune gets the check mark ("For Bash, Fervor", "For any Holy") and you keep your dice. It counts when it adds +5% or more for at least two of Bash, Bullet, Collapse, Cleanse and Fervor (Holy Laser and Holy Fervor as one): Lightning, Echo, Fire, Plague, Shadow, Destroyer, Pierce. Once you hold Holy, the gate rerolls as before when nothing helps what you hold.
+
 ## 0.9045
 - **Side cannons count in fervor.** Read from the game's code: in a Holy Laser fervor every side cannon fires its own full-damage beam at an angle (it counts for the length it stays on the track), and in a bullet fervor each side cannon's half bullet counts, with its 3-tick fire and plague stacks. Side Cannons, the Laser Gem (an extra pair while holy is on) and the Cannon Gem (a narrower spread) are now priced for Holy.
 

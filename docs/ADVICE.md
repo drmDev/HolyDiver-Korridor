@@ -64,7 +64,7 @@ the old one-enemy number instead of the crowd number; it is logged beside every 
 
 | Where | Function | Rule |
 |---|---|---|
-| Gate (pick one of two) | `gate_choice`, `gate_reroll` | Take the bigger gain. If neither helps Holy, reroll while you have dice; otherwise `fallback` picks something safe (healing below half HP, Lightning with a holy effect, gun damage, armor, regen), shown in gold, never the green of Holy advice. |
+| Gate (pick one of two) | `gate_choice`, `gate_reroll`, `keeper` | Take the bigger gain. Before you hold any holy effect, a rune good for many holy builds (`keeper`: +5% or more, `KEEPER_SHARE`, for at least two of Bash, Bullet, Collapse, Cleanse and Fervor (Holy Laser and Holy Fervor as one: both work only during fervor); Lightning, Echo, Fire, Plague, Shadow, Destroyer, Pierce) is the pick ('For Bash, Fervor', in green) and keeps the dice. If neither helps Holy, reroll while you have dice; otherwise `fallback` picks something safe (healing below half HP, Lightning with a holy effect, gun damage, armor, regen), shown in gold, never the green of Holy advice. |
 | Permanent rune after a boss | `rank_runes` | Same as a gate, but `run_gain` averages the gain over the stages ahead: the rune stays for the run. |
 | Rune wall / page seller | `wall_marks` | **Favor** if it adds 10% or more (`FAVOR_SHARE`). **Ban** if it adds nothing to your build and nothing to any holy hit (or the Fire and Plague stacks it leaves) of the widest Holy build, so a ban never closes off a future holy rune. **Leave** everything in between. Lightning is never banned. |
 | Shop | `shop_plan` | Buy everything that helps, best first, while the gold lasts; reroll when the shelf has nothing and dice are left. |

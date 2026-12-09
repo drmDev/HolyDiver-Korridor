@@ -38,6 +38,26 @@ class Gates(unittest.TestCase):
         info = AD.gate_reroll(self.cat, BASH, ctx(), ['rune_burst', 'rune_holybash'], 2)
         self.assertEqual((info['reroll'], info['best']['id']), (False, 'rune_holybash'))
 
+    def test_before_holy_a_rune_for_many_holy_builds_keeps_the_dice(self):    # Echo: +50% for every holy rune
+        info = AD.gate_reroll(self.cat, [], ctx(), ['rune_giant', 'rune_echo'], 2)
+        self.assertEqual((info['reroll'], info['best']['id']), (False, 'rune_echo'))
+        self.assertEqual(info['why'][:4], 'For ')
+
+    def test_before_holy_a_rune_for_one_build_still_rerolls(self):    # Giant: Collapse only; Spread: the gun only
+        info = AD.gate_reroll(self.cat, [], ctx(), ['rune_giant', 'rune_sidecannons'], 2)
+        self.assertTrue(info['reroll'])
+
+    def test_before_holy_the_gate_picks_the_rune_for_many_builds(self):
+        top = AD.gate_choice(self.cat, [], ctx(), ['rune_giant', 'rune_echo'])[0]
+        self.assertEqual((top['id'], top['pick'], top['short']), ('rune_echo', True, 'For any Holy'))
+
+    def test_holy_builds_count_fervor_once(self):             # Laser and Fervor both work in fervor: one build
+        words = [w for w, _ in AD.holy_builds(self.cat)]
+        self.assertEqual(words.count('Fervor'), 2)
+        self.assertEqual(len(set(words)), 5)
+        self.assertEqual(AD.keeper(self.cat, [], ctx(), 'rune_giant'), None)       # Collapse only
+        self.assertEqual(AD.keeper(self.cat, [], ctx(), 'rune_holybash'), None)    # a holy rune is not a keeper
+
     def test_no_reroll_advice_without_dice(self):
         self.assertIsNone(AD.gate_reroll(self.cat, BASH, ctx(), ['rune_burst', 'rune_giant'], 0))
 
