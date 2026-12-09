@@ -56,7 +56,7 @@ def _price(cat, ids, ctx, row):
     if row['value'] > holy.HELPS and row['pct'] is not None and row['pct'] >= HP_PRICE * cost:
         row.update(short='%s, %s' % (row['short'], lost), why='%s, %s' % (row['why'], lost))
     else:
-        worth = ('+%d%% holy' % round(row['pct'] * 100)) if row['pct'] is not None and row['value'] > holy.HELPS else ''
+        worth = holy.pct_words(row['pct']) if row['pct'] is not None and row['value'] > holy.HELPS else ''
         row.update(value=0.0, short='Not worth ' + lost,
                    why='Not worth %s%s' % (lost, ' (%s)' % worth if worth else ''))
     return row
@@ -91,7 +91,7 @@ def run_gain(cat, ids, ctx, option):
     row['grows'] = [w for w in holy.PART_WORDS.values() if any(w in r['grows'] for r in rows)]
     row['pct'] = row['value'] / row['before'] if row['before'] > holy.HELPS else None
     if row['value'] > holy.HELPS:
-        short = 'Starts Holy' if row['pct'] is None else '+%d%% holy' % round(row['pct'] * 100)
+        short = 'Starts Holy' if row['pct'] is None else holy.pct_words(row['pct'])
         row.update(short=short, why=short + (': ' + ', '.join(row['grows'])
                                              if row['grows'] and row['pct'] is not None else ''))
     return _price(cat, ids, ctx, row)

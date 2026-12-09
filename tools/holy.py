@@ -150,6 +150,21 @@ def hammer_size(T):
     return HAMMER_SIZE * (0.5 + 0.5 * T['holyHammerSize'])
 
 
+def volley_hits(dmg, hp, reach, bullets, lane):
+    """Enemies each of `bullets` bullets hits, fired one after another down your lane (a shot and its Burst repeats,
+    0.066 / ReloadSpeed() s apart: no new enemy walks in): each hits the first `reach` living enemies of the `lane`
+    there. A hit of dmg kills with p = 1 - e^(-dmg / hp) (HP spread exponentially, as in land); the dead leave room
+    for the next bullet to hit those behind. A survivor's HP left is spread like a fresh enemy's (memoryless), so
+    every hit lands the same hp x p and a list of hits is all the land cap needs."""
+    p = 1 - math.exp(-dmg / hp) if hp > 0 else 1.0
+    alive, out = max(0.0, lane), []
+    for _ in range(bullets):
+        n = min(reach, alive)
+        out.append(n)
+        alive -= n * p
+    return out
+
+
 def side_angles(T, pairs):
     """The side cannons' angles in degrees from straight ahead, each pair's both sides: [16.5, 16.5] for one pair."""
     if pairs <= 0:
@@ -351,8 +366,11 @@ def _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, u
         stacks(dot_of(bash * (1 + shadow), bash_n, casts * round(T['holyBashAmount'])))
     if T['holyBulletDamage'] > 0:
         extra = round(holy_dmg + T['holyBulletDamage'] * dm)
-        bullet_n = min(1 + pierce + HOLY_BULLET_PIERCE + T['holyBulletPierce'], lane)
-        parts['bullet'] = casts * with_shadow((1 + burst) * extra, bullet_n)
+        # every bullet of the flagged shot (the shot and each Burst repeat) carries it, each its own hit: a repeat
+        # reaches the enemies behind those the earlier bullets killed (volley_hits), not the dead again
+        reach = 1 + pierce + HOLY_BULLET_PIERCE + T['holyBulletPierce']
+        hits = volley_hits(extra * (1 + shadow) * (1 + echo), hp, reach, 1 + burst, lane)
+        parts['bullet'] = casts * sum(with_shadow(extra, n) for n in hits)
     collapse = round(T['holyCollapseDamageMultiplier'] / 100.0 * vit['hp'] * dm)
     if collapse > 0:
         per_lane = crowd['ahead30'] / LANES
@@ -402,6 +420,11 @@ def _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, u
     return parts
 
 
+def pct_words(pct):
+    """'+12% holy'; a gain under half a percent says '+<1% holy', never '+0%' (it does help, a little)."""
+    return '+<1% holy' if round(pct * 100) < 1 else '+%d%% holy' % round(pct * 100)
+
+
 def held(cat, ids, ctx, dps=None):
     """The words of the holy effects you have (parts above 0), in PART_WORDS order: ['Bash', 'Laser']."""
     parts = (dps or holy_dps(cat, ids, ctx))['parts']
@@ -434,7 +457,7 @@ def gain(cat, ids, ctx, option):
     grows = [PART_WORDS[k] for k in PARTS if base['parts'][k] > HELPS and after['parts'][k] > base['parts'][k] + HELPS]
     pct = value / base['total'] if base['total'] > HELPS else None
     if value > HELPS:
-        short = 'Starts Holy' if pct is None else '+%d%% holy' % round(pct * 100)
+        short = 'Starts Holy' if pct is None else pct_words(pct)
         why = short + (': ' + ', '.join(grows) if grows and pct is not None else '')
     elif value < -HELPS:                         # it costs holy damage (weight slows the gun, so the laser): say where
         shrinks = [PART_WORDS[k] for k in PARTS if after['parts'][k] < base['parts'][k] - HELPS]

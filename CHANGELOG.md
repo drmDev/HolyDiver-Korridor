@@ -2,6 +2,10 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9048
+- **Burst with Holy Bullet, each repeat its own bullet.** Every Burst repeat of the flagged shot is a separate bullet fired a moment later: where the first bullet killed, the repeat hits the enemies behind instead of the dead again. Burst on a lone Holy Bullet in stage 1 goes from +0% to +17% (more enemies in your lane than one bullet pierces); later stages barely move (stage 4: +71% to +76%).
+- **A tiny gain says "+<1% holy"**, never "+0% holy".
+
 ## 0.9047
 - **More crowd measurements (logging only).** The crowd sampler now logs the flow of each segment: enemies arriving per second and their HP, kills, enemies walking past, and the damage actually dealt per second. It also logs where the burning enemies are (behind you, past 30 ahead, the farthest one) and how many enemies stand behind you or past 30. `run_report --crowd` prints these per stage beside the holy damage per second the advisor's model gave, to measure how far a strong build outruns the enemies the game sends.
 - **Healing is advised a little later:** when Holy gives no answer, the fallback puts healing first below 40% of your max HP (was 50%).

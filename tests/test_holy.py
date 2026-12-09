@@ -233,6 +233,19 @@ class Crowd(unittest.TestCase):
         early = crowd_gain(['rune_holyfervor', 'rune_holylaser'], 'rune_fire', stage=0)
         self.assertGreater(late['pct'], early['pct'])                                    # tougher enemies, less waste
 
+    def test_a_tiny_gain_never_says_plus_zero(self):
+        self.assertEqual((holy.pct_words(0.003), holy.pct_words(0.005), holy.pct_words(0.12)),
+                         ('+<1% holy', '+<1% holy', '+12% holy'))
+
+    def test_burst_repeats_hit_the_enemies_behind_the_dead(self):
+        """Each Burst repeat is its own bullet: what the first kills leaves room for the next to hit those behind."""
+        self.assertEqual([round(n, 3) for n in holy.volley_hits(10000, 100, 2, 3, 6)], [2, 2, 2])  # kills: fresh ones
+        sweep = holy.volley_hits(10000, 100, 6, 3, 6)                     # one bullet already reaches the whole lane
+        self.assertEqual(sweep[0], 6)
+        self.assertLess(sum(sweep[1:]), 0.01)
+        self.assertEqual([round(n, 3) for n in holy.volley_hits(1, 100, 2, 3, 2)], [2, 1.98, 1.96])  # same enemies
+        self.assertEqual(holy.volley_hits(500, 100, 2, 3, 0), [0, 0, 0])
+
     def test_side_cannon_angles(self):
         T = lambda ids: holy.C.totals(HolyCat(), ids)
         self.assertEqual(holy.side_angles(T(['rune_sidecannons']), 1), [16.5, 16.5])

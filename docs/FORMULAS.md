@@ -78,7 +78,10 @@ Holy Bullet   per activation: SpendHolyBullet flags the next shot (PlayerWeapon 
               the main cannon, each burst repeat, portal repeats, side cannons (SideCannonHolyBulletDamage) and the
               shadow's copies (x ShadowDamageMultiplier). During a laser fervor each laser strike of that shot adds it
               instead (PlayerLaser.Strike). Rune: 800 damage, pierce 2; pierce = Pierce() + 3 + HolyBulletPierce().
-              Copies: linear. The calculator counts the main cannon x (1 + Burst()) x (1 + shadow).
+              Copies: linear. The calculator counts the main cannon x (1 + Burst()) x (1 + shadow); in a crowd each
+              bullet of the shot is its own hit down your lane (holy.volley_hits): a Burst repeat, 0.066 /
+              ReloadSpeed() s later, hits the first Pierce() + 3 + HolyBulletPierce() enemies still alive, so where
+              the first bullet killed, the repeat reaches those behind; on survivors it lands on the same enemies.
 Holy Bash     per activation: HolyBashAmount() = round(T(holyBashAmount)) hits (PlayerEffects.SingleHolyBash: every
               enemy within holyBashRange 15 ahead with |dx| < holyBashWidth 1.2 (x3 with WiderHolyBash, the Bash Gem)
               + its size x R.SpawnSlotSize() / 2; SpawnSlotSize = track width / lanes, 7.5 / 6 = 1.25 measured), each HolyBashDamage() = Armor() * 3 (x ShadowDamageMultiplier
