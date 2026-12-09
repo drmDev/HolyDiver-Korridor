@@ -89,6 +89,7 @@ class Live:
         if sf:
             g.learn(sf)
             st['teeth'] = g.num(sf, 'SaveFile', 'teeth')
+            st['descending'] = bool(g.num(sf, 'SaveFile', 'descending', 'b'))   # the menu's Descend: starts in Toulouse
             gs = g.ptr(sf, 'SaveFile', 'currentGameSave')
             if gs:
                 g.learn(gs)

@@ -236,7 +236,8 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
                     read = self.scene.g.list_i32
                     per_tick = self.memo('dot per tick', self.build_key(ids, ctx), lambda: self.dot_per_tick(ids))
                 sampler.sample(fr, DEC.current_run(), ctx.get('stage'), run.get('segment') or 0,
-                               self.game_clock(time.time() if now is None else now), read=read, per_tick=per_tick)
+                               self.game_clock(time.time() if now is None else now), read=read, per_tick=per_tick,
+                               level=run.get('level'))
             else:
                 self.crowd_flush()
         except Exception:

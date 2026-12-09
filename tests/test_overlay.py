@@ -179,11 +179,11 @@ class GateMark(unittest.TestCase):
     def test_a_fallback_pick_is_gold_not_green(self):
         """Nothing for Holy but the fallback has a pick: its half gets a gold mark and its words, never the green
         check of Holy advice; the reroll plaque names it as the else."""
-        rows = [dict(self.NO_PICK[0], fallback=dict(id='b', name='B', why='More gun')), self.NO_PICK[1]]
+        rows = [dict(self.NO_PICK[0], fallback=dict(id='b', name='B', why='More shot damage')), self.NO_PICK[1]]
         e = make_esp()
         e.state = {'rerolls': 0}
         badge, word = e.gate_shapes(frame(), self.gate(5), rows, 1000, 800)
-        self.assertEqual((badge[0], badge[4], word[3], word[4]), ('badge', esp.P_GOLD, 'More gun', esp.P_GOLD))
+        self.assertEqual((badge[0], badge[4], word[3], word[4]), ('badge', esp.P_GOLD, 'More shot damage', esp.P_GOLD))
         e.state = {'rerolls': 2}
         e.gate_reroll = dict(reroll=True, why='Nothing for Bash', hope=[], dice=2)
         self.assertEqual(plaque_lines(e.reroll_shapes(frame(), self.gate(5), 1000, 800, rows))[-1], 'Else: B')
@@ -258,18 +258,25 @@ class InfoPanel(unittest.TestCase):
                 self.assertNotIn(word, texts, weight)
             self.assertFalse([s for s in out if s[0] == 'poly' and s[2] in (esp.P_GREEN, esp.P_RED)], weight)
 
-    def test_holy_bullet_plan_inside_the_panel(self):
-        """With a build plan (advice.build_plan) the one panel grows taller, the heading names the direction ('Holy
-        Bullet'), and under its top row, inside the plate: holy vs gun per second, a 'now / run' header and each rune with its gain in those two
-        columns (right-aligned; one that adds nothing dim). The version sits under the speed slot. No other plaque;
-        the old one-row panel without a plan or with the option off."""
-        plan = dict(title='Holy Bullet', holy=90.4, gun=325.0, hit=846, hp=292.0,
-                    hits=5.6, interval=8.92,
-                    levers=[dict(id='rune_burst', name='Burst', now=0.07, run=0.99, helps=True),
-                            dict(id='rune_pierce', name='Pierce', now=0.0, run=0.004, helps=True),
-                            dict(id='rune_x', name='Scar', now=0.0, run=0.0, helps=False)])
+    EVAL = dict(title='Holy Bullet', holy=90.4, shots=325.0, parts=[('Bullet', 80.0), ('Fire', 10.4)], note=None,
+                held=[dict(id='rune_holybullet', name='Holy Bullet', now=1.0, run=1.0),
+                      dict(id='rune_hystery', name='Hystery', now=-0.12, run=-0.1),
+                      dict(id='rune_burst', name='Burst', now=0.07, run=None)],
+                wants=[dict(id='rune_echo', name='Echo', now=0.07, run=0.99, helps=True),
+                       dict(id='rune_x', name='Scar', now=0.0, run=0.0, helps=False)])
+
+    def panel_with(self, ev):
         e = panel_esp(HOLY)
-        e.memo = lambda key, bk, fn: HOLY if key == 'panel_build' else plan if key == 'build plan' else None
+        e.memo = lambda key, bk, fn: HOLY if key == 'panel_build' else ev if key == 'evaluate' else None
+        return e
+
+    def test_the_evaluator_inside_the_panel(self):
+        """The panel is the developer's evaluator view (advice.evaluate): taller, its heading the plan's title, and
+        under the top row: holy vs shots per second (never 'gun'), holy split by part, each held rune's share of the
+        holy damage now and over the run (a floor rune has no run: '-'; one that hurts in red), then what the
+        advisor wants next with its gain now and over the run. The version sits under the speed slot. The old
+        one-row panel with the option off."""
+        e = self.panel_with(self.EVAL)
         out = e.info_panel_shapes(None, [], {}, 1920, 1080)
         bare = panel_esp(HOLY).info_panel_shapes(None, [], {}, 1920, 1080)
         p, p0 = plate_of(out), plate_of(bare)
@@ -279,14 +286,17 @@ class InfoPanel(unittest.TestCase):
         heading = next(s for s in out if s[0] == 'textp' and s[6] == 'display')
         self.assertEqual(heading[3], 'Holy Bullet')
         texts = [s[3] for s in out if s[0] == 'textp' and p0[4] < s[2] < p[4] and not s[3].startswith('v0.')]
-        self.assertEqual(texts, ['Holy 90/s', ' · ', 'Gun 325/s',
-                                 'now', 'run', 'Burst', '+7', '+99', 'Pierce', '0', '<1', 'Scar', '0', '0'])
+        self.assertEqual(texts, ['Holy 90/s', ' · ', 'Shots 325/s', 'Bullet 80 · Fire 10',
+                                 'Held', 'now', 'run', 'Holy Bullet', '100', '100', 'Hystery', '-12', '-10',
+                                 'Burst', '7', '-',
+                                 'Wants', 'now', 'run', 'Echo', '+7', '+99', 'Scar', '0', '0'])
+        self.assertFalse([s for s in out if s[0] == 'textp' and 'Gun' in str(s[3])])
         cells = {s[3]: s for s in out if s[0] == 'textp'}
         self.assertEqual((cells['+99'][7], cells['+7'][7]), ('e', 'e'))             # right-aligned columns
         self.assertGreater(cells['+99'][1], cells['+7'][1])
         self.assertEqual(cells['Scar'][4], esp.P_DIM)
-        self.assertEqual((cells['Holy 90/s'][4], cells['Gun 325/s'][4]), (esp.P_HOLY, esp.P_GUN))   # apart by colour
-        self.assertGreater(cells['Gun 325/s'][1], cells['Holy 90/s'][1])
+        self.assertEqual(cells['-12'][4], esp.P_RED)
+        self.assertEqual((cells['Holy 90/s'][4], cells['Shots 325/s'][4]), (esp.P_HOLY, esp.P_GUN))
         self.assertTrue(all(p[1] < s[1] <= p[3] for s in out if s[0] == 'textp' and p0[4] < s[2] < p[4]))
         ver = next(s for s in out if s[0] == 'textp' and s[3].startswith('v0.'))
         self.assertTrue(p[6][0] < ver[1] < p[6][2] and p[6][3] < ver[2] < p0[4] + 20)  # under the speed slot
@@ -295,21 +305,34 @@ class InfoPanel(unittest.TestCase):
         e.opts['plan'] = False
         self.assertEqual(plate_of(e.info_panel_shapes(None, [], {}, 1920, 1080)), p0)
 
-    def test_holy_fervor_plan_adds_its_note_under_holy_and_gun(self):
-        """Holy Fervor's plan: the same rows, plus its note (fervor share, shots per second in and out) under holy
-        vs gun."""
-        plan = dict(title='Holy Fervor', holy=19.3, gun=30.0, interval=14.0, uptime=0.21, shots_on=20.0,
-                    shots_off=5.0, note='Fervor 21% · 20 vs 5 shots/s',
-                    levers=[dict(id='rune_fire', name='Fire', now=3.5, run=3.9, helps=True)])
-        e = panel_esp(HOLY)
-        e.memo = lambda key, bk, fn: HOLY if key == 'panel_build' else plan if key == 'build plan' else None
-        out = e.info_panel_shapes(None, [], {}, 1920, 1080)
-        p0 = plate_of(panel_esp(HOLY).info_panel_shapes(None, [], {}, 1920, 1080))
+    def test_text_is_measured_at_whole_sizes(self):
+        """Tk fonts take whole sizes: 13 x k (9.75 at 720p) failed in game and the rows fell back to the estimate."""
+        sizes = []
+
+        def measure(text, size, style):
+            if size != int(size):
+                raise ValueError('expected integer but got "%s"' % size)
+            sizes.append(size)
+            return len(text) * size * 0.6
+        e = self.panel_with(self.EVAL)
+        e.ov = types.SimpleNamespace(measure=measure)
+        logged = []
+        real = esp.log_once
+        self.addCleanup(setattr, sys.modules['esp_panel'], 'log_once', real)
+        sys.modules['esp_panel'].log_once = logged.append
+        e.info_panel_shapes(None, [], {}, 1280, 720)
+        self.assertTrue(sizes)
+        self.assertNotIn('info panel: text measure', logged)
+
+    def test_without_a_plan_the_heading_stays_and_a_plan_note_shows(self):
+        """No plan (Bash): the heading stays the build's; Holy Fervor's note goes under the holy split."""
+        out = self.panel_with(dict(self.EVAL, title=None)).info_panel_shapes(None, [], {}, 1920, 1080)
         heading = next(s for s in out if s[0] == 'textp' and s[6] == 'display')
-        self.assertEqual(heading[3], 'Holy Fervor')
-        texts = [s[3] for s in out if s[0] == 'textp' and s[2] > p0[4] and not s[3].startswith('v0.')]
-        self.assertEqual(texts, ['Holy 19/s', ' · ', 'Gun 30/s', 'Fervor 21% · 20 vs 5 shots/s',
-                                 'now', 'run', 'Fire', '+350', '+390'])
+        self.assertEqual(heading[3], 'Holy')
+        ev = dict(self.EVAL, title='Holy Fervor', note='Fervor 21% · 20 vs 5 shots/s')
+        texts = [s[3] for s in self.panel_with(ev).info_panel_shapes(None, [], {}, 1920, 1080) if s[0] == 'textp']
+        i = texts.index('Bullet 80 · Fire 10')
+        self.assertEqual(texts[i + 1], 'Fervor 21% · 20 vs 5 shots/s')
 
     def test_the_plate_is_one_row_tall_and_the_heading_is_centred(self):
         out = panel_esp(HOLY).info_panel_shapes(None, [], {}, 1920, 1080)

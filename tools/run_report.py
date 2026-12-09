@@ -19,6 +19,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import catalog as C  # noqa: E402
 import crowd as CR  # noqa: E402
 import paths  # noqa: E402
 
@@ -412,7 +413,10 @@ def stage_rows(records):
             continue
         f = s.get('flow') or {}
         m = models.get(stage) or {}
-        out[stage + 1] = dict(secs=s['secs'], supply=f.get('supply'), dealt=f.get('dealt'), model=m.get('total'))
+        levels = [r.get('level') for r in records if r.get('type', 'crowd') == 'crowd' and r.get('stage') == stage
+                  and r.get('level') is not None]
+        out[stage + 1] = dict(secs=s['secs'], supply=f.get('supply'), dealt=f.get('dealt'), model=m.get('total'),
+                              level=max(set(levels), key=levels.count) if levels else None)
     return out
 
 
@@ -530,16 +534,22 @@ def render_summary(run, records, events, watch=None):
     if versions:
         out.append('Versions: ' + ', '.join('%s at %s%s' % (v, (t or '')[11:], ' (F5)' if typ == 'resume' else '')
                                              for t, typ, v in versions))
+    runs = [e for e in events if e.get('type') == 'run' and e.get('level') is not None]
+    if runs:
+        desc = any(e.get('descending') for e in runs)
+        out.append('Mode: %s (starts in %s)' % ('Descend' if desc else 'Play', C.level_name(runs[0]['level'])))
     speeds = [e for e in events if e.get('type') == 'speed']
     if speeds:
         out.append('Speed changes: %d (last x%g)' % (len(speeds), speeds[-1].get('speed') or 1))
     rows = stage_rows(records)
     if rows:
-        out += ['', '| stage | game s | supply/s | dealt/s | model holy/s | model / supply |', '|---|---|---|---|---|---|']
+        out += ['', '| stage | level | game s | supply/s | dealt/s | model holy/s | model / supply |',
+                '|---|---|---|---|---|---|---|']
         for st, r in sorted(rows.items()):
             share = '%.0f%%' % (100.0 * r['model'] / r['supply']) if r['model'] and r['supply'] else 'n/a'
-            out.append('| %d | %.0f | %s | %s | %s | %s |' % (st, r['secs'], num(r['supply'], '%.0f'),
-                                                             num(r['dealt'], '%.0f'), num(r['model'], '%.0f'), share))
+            out.append('| %d | %s | %.0f | %s | %s | %s | %s |' % (
+                st, C.level_name(r.get('level')) or 'n/a', r['secs'], num(r['supply'], '%.0f'),
+                num(r['dealt'], '%.0f'), num(r['model'], '%.0f'), share))
     out += ['', 'Decisions: ' + '; '.join(decision_counts(run))]
     bad = anomalies(run, rows)
     if bad:

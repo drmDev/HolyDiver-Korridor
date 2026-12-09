@@ -311,7 +311,7 @@ class LevelMixin:
             return []
         px_, py_ = spot
         out = [('badge', px_, py_, 11, col, mark)]
-        label = pick.get('short') or ''                  # a few words ('+40% holy', 'More gun'); why goes to the log
+        label = pick.get('short') or ''                  # a few words ('+40% holy', 'More shot damage'); why goes to the log
         if label and not self.reroll_on(fr, gate):       # the reroll plaque says it when it shows
             out.append(('textl', px_ + 16, py_, label[:1].upper() + label[1:], col, GATE_WORD_SIZE))
         return out

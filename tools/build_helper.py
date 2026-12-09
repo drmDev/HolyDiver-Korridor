@@ -676,10 +676,12 @@ class Mod:
                 decisions.end_run()
                 runlog.end()
             self.run_last = run
-            log.info('run: in_level=%s started=%s state=%s stage=%s gold=%s marks=%s hp=%.0f',
-                     run[0], run[1], run[2], (run[3] or 0) + 1 if run[1] else '-', st.get('gold'), st.get('marks'),
-                     st.get('hp') or 0)
+            log.info('run: in_level=%s started=%s state=%s stage=%s level=%s%s gold=%s marks=%s hp=%.0f',
+                     run[0], run[1], run[2], (run[3] or 0) + 1 if run[1] else '-',
+                     C.level_name(st.get('level')) if run[1] else '-', ' (Descend)' if st.get('descending') else '',
+                     st.get('gold'), st.get('marks'), st.get('hp') or 0)
             runlog.write('run', in_level=run[0], state=run[2], stage=(run[3] or 0) + 1 if run[1] else None,
+                         level=st.get('level') if run[1] else None, descending=bool(st.get('descending')),
                          gold=st.get('gold'), marks=st.get('marks'), hp=round(st.get('hp') or 0))
         items = Counter(C.norm_id(i) for i in (st.get('items') or []) if i)
         if self.items_last is not None and items != self.items_last:

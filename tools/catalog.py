@@ -11,6 +11,17 @@ from collections import defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import ROOT  # noqa: E402
 TEXT_COLUMN = 1                    # English column of the game's KORRIDOR Textual Content table
+# LevelSettings.levels in order: GameSave.currentLevel indexes it. A run starts in Anagni (Play), Cluny (Sleep) or
+# Toulouse (Descend: SaveFile.descending, Player.StartNewGame), and the catacomb door picks each next one. Enemy HP
+# follows the stage (OpponentHealth.SetMaxHP: baseHpPerStage[currentStage + MainManager.endlessLevel]), not the level.
+LEVELS = ('Anagni', 'Cluny', 'Toulouse', 'Marseille', 'Inab', 'Sorbonne')
+
+
+def level_name(level):
+    """'Toulouse' for GameSave.currentLevel 2; 'level N' outside the table; None for None."""
+    if level is None:
+        return None
+    return LEVELS[level] if 0 <= level < len(LEVELS) else 'level %s' % level
 
 
 

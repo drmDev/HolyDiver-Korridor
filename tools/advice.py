@@ -31,8 +31,8 @@ REGEN_GEM_HEAL = 5                     # Player.GetItem: a regen gem heals 5 x R
 NEVER = ('aura', 'portals')            # never a fallback pick: Aura slows bullets until they vanish, Portals fire from a
                                        # random lane (single target: about a quarter of the hits)
 CHAINS = 'lightning'                   # Lightning chains every hit, holy hits too, to nearby enemies (not to the one hit)
-FALLBACK_WORDS = ('Heal', 'Chains holy hits', 'More gun', 'More armor', 'More regen')
-LESS_LOSS = (None, None, 'Other slows the gun', 'Other costs armor', 'Other costs regen')
+FALLBACK_WORDS = ('Heal', 'Chains holy hits', 'More shot damage', 'More armor', 'More regen')
+LESS_LOSS = (None, None, 'Other slows your shots', 'Other costs armor', 'Other costs regen')
 
 
 def gain(cat, ids, ctx, option):
@@ -174,7 +174,7 @@ def fallback(cat, ids, ctx, options):
     """When Holy gives no answer (nothing helps, or a tie): dict(id, name, why) or None (still a free choice).
     The rules, in order, each only when the ones before it tie: below HURT_SHARE of max HP the biggest heal on
     pickup ('Heal'); Lightning while you have a holy effect ('Chains holy hits'); the most gun damage per second
-    ('More gun', or 'Other slows the gun' when it adds none and the other costs some); then armor, then regen.
+    ('More shot damage', or 'Other slows your shots' when it adds none and the other costs some); then armor, then regen.
     Never Aura or Portals (NEVER), nor an option that costs max HP: beside one, the other option wins
     ('Skip Portals'); unknown ids are left out."""
     ctx = ctx or {}
@@ -325,6 +325,65 @@ def build_plan(cat, ids, ctx):
         plan.update(uptime=dps['uptime'], shots_on=on, shots_off=off,
                     note='Fervor %d%% · %s vs %s shots/s' % (round(100 * dps['uptime']), '%.3g' % on, '%.3g' % off))
     return plan
+
+
+WANTS = 3                              # without a plan, the panel lists this many runes the advisor wants next
+
+
+def _share(cat, ids, ctx, iid):
+    """The share of the holy damage `iid` gives in ids: 1 - holy without it / holy with it (negative when it hurts);
+    None without holy."""
+    total = holy.holy_dps(cat, ids, ctx)['total']
+    if total <= holy.HELPS:
+        return None
+    rest = list(ids)
+    rest.remove(iid)
+    return 1 - holy.holy_dps(cat, rest, ctx)['total'] / total
+
+
+def evaluate(cat, ids, ctx):
+    """The info panel's evaluator view, for tuning: dict(
+      title  = the plan's title (build_plan: 'Holy Fervor') or None,
+      holy   = holy damage per second, shots = your own shots' damage per second (holy_dps 'gun'),
+      parts  = [(word, holy per second)] of each holy part that adds, biggest first ('Laser', 'Fire'...),
+      held   = [dict(id, name, now, run)] for each rune you hold: its share of the holy damage now (_share) and,
+               averaged over the stages ahead on what you keep, over the run (None for a floor rune: it goes at the
+               boss); best over the run first, then floor runes by now,
+      wants  = what the advisor steers toward, runes you do not hold that help: the plan's runes (levers) with a
+               plan, else the WANTS with the biggest gain over the run (run_gain): [dict(id, name, now, run, helps)],
+      note   = the plan's own line or None, plan = build_plan's dict or None).
+    None without holy damage."""
+    dps = holy.holy_dps(cat, ids, ctx)
+    if dps['total'] <= holy.HELPS:
+        return None
+    plan = build_plan(cat, ids, ctx)
+    keep = persistent(cat, ids, ctx)
+    held = []
+    for rid in dict.fromkeys(i for i in ids if (cat.items.get(i) or {}).get('typeName') == 'rune'):
+        run = None
+        if rid in keep:
+            vals = [_share(cat, keep, dict(ctx or {}, stage=s), rid) for s in stages_ahead(ctx)]
+            vals = [v for v in vals if v is not None]
+            run = sum(vals) / len(vals) if vals else 0.0
+        held.append(dict(id=rid, name=C.title(cat.name(rid)), now=_share(cat, ids, ctx, rid) or 0.0, run=run))
+    held.sort(key=lambda h: (h['run'] if h['run'] is not None else -1, h['now']), reverse=True)
+    mine = set(ids)
+    if plan:
+        wants = [lv for lv in plan['levers'] if lv['id'] not in mine and lv['helps']]
+    else:
+        rows = []
+        for rid, it in cat.items.items():
+            if it.get('typeName') != 'rune' or rid in mine:
+                continue
+            run = run_gain(cat, keep, ctx, rid)
+            if helps(run):
+                rows.append(dict(id=rid, name=C.title(cat.name(rid)), now=gain(cat, ids, ctx, rid)['pct'] or 0.0,
+                                 run=run['pct'] or 0.0, helps=True))
+        wants = sorted(rows, key=lambda w: -w['run'])[:WANTS]
+    parts = sorted(((holy.PART_WORDS[p], v) for p, v in dps['parts'].items() if v > holy.HELPS),
+                   key=lambda pv: -pv[1])
+    return dict(title=plan['title'] if plan else None, holy=dps['total'], shots=dps['gun'], parts=parts,
+                held=held, wants=wants, note=plan['note'] if plan else None, plan=plan)
 
 
 def wall_marks(cat, ids, ctx, pool):

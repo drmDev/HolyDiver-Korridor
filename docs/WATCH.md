@@ -11,6 +11,10 @@ check show as [look]: only the user or a screenshot settles them.
 
 ## Open
 
+- **Evaluator panel**: Held shares look right (the permanent holy rune near 100, a dead rune dim, a weight rune red
+  with Laser), Wants names helpful runes you lack; no "Gun" anywhere. `eval:` lines in the log. (0.9053)
+- **Descend level in the records**: a Descend run's summary says `Mode: Descend (starts in Toulouse)` and the stage
+  table has a level column; compare its crowd/supply per stage with an Anagni run. (0.9053)
 - **Cups label goes after the win**: win the cups game and take the gem: the "★ Damage" (etc.) label over the cup
   is gone at once; the log says `cups: a gem_... was taken, label off`. (0.9052)
 - **Run files and the summary**: after a run, `logs/runs/` holds one file for it (F5 reloads in the same file),

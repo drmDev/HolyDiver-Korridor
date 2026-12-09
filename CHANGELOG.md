@@ -2,6 +2,11 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9053
+- **The info panel is the evaluator's view, for every holy build.** Under the top row: holy vs **shots** per second (your own shots; "gun" is gone from the overlay, the fallback now says "More shot damage"), the holy damage split by part, then **Held**: each rune you hold with its share of your holy damage now and over the run ("-" for a floor rune, red when it costs holy damage), and **Wants**: the helpful runes the advisor steers toward with their gain now and over the run (a plan's runes with Holy Bullet or Holy Fervor; otherwise the three best over the run). Logged as `eval:` and kept in the run file.
+- **Descend runs are told apart.** The menu's Descend starts the run in Toulouse (level 3 of 6) at stage 1; enemy HP follows the stage, but which enemies come follows the level. The log, the run file and every crowd segment now carry the level (and Descend), and `run_report --summary` shows the mode and a level column, so crowd measurements of Descend runs can be compared with Anagni starts.
+- **Panel text measured right.** The panel measured its rows at fractional font sizes, which Tk refuses, so every plan row was laid out by a rough estimate.
+
 ## 0.9052
 - **Cups game: the label goes once you take the gem.** The starred gem name over the cup stayed after you won and took it; it now goes as soon as one of your gem piles grows, and stays gone for that cups game.
 - **No Rosaries left shows red.** At 0 Rosaries the info panel's rim turns red and the Rosary icon is struck through in red beside the 0: the next death ends the run.

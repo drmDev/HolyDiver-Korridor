@@ -172,8 +172,8 @@ class PanelMixin:
         r = 9 * k                                           # the treasure star
         rosary_w = tw('00', num, 'numeral') + 3 * k + ricon + 4 * k + tw('F1', hint_size, False)
         star_w = 2 * r + 4 * k + tw('x9', ts, True)
-        plan = self.build_plan(ids, ctx) if self.opt('plan') else None
-        heading = plan['title'] if plan else 'Holy'         # the build's direction ('Holy Bullet') once there is one
+        plan = self.evaluation(ids, ctx) if self.opt('plan') else None
+        heading = (plan or {}).get('title') or 'Holy'       # the build's direction ('Holy Bullet') once there is one
         left = max(tw('No Holy', hs, 'display'), tw(heading, hs, 'display') + gap + star_w) + gap + rosary_w
         left = min(left, right - x0 - pad - gap - slot_w - rpad)
         x1 = round(x0 + pad + left + gap + slot_w + rpad)
@@ -245,63 +245,92 @@ class PanelMixin:
             out.append(('textp', x0 + pad, y1 + 9 * k, 'v' + VERSION, P_LABEL, hint_size))
         return out
 
-    def build_plan(self, ids, ctx):
-        """advice.build_plan (Holy Bullet, Holy Fervor), planned once per build (not per purse: gold changes every
-        pickup, the plan does not); each new plan is logged ('plan: ...', with the plan's own numbers). None without
-        one or on an error."""
+    def evaluation(self, ids, ctx):
+        """advice.evaluate (the evaluator view: holy and shots, the holy split, held runes, what it wants), made once
+        per build and stage (not per purse: gold changes every pickup, the view does not) and logged each time it
+        changes ('eval: ...'); the run file keeps it when its title, stage, held runes or wants change. None without
+        holy or on an error."""
         def make():
-            plan = AD.build_plan(self.cat, ids, ctx)
-            if plan:
-                if 'hit' in plan:
-                    own = 'hit %s vs HP %s, %s hit' % (plan['hit'], plan['hp'], plan['hits'])
-                else:
-                    own = 'fervor %.0f%% of the time, %.1f vs %.1f shots/s' % (100 * plan['uptime'], plan['shots_on'],
-                                                                               plan['shots_off'])
-                log.info('plan: %s: holy %.1f/s, gun %.1f/s, %s, every %.2f s; %s',
-                         plan['title'], plan['holy'], plan['gun'], own, plan['interval'],
-                         ', '.join('%s now %+.1f%% run %+.1f%%' % (lv['name'], 100 * lv['now'], 100 * lv['run'])
-                                   for lv in plan['levers']))
-                # the run file keeps a plan only when its title or the runes' order changes (every gem changed it)
-                sig = (plan['title'], (ctx or {}).get('stage'), tuple(lv['id'] for lv in plan['levers']))
-                if sig != getattr(self, '_plan_sig', None):
-                    self._plan_sig = sig
-                    runlog.write('plan', {k: v for k, v in plan.items() if k != 'levers'},
-                                 stage=((ctx or {}).get('stage') or 0) + 1,
-                                 levers=[dict(name=lv['name'], now=round(lv['now'], 4), run=round(lv['run'], 4))
-                                         for lv in plan['levers']])
-            return plan
+            ev = AD.evaluate(self.cat, ids, ctx)
+            if not ev:
+                return None
+            pc = lambda v: '-' if v is None else '%+.1f%%' % (100 * v)            # noqa: E731
+            plan = ev['plan'] or {}
+            own = ''
+            if 'hit' in plan:
+                own = '; hit %s vs HP %s, %s hit, every %.2f s' % (plan['hit'], plan['hp'], plan['hits'],
+                                                                   plan['interval'])
+            elif 'uptime' in plan:
+                own = '; fervor %.0f%% of the time, %.1f vs %.1f shots/s' % (100 * plan['uptime'], plan['shots_on'],
+                                                                             plan['shots_off'])
+            log.info('eval: %s: holy %.1f/s (%s), shots %.1f/s%s; held %s; wants %s', ev['title'] or 'no plan',
+                     ev['holy'], ', '.join('%s %.1f' % pv for pv in ev['parts']), ev['shots'], own,
+                     ', '.join('%s now %s run %s' % (h['name'], pc(h['now']), pc(h['run'])) for h in ev['held']),
+                     ', '.join('%s now %s run %s' % (w['name'], pc(w['now']), pc(w['run'])) for w in ev['wants']))
+            sig = (ev['title'], (ctx or {}).get('stage'), tuple(h['id'] for h in ev['held']),
+                   tuple(w['id'] for w in ev['wants']))
+            if sig != getattr(self, '_eval_sig', None):
+                self._eval_sig = sig
+                r4 = lambda v: None if v is None else round(v, 4)                     # noqa: E731
+                runlog.write('eval', title=ev['title'], stage=((ctx or {}).get('stage') or 0) + 1,
+                             holy=round(ev['holy'], 1), shots=round(ev['shots'], 1),
+                             parts={w: round(v, 1) for w, v in ev['parts']},
+                             plan={k: v for k, v in plan.items() if k not in ('levers', 'title')} or None,
+                             held=[dict(name=h['name'], now=r4(h['now']), run=r4(h['run'])) for h in ev['held']],
+                             wants=[dict(name=w['name'], now=r4(w['now']), run=r4(w['run'])) for w in ev['wants']])
+            return ev
         try:
-            return self.memo('build plan', (tuple(sorted(ids)), (ctx or {}).get('stage'), (ctx or {}).get('permanent')),
+            return self.memo('evaluate', (tuple(sorted(ids)), (ctx or {}).get('stage'), (ctx or {}).get('permanent')),
                              make)
         except Exception:
-            log_once('info panel: build plan')
+            log_once('info panel: evaluate')
             return None
 
-    def plan_lines(self, plan, k, inner):
-        """The plan as the panel's lower rows (its title is the panel's heading), a view of what the evaluator sees:
-        holy vs gun damage per second (the hit, enemy HP, enemies per bullet and the cast interval go to the log
-        only); a 'now / run' header; each rune with its gain share now (a gate's) and over the run (the wall's),
-        gold from +10%, dim at nothing. [dict(text, color, size, style, cells=[(text, color)] or None)], set smaller
-        when a row would not fit `inner` px (the plate keeps its width)."""
-        def pct(p):
-            if p is None or abs(p) < 1e-6:
+    PARTS_SHOWN = 4                                         # the holy split names this many parts at most
+
+    def plan_lines(self, ev, k, inner):
+        """The evaluator view as the panel's lower rows (its title, if any, is the panel's heading): holy vs shots
+        per second (your own shots: the word 'gun' read as nothing); the holy split by part; the plan's note; 'Held'
+        with each held rune's share of the holy damage now and over the run ('-' for a floor rune, red when it
+        hurts, gold from +10%); 'Wants' with what the advisor steers toward and its gain now and over the run.
+        [dict(text, color, size, style, cells=[(text, color)] or None, parts)], set smaller when a row would not fit
+        `inner` px (the plate keeps its width)."""
+        def pct(p, sign=True):
+            if p is None:
+                return '-'
+            if abs(p) < 1e-6:
                 return '0'
-            return '<1' if 0 < p < 0.005 else '%+d' % round(100 * p)
+            if 0 < p < 0.005:
+                return '<1'
+            return ('%+d' if sign else '%d') % round(100 * p)
 
         def tone(p):
-            return P_GOLD if p >= AD.FAVOR_SHARE else P_PARCH if p > 1e-6 else P_DIM
+            if p is None:
+                return P_DIM
+            return P_GOLD if p >= AD.FAVOR_SHARE else P_PARCH if p > 1e-6 else P_RED if p < -0.005 else P_DIM
 
         def row(text, color, size, cells=None, parts=None):
             return dict(text=text, color=color, size=size, style='serif', cells=cells, parts=parts)
-        holy, gun = 'Holy %d/s' % round(plan['holy']), 'Gun %d/s' % round(plan['gun'])
-        rows = [row('%s · %s' % (holy, gun), P_PARCH, 13,                   # each in its own colour
-                    parts=[(holy, P_HOLY), (' · ', P_DIM), (gun, P_GUN)])]
-        if plan.get('note'):                                # the plan's own numbers (Holy Fervor: its share, shots/s)
-            rows.append(row(plan['note'], P_LABEL, 11))
-        rows.append(row('', P_LABEL, 10, [('now', P_LABEL), ('run', P_LABEL)]))
-        for lv in plan['levers']:
-            rows.append(row(lv['name'], P_PARCH if lv['helps'] else P_DIM, 13,
-                            [(pct(lv['now']), tone(lv['now'])), (pct(lv['run']), tone(lv['run']))]))
+        holy, shots = 'Holy %d/s' % round(ev['holy']), 'Shots %d/s' % round(ev['shots'])
+        rows = [row('%s · %s' % (holy, shots), P_PARCH, 13,                 # each in its own colour
+                    parts=[(holy, P_HOLY), (' · ', P_DIM), (shots, P_GUN)])]
+        if ev.get('parts'):
+            rows.append(row(' · '.join('%s %d' % (w, round(v)) for w, v in ev['parts'][:self.PARTS_SHOWN]), P_LABEL,
+                            11))
+        if ev.get('note'):                                  # the plan's own numbers (Holy Fervor: its share, shots/s)
+            rows.append(row(ev['note'], P_LABEL, 11))
+        head = [('now', P_LABEL), ('run', P_LABEL)]
+        if ev.get('held'):
+            rows.append(row('Held', P_LABEL, 10, head))
+            for h in ev['held']:
+                useful = h['now'] > 1e-6 or (h['run'] or 0) > 1e-6
+                rows.append(row(h['name'], P_PARCH if useful else P_DIM, 13,
+                                [(pct(h['now'], False), tone(h['now'])), (pct(h['run'], False), tone(h['run']))]))
+        if ev.get('wants'):
+            rows.append(row('Wants', P_LABEL, 10, head))
+            for w in ev['wants']:
+                rows.append(row(w['name'], P_PARCH if w['helps'] else P_DIM, 13,
+                                [(pct(w['now']), tone(w['now'])), (pct(w['run']), tone(w['run']))]))
         widest = max(self.panel_text_w(r['text'], r['size'] * k, True)
                      + (len(r['cells']) * self.panel_text_w('+100', r['size'] * k, True) if r['cells'] else 0)
                      for r in rows)
@@ -310,11 +339,12 @@ class PanelMixin:
 
     def panel_text_w(self, text, size, style):
         """Width in px as drawn: measured with the overlay's real font (style 'display', 'numeral', True = the bold
-        serif, False the bold sans); a generous estimate when there is no overlay (tests)."""
+        serif, False the bold sans); a generous estimate when there is no overlay (tests). Tk fonts take whole sizes
+        only: a size like 13 x k (9.75) failed and every plan row was measured by the estimate."""
         ov = getattr(self, 'ov', None)
         if ov is not None:
             try:
-                return ov.measure(text, size, style)
+                return ov.measure(text, max(1, int(round(size))), style)
             except Exception:
                 log_once('info panel: text measure')
         return len(text) * size * {'display': 0.5, 'numeral': 0.78, True: 0.68}.get(style, 0.6)   # Pirata One is condensed

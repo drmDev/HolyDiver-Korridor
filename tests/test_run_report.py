@@ -217,7 +217,7 @@ GEM = dict(seq=3, run=1, kind='gate', stage=3, build='Holy', options=[],
            fallback=dict(id='gem_fireRate', name='Fire Rate Gem', why='More gun damage'))
 BAN = dict(seq=1, run=1, kind='ban', stage=3, id='rune_pierce', name='Pierce', value=-40.0, why='Hurts Laser')
 CROWD = dict(run=1, stage=2, segment=0, samples=10, mean=dict.fromkeys(['ahead15'], 2.0), peak=dict(ahead15=4),
-             hp=500.0, maxhp=800.0, xs={'0.0': 10}, px={'0.0': 10}, secs=100.0,
+             level=2, hp=500.0, maxhp=800.0, xs={'0.0': 10}, px={'0.0': 10}, secs=100.0,
              flow=dict(arrived=150, arrived_hp=100000.0, killed=140, passed=10, dealt=95000.0))
 
 
@@ -230,6 +230,7 @@ class RunFiles(Case):
         with open(os.path.join(d, '2026-12-09_120000.jsonl'), 'w', encoding='utf-8') as f:
             f.write('\n'.join([
                 rec('12:00:00', 'start', version='0.9050'),
+                rec('12:00:01', 'run', in_level=True, state='play', stage=1, level=2, descending=True),
                 rec('12:00:05', 'decide', **KEEP),
                 rec('12:00:09', 'decide', seq=1, outcome='took Pierce'),
                 rec('12:01:00', 'speed', speed=2.0, why='+'),
@@ -267,7 +268,8 @@ class RunFiles(Case):
         code, out, _ = self.report('--runs', self.runs(), '--summary', '--watch', self.watch())
         self.assertEqual(code, 0)
         self.assertIn('Versions: 0.9050 at 12:00:00, 0.9051 at 12:10:00 (F5)', out)
-        self.assertIn('| 3 | 100 | 1000 | 950 | 1500 | 150% |', out)    # stage 3: game s, supply, dealt, model, share
+        self.assertIn('Mode: Descend (starts in Toulouse)', out)
+        self.assertIn('| 3 | Toulouse | 100 | 1000 | 950 | 1500 | 150% |', out)    # stage 3: level, game s, supply, dealt, model, share
         self.assertIn('gate 3 (advice followed 2 of 3)', out)    # the gem: names differ only in case
         self.assertIn('Kept before Holy, banned later: Pierce', out)
         self.assertIn('Model above the supply: stage 3 (150%)', out)

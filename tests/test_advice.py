@@ -138,6 +138,66 @@ class BuildPlan(unittest.TestCase):
         self.assertEqual(AD.build_plan(self.cat, ids, c)['title'], want)
 
 
+class Evaluate(unittest.TestCase):
+    """The panel's evaluator view (advice.evaluate): holy and shots per second, holy split by part, each held rune's
+    share of the holy damage now and over the run, and what the advisor wants next."""
+    def setUp(self):
+        self.cat = HolyCat()
+
+    def test_held_runes_with_their_share_now_and_over_the_run(self):
+        ids = ['rune_holyfervor', 'rune_fire', 'rune_echo']
+        c = ctx(permanent=frozenset(['rune_holyfervor']), single=False)
+        ev = AD.evaluate(self.cat, ids, c)
+        dps = holy.holy_dps(self.cat, ids, c)
+        self.assertAlmostEqual(ev['holy'], dps['total'])
+        self.assertAlmostEqual(ev['shots'], dps['gun'])
+        held = {h['id']: h for h in ev['held']}
+        self.assertEqual(set(held), set(ids))
+        without = holy.holy_dps(self.cat, ['rune_holyfervor', 'rune_echo'], c)['total']
+        self.assertAlmostEqual(held['rune_fire']['now'], 1 - without / dps['total'])
+        self.assertIsNone(held['rune_fire']['run'])                         # a floor rune: gone after the boss
+        self.assertAlmostEqual(held['rune_holyfervor']['now'], 1.0)         # all the holy there is
+        self.assertAlmostEqual(held['rune_holyfervor']['run'], 1.0)
+        keys = [(h['run'] if h['run'] is not None else -1, h['now']) for h in ev['held']]
+        self.assertEqual(keys, sorted(keys, reverse=True))
+
+    def test_holy_split_by_part_biggest_first(self):
+        ids = ['rune_holyfervor', 'rune_fire']
+        ev = AD.evaluate(self.cat, ids, ctx(permanent=frozenset(['rune_holyfervor']), single=False))
+        words = [w for w, _ in ev['parts']]
+        self.assertEqual(set(words), {'Fervor', 'Fire'})
+        vals = [v for _, v in ev['parts']]
+        self.assertEqual(vals, sorted(vals, reverse=True))
+        self.assertTrue(all(v > 0 for v in vals))
+
+    def test_wants_without_a_plan_are_the_best_runes_over_the_run(self):
+        ids = ['rune_holybash']
+        c = ctx(permanent=frozenset(ids), single=False)                    # Bash has no plan
+        ev = AD.evaluate(self.cat, ids, c)
+        self.assertIsNone(ev['title'])
+        self.assertTrue(0 < len(ev['wants']) <= AD.WANTS)
+        self.assertFalse({w['id'] for w in ev['wants']} & set(ids))
+        for w in ev['wants']:
+            self.assertAlmostEqual(w['run'], AD.run_gain(self.cat, ids, c, w['id'])['pct'])
+            self.assertGreater(w['run'], 0)
+        runs = [w['run'] for w in ev['wants']]
+        self.assertEqual(runs, sorted(runs, reverse=True))
+
+    def test_wants_with_a_plan_are_its_runes(self):
+        ids = ['rune_holyfervor']
+        c = ctx(permanent=frozenset(ids), single=False)
+        ev = AD.evaluate(self.cat, ids, c)
+        plan = AD.build_plan(self.cat, ids, c)
+        self.assertEqual(ev['title'], 'Holy Fervor')
+        self.assertEqual(ev['note'], plan['note'])
+        self.assertEqual([w['id'] for w in ev['wants']], [lv['id'] for lv in plan['levers'] if lv['helps']])
+        held = AD.evaluate(self.cat, ids + ['rune_fire'], c)
+        self.assertNotIn('rune_fire', [w['id'] for w in held['wants']])     # held: not wanted again
+
+    def test_nothing_without_holy(self):
+        self.assertIsNone(AD.evaluate(self.cat, ['rune_fire'], ctx(single=False)))
+
+
 class Fallback(unittest.TestCase):
     """When Holy gives no answer: heal when hurt, Lightning with a holy effect, more gun, armor, regen; never Aura or
     Portals."""
@@ -153,7 +213,7 @@ class Fallback(unittest.TestCase):
 
     def test_damage_beats_fire_rate(self):            # +1 of base 6 damage beats +5% fire rate
         self.assertEqual(self.fb(['gem_reload', 'gem_damage'], ids=[])['id'], 'gem_damage')
-        self.assertEqual(self.fb(['gem_reload', 'gem_damage'], ids=[])['why'], 'More gun')
+        self.assertEqual(self.fb(['gem_reload', 'gem_damage'], ids=[])['why'], 'More shot damage')
 
     def test_armor_before_regen_when_healthy(self):
         self.assertEqual(self.fb(['gem_regen', 'gem_armor'], ids=[], hp=600)['id'], 'gem_armor')
@@ -178,7 +238,7 @@ class Fallback(unittest.TestCase):
 
     def test_no_lightning_without_holy(self):         # its weight costs gun damage
         f = self.fb(['rune_giant', 'rune_lightning'], ids=[])
-        self.assertEqual((f['id'], f['why']), ('rune_giant', 'Other slows the gun'))
+        self.assertEqual((f['id'], f['why']), ('rune_giant', 'Other slows your shots'))
 
     def test_never_portals_or_aura(self):
         self.assertEqual(self.fb(['rune_portals', 'rune_giant'])['why'], 'Skip Rune_portals')   # C.title of the test name

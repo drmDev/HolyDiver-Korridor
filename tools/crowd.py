@@ -143,6 +143,7 @@ class CrowdSampler:
 
     def __init__(self):
         self.key = None             # (run, stage, segment) being summed
+        self.level = None           # GameSave.currentLevel (catalog.LEVELS), set by the caller, written with each segment
         self.last = 0.0             # time of the last sample
         self.known = {}             # priest ptr -> z when last seen, kept across segments: a priest is seen once
         self.reset()
@@ -165,13 +166,16 @@ class CrowdSampler:
         self.flow = Counter()       # FLOW summed over every frame
         self.primed = False         # the segment's first frame was watched (arrivals count from the next)
 
-    def sample(self, fr, run, stage, segment, now, read=None, per_tick=None):
+    def sample(self, fr, run, stage, segment, now, read=None, per_tick=None, level=None):
         """Count this frame if PERIOD has passed; a new (run, stage, segment) flushes the old one first. With read
-        (a List<int> reader) the enemies' fire and plague stacks are counted too (dots)."""
+        (a List<int> reader) the enemies' fire and plague stacks are counted too (dots). level: GameSave.currentLevel,
+        written with the segment."""
         key = (run, stage, segment)
         if key != self.key:
             self.flush()
             self.key = key
+        if level is not None:
+            self.level = level
         self.watch(fr, now)
         if now - self.last < PERIOD:
             return
@@ -245,7 +249,7 @@ class CrowdSampler:
         """Write the summed segment (nothing when it has no sample) and start over."""
         if self.n and self.key:
             run, stage, segment = self.key
-            rec = dict(run=run, stage=stage, segment=segment, samples=self.n,
+            rec = dict(run=run, stage=stage, segment=segment, level=self.level, samples=self.n,
                        mean={k: round(self.sums[k] / self.n, 2) for k in COUNTS},
                        peak={k: self.peaks[k] for k in COUNTS},
                        hp=round(sum(h for h, _ in self.hp) / len(self.hp), 1) if self.hp else None,
