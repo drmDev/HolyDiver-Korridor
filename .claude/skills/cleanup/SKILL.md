@@ -29,8 +29,8 @@ Order of value, highest first:
 
 1. **Duplication.** The same logic in several places: id normalizing, item-kind checks, totals over held items,
    shape-tuple building in `esp.py`, repeated encounter/settle boilerplate. Reuse what exists before writing a
-   helper: `catalog.norm_id`, `catalog.item_kind`, `catalog.totals`, `holy.gain`, `esp.log_once`,
-   `esp.Encounter` / `self.encounter(name, settle)`, `paths.ROOT` / `paths.BUNDLE`.
+   helper: `catalog.norm_id`, `catalog.item_kind`, `catalog.totals`, `holy.gain`, `esp_log.log_once`,
+   `plans.Encounter` / `self.core.plans.encounter(name, settle)`, `paths.ROOT` / `paths.BUNDLE`.
 2. **Dead code.** Functions, options, config keys and branches nothing reaches. Check with Grep across `tools/`,
    `tests/`, `config/`, `kh.bat` and `make_release.py` (the `TOOLS` whitelist) before calling anything dead. Leftovers
    from cut features (see the rework notes: boss, route, recordings, journal, detail panels) are prime candidates.
@@ -49,10 +49,10 @@ Do not add abstraction layers, base classes or config switches unless they remov
 
 Never "simplify" these away. If one seems wrong, report it instead of changing it.
 
-- **Memory writes** in `build_helper.GameWriter` / `gamespeed.py`: the game speed is always stock x multiplier, never
+- **Memory writes** in `game_writer.GameWriter` / `gamespeed.py`: the game speed is always stock x multiplier, never
   compounding; `GameWriter.shutdown()` restores the stock speed; the Rosaries are only added; the save file is never written.
 - **One game reader:** a single `live.Live` made by `Mod`, served through `Live.state(max_age)`. Do not add another.
-- **Planned-once advice** (`esp.Encounter`): shop shelves, rune wall, page seller and gem handover decide once per
+- **Planned-once advice** (`plans.Encounter`): shop shelves, rune wall, page seller and gem handover decide once per
   encounter and tick items off. Recomputing per frame looks simpler and is the bug it fixed. Encounter keys name the
   encounter, never the build, purse or gem counts.
 - **Offsets and record parsing** from the game's code: `extract_catalog.py` reads record tails from the end because

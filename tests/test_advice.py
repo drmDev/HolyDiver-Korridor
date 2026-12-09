@@ -59,6 +59,22 @@ class Gates(unittest.TestCase):
             info = AD.gate_reroll(self.cat, BASH, ctx(stage=5), ['rune_burst', 'rune_giant'], 2)
         self.assertTrue(info['reroll'])
 
+    def test_with_plenty_of_dice_a_die_is_spent(self):
+        """Stage 3 with 5 dice and a useless pair said 'keep the dice': with REROLL_PLENTY (3) or more a pair that does
+        not help is rerolled whatever a new pair adds; below that the worth test still keeps them."""
+        from unittest import mock
+        offered = ['rune_burst', 'rune_giant']
+        with mock.patch.object(AD, 'REROLL_WORTH', 10.0):
+            for dice in (3, 5):
+                info = AD.gate_reroll(self.cat, BASH, ctx(stage=2), offered, dice)
+                self.assertTrue(info['reroll'], dice)
+                self.assertEqual(info['why'], 'Nothing for Bash')
+            self.assertFalse(AD.gate_reroll(self.cat, BASH, ctx(stage=2), offered, 2)['reroll'])
+
+    def test_plenty_of_dice_never_rerolls_a_pair_that_helps(self):
+        info = AD.gate_reroll(self.cat, BASH, ctx(), ['rune_burst', 'rune_holybash'], 5)
+        self.assertFalse(info['reroll'])
+
     def test_take_when_something_helps(self):
         info = AD.gate_reroll(self.cat, BASH, ctx(), ['rune_burst', 'rune_holybash'], 2)
         self.assertEqual((info['reroll'], info['best']['id']), (False, 'rune_holybash'))

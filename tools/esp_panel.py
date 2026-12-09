@@ -9,11 +9,22 @@ import advice as AD  # noqa: E402
 import holy as H  # noqa: E402
 import overlay as O  # noqa: E402
 import runlog  # noqa: E402
-from esp_common import (
-    MIN_PANEL_H, PANEL_LEFT, PANEL_MAX_RIGHT, PANEL_TOP, PLAQUE_TOP, P_AMBER, P_CYAN, P_DIM, P_GOLD, P_GREEN, P_GUN, P_HOLY,
-    VERSION, P_BRASS, P_LABEL, P_PARCH, P_RED, ROSARY_POPUP, SPEED_BANNER, SPEED_POPUP, blend, kicker, log,
-    log_once, scale, speed_color
-)  # noqa: E402
+from esp_log import log, log_once  # noqa: E402
+from esp_style import (  # noqa: E402
+    PLAQUE_TOP, P_AMBER, P_BRASS, P_CYAN, P_DIM, P_GOLD, P_GREEN, P_GUN, P_HOLY, P_LABEL, P_PARCH, P_RED, blend,
+    kicker, scale, speed_color
+)
+from version import __version__ as VERSION  # noqa: E402
+
+# Info panel left of the track: the build, Rosaries and game speed as single words and numbers (info_panel_shapes).
+PANEL_LEFT = 0.045                 # panel's left edge, share of the width (the game's thin bar is left of it)
+MIN_PANEL_H = 72                   # px at 1080p: the least the plate is tall (the speed compartment needs it)
+PANEL_TOP = 0.27                   # panel's top edge, share of the height: under the gold counter, so the middle of the
+                                   # left wall stays free
+PANEL_MAX_RIGHT = 0.26             # the panel never reaches past this share of the width (the track is beyond)
+SPEED_BANNER = 3.5                 # seconds the boss auto-slow announcement stays up
+ROSARY_POPUP = 2.5                 # seconds the 'ROSARIES +3' plaque stays after F1
+SPEED_POPUP = 1.4                  # seconds the panel's speed compartment stays lit after + / - changed the speed
 
 
 def star(cx, cy, r, ri):
@@ -26,13 +37,21 @@ def star(cx, cy, r, ri):
     return pts
 
 
-class PanelMixin:
-    """The info panel and its popups: the Holy heading, Rosaries, game speed (a plaque of single words)."""
+class Panel:
+    """The info panel and its popups: the Holy heading, Rosaries, game speed (a plaque of single words). Owns the
+    popups' state and the evaluator view; reaches the game, the mod and the treasure count through `core`."""
+
+    def __init__(self, core):
+        self.core = core
+        self._slow_prev = self._slow_banner = None      # boss auto-slow: last seen, and the banner shown
+        self._rosary_seen = self._rosary_pop = None     # F1: last Rosary event seen, and the popup shown
+        self._speed_seen = self._speed_pop = None       # + / -: last speed seen, and the flash shown
+        self._eval_sig = None                           # what the run file last got as 'eval'
 
     def speed_shapes(self, w, h):
         """The speed and Rosary plaques (speed_plaques), an error logged once and the frame goes on."""
         try:
-            return self.speed_plaques(self.mod(), w, h)
+            return self.speed_plaques(self.core.mod(), w, h)
         except Exception:
             log_once('speed banner')
             return []
@@ -41,10 +60,10 @@ class PanelMixin:
         """What the info panel says: the heading (holy.describe: 'Holy' or 'No Holy'), the Rosary count (None until
         the mod has set the run's Rosaries: no stale 0 or partial count), the game speed and whether the mod's keys
         work (the F1 and + / - hints). No difficulty: it does not change a decision during a run."""
-        mod = self.mod()
+        mod = self.core.mod()
         m = dict(build=None, rosaries=None, speed=None, keys=bool(mod))
         try:
-            m['build'] = self.memo('panel_build', self.build_key(ids, ctx), lambda: H.describe(self.cat, ids, ctx))
+            m['build'] = self.core.plans.memo('panel_build', self.core.plans.build_key(ids, ctx), lambda: H.describe(self.core.cat, ids, ctx))
         except Exception:
             log_once('info panel: holy heading')
         if not (mod and mod.get('rosary_pending')):
@@ -66,7 +85,7 @@ class PanelMixin:
         change (already at the slow speed). Each announcement is logged."""
         now = time.time() if now is None else now
         auto = bool(mod and mod.get('speed_auto_slow'))
-        prev = getattr(self, '_slow_prev', None)
+        prev = self._slow_prev
         self._slow_prev = auto
         if prev is not None and auto != prev:
             sp, after = round(mod.get('speed') or 1.0, 2), mod.get('speed_after')
@@ -74,14 +93,14 @@ class PanelMixin:
                 self._slow_banner = (now, [('AUTO-SLOW', P_LABEL, 11, False),
                                            ('Boss: %gx' % sp, P_GOLD, 26, True),
                                            ('Then %gx' % round(after, 2), P_PARCH, 15, True)])
-            elif not auto and getattr(self, '_slow_banner', None) and self._slow_banner[1][0][0] == 'AUTO-SLOW':
+            elif not auto and self._slow_banner and self._slow_banner[1][0][0] == 'AUTO-SLOW':
                 self._slow_banner = (now, [('BOSS DOWN', P_LABEL, 11, False),
                                            ('Speed %gx' % sp, P_CYAN, 24, True)])
             else:
                 self._slow_banner = None
             if self._slow_banner:
                 log.info('speed banner: %s', ' / '.join(t for t, *_ in self._slow_banner[1]))
-        b = getattr(self, '_slow_banner', None)
+        b = self._slow_banner
         if not b or now - b[0] > SPEED_BANNER:
             return []
         k = scale(h)
@@ -105,11 +124,11 @@ class PanelMixin:
         first look (an event from before the overlay started)."""
         now = time.time() if now is None else now
         ev = (mod or {}).get('rosary_event')
-        prev = getattr(self, '_rosary_seen', None)
+        prev = self._rosary_seen
         self._rosary_seen = ev[0] if ev else None
         if ev and prev is not None and ev[0] != prev:
             self._rosary_pop = (now, ev[1], ev[2])
-        pop = getattr(self, '_rosary_pop', None)
+        pop = self._rosary_pop
         if not pop or now - pop[0] > ROSARY_POPUP:
             return []
         k = scale(h)
@@ -122,7 +141,7 @@ class PanelMixin:
         look, the speed the mod started with): the panel's speed compartment lights up for SPEED_POPUP seconds."""
         now = time.time() if now is None else now
         sp = round(mod['speed'], 2) if mod and 'speed' in mod and not mod.get('speed_error') else None
-        prev = getattr(self, '_speed_seen', None)
+        prev = self._speed_seen
         self._speed_seen = (sp, bool(mod and mod.get('speed_auto_slow')))
         if prev is not None and sp is not None and prev[0] != sp and prev[1] == self._speed_seen[1]:
             self._speed_pop = (now, sp)
@@ -132,7 +151,7 @@ class PanelMixin:
         press or the boss auto-slow banner): the panel's speed compartment lights up with it and fades back to its
         bronze, so the eye learns where the speed lives."""
         now = time.time() if now is None else now
-        pop, ban = getattr(self, '_speed_pop', None), getattr(self, '_slow_banner', None)
+        pop, ban = self._speed_pop, self._slow_banner
         for ev, span in ((pop, SPEED_POPUP), (ban, SPEED_BANNER)):
             if ev and now - ev[0] <= span:
                 return max(0.0, (now - ev[0]) / span)
@@ -157,9 +176,9 @@ class PanelMixin:
             return []
         m = self.panel_model(ids, ctx)
         treasure = None                                     # catacomb rooms only (no frame): treasure still to take here
-        if fr is None and self.opt('treasure'):
+        if fr is None and self.core.opt('treasure'):
             try:
-                treasure = self.treasure_count() or None
+                treasure = self.core.secrets.treasure_count() or None
             except Exception:
                 log_once('treasure count (panel)')
         tw = self.panel_text_w
@@ -172,7 +191,7 @@ class PanelMixin:
         r = 9 * k                                           # the treasure star
         rosary_w = tw('00', num, 'numeral') + 3 * k + ricon + 4 * k + tw('F1', hint_size, False)
         star_w = 2 * r + 4 * k + tw('x9', ts, True)
-        plan = self.evaluation(ids, ctx) if self.opt('plan') else None
+        plan = self.evaluation(ids, ctx) if self.core.opt('plan') else None
         heading = (plan or {}).get('title') or 'Holy'       # the build's direction ('Holy Bullet') once there is one
         left = max(tw('No Holy', hs, 'display'), tw(heading, hs, 'display') + gap + star_w) + gap + rosary_w
         left = min(left, right - x0 - pad - gap - slot_w - rpad)
@@ -251,7 +270,7 @@ class PanelMixin:
         changes ('eval: ...'); the run file keeps it when its title, stage, held runes or wants change. None without
         holy or on an error."""
         def make():
-            ev = AD.evaluate(self.cat, ids, ctx)
+            ev = AD.evaluate(self.core.cat, ids, ctx)
             if not ev:
                 return None
             pc = lambda v: '-' if v is None else '%+.1f%%' % (100 * v)            # noqa: E731
@@ -269,7 +288,7 @@ class PanelMixin:
                      ', '.join('%s now %s run %s' % (w['name'], pc(w['now']), pc(w['run'])) for w in ev['wants']))
             sig = (ev['title'], (ctx or {}).get('stage'), tuple(h['id'] for h in ev['held']),
                    tuple(w['id'] for w in ev['wants']))
-            if sig != getattr(self, '_eval_sig', None):
+            if sig != self._eval_sig:
                 self._eval_sig = sig
                 r4 = lambda v: None if v is None else round(v, 4)                     # noqa: E731
                 runlog.write('eval', title=ev['title'], stage=((ctx or {}).get('stage') or 0) + 1,
@@ -280,7 +299,7 @@ class PanelMixin:
                              wants=[dict(name=w['name'], now=r4(w['now']), run=r4(w['run'])) for w in ev['wants']])
             return ev
         try:
-            return self.memo('evaluate', (tuple(sorted(ids)), (ctx or {}).get('stage'), (ctx or {}).get('permanent')),
+            return self.core.plans.memo('evaluate', (tuple(sorted(ids)), (ctx or {}).get('stage'), (ctx or {}).get('permanent')),
                              make)
         except Exception:
             log_once('info panel: evaluate')
@@ -341,7 +360,7 @@ class PanelMixin:
         """Width in px as drawn: measured with the overlay's real font (style 'display', 'numeral', True = the bold
         serif, False the bold sans); a generous estimate when there is no overlay (tests). Tk fonts take whole sizes
         only: a size like 13 x k (9.75) failed and every plan row was measured by the estimate."""
-        ov = getattr(self, 'ov', None)
+        ov = self.core.ov
         if ov is not None:
             try:
                 return ov.measure(text, max(1, int(round(size))), style)

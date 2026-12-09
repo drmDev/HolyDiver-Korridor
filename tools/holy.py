@@ -158,6 +158,30 @@ SINGLE = dict(ahead15=1.0, ahead30=1.0, lane30=1.0, near4=1.0, near5=1.0, near6=
               supply=None, one=True)
 
 
+def context(stage=0, gold=0, marks=0, teeth=0, level=None, hp=None, permanent=(), epiphany=0, single=False):
+    """The run context (ctx) every holy, advice and catalog function reads, built in this one place:
+      stage      the stage you are on, from 0 (the run lines show it from 1)
+      gold, marks, teeth   the purses
+      level      the level you are in: it sets how many enemies arrive (LEVEL_RATE); None = the stage's mean
+      hp         current HP: the [full HP] bonuses count only at max HP; None = unknown (counted as full)
+      permanent  the runes kept past the boss ('rune_x-permanent'), which outlast the floor
+      epiphany   Epiphany levels (its Cleanse damage counts only when given)
+      single     True = the single-target number (SINGLE) instead of the crowd model
+    holy_dps is cached per catalog on (ids, these fields)."""
+    return dict(stage=stage or 0, gold=gold or 0, marks=marks or 0, teeth=teeth or 0, level=level, hp=hp,
+                permanent=frozenset(permanent or ()), epiphany=epiphany or 0, single=bool(single))
+
+
+def run_context(run):
+    """(item ids, ctx) of the live run state (live.Live.state): the ids normalised, ctx from its purses, stage, level
+    and HP, the runes kept past the boss read from their '-permanent' suffix."""
+    raw = [i for i in run.get('items') or [] if i]
+    ctx = context(stage=run.get('stage'), gold=run.get('gold'), marks=run.get('marks'), teeth=run.get('teeth'),
+                  level=run.get('level'), hp=run.get('hp') or 0,
+                  permanent=(C.norm_id(i) for i in raw if i.endswith('-permanent')))
+    return [C.norm_id(i) for i in raw], ctx
+
+
 def crowd_at(ctx):
     """The CROWD row for ctx's stage (clamped to the measured stages); SINGLE for the single-target number."""
     if (ctx or {}).get('single'):

@@ -238,6 +238,8 @@ def fallback(cat, ids, ctx, options):
 
 REROLL_WORTH = 0.10                    # holding Holy, a die is spent only when a fresh pair is expected to add this
                                        # share of your holy damage (see reroll_worth)
+REROLL_PLENTY = 3                      # with this many dice or more, a pair that helps nothing is rerolled whatever a
+                                       # fresh pair is expected to add: the worth test only guards the last couple
 FLOOR_WEIGHT = 0.25                    # a floor rune serves only the rest of this stage: it vanishes at the boss unless
                                        # you pick it as the permanent rune (counted in full, as run_gain, for that)
 _pair_cache = {}
@@ -283,15 +285,16 @@ def gate_reroll(cat, ids, ctx, offered, dice):
     helps and, before you hold Holy, none is good for many holy builds (keeper). Once you hold Holy a die is worth
     spending only while a fresh pair is expected to be worth REROLL_WORTH of your holy damage (`expected`,
     reroll_worth: floor runes vanish at the boss, so mostly what a better permanent pick would add): with a full
-    build the best pair is mostly a duplicate for +1%, and the dice are better kept. On the last stage a die has
-    no later use, so a pair that does not help is always rerolled. None for any other gate or without dice."""
+    build the best pair is mostly a duplicate for +1%, and the dice are better kept. With REROLL_PLENTY (3) dice or
+    more, or on the last stage (a die has no later use there), a pair that does not help is always rerolled. None
+    for any other gate or without dice."""
     if not dice or dice <= 0 or len(offered) != 2 or any(C.item_kind(cat, C.norm_id(o)) != 'rune' for o in offered):
         return None
     best = gate_choice(cat, ids, ctx, offered)[0]
     reroll = not helps(best) and not best.get('keeper')
     expected, why = None, best['why']
     last = int((ctx or {}).get('stage') or 0) >= holy.STAGES - 1      # no later use for a die: spend it
-    if reroll and holy.held(cat, ids, ctx) and not last:
+    if reroll and holy.held(cat, ids, ctx) and not last and dice < REROLL_PLENTY:
         expected = reroll_worth(cat, ids, ctx)
         if expected < REROLL_WORTH:
             reroll, why = False, '%s; a new pair adds ~%d%%, keep the dice' % (why, round(100 * expected))

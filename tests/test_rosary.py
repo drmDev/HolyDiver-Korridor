@@ -1,4 +1,4 @@
-"""Rosary grant logic (build_helper.py) with a fake game memory. python -m unittest discover tests"""
+"""Rosary grant logic (game_writer.py) with a fake game memory. python -m unittest discover tests"""
 import os
 import struct
 import sys
@@ -7,7 +7,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
-import build_helper as BH  # noqa: E402
+import game_writer as GW  # noqa: E402
 
 
 class FakeGame:
@@ -70,34 +70,34 @@ class GrowableGame(FakeGame):
 
 class Rules(unittest.TestCase):
     def test_owned_counts_suffixed_ids(self):
-        self.assertEqual(BH.owned(['trinket_revive', 'trinket_revive-rome1', 'rune_burst']), 2)
+        self.assertEqual(GW.owned(['trinket_revive', 'trinket_revive-rome1', 'rune_burst']), 2)
 
     def test_wanted_once_per_run_and_not_while_playing(self):
-        self.assertEqual(BH.wanted([], False, True, 'choose'), 3)
-        self.assertEqual(BH.wanted(['trinket_revive'], False, True, 'choose'), 2)   # total of 3, not 3 more
-        self.assertEqual(BH.wanted([], True, True, 'choose'), 0)                    # already granted
-        self.assertEqual(BH.wanted(['gem_regen'], False, True, 'play'), 0)
-        self.assertEqual(BH.wanted([], False, True, 'play'), 3)                     # a fresh run: nothing to walk
-        self.assertEqual(BH.wanted([], False, False, 'choose'), 0)
+        self.assertEqual(GW.wanted([], False, True, 'choose'), 3)
+        self.assertEqual(GW.wanted(['trinket_revive'], False, True, 'choose'), 2)   # total of 3, not 3 more
+        self.assertEqual(GW.wanted([], True, True, 'choose'), 0)                    # already granted
+        self.assertEqual(GW.wanted(['gem_regen'], False, True, 'play'), 0)
+        self.assertEqual(GW.wanted([], False, True, 'play'), 3)                     # a fresh run: nothing to walk
+        self.assertEqual(GW.wanted([], False, False, 'choose'), 0)
 
 
 class Append(unittest.TestCase):
     def test_appends_and_bumps_size_and_version(self):
         g = FakeGame(size=2, cap=8)
-        self.assertEqual(BH.append_ptr(g, 0x1000, 0xABC, 3), 3)
+        self.assertEqual(GW.append_ptr(g, 0x1000, 0xABC, 3), 3)
         self.assertEqual(g.i32(0x1000 + 0x18), 5)
         self.assertEqual(g.i32(0x1000 + 0x1C), 8)
         self.assertEqual([g.q(0x2000 + 0x20 + 8 * i) for i in (2, 3, 4)], [0xABC] * 3)
 
     def test_limited_by_capacity_when_the_list_cannot_grow(self):
         g = FakeGame(size=7, cap=8)                          # no allocator: the old limit holds
-        self.assertEqual(BH.append_ptr(g, 0x1000, 0xABC, 3), 1)
-        self.assertEqual(BH.append_ptr(FakeGame(8, 8), 0x1000, 0xABC, 3), 0)
+        self.assertEqual(GW.append_ptr(g, 0x1000, 0xABC, 3), 1)
+        self.assertEqual(GW.append_ptr(FakeGame(8, 8), 0x1000, 0xABC, 3), 0)
 
     def test_a_new_runs_empty_list_grows(self):
         """Log: 'no room in the item list (added 0 of 3; size 0, capacity 0)': a run started with no Rosaries."""
         g = GrowableGame(size=0, cap=0)
-        self.assertEqual(BH.append_ptr(g, 0x1000, 0xABC, 3), 3)
+        self.assertEqual(GW.append_ptr(g, 0x1000, 0xABC, 3), 3)
         new = g.q(0x1000 + 0x10)
         self.assertNotEqual(new, 0x2000)                      # the list points at a new backing array
         block = g.bytes_at[new]
@@ -117,7 +117,7 @@ class Hotkey(unittest.TestCase):
                 return {'currentGameSave': 0x1000}.get(field, 0x1000)
         g = G(size=2, cap=16)
         g.q = lambda a, _q=g.q: 1 if a == 1 else _q(a)
-        r = BH.Rosary(lambda: g)
+        r = GW.Rosary(lambda: g)
         r.ptr = 0xABC
         r.granted = True                                     # the per-run top-up is done: only the hotkey adds
         r.request(3)
@@ -142,7 +142,7 @@ class Restart(unittest.TestCase):
         g = G(size=size, cap=16)
         g.q = lambda a, _q=g.q: 1 if a == 1 else _q(a)
         lines = []
-        r = BH.Rosary(lambda: g, lines.append)
+        r = GW.Rosary(lambda: g, lines.append)
         r.ptr = 0xABC
         return r, g, lines
 
@@ -177,7 +177,7 @@ class HotkeyFeedbackAndLocate(unittest.TestCase):
     def test_the_overlay_is_told_when_the_f1_rosaries_land(self):
         said = []
         g = self.game()
-        r = BH.Rosary(lambda: g, report=lambda big, small: said.append((big, small)))
+        r = GW.Rosary(lambda: g, report=lambda big, small: said.append((big, small)))
         r.ptr, r.granted = 0xABC, True
         r.request(3)
         r.step(dict(started=True, state='play', items=['trinket_revive'] * 3))
@@ -185,7 +185,7 @@ class HotkeyFeedbackAndLocate(unittest.TestCase):
         self.assertEqual(said[0][1], 'added')               # two words, no sentence
 
     def test_the_item_is_searched_as_soon_as_a_run_is_on(self):
-        class R(BH.Rosary):
+        class R(GW.Rosary):
             searched = False
 
             def safe_find(self):
@@ -198,7 +198,7 @@ class HotkeyFeedbackAndLocate(unittest.TestCase):
         self.assertTrue(r.searched)
 
     def test_an_address_from_a_game_that_restarted_is_dropped(self):
-        class R(BH.Rosary):
+        class R(GW.Rosary):
             def safe_find(self):
                 pass
         old, new = self.game(), self.game()

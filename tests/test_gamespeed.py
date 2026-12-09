@@ -133,28 +133,30 @@ class PanelLine(unittest.TestCase):
         for m in ('pymem', 'pymem.process'):
             sys.modules.setdefault(m, types.ModuleType(m))
         import esp
-        self.esp = esp
+        import esp_panel
+        import esp_style
+        self.esp, self.panel, self.style = esp, esp_panel, esp_style
 
     def test_normal_speed_is_quiet(self):
-        self.assertEqual(self.esp.Esp.speed_status(dict(speed=1.0)), ('1x', self.esp.P_PARCH))
-        self.assertEqual(self.esp.Esp.speed_status(dict(speed=1.5)), ('1.5x', self.esp.P_FAST))
-        self.assertEqual(self.esp.Esp.speed_status(dict(speed=0.5)), ('0.5x', self.esp.P_SLOW))
-        self.assertEqual(self.esp.Esp.speed_status(dict(speed=2.0)), ('2x', self.esp.P_FASTER))
+        self.assertEqual(self.panel.Panel.speed_status(dict(speed=1.0)), ('1x', self.style.P_PARCH))
+        self.assertEqual(self.panel.Panel.speed_status(dict(speed=1.5)), ('1.5x', self.style.P_FAST))
+        self.assertEqual(self.panel.Panel.speed_status(dict(speed=0.5)), ('0.5x', self.style.P_SLOW))
+        self.assertEqual(self.panel.Panel.speed_status(dict(speed=2.0)), ('2x', self.style.P_FASTER))
 
     def test_boss_auto_slow_and_error(self):
-        out = self.esp.Esp.speed_status(dict(speed=1.0, speed_auto_slow=True, speed_after=3))
+        out = self.panel.Panel.speed_status(dict(speed=1.0, speed_auto_slow=True, speed_after=3))
         self.assertEqual(out[0], '1x → 3x')
-        out = self.esp.Esp.speed_status(dict(speed=2.0, speed_error='icall not resolved yet'))
-        self.assertEqual(out, ('n/a', self.esp.P_RED))
+        out = self.panel.Panel.speed_status(dict(speed=2.0, speed_error='icall not resolved yet'))
+        self.assertEqual(out, ('n/a', self.style.P_RED))
 
     def test_a_key_press_lights_the_panel_and_draws_no_plaque(self):
         """+ / -: the panel's speed compartment shows the new speed and lights up; no top-centre plaque."""
-        e = self.esp.Esp.__new__(self.esp.Esp)
+        e = self.esp.Esp().panel
         at = lambda sp, t, auto=False: e.speed_plaques(dict(speed=sp, speed_auto_slow=auto), 1920, 1080, now=t)
         self.assertEqual(at(1.0, 0), [])                                      # the starting speed: nothing
         self.assertEqual(at(2, 1), [])                                        # a key press: no plaque...
         self.assertEqual(e.speed_flash(now=1), 0.0)                           # ...the panel lights up
-        self.assertIsNone(e.speed_flash(now=1 + self.esp.SPEED_POPUP + 0.1))  # and fades back
+        self.assertIsNone(e.speed_flash(now=1 + self.panel.SPEED_POPUP + 0.1))  # and fades back
 
 class TapKeyTests(unittest.TestCase):
     """F1 fires once per press on its own thread (not in the 100 ms tick, where a quick tap could be lost)."""

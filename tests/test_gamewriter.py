@@ -1,4 +1,4 @@
-"""GameWriter's game-speed writes (build_helper.py): what step_speed, write_speed_now, tick and shutdown do to
+"""GameWriter's game-speed writes (game_writer.py): what step_speed, write_speed_now, tick and shutdown do to
 Time.timeScale. The restore on a level's end and the shutdown basics are in test_difficulty.py. No game needed."""
 import os
 import sys
@@ -7,7 +7,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
-import build_helper as BH  # noqa: E402
+import game_writer as GW  # noqa: E402
 import gamespeed as GS  # noqa: E402
 
 PLAY = dict(state='play', in_level=True, started=True)
@@ -17,7 +17,7 @@ BOSS = dict(state='boss', in_level=True, started=True)
 def writer(game_value=1.0, **speed_cfg):
     """A GameWriter without threads or a game: a fake Time.timeScale holding game_value, every write recorded."""
     g = object()
-    k = BH.GameWriter.__new__(BH.GameWriter)
+    k = GW.GameWriter.__new__(GW.GameWriter)
     k.lv = types.SimpleNamespace(g=g, alive=lambda: True, reset=lambda why: None)
     k.writes = []
     k.value = [game_value]
@@ -28,6 +28,24 @@ def writer(game_value=1.0, **speed_cfg):
     k.logged = []
     k.log = k.logged.append
     return k
+
+
+class ConstructionStartsNothing(unittest.TestCase):
+    def test_init_reads_configs_only_and_start_is_explicit(self):
+        """GameWriter(root, live) starts no thread and schedules no tick; start() does both; shutdown() before
+        start() is safe."""
+        import threading
+        scheduled = []
+        root = types.SimpleNamespace(after=lambda ms, fn: scheduled.append(ms))
+        live = types.SimpleNamespace(g=None, state=lambda max_age: {}, alive=lambda: False, reset=lambda why: None)
+        before = threading.active_count()
+        k = GW.GameWriter(root, live)
+        self.assertEqual(threading.active_count(), before)
+        self.assertEqual(scheduled, [])
+        self.assertIsNone(k.speed_keys)
+        self.assertIsNone(k.f1_key)
+        k.shutdown()
+        self.assertTrue(k.done)
 
 
 class StepSpeed(unittest.TestCase):

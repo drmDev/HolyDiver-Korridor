@@ -10,41 +10,81 @@ import catalog as C  # noqa: E402
 import heapscan as HS  # noqa: E402
 import overlay as O  # noqa: E402
 import unitynative as U  # noqa: E402
-from esp_common import (
-    DIM, GREEN, SECRET_CLASSES, SECRET_LABEL_RANGE, TREASURE_CLASS, TREASURE_HOLY, TREASURE_RING_M, TREASURE_RING_MAX,
-    TREASURE_RING_MIN, UNIQUE_NAMES, log, log_once, scale
-)  # noqa: E402
+from esp_log import log, log_once  # noqa: E402
+from esp_style import DIM, GREEN, P_GOLD, scale, sigil_ring  # noqa: E402
+
+SECRET_LABEL_RANGE = 14.0           # a secret object's text appears when it is this close (metres from the camera)
+SECRET_CLASSES = {'CatacombsSecretTrivia': ('trivia', '#ff9cf0'), 'CatacombsUniqueObject': ('item', '#ffd84a'),
+                  'CatacombsPathUnlocker': ('lever', '#2fd8ff'),
+                  'CatacombsDoor': ('door', '#ff7a00')}
+TREASURE_CLASS = 'CatacombsTreasureSpot'    # scanned with the secrets: counted on the plaque, ringed only while X is on
+TREASURE_HOLY = 5                           # a holy treasure: TryObtain calls Player.HasHoly, nothing to take without one
+TREASURE_RING_M = 0.7               # metres: the ring's radius around a treasure spot, so it surrounds the item, not on it
+TREASURE_RING_MIN, TREASURE_RING_MAX = 26, 110   # px at 1080p: the ring's radius clamped (far away / up close)
+TREASURE_EDGE = 44                  # px at 1080p: a treasure off screen gets its pointer this far inside the edge
+UNIQUE_NAMES = {1: 'Key: door Rome → Lyon', 2: 'Key: door Clermont → Paris', 3: 'Key: door to Lisbon',
+                4: 'Fire: burns the door to Avignon', 5: 'Key: passage to Malta', 6: 'Key: door to Constantinople',
+                7: 'Eye', 8: 'Cup: +1 reroll at the start', 9: 'Cup: +1 reroll at the start',
+                10: 'Cup: +1 reroll at the start', 11: 'Bed: "the key is in a dream"', 12: 'Water way'}
 
 
-class SecretsMixin:
-    """Secret objects in the catacombs: the memory scan and the labels on them."""
+class Secrets:
+    """Secret objects in the catacombs: the memory scan, the labels on them, the treasure count and (X) the treasure
+    rings. Owns the scan's results and the X toggle; reaches the game, the save and the camera through `core`."""
+
+    def __init__(self, core):
+        self.core = core
+        self.found = []                # [(class, color, obj)] found by a background heap scan
+        self.treasures = []            # [obj] CatacombsTreasureSpot objects of the same heap scan (counted; ringed only on X)
+        self.cameras = []              # the scan's cameras: the camera fallback (core.find_camera)
+        self.scan = None               # thread
+        self.scene_key = None          # the CatacombsManager the scan was made for
+        self.show_treasure = False     # X: rings around the treasure of the current catacomb room (off in every new room)
+        self._treasure_room = None
+        self._secret_rooms = {}        # (obj, room transform) -> inside that room
+        self._rings_logged = None
+
+    def forget(self):
+        """Out of the catacombs: the next visit scans again."""
+        self.found, self.treasures, self.scene_key = [], [], None
+
+    def toggle_treasure(self):
+        self.show_treasure = not self.show_treasure
+        log.info('treasure rings %s (X)', 'on' if self.show_treasure else 'off')
+
+    def enter_room(self, cur):
+        """A new catacomb room turns the rings off again (X is per room)."""
+        if cur != self._treasure_room:
+            if self.show_treasure:
+                log.info('treasure rings off: new room')
+            self._treasure_room, self.show_treasure = cur, False
 
     def start_secret_scan(self):
         """One background heap scan per visit (per CatacombsManager), never two at once."""
-        scene_key = self.lv.singleton('CatacombsManager')
-        if scene_key != self.secret_scene and (self.secret_scan is None or not self.secret_scan.is_alive()):
-            self.secret_scene = scene_key
-            self.secret_scan = threading.Thread(target=self.scan_secrets, daemon=True)
-            self.secret_scan.start()
+        scene_key = self.core.lv.singleton('CatacombsManager')
+        if scene_key != self.scene_key and (self.scan is None or not self.scan.is_alive()):
+            self.scene_key = scene_key
+            self.scan = threading.Thread(target=self.scan_secrets, daemon=True)
+            self.scan.start()
 
     def secret_shapes(self, w, h):
         """Secret objects in the catacombs, found by a one-time background heap scan per visit."""
-        g = self.lv.g
+        g = self.core.lv.g
         self.start_secret_scan()
-        if not self.secrets:
-            return [('text', 140, 60, 'Searching for secrets…' if self.secret_scan and self.secret_scan.is_alive() else '',
+        if not self.found:
+            return [('text', 140, 60, 'Searching for secrets…' if self.scan and self.scan.is_alive() else '',
                      DIM, 10)]
-        cam = self.find_camera()
+        cam = self.core.find_camera()
         if not cam:
             return []
-        nat = self.scene.nat
+        nat = self.core.scene.nat
         if not nat.lay:
             nat.discover(cam)
-        cw, fov = self.scene.camera(cam)
+        cw, fov = self.core.scene.camera(cam)
         if not cw:
             return []
         # all catacomb rooms are loaded at once in the same place: keep objects under the current room's root
-        cm = self.lv.singleton('CatacombsManager')
+        cm = self.core.lv.singleton('CatacombsManager')
         cur = g.ptr(cm, 'CatacombsManager', 'currentInteractionManager') if cm else 0
         if cur and not nat.lay:
             nat.discover(cur)
@@ -55,13 +95,13 @@ class SecretsMixin:
         """The labelled markers of the scanned secrets that lie in the current room and on screen. Which room an
         object belongs to never changes: cached, and checked BEFORE the label (most secrets are in other rooms, and a
         label costs several string reads); labels are re-read at most once a second."""
-        g = self.lv.g
+        g = self.core.lv.g
         out = []
-        rooms = self.__dict__.setdefault('_secret_rooms', {})
+        rooms = self._secret_rooms
         if len(rooms) > 5000:
             rooms.clear()
-        tick, sig = int(time.time()), self.pickup_sig()      # labels: re-read each second, and at once on a pickup
-        for cls, col, obj in self.secrets:
+        tick, sig = int(time.time()), self.core.save.pickup_sig()      # labels: re-read each second, and at once on a pickup
+        for cls, col, obj in self.found:
             if not g.q(obj + 0x10):
                 continue
             tr = nat.transform_of(obj)
@@ -71,7 +111,7 @@ class SecretsMixin:
                     inside = rooms[(obj, room_tr)] = U.is_descendant(nat, tr, room_tr)
                 if not inside:
                     continue
-            label = self.memo('secret_label_%x' % obj, (tick, sig),
+            label = self.core.plans.memo('secret_label_%x' % obj, (tick, sig),
                               lambda cls=cls, obj=obj: self.secret_label(cls, obj))
             if not label:
                 continue
@@ -113,28 +153,22 @@ class SecretsMixin:
 
     def has_door_key(self, door):
         """True when the key this door needs is in your hands (picked up and not used yet)."""
-        g = self.lv.g
+        g = self.core.lv.g
         need = g.num(door, 'CatacombsDoor', 'requiredObject')
-        return need in self.state_save_ints('obtainedUniqueObjects') and need not in self.state_save_ints('usedUniqueObjects')
-
-    def unlocked_trivia(self):
-        """Trivia ids already in the player's book (SaveFile.unlockedTrivia: kept across runs)."""
-        g = self.lv.g
-        sf = self.save_file()
-        return set(g.list_str(g.ptr(sf, 'SaveFile', 'unlockedTrivia')) or []) if sf else set()
+        return need in self.core.save.ints('obtainedUniqueObjects') and need not in self.core.save.ints('usedUniqueObjects')
 
     def secret_label(self, cls, obj):
         """What a secret object gives/does; None = hide it (already taken, open door)."""
-        g = self.lv.g
+        g = self.core.lv.g
         if cls == 'CatacombsSecretTrivia':
             tid = g.mstr(g.ptr(obj, cls, 'triviaID')) or '?'
-            if tid in self.unlocked_trivia():       # the game hides an unlocked page (CatacombsSecretTrivia.Update:
+            if tid in self.core.save.unlocked_trivia():       # the game hides an unlocked page (CatacombsSecretTrivia.Update:
                 return None                          # parent.SetActive(!unlockedTrivia.Contains(triviaID)))
-            items = [C.title(self.cat.name(i)) for i, it in self.cat.items.items() if it['requiredTrivia'] == tid]
+            items = [C.title(self.core.cat.name(i)) for i, it in self.core.cat.items.items() if it['requiredTrivia'] == tid]
             return 'Trivia %s: %s' % (tid, ('opens ' + ', '.join(items)) if items else 'click')
         if cls == 'CatacombsUniqueObject':
             kind = g.num(obj, cls, 'objectName')
-            used = self.state_save_ints('usedUniqueObjects') | self.state_save_ints('obtainedUniqueObjects')
+            used = self.core.save.ints('usedUniqueObjects') | self.core.save.ints('obtainedUniqueObjects')
             txt = UNIQUE_NAMES.get(kind, 'item %s' % kind)
             return None if kind in used else txt             # already taken: hide
         if cls == 'CatacombsPathUnlocker':
@@ -143,7 +177,7 @@ class SecretsMixin:
             # CatacombsDoor.Locked() = locked && !saveFile.usedUniqueObjects.Contains(requiredObject): the field stays
             # set after you open the door with its object, the used list is what changes
             need = g.num(obj, cls, 'requiredObject')
-            if not g.num(obj, cls, 'locked', 'b') or need in self.state_save_ints('usedUniqueObjects'):
+            if not g.num(obj, cls, 'locked', 'b') or need in self.core.save.ints('usedUniqueObjects'):
                 return None
             return 'Locked: needs %s' % UNIQUE_NAMES.get(need, 'item %s' % need).split(':')[0].lower()
         return cls
@@ -153,27 +187,27 @@ class SecretsMixin:
         scan is still running, or the room cannot be read). Only a count for the panel: the player looks for them. Re-read
         each second and at once on a pickup (pickup_sig)."""
         self.start_secret_scan()
-        key = (int(time.time()), self.pickup_sig(), self.secret_scene)
-        return self.memo('treasure_count', key, self.count_treasures)
+        key = (int(time.time()), self.core.save.pickup_sig(), self.scene_key)
+        return self.core.plans.memo('treasure_count', key, self.count_treasures)
 
     def count_treasures(self):
         try:
             if not self.treasures:
-                return None if self.secret_scan is not None and self.secret_scan.is_alive() else 0
-            g = self.lv.g
-            cam = self.find_camera()
-            nat = self.scene.nat
+                return None if self.scan is not None and self.scan.is_alive() else 0
+            g = self.core.lv.g
+            cam = self.core.find_camera()
+            nat = self.core.scene.nat
             if not cam:
                 return None
             if not nat.lay:
                 nat.discover(cam)
-            cm = self.lv.singleton('CatacombsManager')
+            cm = self.core.lv.singleton('CatacombsManager')
             cur = g.ptr(cm, 'CatacombsManager', 'currentInteractionManager') if cm else 0
             room_tr = nat.transform_of(cur) if cur else 0           # the room manager is the root of the room's objects
             if not room_tr:
                 return None
-            rooms = self.__dict__.setdefault('_secret_rooms', {})
-            data = self.treasure_data()
+            rooms = self._secret_rooms
+            data = self.core.save.treasure_data()
             n = 0
             for obj in self.treasures:
                 if not g.q(obj + 0x10):
@@ -190,29 +224,31 @@ class SecretsMixin:
 
     def treasure_rings(self, w, h):
         """The shop's gold ring (rune_pick_ring) around each treasure you can still take in the current room, while
-        X has them on (esp.show_treasure). Its radius is TREASURE_RING_M at the spot's distance, clamped, so it
-        surrounds the item instead of covering it. Each change of the count drawn is logged."""
+        X has them on (show_treasure). Its radius is TREASURE_RING_M at the spot's distance, clamped, so it
+        surrounds the item instead of covering it. One in front of the camera but off screen gets a pointer at the
+        screen edge instead (edge_pointer: the camera of a room is fixed, and the Rome shop's treasure sat just past
+        the right edge). Each change of what is drawn is logged, with the treasures not ringed and why."""
         try:
             if not self.treasures:
                 return []
-            g = self.lv.g
-            cam = self.find_camera()
-            nat = self.scene.nat
+            g = self.core.lv.g
+            cam = self.core.find_camera()
+            nat = self.core.scene.nat
             if not cam:
                 return []
             if not nat.lay:
                 nat.discover(cam)
-            cw, fov = self.scene.camera(cam)
-            cm = self.lv.singleton('CatacombsManager')
+            cw, fov = self.core.scene.camera(cam)
+            cm = self.core.lv.singleton('CatacombsManager')
             cur = g.ptr(cm, 'CatacombsManager', 'currentInteractionManager') if cm else 0
             room_tr = nat.transform_of(cur) if cur else 0
             if not cw or not room_tr:
                 return []
-            rooms = self.__dict__.setdefault('_secret_rooms', {})
-            data = self.treasure_data()
+            rooms = self._secret_rooms
+            data = self.core.save.treasure_data()
             k = scale(h)
             focal = h / 2 / math.tan(math.radians(fov) / 2)        # px per metre at 1 m
-            out, drawn = [], 0
+            out, drawn, missed = [], 0, []
             for obj in self.treasures:
                 if not g.q(obj + 0x10):
                     continue
@@ -223,23 +259,49 @@ class SecretsMixin:
                     continue
                 pos = nat.position(obj)
                 p = U.project(cw[0], cw[1], fov, w, h, pos) if pos else None
+                if p and not (0 <= p[0] <= w and 0 <= p[1] <= h):
+                    out += self.edge_pointer(p, w, h, k)
                 if not p or not (0 <= p[0] <= w and 0 <= p[1] <= h):
+                    missed.append('%s %s' % (HS.go_name(g, obj) or '%#x' % obj, 'has no position' if not pos else
+                                             'is behind the camera (at %.1f, %.1f, %.1f)' % pos if not p else
+                                             'is off screen at %.0f,%.0f, pointed at from the edge (at %.1f, %.1f, %.1f)'
+                                             % (p[0], p[1], *pos)))
                     continue
                 r = focal * TREASURE_RING_M / max(0.5, math.dist(cw[0], pos)) / k
-                out += self.rune_pick_ring(p, None, k, max(TREASURE_RING_MIN, min(TREASURE_RING_MAX, r)))
+                out += sigil_ring(p, None, k, max(TREASURE_RING_MIN, min(TREASURE_RING_MAX, r)))
                 drawn += 1
-            if drawn != getattr(self, '_rings_logged', None):
-                self._rings_logged = drawn
-                log.info('catacombs: %d treasure ring(s) on screen', drawn)
+            said = (drawn, tuple(m.split(' (')[0] for m in missed))     # positions jitter: log what changes
+            if said != self._rings_logged:
+                self._rings_logged = said
+                log.info('catacombs: %d treasure ring(s) on screen%s (camera at %.1f, %.1f, %.1f)', drawn,
+                         ''.join('; not drawn: ' + m for m in missed), *cw[0])
             return out
         except Exception:
             log_once('treasure rings')
             return []
 
+    @staticmethod
+    def edge_pointer(p, w, h, k):
+        """A treasure off screen at p: a gold arrow TREASURE_EDGE px inside the screen edge, on the line from the
+        screen's centre to p and pointing at it, with 'Treasure' beside it on the inner side."""
+        cx, cy = w / 2, h / 2
+        dx, dy = p[0] - cx, p[1] - cy
+        m = TREASURE_EDGE * k
+        t = min((cx - m) / abs(dx) if dx else float('inf'), (cy - m) / abs(dy) if dy else float('inf'))
+        x, y = cx + dx * t, cy + dy * t                                  # where the line leaves the inner frame
+        n = math.hypot(dx, dy) or 1.0
+        ux, uy = dx / n, dy / n
+        s = 16 * k
+        tip, back = (x + ux * s, y + uy * s), (x - ux * s, y - uy * s)
+        left, right = (back[0] - uy * s * 0.8, back[1] + ux * s * 0.8), (back[0] + uy * s * 0.8, back[1] - ux * s * 0.8)
+        arrow = [tip[0], tip[1], left[0], left[1], right[0], right[1]]
+        return [('poly', arrow, P_GOLD, O.INK, max(1, int(2 * k)), ''),
+                ('text', x - ux * 46 * k, y - uy * 30 * k, 'Treasure', P_GOLD, max(8, int(14 * k)))]
+
     def treasure_open(self, obj, data):
         """True when this treasure spot still holds something you can take (GameSave.treasureSpotData: kind 0 is empty,
         obtained is taken). A spot the save does not list yet counts as open."""
-        g = self.lv.g
+        g = self.core.lv.g
         entry = data.get(HS.go_name(g, obj) or '')
         if entry is None:
             return True
@@ -247,46 +309,16 @@ class SecretsMixin:
         if taken or kind == 0:
             return False
         if kind == TREASURE_HOLY:
-            ids = [C.norm_id(i) for i in (self.state or {}).get('items') or [] if i]
-            return C.has_holy(C.totals(self.cat, ids))
+            ids = [C.norm_id(i) for i in (self.core.state or {}).get('items') or [] if i]
+            return C.has_holy(C.totals(self.core.cat, ids))
         return True
-
-    def treasure_data(self):
-        """GameSave.treasureSpotData as {spot GameObject name: (treasure kind, obtained)}. Re-read when a pickup changed
-        the run state (pickup_sig), else every 2 s (a pickup that changes none of it, like a lore page)."""
-        now, sig = time.time(), self.pickup_sig()
-        if now - getattr(self, '_td_t', 0) > 2 or sig != getattr(self, '_td_sig', None):
-            g = self.lv.g
-            sf = self.save_file()
-            gs = g.ptr(sf, 'SaveFile', 'currentGameSave') if sf else 0
-            out = {}
-            for p in g.list_ptrs(g.ptr(gs, 'GameSave', 'treasureSpotData')) if gs else []:
-                c = g.learn(p)
-                out[g.mstr(g.ptr(p, c, 'uniqueID'))] = (g.num(p, c, 'treasure'), bool(g.num(p, c, 'obtained', 'b')))
-            self._td, self._td_t, self._td_sig = out, now, sig
-        return self._td
-
-    def pickup_sig(self):
-        """What a pickup changes, from the run state read every frame (items, gold, marks, rerolls, teeth): the
-        secret caches refresh the moment it changes."""
-        st = self.state or {}
-        return (len(st.get('items') or ()), st.get('gold'), st.get('marks'), st.get('rerolls'), st.get('teeth'))
-
-    def state_save_ints(self, field):
-        """A list of ints from the save file (cached for a second, or until a pickup changes the run state: every
-        secret object asks every frame)."""
-        def read():
-            g = self.lv.g
-            sf = self.save_file()
-            return set(g.list_i32(g.ptr(sf, 'SaveFile', field))) if sf else set()
-        return self.memo('save_ints_' + field, (int(time.time()), self.pickup_sig()), read)
 
     def scan_secrets(self):
         """One background pass over the game heap per catacomb visit: the secret objects and the cameras (the
         camera fallback) together. Timed in the log: about 2 s for a 3 GB heap."""
         t0 = time.time()
         try:
-            g = self.lv.g
+            g = self.core.lv.g
             names = list(SECRET_CLASSES) + [TREASURE_CLASS, 'Camera']
             g.find_klasses_by_name(names, full_scan=True, namespaces={'Camera': 'UnityEngine'})
             t1 = time.time()
@@ -295,7 +327,7 @@ class SecretsMixin:
             found, treasures = [], []
             for k, objs in res.items():
                 if ks[k] == 'Camera':
-                    self.cameras = objs
+                    self.cameras = list(objs)
                     continue
                 if ks[k] == TREASURE_CLASS:
                     for o in objs:
@@ -306,10 +338,10 @@ class SecretsMixin:
                 for o in objs:
                     g.learn(o)
                     found.append((ks[k], col, o))
-            self.secrets, self.treasures = found, treasures
+            self.found, self.treasures = found, treasures
             log.info('secrets: %d found, %d treasure spots, in %.1fs (classes %.1fs, heap pass %.1fs): %s', len(found),
                      len(treasures), time.time() - t0, t1 - t0, time.time() - t1,
                      ', '.join(sorted({n for n, _, _ in found})) or 'none')
         except Exception:
             log.warning('secrets: scan failed after %.1fs', time.time() - t0, exc_info=True)
-            self.secrets, self.treasures = [], []
+            self.found, self.treasures = [], []

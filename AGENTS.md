@@ -30,7 +30,7 @@ back to `logs/debug.txt` with `--log`. A new record kind for the review goes thr
   item gained, difficulty applied, value written). `log.warning` for a recoverable problem; `log.error` /
   `log.exception` for a failure, always with the traceback (`exc_info=True` or `log.exception` inside `except`).
 - Log changes, not ticks: code that runs every frame or every poll compares with the last value and logs only when
-  it differs. Repeated errors in per-frame code go through `esp.log_once(what)` (one line per distinct error).
+  it differs. Repeated errors in per-frame code go through `esp_log.log_once(what)` (one line per distinct error).
 - Include the values needed to understand the line (ids, addresses, before -> after, the reason), in one line.
 - No bare `except: pass`. If an error is really expected and harmless, say why in a comment; otherwise log it.
 

@@ -63,5 +63,7 @@ class HolyCat:
 
 def ctx(stage=0, gold=0, marks=0, hp=None, permanent=(), single=True):
     """A run context. single=True (the default here) asks holy.py for the single-target number, so the formula tests
-    check the game's formulas exactly; the crowd model has its own tests (single=False)."""
-    return dict(stage=stage, gold=gold, marks=marks, teeth=0, hp=hp, permanent=frozenset(permanent), single=single)
+    check the game's formulas exactly; the crowd model has its own tests (single=False). Built by holy.context, the
+    same constructor the overlay uses (holy.run_context), so the tests and the overlay read one ctx shape."""
+    import holy
+    return holy.context(stage=stage, gold=gold, marks=marks, hp=hp, permanent=permanent, single=single)

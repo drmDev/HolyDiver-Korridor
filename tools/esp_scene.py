@@ -7,9 +7,24 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog as C  # noqa: E402
 import unitynative as U  # noqa: E402
-from esp_common import (
-    CAM_FOV_OFF, _num_list, log_once
-)  # noqa: E402
+from esp_log import log_once  # noqa: E402
+
+CAM_FOV_OFF = 0x170                 # native Camera fieldOfView (Unity 6000.2, checked against screenshots)
+
+
+def num_list(g, ptr, idx):
+    """element idx of an int[] / List<int> / float[] (damagePerStage-like fields)"""
+    if not ptr:
+        return 0
+    cls = g.learn(ptr) or ''
+    if cls.startswith('List'):
+        vals = g.list_i32(ptr)
+        return vals[min(idx, len(vals) - 1)] if vals else 0
+    data, n = g.array(ptr)
+    if not n:
+        return 0
+    at = data + 4 * min(idx, n - 1)
+    return g.f32(at) if cls.startswith('Single') else g.i32(at)
 
 
 class Scene:
@@ -180,7 +195,7 @@ class Scene:
                     half = half if 0.1 < half < 20 else 0.75
                     lane = g.bytes(f + g.fields(cls)['checkOnlyWidth'][0], 1) == b'\x01'
                     hole = g.bytes(f + g.fields(cls)['blackhole'][0], 1) == b'\x01'
-                    dps = _num_list(g, g.ptr(f, cls, 'damagePerSecondPerStage'), stage) or (0 if hole else 100)
+                    dps = num_list(g, g.ptr(f, cls, 'damagePerSecondPerStage'), stage) or (0 if hole else 100)
                     tele = (g.num(f, cls, 'telegraphDuration', 'f') or 0) - (g.num(f, cls, 't', 'f') or 0)
                     out.append(dict(kind='zone', x0=pos[0] - half, x1=pos[0] + half,
                                     z0=pz - 2 if lane else pos[2] - half, z1=pz + 40 if lane else pos[2] + half,
@@ -192,7 +207,7 @@ class Scene:
                     rng = g.num(f, cls, 'strikeRange', 'f') or 0.8
                     if at >= 0:
                         out.append(dict(kind='strike', x0=pos[0] - rng, x1=pos[0] + rng, z0=pz - 1, z1=pz + 1, at=at,
-                                        damage=_num_list(g, g.ptr(f, cls, 'damagePerStage'), stage) or 100,
+                                        damage=num_list(g, g.ptr(f, cls, 'damagePerStage'), stage) or 100,
                                         label='arrow', pos=pos, r=rng))
                 else:
                     at = (g.num(f, cls, 'telegraphDuration', 'f') or 0) - (g.num(f, cls, 't', 'f') or 0)
@@ -201,7 +216,7 @@ class Scene:
                     if at >= 0:
                         out.append(dict(kind='strike', x0=pos[0] - size / 2, x1=pos[0] + size / 2, z0=pos[2] - length / 2,
                                         z1=pos[2] + length / 2, at=at,
-                                        damage=_num_list(g, g.ptr(f, cls, 'damagePerStage'), stage) or 100,
+                                        damage=num_list(g, g.ptr(f, cls, 'damagePerStage'), stage) or 100,
                                         label='strike', pos=pos, r=size / 2))
         except Exception:
             log_once('floor hazards (fire, arrows, strikes)')

@@ -11,6 +11,20 @@ check show as [look]: only the user or a screenshot settles them.
 
 ## Open
 
+- **Treasure pointer and room version**: in a room whose treasure is off screen, X draws a gold arrow at the
+  screen edge with 'Treasure', pointing at it (the Rome shop's spot sat at x=1941 on a 1920 screen); walking that way
+  finds it. The room plaque's last line ends with the version ('v0.9062'), so an F5 reload shows. The log line
+  'treasure ring(s) on screen; not drawn: ...' says why a spot got no ring. (0.9062)
+- **Plenty of dice rerolls**: with 3 or more dice, a rune gate where nothing helps Holy shows the ↻ Reroll plaque
+  even with Holy held (no "keep the dice" in its gate line); with 2 or fewer the worth test still decides.
+  `run_report` gate lines: "Reroll: YES" with dice >= 3. Does spending down to 2 leave enough for later shops? (unreleased)
+- **Overlay and writers after the module split**: no behaviour change is intended. The overlay's features are now
+  objects (`esp.level`, `esp.panel`, `esp.shop`, `esp.secrets`), the plans live in `plans.Planner`, and the memory
+  writers live in `game_writer.py` (`GameWriter.start()`). In game, everything should look and act as before: the
+  corridor markers and panel, the rune pick ring, shop rings and plaque, rune wall chips, the gem handover, secrets,
+  X treasure rings, the + / - speed, F1 Rosaries, End restoring the stock speed, and F5 reloading. Nothing new should
+  appear in `logs/overlay_errors.txt` or as "failed" lines in `logs/debug.txt`. (unreleased, branch
+  refactor/deepen-modules)
 - **Supply by level**: the summary's model / supply stays at or under 100% on thin levels (Inab, Cluny) as well as
   dense ones (Toulouse, Sorbonne); compare each stage's measured supply with `LEVEL_RATE[level] x ARRIVE_HP[stage]`
   and refine the two tables (Marseille has no rate yet). (0.9061)

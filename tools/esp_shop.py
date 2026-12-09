@@ -8,18 +8,77 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import advice as AD  # noqa: E402
 import catalog as C  # noqa: E402
-import decisions as DEC  # noqa: E402
-import overlay as O  # noqa: E402
-from esp_common import (
-    CUP_NAMES, DIM, GEMS_REQUIRED, GEM_BY_INDEX, GREEN, PLAQUE_SECOND,
-    PLAQUE_TOP, P_GOLD, P_GREEN, P_PARCH, P_RED, RED, RUNE_ACTION, RUNE_PICK_FALLBACK,
-    RUNE_PICK_RING, RUNE_PICK_WHY_DY, SHELF_RING, SHELF_LIFT, SHELF_BOTTOM, WALL_CHIP_DY, SHELF_SPOTS, SHOP_HOLD, SHOP_SETTLE, WALL_LINE_SIZE, item_id, log,
-    log_once, scale, scaled, shelf_place
-)  # noqa: E402
+from esp_log import log, log_once  # noqa: E402
+from esp_style import (  # noqa: E402
+    DIM, GREEN, PLAQUE_SECOND, PLAQUE_TOP, P_GOLD, P_GREEN, P_PARCH, P_RED, RED, scale, scaled, sigil_ring
+)
+
+GEM_BY_INDEX = ['gem_damage', 'gem_reload', 'gem_regen', 'gem_armor', 'gem_holy']      # gem id numbers in cups / deals
+CUP_NAMES = {0: 'Damage', 1: 'Fire Rate', 2: 'Regen', 3: 'Armor', 4: 'Holy'}
+# rune favor / ban / leave: one word per action, always the same colour and symbol (never colour alone); 'leave'
+# is small and dim so the two actions stand out: (chip text, colour, size at 1080p)
+WALL_CHIP_DY = 1.15                # metres above a rune wall page for its chip (its why sits just above the chip)
+RUNE_ACTION = {'favor': ('✔ Favor', GREEN, 20), 'ban': ('✖ Ban', RED, 20), 'leave': ('Leave', DIM, 14)}
+WALL_LINE_SIZE = 16                # the rune wall's one-line summary at the top edge (pt at 1080p)
+GEMS_REQUIRED = 5                  # gems a vendor asks for (ShopConfig.requireGemsToMakeOffers is only a yes/no flag:
+                                   # Rome, Lisbon, Naples yes; Lyon and the others want marks; Mephisto nothing)
+SHOP_HOLD = 6.0                    # seconds the last shop advice stays up while a rerolled shelf settles (then gone:
+                                   # a shelf that never holds still has no advice worth showing)
+SHOP_SETTLE = 1.2                  # seconds the shelf (items, dice) must stay unchanged before advice shows: a
+                                   # reroll takes a die first, then refills the displays one by one
+RUNE_PICK_FALLBACK = 5.0           # seconds after the rune choice opens when canChoose is not seen
+RUNE_PICK_RING = 62                # px at 1080p: ring radius around the recommended rune
+RUNE_PICK_WHY_DY = 135             # px at 1080p: its why label below the ring centre, under the game's text box
+SHELF_RING = 52                    # px at 1080p: the same ring around a shelf item to buy
+SHELF_LIFT = 0.11                  # share of the height a shelf ring sits above its spot (the foot of the item's table)
+SHELF_BOTTOM = 0.86                # top edge of the plaque under the shop's tables naming the numbered buys
+SHELF_SPOTS = ('itemDisplay', 'placeholderParent')   # ShopOfferingDisplay parts tried, in order, for where the item is
+ARROWS = {(-1, -1): '↖', (0, -1): '↑', (1, -1): '↗', (-1, 0): '←', (1, 0): '→', (-1, 1): '↙', (0, 1): '↓', (1, 1): '↘'}
 
 
-class ShopMixin:
-    """Catacomb advice: shop shelves, the rune wall and picker, ban wall, gem handover, Turk deal."""
+def item_id(g, cfg):
+    """The item id (suffix stripped) of an ItemConfig object in game memory (its class is learned first)."""
+    g.learn(cfg)
+    return C.norm_id(g.mstr(g.ptr(cfg, 'ItemConfig', 'ItemId')))
+
+
+def shelf_place(points, index, min_span=40.0, share=0.2):
+    """Where item `index` stands among several items, from their SCREEN positions: an arrow plus words such as
+    '↘ bottom right' or '↑ top'; 'middle' when it sits in the centre of the group. '' when it cannot be told.
+    An axis counts only when the items spread over at least `min_span` px on it, and the item is off the group's
+    centre by at least `share` of that spread."""
+    if len(points) < 2 or any(p is None for p in points):
+        return ''
+    step = []
+    for axis in (0, 1):
+        vals = [p[axis] for p in points]
+        span = max(vals) - min(vals)
+        off = (points[index][axis] - sum(vals) / len(vals)) / span if span >= min_span else 0.0
+        step.append(0 if abs(off) < share else (1 if off > 0 else -1))
+    dx, dy = step
+    if not dx and not dy:
+        return 'middle'
+    words = [('top', '', 'bottom')[dy + 1] if dy else '', ('left', '', 'right')[dx + 1] if dx else '']
+    return '%s %s' % (ARROWS[(dx, dy)], ' '.join(w for w in words if w))
+
+
+class Shop:
+    """Catacomb advice: shop shelves, the rune wall and picker, ban wall, gem handover, Turk deal. Owns what it reads
+    once per room (pool, one-item rule, gem baseline) and its log-once keys; plans through core.plans (Encounter)."""
+
+    def __init__(self, core):
+        self.core = core
+        self._gem_base = None                    # {cur, total}: gems held at the first look at this shop visit
+        self._shop_offers_shown = False          # offers on the shelves: the vendor already has its gems
+        self._shop_notes, self._shop_line = [], False   # the room's notes; whether the shelf's plaque carries them
+        self._pool_key = self._pool_logged = None
+        self._pool_val = ([], 3)
+        self._only_one_key, self._only_one = None, False
+        self._rune_pick_why = 0                  # 0: nothing logged yet (None means 'showing')
+        self._rune_pick_since = None
+        self._rune_pick_seen = 0
+        self._rune_pick_logged = self._shelf_spots_logged = self._treasure_logged = None
+        self._shop_dbg_t, self._shop_dbg = 0, None
 
     def shop_shapes(self, cur, ids, ctx, w, h):
         """Shop room: marks on the shelves and, while the merchant still wants gems, the list of gems to hand over."""
@@ -29,15 +88,15 @@ class ShopMixin:
                                                               # wanted: Mephisto, marks shops)
             # the gems to give: chosen for the full count on arrival, never re-ranked as you give; ticked off as the
             # piles shrink
-            plan = self.encounter('shop gems').get((cur,), lambda: (self.gems_to_give(ids, ctx, left),
-                                                                    Counter(self.gem_ids(ids))))
+            plan = self.core.plans.encounter('shop gems').get((cur,), lambda: (self.gems_to_give(ids, ctx, left),
+                                                                    Counter(self.core.gem_ids(ids))))
             out += self.gem_suggest_shapes(self.gems_left_to_give(plan, ids), w, h)
         self.shop_debug(cur, ids)
         return out
 
     def gems_handed_over(self, cur):
         """Gem ids the game lists in Shop.currentGems, or None when that list cannot be read as gem ids."""
-        g = self.lv.g
+        g = self.core.lv.g
         try:
             ptr = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'currentGems')
             got = [C.norm_id(x) for x in g.list_str(ptr)] if ptr else None
@@ -56,15 +115,15 @@ class ShopMixin:
         the offers show). What you gave is the largest of three readings: that counter, the game's list of handed-over
         gems (type unverified) and the drop in your gem total since the first look at this shop. The baseline is kept
         for the whole visit and starts over only for another shop or after you gained gems."""
-        g = self.lv.g
+        g = self.core.lv.g
         cfg = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopConfig')
         if cfg:
             g.learn(cfg)                                      # ShopConfig's fields are known only once one is seen
         wants = g.num(cfg, 'ShopConfig', 'requireGemsToMakeOffers', 'b') if cfg else None
         total = GEMS_REQUIRED if wants else 0                 # unknown is not 'wants gems': say nothing
         progress = g.num(cur, 'CatacombsInteractionManager_Shop', 'requirementCount') or 0
-        have = len(self.gem_ids(ids))
-        base = getattr(self, '_gem_base', None)
+        have = len(self.core.gem_ids(ids))
+        base = self._gem_base
         if not base or base['cur'] != cur or have > base['total']:
             base = dict(cur=cur, total=have)                  # first look at this shop visit
         self._gem_base = base
@@ -72,9 +131,25 @@ class ShopMixin:
         given = max(base['total'] - have, len(listed or []), progress, 0)
         return max(0, total - given), given
 
+    def rune_pick_shapes(self, rc, ids, ctx, w, h):
+        """The permanent rune choice after a boss (rc: the run state's rune_choice): the recommended rune ringed, once
+        the runes can be picked; [] while they cannot (the reason is logged when it changes)."""
+        why = ('turned off (runepick in config/overlay.json)' if not self.core.opt('runepick') else
+               'PermanentRuneChoiceManager not found' if not rc else
+               'no runes offered yet' if not rc.get('items') else
+               'a rune was already picked' if rc.get('picked') else
+               'waiting for the runes to appear' if not self.rune_picker_ready(rc) else None)
+        self.rune_pick_status(why, rc)
+        if why:
+            return []
+        opts = [C.norm_id(i) for i in rc['items'] if i]
+        rows = self.core.plans.memo('rune_pick', (self.core.plans.build_key(ids, ctx), tuple(opts)), lambda: AD.rank_runes(
+            self.core.cat, ids, ctx, opts))      # it is for the NEXT floor and stays: judged on what persists
+        return self.rune_picker_labels(rows, w, h)
+
     def rune_pick_status(self, why, rc):
         """Log each change of why the rune pick shows nothing (or that it shows), with what the game offers."""
-        if why != getattr(self, '_rune_pick_why', 0):
+        if why != self._rune_pick_why:
             self._rune_pick_why = why
             log.info('rune pick: %s (offered %s, canChoose=%s, picked=%s)', why or 'showing the recommendation',
                      rc.get('items'), rc.get('can_choose'), rc.get('picked'))
@@ -84,8 +159,8 @@ class ShopMixin:
         when they can be picked. If that flag never comes (unverified), the mark shows RUNE_PICK_FALLBACK seconds
         after the choice opened anyway."""
         now = time.time()
-        since = getattr(self, '_rune_pick_since', None)
-        if since is None or now - getattr(self, '_rune_pick_seen', 0) > 2:     # a new choice: start the clock
+        since = self._rune_pick_since
+        if since is None or now - self._rune_pick_seen > 2:     # a new choice: start the clock
             since = self._rune_pick_since = now
         self._rune_pick_seen = now
         return bool(rc.get('can_choose')) or now - since >= RUNE_PICK_FALLBACK
@@ -93,18 +168,18 @@ class ShopMixin:
     def rune_picker_labels(self, rows, w, h):
         """The permanent rune choice after a boss: where each offered rune is on screen (PermanentRuneChoiceManager
         pickerDisplays, seen through the level camera), then rune_pick_marks."""
-        g = self.lv.g
-        rc = self.lv.singleton('PermanentRuneChoiceManager')
-        cm = self.lv.singleton('CameraMovement')
+        g = self.core.lv.g
+        rc = self.core.lv.singleton('PermanentRuneChoiceManager')
+        cm = self.core.lv.singleton('CameraMovement')
         cam = g.ptr(cm, 'CameraMovement', 'camera') if cm else 0
         spots = {}
         if rc and cam:
             ids_ = [C.norm_id(i) for i in g.list_str(g.ptr(rc, 'PermanentRuneChoiceManager', 'itemIDs'))]
-            pickers = self.obj_array(g.ptr(rc, 'PermanentRuneChoiceManager', 'pickerDisplays'))
+            pickers = self.core.obj_array(g.ptr(rc, 'PermanentRuneChoiceManager', 'pickerDisplays'))
             for iid, obj in zip(ids_, pickers):
                 if obj:
                     try:
-                        spots[iid] = self.obj_screen(obj, w, h, cam=cam, dy=0.8)
+                        spots[iid] = self.core.obj_screen(obj, w, h, cam=cam, dy=0.8)
                     except Exception:
                         log_once('rune pick: picker position')
         else:
@@ -126,39 +201,27 @@ class ShopMixin:
             out += self.rune_pick_ring(p, best.get('short'), k)
         marked = '%s at %.0f,%.0f' % (best['name'], p[0], p[1]) if p else '%s: position unknown' % best['name']
         key = (tuple(r['id'] for r in rows), best['id'])
-        if getattr(self, '_rune_pick_logged', None) != key:
+        if self._rune_pick_logged != key:
             self._rune_pick_logged = key
             log.info('rune pick: take %s (+%.2f holy/s, %s); offered %s; marked on screen: %s', best['name'],
                      best['value'], best.get('why'), ', '.join(r['name'] for r in rows), marked)
-            self.log_decision('rune_pick', key, advised=best['name'],
+            self.core.log_decision('rune_pick', key, advised=best['name'],
                               options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'), before=r.get('before'), after=r.get('after'), single=r.get('single'))
                                        for r in rows])
         return out
 
     @staticmethod
     def rune_pick_ring(p, why, k, radius=RUNE_PICK_RING, why_dy=RUNE_PICK_WHY_DY):
-        """The gold sigil ring around a recommended permanent rune (bronze and gold rings, four diamond studs) and
-        its few words of why ('Starts Holy') on one label well below it, under the game's text box (above it the
-        label covered the rune's name); just the ring when there are none. No name: the game shows it when you look
-        at the rune. The shop shelf rings its items to buy with it too (radius SHELF_RING)."""
-        r = radius * k
-        out = [('circle', p[0], p[1], r, O.INK, int(10 * k)), ('circle', p[0], p[1], r, O.IRON_HI, int(6 * k)),
-               ('circle', p[0], p[1], r, P_GOLD, max(2, int(2 * k))),
-               ('circle', p[0], p[1], r - 9 * k, O.IRON_LO, 1)]
-        for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):            # studs: a sigil, not a target reticle
-            sx, sy = p[0] + dx * r, p[1] + dy * r
-            out += [('poly', O.diamond(sx, sy, 11 * k), O.INK, '', 0, ''),
-                    ('poly', O.diamond(sx, sy, 8 * k), P_GOLD, O.IRON_LO, 1, '')]
-        if why:                                  # below: the game shows the name above and its text box under the rune
-            out.append(('text', p[0], p[1] + why_dy * k, why, P_GOLD, int(18 * k)))
-        return out
+        """The gold sigil ring (esp_style.sigil_ring) around a recommended permanent rune, its few words of why well
+        below it; the shop shelf rings its items to buy with it too (radius SHELF_RING)."""
+        return sigil_ring(p, why, k, radius, why_dy)
 
     def gems_to_give(self, ids, ctx, left):
         """The gems to hand over (advice.gems_to_give: the cheapest for Holy one at a time, at most GEM_CAP of a
         type): [(gem id, n)], None when you hold no gems. Logged with what you hold."""
-        plan = AD.gems_to_give(self.cat, ids, ctx, left)
+        plan = AD.gems_to_give(self.core.cat, ids, ctx, left)
         log.info('shop: %d gems wanted, give %s (held: %s)', left, plan, ', '.join(
-            '%s %d' % (g, n) for g, n in Counter(self.gem_ids(ids)).most_common())
+            '%s %d' % (g, n) for g, n in Counter(self.core.gem_ids(ids)).most_common())
             or 'no gems')
         return plan
 
@@ -168,7 +231,7 @@ class ShopMixin:
         gems, before = plan
         if gems is None:
             return None
-        now = Counter(self.gem_ids(ids))
+        now = Counter(self.core.gem_ids(ids))
         return [(g, max(0, n - max(0, before[g] - now[g]))) for g, n in gems]
 
     def gem_suggest_shapes(self, todo, w, h):
@@ -177,7 +240,7 @@ class ShopMixin:
         todo = [(g, n) for g, n in todo or () if n > 0]
         if not todo:
             return []
-        names = ', '.join('%d %s' % (n, re.sub(r'\s+gem$', '', C.title(self.cat.name(g)), flags=re.I))
+        names = ', '.join('%d %s' % (n, re.sub(r'\s+gem$', '', C.title(self.core.cat.name(g)), flags=re.I))
                           for g, n in todo)
         return [('plaque', w / 2, h * PLAQUE_SECOND, [('Gems: give ' + names, P_GREEN, int(20 * scale(h)), True)])]
 
@@ -185,13 +248,13 @@ class ShopMixin:
         """(text, colour, why) for one revealed rune (page seller, shop shelf): the rune wall's mark
         (advice.wall_marks: ban what does not help Holy, favor what adds +10% or more, leave the rest)
         and its few words of why. Logged with the numbers."""
-        name = C.title(self.cat.name(iid))
+        name = C.title(self.core.cat.name(iid))
         try:
-            m = AD.wall_marks(self.cat, ids, ctx, [iid])[C.norm_id(iid)]
+            m = AD.wall_marks(self.core.cat, ids, ctx, [iid])[C.norm_id(iid)]
             act, row = m['mark'], m['row']
             log.info('rune verdict: %s %s (+%.2f holy/s, %s)', act, name, row['value'], row.get('why'))
             if act != 'leave':
-                self.log_decision(act, (iid, 'verdict', (ctx or {}).get('stage')), id=iid, name=name,
+                self.core.log_decision(act, (iid, 'verdict', (ctx or {}).get('stage')), id=iid, name=name,
                                   value=row['value'], mark=act, why=row.get('why'))
             return ('%s %s' % (RUNE_ACTION[act][0], name), {'favor': GREEN, 'ban': RED, 'leave': DIM}[act],
                     row.get('short') or '')
@@ -199,52 +262,30 @@ class ShopMixin:
             log_once('rune advice')
         return '%s %s' % (RUNE_ACTION['leave'][0], name), DIM, ''
 
-    def save_file(self):
-        """The game's SaveFile object (static Data.saveFile), 0 when there is none yet."""
-        g = self.lv.g
-        return g.q(g.static('Data', 'saveFile'))
-
-    def rune_pool_state(self):
-        """(unlocked, banned, favored item ids) from the save: what decides the rune pool on gates. Read at most
-        once a second (the overlay asks every frame and every id is a string read from game memory)."""
-        return self.memo('rune_pool_state', int(time.time()), self.read_rune_pool_state)
-
-    def read_rune_pool_state(self):
-        g = self.lv.g
-        sf = self.save_file()
-        unlocked = g.list_str(g.ptr(sf, 'SaveFile', 'unlockedItems')) if sf else []
-        gs = g.ptr(sf, 'SaveFile', 'currentGameSave') if sf else 0
-
-        def ids_of(field):
-            return [C.norm_id(x) for x in g.list_str(g.ptr(gs, 'GameSave', field))] if gs else []
-        banned, favored = ids_of('bannedItems'), ids_of('favoredItems')
-        DEC.note_pool(banned, favored)                       # a favor or ban the player just did resolves its record
-        return unlocked, banned, favored
-
     def shop_debug(self, cur, ids):
         """What the shop room looks like to the helper (logs/shop_debug.txt, written when it changes)."""
         now = time.time()
-        if now - getattr(self, '_shop_dbg_t', 0) < 2:
+        if now - self._shop_dbg_t < 2:
             return
         self._shop_dbg_t = now
         try:
-            g = self.lv.g
+            g = self.core.lv.g
             disp = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopDisplay')
             rows = []
-            for d in self.obj_array(g.ptr(disp, 'CatacombsShopDisplay', 'displays')) if disp else []:
+            for d in self.core.obj_array(g.ptr(disp, 'CatacombsShopDisplay', 'displays')) if disp else []:
                 if d:
                     dcls = g.learn(d) or 'ShopOfferingDisplay'
                     cfg = g.ptr(d, dcls, 'currentItem')
                     iid = item_id(g, cfg) if cfg else None
-                    rows.append((iid, self.cat.items.get(iid, {}).get('typeName'), iid in ids))
-            base = getattr(self, '_gem_base', None) or {}
-            gems_total = len(self.gem_ids(ids))
+                    rows.append((iid, self.core.cat.items.get(iid, {}).get('typeName'), iid in ids))
+            base = self._gem_base or {}
+            gems_total = len(self.core.gem_ids(ids))
             cfg = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopConfig')
             line = 'shown=%s displays=%s given=%s wants_gems=%s listed=%s gems=%d(start %s)' % (
                 self._shop_offers_shown, rows, g.num(cur, 'CatacombsInteractionManager_Shop', 'requirementCount'),
                 g.num(cfg, 'ShopConfig', 'requireGemsToMakeOffers', 'b') if cfg else None,
                 self.gems_handed_over(cur), gems_total, base.get('total'))
-            if line != getattr(self, '_shop_dbg', None):
+            if line != self._shop_dbg:
                 self._shop_dbg = line
                 log.info('shop: %s', line)
                 with open(os.path.join(C.ROOT, 'logs', 'shop_debug.txt'), 'a', encoding='utf-8') as f:
@@ -256,26 +297,26 @@ class ShopMixin:
         """(pool item ids, items per shelf) of the shop's config, read once per shop room (it does not change).
         When the live ShopConfig gives no items, the pool comes from the game files instead (catalog 'shops'): the
         shop whose offeredItems hold most of the items `seen` on its shelves (bought ones too). Logged once."""
-        if getattr(self, '_pool_key', None) == cur and self._pool_val[0]:
+        if self._pool_key == cur and self._pool_val[0]:
             return self._pool_val
-        g = self.lv.g
+        g = self.core.lv.g
         val, raw = ([], 3), None
         try:
             cfg = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopConfig')
             g.learn(cfg)
             raw = [item_id(g, c) for c in g.list_ptrs(g.ptr(cfg, 'ShopConfig', 'offeredItems')) if c]
-            val = ([i for i in raw if i in self.cat.items], max(1, g.num(cfg, 'ShopConfig', 'offeringAmount') or 3))
+            val = ([i for i in raw if i in self.core.cat.items], max(1, g.num(cfg, 'ShopConfig', 'offeringAmount') or 3))
         except Exception:
             log_once('shop: pool for the reroll advice')
         src = 'live ShopConfig'
         if not val[0] and seen:
-            shops = getattr(self.cat, 'shops', None) or {}
+            shops = getattr(self.core.cat, 'shops', None) or {}
             name = max(shops, key=lambda n: len(set(seen) & set(shops[n])), default=None)
             if name and set(seen) & set(shops[name]):
-                val = ([i for i in shops[name] if i in self.cat.items], self.cat.shop_slots.get(name, 3))
+                val = ([i for i in shops[name] if i in self.core.cat.items], self.core.cat.shop_slots.get(name, 3))
                 src = 'game files, shop %s (live read gave %s)' % (name, 'an error' if raw is None else
                                                                   '%d ids' % len(raw))
-        if getattr(self, '_pool_logged', None) != (cur, src):
+        if self._pool_logged != (cur, src):
             self._pool_logged = (cur, src)
             log.info('shop: pool of %d items, %d per shelf, from %s', len(val[0]), val[1], src)
         self._pool_key, self._pool_val = cur, val
@@ -284,10 +325,10 @@ class ShopMixin:
     def shop_only_one(self, cur):
         """True when this shop sells one item per visit (CatacombsInteractionManager_Shop.onlyOneChoice). Read once
         per shop room and logged; False when it cannot be read."""
-        if getattr(self, '_only_one_key', None) != cur:
+        if self._only_one_key != cur:
             val = False
             try:
-                val = bool(self.lv.g.num(cur, 'CatacombsInteractionManager_Shop', 'onlyOneChoice', 'b'))
+                val = bool(self.core.lv.g.num(cur, 'CatacombsInteractionManager_Shop', 'onlyOneChoice', 'b'))
             except Exception:
                 log_once('shop: onlyOneChoice')
             self._only_one_key, self._only_one = cur, val
@@ -297,10 +338,10 @@ class ShopMixin:
     def shop_plan(self, cur, ids, ctx, shelf, seen=()):
         """advice.shop_plan for the shelf in front of you (what to buy, and whether to reroll for Holy gear), with
         the shop's pool when you have dice. Each new plan is logged ('shop: ...')."""
-        dice = self.state.get('rerolls') or 0
+        dice = self.core.state.get('rerolls') or 0
         try:
             pool = self.shop_pool(cur, seen or shelf)[0] if dice > 0 else []
-            info = AD.shop_plan(self.cat, ids, ctx, shelf, pool, dice, only_one=self.shop_only_one(cur))
+            info = AD.shop_plan(self.core.cat, ids, ctx, shelf, pool, dice, only_one=self.shop_only_one(cur))
         except Exception:
             log_once('shop plan')                    # no advice for this shelf; cups, gems and the panel still show
             return dict(buys=[], reroll=False, hope=[], dice=int(dice), why='')
@@ -313,9 +354,9 @@ class ShopMixin:
         """Marks on the shop shelves, the cups game and the hidden second shop (Turks deal). The page seller and
         treasure in the room are short notes on the shop's one top plaque (shop_notes), never a plaque of their own
         beside the game's UI."""
-        g = self.lv.g
+        g = self.core.lv.g
         out, notes = [], []
-        for deal in self.obj_array(g.ptr(cur, 'CatacombsInteractionManager_Shop', 'deals')):
+        for deal in self.core.obj_array(g.ptr(cur, 'CatacombsInteractionManager_Shop', 'deals')):
             if not deal or not g.q(deal + 0x10):
                 continue
             kind = g.learn(deal) or ''
@@ -323,7 +364,7 @@ class ShopMixin:
                 out += self.cups_shapes(deal, kind, ids, ctx, w, h)
             elif kind == 'CatacombsDeal_Turks':
                 out += self.turks_shapes(deal, kind, ids, ctx, w, h)
-            elif kind == 'CatacombsDeal_BanPages' and self.opt('runes'):
+            elif kind == 'CatacombsDeal_BanPages' and self.core.opt('runes'):
                 note = self.ban_pages_note(deal, kind, ids, ctx)
                 if note:
                     notes.append(note)
@@ -349,15 +390,15 @@ class ShopMixin:
         """[('Treasure', False)] ('Treasure x2' for two or more) while the room still holds treasure, else []: a note
         on the room's top plaque (the info panel is hidden in catacomb rooms). Each change of the count is logged
         with the room."""
-        if not self.opt('treasure'):
+        if not self.core.opt('treasure'):
             return []
         try:
-            n = self.treasure_count() or 0
+            n = self.core.secrets.treasure_count() or 0
         except Exception:
             log_once('treasure count (room)')
             return []
-        key = (getattr(self, '_room_cls', None), n)
-        if key != getattr(self, '_treasure_logged', None):
+        key = (self.core.room_cls, n)
+        if key != self._treasure_logged:
             self._treasure_logged = key
             log.info('catacombs: %s, treasure left %d', key[0] or 'no room', n)
         return [('Treasure' if n == 1 else 'Treasure x%d' % n, False)] if n else []
@@ -375,21 +416,21 @@ class ShopMixin:
         without 'Holy': 'Pages ✔ Collapse, Bash'; the page is hidden until you pay,
         so it says what paying gets); actionable when a page is worth paying for. None when every page is banned or
         favored already. The reasons go to the log."""
-        g = self.lv.g
+        g = self.core.lv.g
         groups = {'ban': [], 'favor': [], 'skip': []}
-        unlocked, banned, favored = self.rune_pool_state()
+        unlocked, banned, favored = self.core.save.rune_pool_state()
         done = set(banned) | set(favored)
         pages = []
-        for page in self.obj_array(g.ptr(deal, kind, 'banPages')):
+        for page in self.core.obj_array(g.ptr(deal, kind, 'banPages')):
             pc = (g.learn(page) or 'BanPage') if page else None
             cfg = g.ptr(page, pc, 'currentConfig') if pc else 0
             if not cfg:
                 continue
             iid = item_id(g, cfg)
-            if iid and iid in self.cat.items:
+            if iid and iid in self.core.cat.items:
                 pages.append(iid)
         # verdicts planned once for this seller's pages (Encounter): paying gold or acting on a page changes nothing
-        plan = self.encounter('page seller').get((deal, tuple(pages)), lambda: {
+        plan = self.core.plans.encounter('page seller').get((deal, tuple(pages)), lambda: {
             i: self.rune_verdict(i, ids, ctx) for i in pages if i not in done})
         for iid in pages:
             if iid in done or iid not in plan:
@@ -397,7 +438,7 @@ class ShopMixin:
             txt = plan[iid][0]
             act = ('skip' if txt.startswith(RUNE_ACTION['leave'][0]) else
                    'ban' if txt.startswith(RUNE_ACTION['ban'][0]) else 'favor')
-            name = C.title(self.cat.name(iid))
+            name = C.title(self.core.cat.name(iid))
             groups[act].append(name[5:] if name.startswith('Holy ') else name)      # 'Collapse': short
         mark = {act: RUNE_ACTION[a][0].split()[0] for act, a in (('favor', 'favor'), ('ban', 'ban'))}
         mark['skip'] = 'skip'                                                       # the wall chips' symbols
@@ -408,10 +449,10 @@ class ShopMixin:
 
     def shelf_items(self, disp):
         """[(display object, item id)] for the items currently on the shop shelves."""
-        g = self.lv.g
+        g = self.core.lv.g
         g.learn(disp)
         items = []
-        for d in self.obj_array(g.ptr(disp, 'CatacombsShopDisplay', 'displays')):
+        for d in self.core.obj_array(g.ptr(disp, 'CatacombsShopDisplay', 'displays')):
             if not d:
                 continue
             dcls = g.learn(d) or 'ShopOfferingDisplay'           # per-city subclass, e.g. ShopOfferingDisplay_Rome
@@ -427,7 +468,7 @@ class ShopMixin:
         what to do when nothing is worth it (skip, or spend a reroll). Bought items get nothing. A shop that sells one
         item per visit says Done once one is bought."""
         self._shop_offers_shown = False
-        disp = self.lv.g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopDisplay')
+        disp = self.core.lv.g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopDisplay')
         if not disp:
             return []
         items = self.shelf_items(disp)
@@ -438,8 +479,8 @@ class ShopMixin:
         # bought items drop off it and it never switches to another item. A bought display keeps its item (it only
         # goes inactive), so what was bought is counted: how many more of each item you hold than when the plan was
         # made (two Ale on the shelf: buying one leaves the other to buy)
-        enc = self.encounter('shop shelf', SHOP_SETTLE)
-        plan = enc.get((cur, self.shelf_slots(disp, seen), tuple(seen), self.state.get('rerolls') or 0),
+        enc = self.core.plans.encounter('shop shelf', SHOP_SETTLE)
+        plan = enc.get((cur, self.shelf_slots(disp, seen), tuple(seen), self.core.state.get('rerolls') or 0),
                        lambda: self.shelf_plan(cur, ids, ctx, items, seen) + (Counter(ids),))
         if not enc.ready:
             held = enc.held(cur, SHOP_HOLD)          # mid-reroll: the last advice stays until the new shelf is planned
@@ -459,7 +500,7 @@ class ShopMixin:
         for d, iid in items:
             if iid in runes:
                 txt, col = runes[iid]
-                out += self.obj_label(d, txt, col, 16, w, h, dy=0.9)
+                out += self.core.obj_label(d, txt, col, 16, w, h, dy=0.9)
         # each buy gets a display of its own: the same item twice on the shelf is two buys on two displays
         free = [(d, i) for d, i in items]
         done = Counter(bought)                               # the planned buys already made tick off first
@@ -499,13 +540,13 @@ class ShopMixin:
     def shelf_buy_plaque(self, ringed, w, h):
         """The plaque under the shop's tables (SHELF_BOTTOM) naming the ringed buys by their ring's number:
         'Buy 1 Ale · 2 Ale · 3 Mutton', or 'Buy Ale' for one. ringed: [(number or '', item id)]."""
-        words = ' · '.join(('%s %s' % (num, C.title(self.cat.name(i)))).strip() for num, i in ringed)
+        words = ' · '.join(('%s %s' % (num, C.title(self.core.cat.name(i)))).strip() for num, i in ringed)
         return ('plaque', w / 2, h * SHELF_BOTTOM, scaled([('Buy ' + words, P_GREEN, 22)], scale(h)))
 
     def shelf_spot(self, d, w, h):
         """((x, y) or None, source): where a shelf display's item is on screen, from the first of SHELF_SPOTS that
         has a position (the item's model, then its placeholder), else the display itself ('display')."""
-        g = self.lv.g
+        g = self.core.lv.g
         try:
             c = g.learn(d) or 'ShopOfferingDisplay'
         except Exception:
@@ -516,14 +557,14 @@ class ShopMixin:
                 p = g.ptr(d, c, f)
                 if not p:
                     continue
-                s = self.go_screen(p, w, h) if (g.learn(p) or '') == 'GameObject' else self.obj_screen(p, w, h)
+                s = self.core.go_screen(p, w, h) if (g.learn(p) or '') == 'GameObject' else self.core.obj_screen(p, w, h)
             except Exception:
                 log_once('shop: shelf spot ' + f)
                 continue
             if s:
                 return s, f
         try:
-            return self.obj_screen(d, w, h), 'display'
+            return self.core.obj_screen(d, w, h), 'display'
         except Exception:
             log_once('shop: shelf spot display')
             return None, 'none'
@@ -532,7 +573,7 @@ class ShopMixin:
         """Log once per shelf plan where each item to buy was ringed and which part gave the spot, to check the
         rings against a screenshot."""
         key = (cur, tuple(i for i, _ in todo))
-        if not todo or getattr(self, '_shelf_spots_logged', None) == key:
+        if not todo or self._shelf_spots_logged == key:
             return
         self._shelf_spots_logged = key
         log.info('shop: rings %s', '; '.join(
@@ -541,7 +582,7 @@ class ShopMixin:
     def shelf_slots(self, disp, seen):
         """Number of shelf displays (a reroll empties and refills them): part of the shelf's encounter key."""
         try:
-            return sum(1 for d in self.obj_array(self.lv.g.ptr(disp, 'CatacombsShopDisplay', 'displays')) if d)
+            return sum(1 for d in self.core.obj_array(self.core.lv.g.ptr(disp, 'CatacombsShopDisplay', 'displays')) if d)
         except Exception:
             log_once('shop: shelf slots')
             return len(seen)
@@ -551,18 +592,18 @@ class ShopMixin:
         rr = self.shop_plan(cur, ids, ctx, [i for _, i in items], seen)
         buys = [(r['id'], None) for r in rr['buys']]
         runes = {i: self.rune_verdict(i, ids, ctx) for _, i in items
-                 if C.item_kind(self.cat, i) == 'rune' and self.opt('runes')}
+                 if C.item_kind(self.core.cat, i) == 'rune' and self.core.opt('runes')}
         log.info('shop: plan for this shelf (%s): %s%s%s', ', '.join(seen) or 'empty',
                  'buy ' + ', '.join(r['id'] for r in rr['buys']) if buys else 'buy nothing',
                  ', then reroll' if rr and rr['reroll'] else '',
                  '; runes: ' + ', '.join(v[0] for v in runes.values()) if runes else '')
         buy_ids = [i for i, _ in buys]
         try:
-            rows = AD.offer_rows(self.cat, ids, ctx, list(seen))
+            rows = AD.offer_rows(self.core.cat, ids, ctx, list(seen))
         except Exception:
             log_once('decision log: shop rows')
             rows = [dict(id=i) for i in seen]
-        self.log_decision('shop', (cur, tuple(seen), rr.get('dice')), buys=buy_ids, reroll=bool(rr.get('reroll')),
+        self.core.log_decision('shop', (cur, tuple(seen), rr.get('dice')), buys=buy_ids, reroll=bool(rr.get('reroll')),
                           dice=rr.get('dice'), hope=rr.get('hope'), why=rr.get('why'),
                           options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'), before=r.get('before'), after=r.get('after'), single=r.get('single'),
                                         price=r.get('price'), currency=r.get('currency'), buy=r['id'] in buy_ids)
@@ -572,7 +613,7 @@ class ShopMixin:
     def shelf_hint(self, items, d, w, h):
         """'  ↘' ...: where the display `d` is on screen relative to the other shelf displays (the arrow alone)."""
         try:
-            pts = [self.obj_screen(o, w, h) for o, _ in items]
+            pts = [self.core.obj_screen(o, w, h) for o, _ in items]
             word = shelf_place(pts, [o for o, _ in items].index(d))
         except Exception:
             log_once('shop: shelf hint')
@@ -588,7 +629,7 @@ class ShopMixin:
         not named again, only one without a ring; planned: the plan had buys at all. Nothing to say: no plaque."""
         k = scale(h)
         named = [(i, where) for i, where, ringed in todo if not ringed]
-        name = ', '.join(C.title(self.cat.name(i)) + (where or '') for i, where in named)
+        name = ', '.join(C.title(self.core.cat.name(i)) + (where or '') for i, where in named)
         lines = []
         if rr and rr['reroll'] and named:           # two short lines: the room plaque on the left is narrow
             lines += [('Shelf: buy %s' % name, P_GREEN, 24), ('then reroll', P_GOLD, 15)]
@@ -604,7 +645,7 @@ class ShopMixin:
             lines.append(('Shelf: done', P_GREEN, 20))
         else:
             lines.append(('Shelf: nothing for Holy', P_PARCH, 20))
-        lines += self.note_lines(getattr(self, '_shop_notes', None) or [])
+        lines += self.note_lines(self._shop_notes)
         self._shop_line = True
         return [('plaque', w / 2, h * PLAQUE_TOP, scaled(lines, k))] if lines else []
 
@@ -613,9 +654,9 @@ class ShopMixin:
         when no cup holds one that helps, and nothing once the won gem is taken: a gem pile grew since the cups were
         first seen (the low mark per type, as handing gems to the merchant shrinks piles first). Done stays done for
         this cups game: its cups still sit on the table and still read their gem ids."""
-        g = self.lv.g
-        plan = self.encounter('cups').get((deal,), lambda: dict(low=Counter(self.gem_ids(ids)), done=False))
-        now = Counter(self.gem_ids(ids))
+        g = self.core.lv.g
+        plan = self.core.plans.encounter('cups').get((deal,), lambda: dict(low=Counter(self.core.gem_ids(ids)), done=False))
+        now = Counter(self.core.gem_ids(ids))
         if not plan['done'] and any(n > plan['low'][gem] for gem, n in now.items()):
             plan['done'] = True
             log.info('cups: a %s was taken, label off', ', '.join(gem for gem, n in now.items() if n > plan['low'][gem]))
@@ -623,57 +664,57 @@ class ShopMixin:
             return []
         plan['low'] = plan['low'] & now
         cups = []
-        for cup in self.obj_array(g.ptr(deal, kind, 'cups')):
+        for cup in self.core.obj_array(g.ptr(deal, kind, 'cups')):
             if cup:
                 cups.append((cup, g.num(cup, g.learn(cup) or 'CatacombsCup', 'currentGemID')))
         gem_of = {gid: GEM_BY_INDEX[gid] for _, gid in cups if 0 <= gid < len(GEM_BY_INDEX)}
-        best = AD.pick_gem(self.cat, ids, ctx, list(gem_of.values())) if len(set(gem_of.values())) > 1 else None
+        best = AD.pick_gem(self.core.cat, ids, ctx, list(gem_of.values())) if len(set(gem_of.values())) > 1 else None
         if not best:
             return []
         out = []
         for cup, gid in cups:
             if gem_of.get(gid) == best:
-                out += self.obj_label(cup, '★ ' + CUP_NAMES.get(gid, str(gid)), GREEN, 16, w, h, dy=0.6)
+                out += self.core.obj_label(cup, '★ ' + CUP_NAMES.get(gid, str(gid)), GREEN, 16, w, h, dy=0.6)
         return out
 
     def turks_shapes(self, deal, kind, ids, ctx, w, h):
         """Turks deal: one line at a fixed spot (the displays' own positions do not sit on the items) with the offer
         that adds most to Holy, the gems it costs and its few words of why, or that the gems are worth more than it
         (advice.turks_deal). Nothing when no offer helps Holy or you hold too few of the gem."""
-        g = self.lv.g
+        g = self.core.lv.g
         dm = g.ptr(deal, kind, 'dealMaker')
         dmc = (g.learn(dm) or 'CatacombsDealMaker') if dm else None
         need = (g.num(dm, dmc, 'offerAmount') or 1) if dm else 1
         gem_idx = g.num(dm, dmc, 'gemID') if dm else None
         gem = GEM_BY_INDEX[gem_idx] if gem_idx is not None and 0 <= gem_idx < len(GEM_BY_INDEX) else None
         offers = []
-        for disp in self.obj_array(g.ptr(deal, kind, 'itemDisplays')):
+        for disp in self.core.obj_array(g.ptr(deal, kind, 'itemDisplays')):
             cfg = g.ptr(disp, g.learn(disp) or 'DiegeticItemDisplay', 'itemConfig') if disp else 0
             if not cfg:
                 continue
             iid = item_id(g, cfg)
-            if iid in self.cat.items:
+            if iid in self.core.cat.items:
                 offers.append(iid)
-        deal = AD.turks_deal(self.cat, ids, ctx, offers, gem, need)
+        deal = AD.turks_deal(self.core.cat, ids, ctx, offers, gem, need)
         if not deal:
             return []
         iid = deal['pick']['id']
         k = scale(h)
         if deal['ok']:
             return [('plaque', w / 2, h * PLAQUE_SECOND,
-                     [('Turks: take %s' % C.title(self.cat.name(iid)), P_GREEN, int(20 * k), True),
-                      ('for %d× %s · %s' % (need, C.title(self.cat.name(gem)), deal['pick'].get('short') or ''),
+                     [('Turks: take %s' % C.title(self.core.cat.name(iid)), P_GREEN, int(20 * k), True),
+                      ('for %d× %s · %s' % (need, C.title(self.core.cat.name(gem)), deal['pick'].get('short') or ''),
                        P_PARCH, int(13 * k), True)])]
         return [('plaque', w / 2, h * PLAQUE_SECOND, [('Turks: skip', P_RED, int(15 * k), True)])]
 
     def banwall_shapes(self, cur, ids, ctx, w, h):
         """Ban/favor advice above each uncovered page: favor the best rune for the next floor, ban the weakest."""
-        g = self.lv.g
+        g = self.core.lv.g
         pk = g.ptr(cur, 'CatacombsInteractionManager_BanWall', 'pickers')
         if not pk:
             return []
         found = []
-        for p in self.obj_array(pk):
+        for p in self.core.obj_array(pk):
             if not p:
                 continue
             pc = g.learn(p)
@@ -684,11 +725,11 @@ class ShopMixin:
                     found.append((p, iid))
         if not found:
             return []
-        _, banned, favored = self.rune_pool_state()
+        _, banned, favored = self.core.save.rune_pool_state()
         done = set(banned) | set(favored)                # already banned / favored: nothing more to say about them
         # the plan (Encounter) is made ONCE per visit (this wall, its pages incl. acted-on ones) and kept
         pool = [i for _, i in found if i not in done]
-        plan = self.encounter('rune wall').get((cur, tuple(i for _, i in found)),
+        plan = self.core.plans.encounter('rune wall').get((cur, tuple(i for _, i in found)),
                                                lambda: self.banwall_verdict(ids, ctx, pool))
         found = [(p, i) for p, i in found if i not in done]      # acted on: no chip any more
         verdict = {i: plan[i] for _, i in found if i in plan}
@@ -709,7 +750,7 @@ class ShopMixin:
             if iid in verdict:
                 text, col, csize = RUNE_ACTION[verdict[iid][0]]
                 why = verdict[iid][2] if len(verdict[iid]) > 2 else ''
-                out += self.obj_chip(p, text, col, max(8, int(csize * k * 0.8)), why, w, h, dy=WALL_CHIP_DY)
+                out += self.core.obj_chip(p, text, col, max(8, int(csize * k * 0.8)), why, w, h, dy=WALL_CHIP_DY)
         return out
 
     def banwall_verdict(self, ids, ctx, pool):
@@ -718,7 +759,7 @@ class ShopMixin:
         adds +10% or more to your holy damage, 'leave' the rest. Logged with the numbers behind it."""
         if not pool:
             return {}
-        marks = AD.wall_marks(self.cat, ids, ctx, pool)
+        marks = AD.wall_marks(self.core.cat, ids, ctx, pool)
         marks = {i: marks.get(C.norm_id(i)) or marks[i] for i in pool}
         verdict = {i: (m['mark'], m['row']['name'], m['row'].get('short') or '') for i, m in marks.items()}
         log.info('rune wall plan: %s', '; '.join('%s %s (+%.2f holy/s, %s)' % (
@@ -726,7 +767,7 @@ class ShopMixin:
         names = {m['row']['name']: m['mark'] for m in marks.values()}
         for i, m in marks.items():
             if m['mark'] != 'leave':
-                self.log_decision(m['mark'], (i, 'wall', (ctx or {}).get('stage')), id=i, name=m['row']['name'],
+                self.core.log_decision(m['mark'], (i, 'wall', (ctx or {}).get('stage')), id=i, name=m['row']['name'],
                                   value=m['row']['value'], mark=m['mark'], why=m['row'].get('why', ''),
                                   verdict=names)
         return verdict

@@ -2,6 +2,12 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9062
+- **Plenty of dice rerolls.** With 3 or more reroll dice, a rune gate where nothing helps Holy says reroll even once you hold Holy (stage 3 with 5 dice said "keep the dice"). With 2 or fewer, the 10% worth test still decides; the last stage always rerolls.
+- **Treasure off screen gets a pointer.** X drew nothing when the room's treasure sat just past the screen edge (the Rome shop's, at x=1941 on a 1920 screen). It now draws a gold arrow at the edge with "Treasure", pointing at it; the log says which treasures got no ring and why.
+- **Version on the room plaque.** A catacomb room's plaque ends with the version ("[V]: Hide  [X]: Treasure  v0.9062"), so an F5 reload shows there too.
+- **Under the hood.** The overlay's features are objects that own their state (`esp.level`, `esp.panel`, `esp.shop`, `esp.secrets`), the plan-once rule lives in `plans.py`, the memory writers moved to `game_writer.py` (`GameWriter.start()` starts its keys and tick), and every run context is built by `holy.context`. No behaviour change intended.
+
 ## 0.9061
 - **Enemy supply follows the level.** Enemies arrive at a rate the level sets (Inab about 3 a second, Toulouse and Sorbonne about 6) with the HP the stage sets; the advisor now caps holy damage at that level's supply, not the stage's average over levels (run 2's Inab stage 5 sent 6,000 HP/s where the old table said 10,455). Stages ahead keep the average: their level is not known yet.
 - **The last stage spends its dice.** A rune gate that offers nothing rerolls on the last stage whatever a new pair is worth: the last run ended with 3 dice unused.

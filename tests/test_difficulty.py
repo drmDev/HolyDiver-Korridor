@@ -1,4 +1,4 @@
-"""Difficulty presets (build_helper.py): config parsing and what each level grants.
+"""Difficulty presets (game_writer.py): config parsing and what each level grants.
 python -m unittest discover tests"""
 import os
 import sys
@@ -7,19 +7,19 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
-import build_helper as BH  # noqa: E402
+import game_writer as GW  # noqa: E402
 
 
 class Config(unittest.TestCase):
     def test_repo_config_defaults_to_easy(self):
-        self.assertEqual(BH.load_difficulty(os.path.join(ROOT, 'config', 'difficulty.ini')), 'easy')
+        self.assertEqual(GW.load_difficulty(os.path.join(ROOT, 'config', 'difficulty.ini')), 'easy')
 
     def test_missing_file_is_written_with_default(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, 'config', 'difficulty.ini')
-            self.assertEqual(BH.load_difficulty(p), 'easy')
+            self.assertEqual(GW.load_difficulty(p), 'easy')
             self.assertTrue(os.path.exists(p))
-            self.assertEqual(BH.load_difficulty(p), 'easy')
+            self.assertEqual(GW.load_difficulty(p), 'easy')
 
     def test_levels_and_doom_names_and_fallback(self):
         with tempfile.TemporaryDirectory() as d:
@@ -27,27 +27,27 @@ class Config(unittest.TestCase):
             for raw, want in (('hard', 'hard'), ('Hard ; comment', 'hard'), ('"Hey, Not Too Penitent"', 'normal'), ('nonsense', 'easy')):
                 with open(p, 'w', encoding='utf-8') as f:
                     f.write('[difficulty]\nlevel = %s\n' % raw)
-                self.assertEqual(BH.load_difficulty(p), want, raw)
+                self.assertEqual(GW.load_difficulty(p), want, raw)
 
     def test_template_matches_repo_file(self):
         with open(os.path.join(ROOT, 'config', 'difficulty.ini'), encoding='utf-8') as f:
-            self.assertEqual(f.read(), BH.DIFF_TEMPLATE)
+            self.assertEqual(f.read(), GW.DIFF_TEMPLATE)
 
 
 class Presets(unittest.TestCase):
     def test_rosaries_per_level(self):
-        self.assertEqual(BH.DIFF_ORDER, ('easy', 'normal', 'hard'))
-        self.assertEqual([BH.DIFF_PRESETS[k]['rosaries'] for k in BH.DIFF_ORDER], [3, 1, 0])
+        self.assertEqual(GW.DIFF_ORDER, ('easy', 'normal', 'hard'))
+        self.assertEqual([GW.DIFF_PRESETS[k]['rosaries'] for k in GW.DIFF_ORDER], [3, 1, 0])
 
     def test_presets_change_nothing_but_rosaries(self):
-        for key, p in BH.DIFF_PRESETS.items():
+        for key, p in GW.DIFF_PRESETS.items():
             self.assertEqual(set(p), {'name', 'rosaries'}, key)          # no HP bonus, no gem multipliers
-        self.assertFalse(hasattr(BH, 'Difficulty'))                       # nothing writes gems any more
-        self.assertEqual([BH.difficulty_perks(k) for k in BH.DIFF_ORDER], ['3 Rosaries', '1 Rosary', 'base game, no Rosaries'])
+        self.assertFalse(hasattr(GW, 'Difficulty'))                       # nothing writes gems any more
+        self.assertEqual([GW.difficulty_perks(k) for k in GW.DIFF_ORDER], ['3 Rosaries', '1 Rosary', 'base game, no Rosaries'])
 
     def test_rosary_total(self):
-        self.assertEqual(BH.wanted([], False, True, 'choose', 1), 1)
-        self.assertEqual(BH.wanted([], False, True, 'choose', 0), 0)
+        self.assertEqual(GW.wanted([], False, True, 'choose', 1), 1)
+        self.assertEqual(GW.wanted([], False, True, 'choose', 0), 0)
 
 
 class LevelOver(unittest.TestCase):
@@ -59,7 +59,7 @@ class LevelOver(unittest.TestCase):
         import types
         calls = []
         g = object()
-        k = BH.GameWriter.__new__(BH.GameWriter)
+        k = GW.GameWriter.__new__(GW.GameWriter)
         k.lv = types.SimpleNamespace(g=g)
         k.ts = types.SimpleNamespace(addr=0x1234, g=g, get=lambda: current[0],
                                      set=lambda v: (calls.append(v), current.__setitem__(0, v)))
@@ -111,7 +111,7 @@ class Shutdown(unittest.TestCase):
     def keys(self, ts_written=True, attached=True):
         import types
         calls = []
-        k = BH.GameWriter.__new__(BH.GameWriter)
+        k = GW.GameWriter.__new__(GW.GameWriter)
         k.speed_keys = types.SimpleNamespace(stop=lambda: calls.append('keys stopped'))
         k.lv = types.SimpleNamespace(g=object() if attached else None)
         k.ts = types.SimpleNamespace(addr=0x1234, set=lambda v: calls.append('speed x%g' % v))
