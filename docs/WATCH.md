@@ -11,25 +11,40 @@ check show as [look]: only the user or a screenshot settles them.
 
 ## Open
 
+- **Spikes model column is real**: the Power spikes table's `model` is no longer +0% for every row; compare it with
+  the measured change (the last run re-read: Haste +16% vs +91%, Scar +9% vs +72%, Lightning -7% / -1% vs +31% /
+  +35%). Lightning chains the gun in a crowd now (shots line up on Lightning); if the model still says Lightning
+  is flat or negative while the run measures +30%, the weight cost or the chain reach is wrong. (0.9057)
+- **Supply table refreshed**: stage 4 model below its supply (the old 7100 vs 5840 measured); stages 5 and 6 near
+  their measured supply. `run_report --summary` supply check. Supply depends on the level (stage 5: 6000 vs 14910),
+  so a per-level table may be due. (0.9057)
+  check: model_below_supply
+- **Summary mode line**: "Mode: Descend (first level recorded: X at stage N)" names no start level it did not see.
+  A run played on 0.9053 or later from stage 1 shows the real start. (0.9057)
+
 - **Shop rings on the item**: the shelf rings sit on their items (lifted 0.11 of the screen height from the table's
   foot; tuned on one shop's screenshot: check other shops), the same item twice gets two rings, and the plaque under
   the tables ("Buy 1 Ale · 2 Ale · 3 Mutton") does not cover anything. Buying the second of two copies first may leave
   the remaining ring on the bought spot (a bought display keeps its item; only counts are known). (0.9056)
+  Not seen (run 1, Dec 8-9): the run never loaded 0.9056 (last F5 was 0.9055).
 - **Scar priced**: with a holy rune, Scar and the Scar Gem show a gain (never banned at the wall); the panel's holy
   split shows "Scar" while you hold it; after taking it, `run_report --spikes` shows the measured change beside the
   model's. (0.9055)
+  Run 1 (0.9055 only from 00:16:33, stage 4 on): Scar was already held (taken 00:09:25 under 0.9053, then 'Hurts
+  Laser'); the one later Scar line says '+1% holy' (222/s), not the +10% the changelog expects with Holy Laser; no
+  gate offered it before holding it, so no wall ban to check. Still open.
 - **Power spikes**: do the marked spikes match the moments a run felt stronger, and the dips the weaker ones? With
   0.9054 from the start, the model column is filled: compare it with the measured change. (0.9054)
+  Run 1: Lightning +31% / +35% measured (stages 3, 4) vs model +0%; Haste +91% vs +0%; Holy Laser +41% (stage 6)
+  vs +2%; Scar +72% vs +3% (kills/s fell, so gem noise). The model misses Lightning's chain, Haste and laser gains.
 - **Evaluator panel**: Held shares look right (the permanent holy rune near 100, a dead rune dim, a weight rune red
   with Laser), Wants names helpful runes you lack; no "Gun" anywhere. `eval:` lines in the log. (0.9053)
 - **Descend level in the records**: a Descend run's summary says `Mode: Descend (starts in Toulouse)` and the stage
   table has a level column; compare its crowd/supply per stage with an Anagni run. (0.9053)
+  Wrong (run 1): the summary says 'Descend (starts in Anagni)', not Toulouse, and the level column is n/a for stages
+  1-2, then Anagni, Cluny, Toulouse, Sorbonne for stages 3-6: the mode or level record is off.
 - **Cups label goes after the win**: win the cups game and take the gem: the "★ Damage" (etc.) label over the cup
   is gone at once; the log says `cups: a gem_... was taken, label off`. (0.9052)
-- **Run files and the summary**: after a run, `logs/runs/` holds one file for it (F5 reloads in the same file),
-  and `run_report --summary` gives versions, the stage table (game seconds), decision counts, anomalies and these
-  checks. (0.9052)
-
 - **Holy Fervor panel**: with Holy Fervor permanent, heading "Holy Fervor", holy vs gun, "Fervor N% · X vs Y shots/s",
   then Fire / Plague / Destroyer / Focus / Pierce / Burst now and run. Does the ranking match the run? Does the
   fervor share match how often the game's fervor is on? Log `plan: Holy Fervor` lines. (0.9051)
@@ -41,6 +56,7 @@ check show as [look]: only the user or a screenshot settles them.
   stage's Model holy is below its Flow supply (now per game second); gains shrink near the cap (more of the same
   holy buys less), and the wall still favors runes for the stages ahead. Compare the supply per stage with
   `holy.CROWD` and refine it. (0.9050)
+  Run 1: FAIL, stage 4 at 109% of supply (6343 vs 5840; laser 5355 of it, the gun dealt 5444 in all).
   check: model_below_supply
 - **Keeper: Fervor needs Laser too**: before Holy, Pierce (and any rune that slows Holy Laser) is no longer kept
   "For Bullet, Fervor"; Echo, Burst, Lightning still are. `run_report` gate lines with "(no Holy yet)". (0.9050)
@@ -57,6 +73,7 @@ check show as [look]: only the user or a screenshot settles them.
   crowd count needs the kill cap first. (0.9049)
   Run 3 (Dec 8): crowd stage 2 model holy 1436/s vs 1017 HP/s arriving (141%); stage 4 10,628 vs 11,243 (95%)
   with the gun dealing too. The model reaches past what there is to kill: the kill cap is due.
+  Run 1: stage 4 laser 5355/s of 5444 dealt (model above supply); stage 6 laser 19.4k of 25.7k vs 27.9k dealt: fine.
 - **Rune wall chips**: compact green/red/dim chips with the why above; readable, clear of the page names, not
   overlapping each other; no summary plaque at the top; "✔ Done" when nothing is left. In game, screenshot. (0.9049)
 - **Shop rings without a shelf line**: the room plaque names no ringed item; only "Buy, then reroll" or nothing.
@@ -72,6 +89,8 @@ check show as [look]: only the user or a screenshot settles them.
   stays far above what arrives, that is the case for the kill cap (`docs/PLANS.md` step 5). (0.9047)
   Run 3 (Dec 8): above in stage 2 (141% of arrival), at it in stage 4 (95%), close in stage 5 (model 56k, dealt
   55k of 72k). Below in stage 3 (model 5.7k, dealt 14.8k: a dense stage, only 174 s sampled).
+  Run 1: model at 29-40% of dealt in stages 1, 2, 3, 5 (e.g. stage 5: 5.7k vs 15.2k dealt, supply 14.9k); 109% in
+  stage 4; 82% in stage 6. Plague measured 747/s (stage 5) vs model 311.
 
 ## Verified
 
@@ -86,3 +105,6 @@ check show as [look]: only the user or a screenshot settles them.
   below the model); where the burning enemies are (behind, past 30, farthest). `run_report --crowd`. (0.9047) Run 3 (Dec 8): Fire now close: measured 169/s vs model 189 (crowd stage 2), 536 vs 562 (stage 4). Plague measured 96/s vs model 15 (stage 1): the rest is non-holy plague the model does not count. (run 3, v0.9049)
 - **Pre-Holy keeper**: before Holy, a gate with a rune for 2+ holy builds keeps the dice ("For Bash, Fervor")
   instead of rerolling. `run_report` gate lines with `keeper`. (0.9046) Run 3: Pierce "For Bullet, Fervor (no Holy yet)", dice kept (20:38:39), taken. (run 3, v0.9049)
+- **Run files and the summary**: after a run, `logs/runs/` holds one file for it (F5 reloads in the same file),
+  and `run_report --summary` gives versions, the stage table (game seconds), decision counts, anomalies and these
+  checks. (0.9052) Run 1: one file `logs/runs/`, F5 reloads kept it, summary complete. (run 1, v0.9055)

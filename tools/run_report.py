@@ -538,7 +538,11 @@ def render_summary(run, records, events, watch=None):
     runs = [e for e in events if e.get('type') == 'run' and e.get('level') is not None]
     if runs:
         desc = any(e.get('descending') for e in runs)
-        out.append('Mode: %s (starts in %s)' % ('Descend' if desc else 'Play', C.level_name(runs[0]['level'])))
+        # the level is recorded from 0.9053 on: a run begun on an older version has its first level later
+        first = runs[0]
+        out.append('Mode: %s (first level recorded: %s%s)' % (
+            'Descend' if desc else 'Play', C.level_name(first['level']),
+            ' at stage %s' % first['stage'] if first.get('stage') and first['stage'] > 1 else ''))
     speeds = [e for e in events if e.get('type') == 'speed']
     if speeds:
         out.append('Speed changes: %d (last x%g)' % (len(speeds), speeds[-1].get('speed') or 1))

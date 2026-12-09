@@ -108,7 +108,7 @@ def power_changes(records, events, window=WINDOW):
         model = None
         if evals:
             until = after[0]['_end'] if after else c['last'] + _dt.timedelta(seconds=10)
-            pre = [v for t, v in evals if t <= c['first']]
+            pre = [v for t, v in evals if t < c['first']]     # an eval in the gain's own second already holds it
             post = [v for t, v in evals if c['last'] <= t <= until]
             if pre and post and pre[-1] > 0:
                 model = post[-1] / pre[-1]

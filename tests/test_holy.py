@@ -184,6 +184,13 @@ class Crowd(unittest.TestCase):
         self.assertGreater(crowd_gain(['rune_holybash'], 'rune_lightning')['value'], 0)
         self.assertEqual(crowd_gain([], 'rune_lightning')['value'], 0)      # nothing to chain without Holy
 
+    def test_lightning_chains_the_gun_in_a_crowd_only(self):
+        """Every bullet chains (docs/RUNES.md): the crowd gun number grows with Lightning, the single-target one
+        only pays its weight."""
+        plain, chained = crowd(['rune_holybash'])['gun'], crowd(['rune_holybash', 'rune_lightning'])['gun']
+        self.assertGreater(chained, plain * 1.5)
+        self.assertLess(dps(['rune_holybash', 'rune_lightning'])['gun'], dps(['rune_holybash'])['gun'])  # weight only
+
     def test_overkill_counts_less_early(self):
         """More Bash damage is worth more where enemies have more HP: a share of the stage 5 gain at stage 0."""
         def share(stage):

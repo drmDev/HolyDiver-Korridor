@@ -79,20 +79,21 @@ HELPS = 1e-9                           # an option helps when it adds more than 
 # near4/5/6 = within that distance of you, hp = their mean HP, deaths = deaths within 3.2 of you per second
 # (stage 0: the second run only). Deaths count enemies that walked past and despawned too: an upper bound.
 # supply = the max HP of the enemies arriving per game second (the sampler's flow; run 3 of 2026-12-08, its wall-time
-# segments re-timed by the logged game speed, x1.1 to x2.6): no build deals more than the stage sends (SUPPLY_CAP).
+# segments re-timed by the logged game speed, x1.1 to x2.6), averaged with run 1 of 2026-12-09 (a Descend run: the
+# level, not only the stage, sets what arrives: stage 5 was 6000 / 14910): no build deals more than the stage sends.
 CROWD = (
     dict(ahead15=19.09, ahead30=44.94, lane30=7.03, near4=3.17, near5=5.03, near6=7.14, hp=98.0, deaths=2.65,
-         supply=400.0),
+         supply=358.0),
     dict(ahead15=14.63, ahead30=35.73, lane30=5.87, near4=2.13, near5=3.38, near6=4.77, hp=292.0, deaths=1.87,
-         supply=620.0),
+         supply=918.0),
     dict(ahead15=11.59, ahead30=30.62, lane30=4.96, near4=1.35, near5=2.29, near6=3.26, hp=554.0, deaths=1.44,
-         supply=940.0),
+         supply=1508.0),
     dict(ahead15=15.61, ahead30=40.18, lane30=6.21, near4=0.96, near5=1.85, near6=3.09, hp=1084.0, deaths=1.73,
-         supply=7100.0),
+         supply=6470.0),
     dict(ahead15=8.39, ahead30=25.13, lane30=4.05, near4=0.56, near5=0.99, near6=1.44, hp=2046.0, deaths=1.15,
-         supply=6000.0),
+         supply=10455.0),
     dict(ahead15=9.48, ahead30=31.28, lane30=4.44, near4=0.88, near5=1.43, near6=2.12, hp=5436.0, deaths=1.65,
-         supply=36300.0),
+         supply=33790.0),
 )
 STAGES = len(CROWD)                    # LevelSettings.levels: 6 stages in a run
 LANES = 6
@@ -292,6 +293,12 @@ def holy_dps(cat, ids, ctx):
     focus = round(T['focus'] * dm) if T['focus'] > 0 else 0           # Player.FocusDamage, per bullet on the front enemy
 
     crowd = crowd_at(ctx)
+    # Lightning chains every hit, the gun's bullets too (docs/RUNES.md): in a crowd each bounce adds a hit at
+    # x chain_mult per bounce; the single-target number stays plain
+    chain = 1.0
+    if crowd and T['lightning'] >= 1:
+        mult = 1 + T['lightingBouncesDamageMultiplierBonus'] / 100.0
+        chain += sum(mult ** k for k in range(1, int(T['lightning']) + 1))
     stacks = bloodlust_stacks(T, crowd)                                # 0 for the single-target number
 
     def shots(fervors):
@@ -320,7 +327,7 @@ def holy_dps(cat, ids, ctx):
         if potential > 0:
             parts = {k: v * total / potential for k, v in raw.items()}
         return dict(total=total, potential=potential, parts=parts, raw_parts=raw, cooldown=cooldown, uptime=uptime, casts=casts,
-                    echo=echo, shadow=shadow, gun=(damage(0) + focus + SCAR_SHOT * scar_point) * shots(0),
+                    echo=echo, shadow=shadow, gun=(damage(0) + focus + SCAR_SHOT * scar_point) * shots(0) * chain,
                     crowd=crowd, stacks=stacks,
                     bullet=bullet, shots=dict(on=shots(1), off=shots(0)))
     parts = dict.fromkeys(PARTS, 0.0)

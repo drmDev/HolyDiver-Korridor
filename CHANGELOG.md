@@ -2,6 +2,12 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9057
+- **Power spikes: the model column was always +0%.** The panel logs its evaluation the second an item lands, and the spike report took that record as the "before". It now takes the last one strictly before the gain: in the last run Haste reads +16% (measured +91%), not +0%.
+- **Lightning chains the gun in a crowd.** Every bullet chains (`docs/RUNES.md`), but only the holy hits did in the shots-per-second number. In a crowd the gun now carries the chain, so the fallback and the panel's shots line value Lightning; the single-target number is unchanged. Measured in the last run: Lightning +31% and +35% where the model said nothing.
+- **Stage supply refreshed** (`holy.CROWD`): the mean of run 3 and the last run (a Descend run, where the level changes what arrives: stage 5 was 6000 and 14910 HP/s). The old stage 4 value (7100) let the model pass the 5840 measured.
+- **Run summary mode line:** "first level recorded: Anagni at stage 3" (the level is recorded from 0.9053; the old text claimed the run started there).
+
 ## 0.9056
 - **Shop rings fixed for a crowded shelf.** Two of the same item to buy (two Ale) got their two rings on one display, "Buy 2" stacked over "Buy 1"; each buy now gets a display of its own. Buying one of two no longer hides the other, and an item you held before the shop can be advised. The rings sit higher, on the item instead of the foot of its table, and a plaque under the tables names the numbered buys: "Buy 1 Ale · 2 Ale · 3 Mutton".
 

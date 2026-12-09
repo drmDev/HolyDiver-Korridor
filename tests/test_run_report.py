@@ -269,7 +269,7 @@ class RunFiles(Case):
         code, out, _ = self.report('--runs', self.runs(), '--summary', '--watch', self.watch())
         self.assertEqual(code, 0)
         self.assertIn('Versions: 0.9050 at 12:00:00, 0.9051 at 12:10:00 (F5)', out)
-        self.assertIn('Mode: Descend (starts in Toulouse)', out)
+        self.assertIn('Mode: Descend (first level recorded: Toulouse)', out)
         self.assertIn('| 3 | Toulouse | 100 | 1000 | 950 | 1500 | 150% |', out)    # stage 3: level, game s, supply, dealt, model, share
         self.assertIn('gate 3 (advice followed 2 of 3)', out)    # the gem: names differ only in case
         self.assertIn('Kept before Holy, banned later: Pierce', out)

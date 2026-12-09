@@ -71,6 +71,15 @@ class PowerChanges(unittest.TestCase):
         self.assertAlmostEqual(c['model'], 3.0)                          # (500 + 100) / (100 + 100)
         self.assertEqual(c['kind'], 'spike')
 
+    def test_an_eval_in_the_gains_own_second_already_holds_it(self):
+        """The panel logs its eval the second the item lands: that one is the after, not the before (run 1: every
+        model read +0%)."""
+        records = [seg('01:00', 0, 1, 1000), seg('01:40', 0, 2, 3000)]
+        events = [dict(type='eval', t='2026-12-09 00:00:50', holy=100.0, shots=100.0),
+                  gain('01:20', **{'Holy Laser': 1}),
+                  dict(type='eval', t='2026-12-09 00:01:20', holy=500.0, shots=100.0)]
+        self.assertAlmostEqual(SP.power_changes(records, events)[0]['model'], 3.0)
+
     def test_render(self):
         records = [seg('01:00', 0, 1, 1000), seg('01:40', 0, 2, 3000, killed=30)]
         lines = SP.render(SP.power_changes(records, [gain('01:20', **{'Holy Laser': 1})]))
