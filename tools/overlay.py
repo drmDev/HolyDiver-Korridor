@@ -30,7 +30,6 @@ WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE = 0x80000, 
 # own 9-sliced frame (frame()), the small ones the same cut-corner plate in flat shapes (iron()). A thin hairline in
 # the meaning's colour (green good, red bad, gold) sits inside the band; gold and parchment lettering, Pirata One
 # headlines and Cinzel numbers, as on the panel.
-P_BRONZE = '#8e1c12'                             # the rune pick's dark ring
 P_EMBER, P_EMBER_DIM = '#ff5a24', '#b8341a'      # the panel's ember hairline, and its dim echo (plaque kicker rule)
 P_GOLD, P_AMBER, P_PARCH, P_LABEL, P_DIM = '#ffc95a', '#ff9a3a', '#f3e4c8', '#d0905e', '#9a8478'
 P_GREEN, P_RED, P_CYAN = '#93e06c', '#ff4a3a', '#72d2ea'
@@ -66,11 +65,6 @@ def plate_k(h):
 def diamond(x, y, r):
     """A small rhombus: the stud of the plaques and of the rune pick ring."""
     return [x, y - r, x + r * 0.75, y, x, y + r, x - r * 0.75, y]
-
-
-def hexagon(x, y, r):
-    return [c for k in range(6) for c in (x + r * math.cos(math.radians(60 * k - 90)),
-                                          y + r * math.sin(math.radians(60 * k - 90)))]
 
 
 def load_private_fonts(font_dir=None):
@@ -277,6 +271,15 @@ class Overlay:
             c.create_text(cx + 1, ay + 1, text=above, fill=INK, font=fa)
             c.create_text(cx, ay, text=above, fill=TONE.get(above_col, above_col), font=fa)
 
+    def badge(self, x, y, r, col, symbol):
+        """A mark on a small square iron plate (iron()): a rim and the mark in the theme's tone of `col`."""
+        c, col = self.canvas, TONE.get(col, col)
+        h = r + 4
+        self.iron(x - h, y - h, x + h, y + h, col, cut=h * 0.45)
+        c.create_polygon(octagon(x - h + 4, y - h + 4, x + h - 4, y + h - 4, h * 0.3), fill='', outline=col, width=2)
+        c.create_text(x + 1, y + 1, text=symbol, fill=INK, font=('Segoe UI Symbol', max(8, int(r * 1.0)), 'bold'))
+        c.create_text(x, y, text=symbol, fill=col, font=('Segoe UI Symbol', max(8, int(r * 1.0)), 'bold'))
+
     def image(self, x, y, name, height, anchor='nw'):
         if self.images is None:
             import panel_art
@@ -329,12 +332,11 @@ class Overlay:
             elif kind == 'circle':
                 c.create_oval(s[1] - s[3], s[2] - s[3], s[1] + s[3], s[2] + s[3], outline=s[4], width=s[5])
             elif kind == 'poly':                        # ('poly', [x0,y0,...], fill, outline, width, stipple)
+                if s[2] == IRON_FACE:                   # an iron mark (warning, secret): the black rim under its colour
+                    c.create_polygon(*s[1], fill=INK, outline=INK, width=s[4] + 4)
                 c.create_polygon(*s[1], fill=s[2], outline=s[3], width=s[4], stipple=s[5])
-            elif kind == 'badge':                       # ('badge', x, y, r, color, symbol): neon hexagon with a mark
-                r = s[3]
-                c.create_polygon(hexagon(s[1], s[2], r + 5), fill=INK, outline='')
-                c.create_polygon(hexagon(s[1], s[2], r + 1), fill=s[4], outline='#f4f4ec', width=2)
-                c.create_text(s[1], s[2], text=s[5], fill=INK, font=('Segoe UI Symbol', max(8, int(r * 1.0)), 'bold'))
+            elif kind == 'badge':                       # ('badge', x, y, r, color, symbol): an iron stud with a mark
+                self.badge(*s[1:])
             elif kind == 'rule':                        # ('rule', x0, y, x1, color): a thin flat line (panel divider)
                 c.create_line(s[1], s[2], s[3], s[2], fill=s[4], width=1)
             elif kind == 'textp':                       # ('textp', x, y, str, color, size[, 'serif'][, anchor])

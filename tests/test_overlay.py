@@ -33,8 +33,10 @@ def badges(shapes):
 
 
 def badges_of(shapes, col):
-    """warning signs of one colour: the caution triangles (white rim) as opposed to key-target chevrons"""
-    return [s for s in shapes if s[0] == 'poly' and s[2] == col and s[3] == '#ffffff']
+    """warning signs of one colour: the caution triangles (iron face, rim in the colour) as opposed to key-target
+    chevrons"""
+    import overlay as O
+    return [s for s in shapes if s[0] == 'poly' and s[2] == O.IRON_FACE and s[3] == col]
 
 
 def plaque_lines(shapes):
@@ -85,7 +87,7 @@ class GuideShapes(unittest.TestCase):
     def test_warnings_are_triangles_with_no_pointer(self):
         out = make_esp().guide_shapes(frame(enemy(hp=500)), 1000, 800, hp_now=400)
         self.assertEqual([len(s[1]) for s in out if s[0] == 'poly'], [6])      # one 3-point triangle, nothing else
-        self.assertTrue([s for s in out if s[0] == 'text' and s[3] == '!'])
+        self.assertTrue([s for s in out if s[0] == 'textp' and s[3] == '!'])     # never plated: plain on the iron
 
     def test_a_hit_below_the_share_gets_no_warning(self):
         self.assertEqual(make_esp().guide_shapes(frame(enemy(hp=280)), 1000, 800, hp_now=400), [])   # 70%

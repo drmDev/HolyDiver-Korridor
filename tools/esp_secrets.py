@@ -8,6 +8,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog as C  # noqa: E402
 import heapscan as HS  # noqa: E402
+import overlay as O  # noqa: E402
 import unitynative as U  # noqa: E402
 from esp_common import (
     DIM, GREEN, SECRET_CLASSES, SECRET_LABEL_RANGE, TREASURE_CLASS, TREASURE_HOLY, UNIQUE_NAMES, log, log_once
@@ -95,7 +96,7 @@ class SecretsMixin:
             elif near:
                 out.append(('text', x, y - 22, label, DIM, 10))
             return out
-        out = [('poly', [x, y - 6, x + 5, y, x, y + 6, x - 5, y], col, '#0b0d10', 1, '')]     # small diamond
+        out = [('poly', [x, y - 8, x + 6.5, y, x, y + 8, x - 6.5, y], O.IRON_FACE, col, 2, '')]   # small iron diamond
         if near:
             out.append(('text', x, y - 18, label, col, 11))
         return out
@@ -107,7 +108,7 @@ class SecretsMixin:
         left, right = x - s * 0.6, x + s * 0.6
         return [('line', left, mid, left, top, col, 2.5), ('line', left, top, right, top, col, 2.5),
                 ('line', right, top, right, mid, col, 2.5),
-                ('poly', [x - s, mid, x + s, mid, x + s, y + s * 0.9, x - s, y + s * 0.9], col, '#0b0d10', 1, '')]
+                ('poly', [x - s, mid, x + s, mid, x + s, y + s * 0.9, x - s, y + s * 0.9], O.IRON_FACE, col, 2, '')]
 
     def has_door_key(self, door):
         """True when the key this door needs is in your hands (picked up and not used yet)."""

@@ -12,7 +12,7 @@ import decisions as DEC  # noqa: E402
 import overlay as O  # noqa: E402
 from esp_common import (
     CUP_NAMES, DIM, GEMS_REQUIRED, GEM_BY_INDEX, GREEN, PLAQUE_SECOND,
-    PLAQUE_TOP, P_BRONZE, P_GOLD, P_GREEN, P_PARCH, P_RED, RED, RUNE_ACTION, RUNE_PICK_FALLBACK,
+    PLAQUE_TOP, P_GOLD, P_GREEN, P_PARCH, P_RED, RED, RUNE_ACTION, RUNE_PICK_FALLBACK,
     RUNE_PICK_RING, RUNE_PICK_WHY_DY, SHELF_RING, WALL_CHIP_DY, SHELF_SPOTS, SHOP_HOLD, SHOP_SETTLE, WALL_LINE_SIZE, item_id, log,
     log_once, scale, scaled, shelf_place
 )  # noqa: E402
@@ -142,13 +142,13 @@ class ShopMixin:
         label covered the rune's name); just the ring when there are none. No name: the game shows it when you look
         at the rune. The shop shelf rings its items to buy with it too (radius SHELF_RING)."""
         r = radius * k
-        out = [('circle', p[0], p[1], r, O.INK, int(10 * k)), ('circle', p[0], p[1], r, P_BRONZE, int(6 * k)),
+        out = [('circle', p[0], p[1], r, O.INK, int(10 * k)), ('circle', p[0], p[1], r, O.IRON_HI, int(6 * k)),
                ('circle', p[0], p[1], r, P_GOLD, max(2, int(2 * k))),
-               ('circle', p[0], p[1], r - 9 * k, P_BRONZE, 1)]
+               ('circle', p[0], p[1], r - 9 * k, O.IRON_LO, 1)]
         for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):            # studs: a sigil, not a target reticle
             sx, sy = p[0] + dx * r, p[1] + dy * r
             out += [('poly', O.diamond(sx, sy, 11 * k), O.INK, '', 0, ''),
-                    ('poly', O.diamond(sx, sy, 8 * k), P_GOLD, P_BRONZE, 1, '')]
+                    ('poly', O.diamond(sx, sy, 8 * k), P_GOLD, O.IRON_LO, 1, '')]
         if why:                                  # below: the game shows the name above and its text box under the rune
             out.append(('text', p[0], p[1] + why_dy * k, why, P_GOLD, int(18 * k)))
         return out

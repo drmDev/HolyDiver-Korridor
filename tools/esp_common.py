@@ -150,9 +150,8 @@ HP_STOPS = ((0.0, (255, 59, 48)), (0.35, (255, 122, 0)), (0.6, (255, 176, 0)), (
 HOTKEY_VKS = (0x56, 0x76)           # V (visible) or F7: hide / show the overlay in game; the mod keeps running
 HIDE_HINT = '[V]: Hide'               # the last line of a catacomb room's plaque
 # Info panel left of the track: the build, Rosaries and game speed as single words and numbers (info_panel_shapes).
-# panel look: the game's dungeon palette (warm black stone, bronze frames, gold and parchment lettering), shared
-# with the hint plaques and the rune pick (overlay.py)
-P_BRONZE = O.P_BRONZE
+# panel look: blackened iron with gold and parchment lettering, shared by every plate and mark the overlay draws
+# (overlay.py's house style)
 P_GOLD, P_AMBER, P_PARCH, P_LABEL, P_DIM = O.P_GOLD, O.P_AMBER, O.P_PARCH, O.P_LABEL, O.P_DIM
 P_GREEN, P_RED, P_CYAN = O.P_GREEN, O.P_RED, O.P_CYAN
 P_BRASS = '#9a7a3c'                # the speed compartment's resting line: antique bronze

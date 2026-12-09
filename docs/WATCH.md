@@ -8,6 +8,10 @@ Each line: **what**: what to look for (in game, or in which `run_report` output)
 
 ## Open
 
+- **Iron style everywhere**: every plaque (top centre, second row, far-left room plaque), banner (LOW HP, gate
+  word, shelf why), rune-wall chip, gate badge, hazard triangle and secret mark is the panel's blackened iron with a
+  hairline / rim in its colour; no crimson spiked banner left. Each still reads at a glance over gameplay (bright
+  floors, fire); the slightly larger rune-wall chips do not crowd each other. In game, screenshots. (unreleased)
 - **Shop: tight purse buys per gold**: when the gold cannot pay for every item that helps, the cheaper buy with
   more gain per gold wins (stage 6 run: Collapse Gem 2500 +6% over Bust 3000 +7%). `run_report` shop lines:
   check the buys when the shelf's helpful items cost more than the gold. (0.9049)

@@ -9,6 +9,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import advice as AD  # noqa: E402
 import catalog as C  # noqa: E402
+import overlay as O  # noqa: E402
 import unitynative as U  # noqa: E402
 from esp_common import (
     DEADLY_SIZE, GATE_HEIGHT, GATE_RANGE, GATE_TEXT_LIFT, GATE_WORD_SIZE, GREEN, HEAVY_HIT_COLOR,
@@ -336,9 +337,11 @@ class LevelMixin:
 
     @staticmethod
     def warning_sign(cx, cy, r, col):
-        """A caution triangle with "!" (apex up, white rim, no pointer): reads as "watch out", not as "aim here"."""
+        """A caution triangle with "!" (apex up, no pointer): the panel's iron face, its rim and mark in `col`. Reads
+        as "watch out", not as "aim here"."""
         pts = [cx, cy - r * 1.15, cx + r * 1.3, cy + r * 0.95, cx - r * 1.3, cy + r * 0.95]
-        return [('poly', pts, col, '#ffffff', 3, ''), ('text', cx, cy + r * 0.2, '!', '#ffffff', max(9, int(r * 1.1)))]
+        return [('poly', pts, O.IRON_FACE, col, 3, ''),
+                ('textp', cx, cy + r * 0.2, '!', col, max(9, int(r * 1.1)), 'numeral', 'center')]
 
     def smoothed(self, name, ident, p):
         """Screen point p run through a One Euro filter per marker (name); a different `ident` (another gate)
