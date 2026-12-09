@@ -11,6 +11,10 @@ check show as [look]: only the user or a screenshot settles them.
 
 ## Open
 
+- **Shop rings on the item**: the shelf rings sit on their items (lifted 0.11 of the screen height from the table's
+  foot; tuned on one shop's screenshot: check other shops), the same item twice gets two rings, and the plaque under
+  the tables ("Buy 1 Ale · 2 Ale · 3 Mutton") does not cover anything. Buying the second of two copies first may leave
+  the remaining ring on the bought spot (a bought display keeps its item; only counts are known). (0.9056)
 - **Scar priced**: with a holy rune, Scar and the Scar Gem show a gain (never banned at the wall); the panel's holy
   split shows "Scar" while you hold it; after taking it, `run_report --spikes` shows the measured change beside the
   model's. (0.9055)

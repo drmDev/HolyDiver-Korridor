@@ -768,6 +768,52 @@ class FollowTheAdvice(unittest.TestCase):
         self.assertEqual(title(['t_mare', 't_paint']), 'Shelf: buy X, Y, reroll')        # the new shelf's plan
         self.assertEqual(len(calls), 2)
 
+    def test_two_of_one_item_get_two_rings_and_a_buy_plaque(self):
+        """The screenshot: two Ale and two Mutton on the shelf, the plan 'Ale, Ale, Mutton'. Both Ale rings sat on one
+        display ('Buy 2' over 'Buy 1'), buying one Ale would have hidden both, and the rings sat at the tables' foot.
+        Each buy gets its own display, a ring lifted SHELF_LIFT, and a plaque under the tables names the numbers;
+        buying ticks off one at a time, and an Ale held before the shop does not count as bought."""
+        clock = self.clock()
+        e = make_esp()
+        names = {'t_ale': 'Ale', 't_mutton': 'Mutton', 't_bread': 'Bread Loaf'}
+        e.cat = types.SimpleNamespace(name=names.get, items={i: {'typeName': 'trinket'} for i in names})
+        e.lv = types.SimpleNamespace(g=types.SimpleNamespace(ptr=lambda *a: 1, num=lambda *a: 0))
+        e.state = {'rerolls': 0}
+        e.obj_array = lambda p: [1, 2, 3, 4, 5, 6]
+        e.shelf_hint = lambda items, d, w, h: ''
+        e.build_key = lambda ids, ctx: 0
+        e.shop_only_one = lambda cur: False
+        shelf = [('m1', 't_mutton'), ('m2', 't_mutton'), ('b1', 't_bread'), ('b2', 't_bread'), ('a1', 't_ale'),
+                 ('a2', 't_ale')]
+        at = {d: (100.0 * n, 700.0) for n, (d, _) in enumerate(shelf)}
+        e.shelf_items = lambda disp: list(shelf)
+        e.shelf_spot = lambda d, w, h: (at[d], 'itemDisplay')
+        # naive: the shelf's Ale first, then one Mutton (would pick again from what is left)
+        e.shop_plan = lambda cur, ids, ctx, s, seen=(): dict(
+            reroll=False, hunt=None, hope=[], dice=0,
+            buys=[dict(id=i, build=None) for i in [x for x in s if x == 't_ale'] + ['t_mutton']])
+
+        def look(ids):
+            out = e.shelf_shapes(1, ids, {}, 1920, 1080)
+            rings = sorted((s[1], s[2], [t for t in out if t[0] == 'text' and t[1] == s[1]][0][3])
+                           for s in out if s[0] == 'circle' and s[4] == esp.P_GOLD)
+            bottom = [s[3][0][0] for s in out if s[0] == 'plaque' and s[2] == 1080 * esp.SHELF_BOTTOM]
+            return rings, bottom
+        held = ['t_ale']                                   # one Ale held before the shop
+        look(held)
+        clock[0] += esp.SHOP_SETTLE + 0.1
+        rings, bottom = look(held)
+        lift = 700.0 - esp.SHELF_LIFT * 1080
+        self.assertEqual(rings, [(0.0, lift, 'Buy 3'), (400.0, lift, 'Buy 1'), (500.0, lift, 'Buy 2')])
+        self.assertEqual(bottom, ['Buy 1 Ale · 2 Ale · 3 Mutton'])
+        rings, bottom = look(held + ['t_ale'])             # bought one Ale: the other is still to buy
+        self.assertEqual([r[2] for r in rings], ['Buy 2', 'Buy 1'])
+        self.assertEqual(bottom, ['Buy 1 Ale · 2 Mutton'])
+        rings, bottom = look(held + ['t_ale', 't_ale'])
+        self.assertEqual(bottom, ['Buy Mutton'])
+        rings, bottom = look(held + ['t_ale', 't_ale', 't_mutton'])
+        self.assertEqual((rings, bottom), ([], []))
+
     def test_cups_label_goes_once_the_won_gem_is_taken(self):
         """The screenshot: after winning the cups game and taking the Damage gem, '★ Damage' stayed over the cup.
         Once a gem pile grows during the cups encounter the label is gone for good, even while gems are handed over

@@ -13,7 +13,7 @@ import overlay as O  # noqa: E402
 from esp_common import (
     CUP_NAMES, DIM, GEMS_REQUIRED, GEM_BY_INDEX, GREEN, PLAQUE_SECOND,
     PLAQUE_TOP, P_GOLD, P_GREEN, P_PARCH, P_RED, RED, RUNE_ACTION, RUNE_PICK_FALLBACK,
-    RUNE_PICK_RING, RUNE_PICK_WHY_DY, SHELF_RING, WALL_CHIP_DY, SHELF_SPOTS, SHOP_HOLD, SHOP_SETTLE, WALL_LINE_SIZE, item_id, log,
+    RUNE_PICK_RING, RUNE_PICK_WHY_DY, SHELF_RING, SHELF_LIFT, SHELF_BOTTOM, WALL_CHIP_DY, SHELF_SPOTS, SHOP_HOLD, SHOP_SETTLE, WALL_LINE_SIZE, item_id, log,
     log_once, scale, scaled, shelf_place
 )  # noqa: E402
 
@@ -432,44 +432,75 @@ class ShopMixin:
             return []
         items = self.shelf_items(disp)
         self._shop_offers_shown = bool(items)                # offers on the shelves: the vendor already has its gems
-        owned = Counter(ids)
-        bought = {i for _, i in items if owned[i] > 0}       # in your build = bought
         seen = [i for _, i in items]
-        items = [(d, i) for d, i in items if i not in bought]
         # the shelf's plan (Encounter): made once the shelf (displays, items incl. bought ones, dice) held still for
         # SHOP_SETTLE (a reroll takes the die first, then refills the displays one by one), then kept as you buy:
-        # bought items drop off it and it never switches to another item
+        # bought items drop off it and it never switches to another item. A bought display keeps its item (it only
+        # goes inactive), so what was bought is counted: how many more of each item you hold than when the plan was
+        # made (two Ale on the shelf: buying one leaves the other to buy)
         enc = self.encounter('shop shelf', SHOP_SETTLE)
         plan = enc.get((cur, self.shelf_slots(disp, seen), tuple(seen), self.state.get('rerolls') or 0),
-                       lambda: self.shelf_plan(cur, ids, ctx, items, seen))
+                       lambda: self.shelf_plan(cur, ids, ctx, items, seen) + (Counter(ids),))
         if not enc.ready:
             held = enc.held(cur, SHOP_HOLD)          # mid-reroll: the last advice stays until the new shelf is planned
             return self.shop_advice_line(*held[:2], w, h, planned=held[2]) if held else []
-        rr, buys, runes = plan
+        rr, buys, runes, base = plan
+        owned = Counter(ids)
+        bought = {i: owned[i] - base[i] for i in set(seen) if owned[i] > base[i]}
+        left = Counter(bought)
+        shelf = []                                           # the displays still for sale, bought ones dropped
+        for d, i in items:
+            if left[i] > 0:
+                left[i] -= 1
+            else:
+                shelf.append((d, i))
+        items = shelf
         out = []
-        disp = {i: d for d, i in items}
         for d, iid in items:
             if iid in runes:
                 txt, col = runes[iid]
                 out += self.obj_label(d, txt, col, 16, w, h, dy=0.9)
-        todo = [(i, b) for i, b in buys if i in disp]
+        # each buy gets a display of its own: the same item twice on the shelf is two buys on two displays
+        free = [(d, i) for d, i in items]
+        done = Counter(bought)                               # the planned buys already made tick off first
+        todo = []
+        for i, _ in buys:
+            if done[i] > 0:
+                done[i] -= 1
+                continue
+            d = next((x for x in free if x[1] == i), None)
+            if d:
+                free.remove(d)
+                todo.append((i, d[0]))
         if bought and self.shop_only_one(cur):              # one item per visit, and it is bought: nothing left to do
             todo = []
-        # each item to buy gets the rune pick's ring where the item stands (shelf_spot); without a spot, a word on
-        # the plaque says where it is among the shelf's displays (the display itself does not sit on its item)
+        # each item to buy gets the rune pick's ring where the item stands (shelf_spot, lifted SHELF_LIFT: the spot
+        # is the foot of the item's table); without a spot, a word on the plaque says where it is among the shelf's
+        # displays (the display itself does not sit on its item). With rings, a plaque under the tables names each
+        # numbered buy ('Buy 1 Ale · 2 Ale · 3 Mutton'): on a crowded shelf a ring alone did not say which item
         k = scale(h)
-        spots = {i: self.shelf_spot(disp[i], w, h) for i, _ in todo}
-        for n, (i, _) in enumerate(todo):
-            p = spots[i][0]
+        spots = [self.shelf_spot(d, w, h) for _, d in todo]
+        ringed = []
+        for n, ((i, _), (p, _src)) in enumerate(zip(todo, spots)):
             if p:
-                out += self.rune_pick_ring(p, 'Buy %d' % (n + 1) if len(todo) > 1 else 'Buy', k, SHELF_RING,
-                                           SHELF_RING + 22)
+                p = (p[0], p[1] - SHELF_LIFT * h)
+                num = '%d' % (n + 1) if len(todo) > 1 else ''
+                out += self.rune_pick_ring(p, ('Buy ' + num).strip(), k, SHELF_RING, SHELF_RING + 22)
+                ringed.append((num, i))
         self.log_shelf_spots(cur, todo, spots)
-        todo = [(i, '' if spots[i][0] else self.shelf_hint(items, disp[i], w, h), bool(spots[i][0])) for i, _ in todo]
+        if ringed:
+            out.append(self.shelf_buy_plaque(ringed, w, h))
+        todo = [(i, '' if p else self.shelf_hint(items, d, w, h), bool(p)) for (i, d), (p, _) in zip(todo, spots)]
         if items or bought:
             out += self.shop_advice_line(rr, todo, w, h, planned=bool(buys))
             enc.say(cur, (rr, todo, bool(buys)))
         return out
+
+    def shelf_buy_plaque(self, ringed, w, h):
+        """The plaque under the shop's tables (SHELF_BOTTOM) naming the ringed buys by their ring's number:
+        'Buy 1 Ale · 2 Ale · 3 Mutton', or 'Buy Ale' for one. ringed: [(number or '', item id)]."""
+        words = ' · '.join(('%s %s' % (num, C.title(self.cat.name(i)))).strip() for num, i in ringed)
+        return ('plaque', w / 2, h * SHELF_BOTTOM, scaled([('Buy ' + words, P_GREEN, 22)], scale(h)))
 
     def shelf_spot(self, d, w, h):
         """((x, y) or None, source): where a shelf display's item is on screen, from the first of SHELF_SPOTS that
@@ -505,8 +536,7 @@ class ShopMixin:
             return
         self._shelf_spots_logged = key
         log.info('shop: rings %s', '; '.join(
-            '%s at %s (%s)' % (i, '%.0f,%.0f' % spots[i][0] if spots[i][0] else 'unknown', spots[i][1])
-            for i, _ in todo))
+            '%s at %s (%s)' % (i, '%.0f,%.0f' % p if p else 'unknown', src) for (i, _), (p, src) in zip(todo, spots)))
 
     def shelf_slots(self, disp, seen):
         """Number of shelf displays (a reroll empties and refills them): part of the shelf's encounter key."""
