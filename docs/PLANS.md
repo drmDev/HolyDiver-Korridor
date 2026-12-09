@@ -71,7 +71,7 @@ combat against groups. Plan:
    once a build outkills what arrives. Plan: delivered = supply x (1 - e^(-potential / supply)), supply = the
    measured arriving max HP per second per stage; then retune FAVOR_SHARE, KEEPER_SHARE and HP_PRICE. The same run
    had 17 burning enemies with 6.9 within 30 ahead: `fire_past30` / `fire_far` settle the laser's length.
-   **Done (unreleased, after 0.9049):** `holy.supply_cap` with `CROWD` supply per game second from run 3 of
+   **Done (0.9050):** `holy.supply_cap` with `CROWD` supply per game second from run 3 of
    2026-12-08 (re-timed by the logged game speed); the sampler counts game seconds from now on. Still open: refine
    the supply from more runs (stage 4 above stage 5 in one run), then retune FAVOR_SHARE, KEEPER_SHARE, HP_PRICE.
 

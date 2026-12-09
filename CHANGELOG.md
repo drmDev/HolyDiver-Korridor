@@ -2,6 +2,13 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9050
+- **One iron look for the whole overlay.** Every plaque (top centre, under it, the room plaque on the left), banner (LOW HP, the gate words, the shelf's why), rune-wall chip, gate badge, hazard triangle and secret mark is now the info panel's blackened iron: cut corners, rivets, a thin line in its colour (green good, red bad, gold). The crimson spiked banners and the neon hexagons are gone.
+- **Holy damage is capped at what the stage sends.** The advisor's holy damage per second can no longer pass the enemy HP that arrives per second (measured per stage): delivered = supply x (1 - e^(-potential / supply)). In the last run the model gave about 1.5 times what arrived from stage 3 on; now more of the same holy buys less once you outkill the stage, and what helps the stages ahead still counts.
+- **The crowd sampler counts game seconds** (wall time x the game speed you set), so `run_report --crowd` compares its flow with the model's damage per game second.
+- **Before Holy, a rune counts for Fervor only when it helps Holy Laser and Holy Fervor both.** Pierce (its weight slows the laser) is no longer kept "For Bullet, Fervor".
+- **No speed plaque on + / -:** the panel's speed box shows the new speed and lights up. The boss auto-slow banner stays.
+
 ## 0.9049
 - **Evaluator view in the info panel (Holy Bullet first), for tuning while playing.** With Holy Bullet as your permanent rune, the heading says "Holy Bullet" and the panel grows taller: holy vs gun damage per second, then Lightning, Burst, Echo and Shadow with their gain **now** (what a gate judges) and over the **run** (what the wall and the permanent pick judge), gold from +10%. The version moves under the speed box, and the panel sits higher (27% down the screen, was 37%) to leave room for the taller plate. Each new plan is logged (`plan: ...`, with the Holy Bullet hit, enemy HP, enemies per bullet and the seconds between casts). Option `plan` in `config/overlay.json`.
 - **Shop plaque: the rings say what to buy.** An item to buy that has its ring on the shelf is no longer named on the room plaque ("Shelf: buy Hand of Saint Ladislas, Tongue of ..." is gone): the plaque says only "Buy, then reroll", or nothing. The page seller's line is short: "Pages ✔ Collapse, Bash" (✔ favor, ✖ ban, names without "Holy"). Favor is a check mark everywhere now ("✔ Favor"): the star read like an X.

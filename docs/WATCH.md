@@ -9,19 +9,19 @@ Each line: **what**: what to look for (in game, or in which `run_report` output)
 ## Open
 
 - **No speed plaque on + / -**: pressing + or - shows no top-centre plaque; the panel's speed compartment shows
-  the new speed and lights up for a moment. The boss auto-slow banner still shows. In game. (unreleased)
+  the new speed and lights up for a moment. The boss auto-slow banner still shows. In game. (0.9050)
 
 - **Supply cap**: the model's holy damage per second never passes what the stage sends. `run_report --crowd`: each
   stage's Model holy is below its Flow supply (now per game second); gains shrink near the cap (more of the same
   holy buys less), and the wall still favors runes for the stages ahead. Compare the supply per stage with
-  `holy.CROWD` and refine it. (unreleased)
+  `holy.CROWD` and refine it. (0.9050)
 - **Keeper: Fervor needs Laser too**: before Holy, Pierce (and any rune that slows Holy Laser) is no longer kept
-  "For Bullet, Fervor"; Echo, Burst, Lightning still are. `run_report` gate lines with "(no Holy yet)". (unreleased)
+  "For Bullet, Fervor"; Echo, Burst, Lightning still are. `run_report` gate lines with "(no Holy yet)". (0.9050)
 
 - **Iron style everywhere**: every plaque (top centre, second row, far-left room plaque), banner (LOW HP, gate
   word, shelf why), rune-wall chip, gate badge, hazard triangle and secret mark is the panel's blackened iron with a
   hairline / rim in its colour; no crimson spiked banner left. Each still reads at a glance over gameplay (bright
-  floors, fire); the slightly larger rune-wall chips do not crowd each other. In game, screenshots. (unreleased)
+  floors, fire); the slightly larger rune-wall chips do not crowd each other. In game, screenshots. (0.9050)
 - **Laser crowd model vs measured**: the model gave Holy Laser 69% of holy damage per second at stage 6 (17,181 of
   24,998), so anything that speeds the gun (the Bust's -10 weight) outranks a +29% Collapse. Single target the
   laser is far smaller (Bust +2.6/s vs Collapse Gem +23.8/s). Compare the model's laser part with the measured

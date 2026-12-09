@@ -81,7 +81,7 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
 ## Game speed
 
 * The speed applies while you play a level. Pauses, choices and menus run at the game's own speed.
-* The info panel shows the current speed, and a short plaque pops up when it changes.
+* The info panel shows the current speed; its speed box lights up for a moment when it changes.
 * **Boss auto-slow:** when a boss fight starts the speed drops to 1x, and your speed comes back when the boss is
   down. `+` / `-` still work during the fight.
 * Settings in `config\speed.ini`: starting speed, the maximum, and auto-slow on/off with its speed.
@@ -95,6 +95,8 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
   With Holy Bullet as your permanent rune, the heading says "Holy Bullet" and the panel grows taller to show what
   the advisor sees: holy vs gun damage per second, and Lightning, Burst, Echo and Shadow with their gain now (a gate) and over the run (the
   wall). Other builds get theirs later.
+* **One look:** every plaque, banner, chip and mark is the info panel's blackened iron, with a thin line in its
+  colour (green good, red bad, gold).
 * **Advice plaques:** in a catacomb room one compact plaque on the far left, under the gold and dice counters, says
   what to do there (the shop, the rune wall, which gems to give: "Gems: give 3 Regen, 1 Fire Rate, 1 Damage", the Turks deal, "Treasure"). The middle of the screen stays clear, since treasure can be anywhere. After a boss the permanent rune to take gets a gold ring with a few words of why ("Starts Holy") below it, clear of the rune's name.
 * **Enemies:** the only marks are warnings: small red triangles on enemies that can kill you in one hit, orange
