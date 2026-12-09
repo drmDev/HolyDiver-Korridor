@@ -2,6 +2,13 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9061
+- **Enemy supply follows the level.** Enemies arrive at a rate the level sets (Inab about 3 a second, Toulouse and Sorbonne about 6) with the HP the stage sets; the advisor now caps holy damage at that level's supply, not the stage's average over levels (run 2's Inab stage 5 sent 6,000 HP/s where the old table said 10,455). Stages ahead keep the average: their level is not known yet.
+- **The last stage spends its dice.** A rune gate that offers nothing rerolls on the last stage whatever a new pair is worth: the last run ended with 3 dice unused.
+- **Bloodlust rated down.** Deaths near you are now the measured 0.1 to 0.6 a second (the old table counted despawns too), and the bloodlust time is capped softly at the 15% seen in play: Bloodlust read +48% and the run measured -37%.
+- **Laser with Focus.** A laser strike loses Focus; the crowd model credited the faster Focus bullets to fervor anyway. Fervor and laser together are now counted against the bullets outside fervor.
+- **One model, faster.** The single-target number is the crowd model with one target (it now counts the fire and plague a single target takes); every holy source is one list of hits that a single loop turns into its part, stacks and scar; the advice ranks by one `judge` (now or over the run) with `loss` as its other side; and `holy_dps` is cached, so a decision that weighs every rune over every stage ahead costs a fraction of before.
+
 ## 0.9060
 - **Treasure rings are per room.** X's rings stayed on into the next room and circled its treasure before you had looked. Every room now starts with them off; X turns them on for that room only.
 

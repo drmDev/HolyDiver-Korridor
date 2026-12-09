@@ -73,11 +73,21 @@ def stages_ahead(ctx):
     return list(range(min(st + 1, holy.STAGES - 1), holy.STAGES))
 
 
+def at_stage(ctx, stage):
+    """ctx at another stage; the level is known only for the stage you are on (the route picks the next ones)."""
+    c = dict(ctx or {}, stage=stage)
+    if stage != ((ctx or {}).get('stage') or 0):
+        c.pop('level', None)
+    return c
+
+
 def run_gain(cat, ids, ctx, option):
-    """gain for something you keep for the rest of the run (the permanent rune, a wall page): holy.gain averaged over
-    the stages ahead (stages_ahead), then priced. A hit that overkills the stage just finished can still pay on the
-    tougher stages to come. stages = the stages averaged."""
-    rows = [holy.gain(cat, ids, dict(ctx or {}, stage=s), option) for s in stages_ahead(ctx)]
+    """gain for something you keep for the rest of the run (the permanent rune, a wall page), judged on what you keep
+    past the boss (persistent: floor runes go) and averaged over the stages ahead (stages_ahead), then priced. A hit
+    that overkills the stage just finished can still pay on the tougher stages to come. stages = the stages
+    averaged."""
+    ids = persistent(cat, ids, ctx)
+    rows = [holy.gain(cat, ids, at_stage(ctx, s), option) for s in stages_ahead(ctx)]
     first = rows[0]
     if first['kind'] is None:
         return first
@@ -91,15 +101,44 @@ def run_gain(cat, ids, ctx, option):
     row['grows'] = [w for w in holy.PART_WORDS.values() if any(w in r['grows'] for r in rows)]
     row['pct'] = row['value'] / row['before'] if row['before'] > holy.HELPS else None
     if row['value'] > holy.HELPS:
-        short = 'Starts Holy' if row['pct'] is None else holy.pct_words(row['pct'])
-        row.update(short=short, why=short + (': ' + ', '.join(row['grows'])
-                                             if row['grows'] and row['pct'] is not None else ''))
+        row['short'], row['why'] = holy.words(row['value'], row['pct'], row['grows'], [], [])
     return _price(cat, ids, ctx, row)
 
 
+def judge(cat, ids, ctx, option, horizon='now'):
+    """The one measure every decision ranks by: gain ('now': this stage, on everything you hold) or run_gain ('run':
+    what you keep, over the stages ahead)."""
+    return (run_gain if horizon == 'run' else gain)(cat, ids, ctx, option)
+
+
+def loss(cat, ids, ctx, items, stages=None):
+    """Holy damage per second lost without `items` (each removed once, when held), averaged over `stages` (default:
+    ctx's own stage). The other side of gain: a held rune's share, the cost of handing over gems."""
+    rest = list(ids)
+    for i in items:
+        if i in rest:
+            rest.remove(i)
+    stages = stages or [(ctx or {}).get('stage') or 0]
+    vals = [holy.holy_dps(cat, ids, at_stage(ctx, s))['total']
+            - holy.holy_dps(cat, rest, at_stage(ctx, s))['total'] for s in stages]
+    return sum(vals) / len(vals)
+
+
+def share_of(cat, ids, ctx, iid, stages=None):
+    """The share of the holy damage `iid` gives in ids (1 - holy without it / holy with it, negative when it hurts),
+    averaged over `stages` that have holy damage; None when none has."""
+    vals = []
+    for s in stages or [(ctx or {}).get('stage') or 0]:
+        c = at_stage(ctx, s)
+        total = holy.holy_dps(cat, ids, c)['total']
+        if total > holy.HELPS:
+            vals.append(loss(cat, ids, c, [iid]) / total)
+    return sum(vals) / len(vals) if vals else None
+
+
 def _ranked(cat, ids, ctx, options, over_run=False):
-    """holy.gain rows, best first; unknown ids last. over_run: averaged over the stages ahead (run_gain)."""
-    rows = [(run_gain if over_run else gain)(cat, ids, ctx, o) for o in options]
+    """judge rows, best first; unknown ids last. over_run: averaged over the stages ahead (run_gain)."""
+    rows = [judge(cat, ids, ctx, o, 'run' if over_run else 'now') for o in options]
     return sorted(rows, key=lambda r: (r['kind'] is None, -r['value']))
 
 
@@ -224,13 +263,13 @@ def reroll_worth(cat, ids, ctx, pool=None):
     if key not in _pair_cache:
         keep = persistent(cat, ids, ctx)
         floor = [i for i in ids if i not in keep and (cat.items.get(C.norm_id(i)) or {}).get('typeName') == 'rune']
-        held_best = max([_row_share(run_gain(cat, keep, ctx, c)) for c in floor] or [0.0])
+        held_best = max([_row_share(run_gain(cat, ids, ctx, c)) for c in floor] or [0.0])
         runes = pool if pool is not None else [i for i, it in cat.items.items()
                                                if it.get('typeName') == 'rune' and i not in ids]
         values = []
         for r in runes:
             use = _row_share(gain(cat, ids, ctx, r))
-            up = 0.0 if last else max(0.0, _row_share(run_gain(cat, keep, ctx, r)) - held_best)
+            up = 0.0 if last else max(0.0, _row_share(run_gain(cat, ids, ctx, r)) - held_best)
             values.append((1.0 if last else FLOOR_WEIGHT) * use + up)
         values.sort()
         n = len(values)
@@ -244,14 +283,15 @@ def gate_reroll(cat, ids, ctx, offered, dice):
     helps and, before you hold Holy, none is good for many holy builds (keeper). Once you hold Holy a die is worth
     spending only while a fresh pair is expected to be worth REROLL_WORTH of your holy damage (`expected`,
     reroll_worth: floor runes vanish at the boss, so mostly what a better permanent pick would add): with a full
-    build the best pair is mostly a duplicate for +1%, and the dice are better kept. None for any other gate or
-    without dice."""
+    build the best pair is mostly a duplicate for +1%, and the dice are better kept. On the last stage a die has
+    no later use, so a pair that does not help is always rerolled. None for any other gate or without dice."""
     if not dice or dice <= 0 or len(offered) != 2 or any(C.item_kind(cat, C.norm_id(o)) != 'rune' for o in offered):
         return None
     best = gate_choice(cat, ids, ctx, offered)[0]
     reroll = not helps(best) and not best.get('keeper')
     expected, why = None, best['why']
-    if reroll and holy.held(cat, ids, ctx):
+    last = int((ctx or {}).get('stage') or 0) >= holy.STAGES - 1      # no later use for a die: spend it
+    if reroll and holy.held(cat, ids, ctx) and not last:
         expected = reroll_worth(cat, ids, ctx)
         if expected < REROLL_WORTH:
             reroll, why = False, '%s; a new pair adds ~%d%%, keep the dice' % (why, round(100 * expected))
@@ -261,7 +301,7 @@ def gate_reroll(cat, ids, ctx, offered, dice):
 def rank_runes(cat, ids, ctx, options):
     """The permanent pick after a boss: options best first, judged on what survives the boss over the stages it
     serves (run_gain)."""
-    return _ranked(cat, persistent(cat, ids, ctx), ctx, options, over_run=True)
+    return _ranked(cat, ids, ctx, options, over_run=True)
 
 
 def holy_kit(cat):
@@ -358,12 +398,11 @@ def build_plan(cat, ids, ctx):
     dps = holy.holy_dps(cat, ids, ctx)
     rune, title, part, runes = max(mine, key=lambda p: dps['parts'][p[2]])
     crowd = holy.crowd_at(ctx) or {}
-    keep = persistent(cat, ids, ctx)
     levers = []
     for rid in runes:
         if rid not in cat.items:
             continue
-        now, run = gain(cat, ids, ctx, rid), run_gain(cat, keep, ctx, rid)
+        now, run = gain(cat, ids, ctx, rid), run_gain(cat, ids, ctx, rid)
         levers.append(dict(id=rid, name=C.title(cat.name(rid)), now=now['pct'] or 0.0, run=run['pct'] or 0.0,
                            helps=helps(now) or helps(run)))
     levers.sort(key=lambda lv: -lv['run'])
@@ -382,23 +421,12 @@ def build_plan(cat, ids, ctx):
 WANTS = 3                              # without a plan, the panel lists this many runes the advisor wants next
 
 
-def _share(cat, ids, ctx, iid):
-    """The share of the holy damage `iid` gives in ids: 1 - holy without it / holy with it (negative when it hurts);
-    None without holy."""
-    total = holy.holy_dps(cat, ids, ctx)['total']
-    if total <= holy.HELPS:
-        return None
-    rest = list(ids)
-    rest.remove(iid)
-    return 1 - holy.holy_dps(cat, rest, ctx)['total'] / total
-
-
 def evaluate(cat, ids, ctx):
     """The info panel's evaluator view, for tuning: dict(
       title  = the plan's title (build_plan: 'Holy Fervor') or None,
       holy   = holy damage per second, shots = your own shots' damage per second (holy_dps 'gun'),
       parts  = [(word, holy per second)] of each holy part that adds, biggest first ('Laser', 'Fire'...),
-      held   = [dict(id, name, now, run)] for each rune you hold: its share of the holy damage now (_share) and,
+      held   = [dict(id, name, now, run)] for each rune you hold: its share of the holy damage now (share_of) and,
                averaged over the stages ahead on what you keep, over the run (None for a floor rune: it goes at the
                boss); best over the run first, then floor runes by now,
       wants  = what the advisor steers toward, runes you do not hold that help: the plan's runes (levers) with a
@@ -414,10 +442,8 @@ def evaluate(cat, ids, ctx):
     for rid in dict.fromkeys(i for i in ids if (cat.items.get(i) or {}).get('typeName') == 'rune'):
         run = None
         if rid in keep:
-            vals = [_share(cat, keep, dict(ctx or {}, stage=s), rid) for s in stages_ahead(ctx)]
-            vals = [v for v in vals if v is not None]
-            run = sum(vals) / len(vals) if vals else 0.0
-        held.append(dict(id=rid, name=C.title(cat.name(rid)), now=_share(cat, ids, ctx, rid) or 0.0, run=run))
+            run = share_of(cat, keep, ctx, rid, stages_ahead(ctx)) or 0.0
+        held.append(dict(id=rid, name=C.title(cat.name(rid)), now=share_of(cat, ids, ctx, rid) or 0.0, run=run))
     held.sort(key=lambda h: (h['run'] if h['run'] is not None else -1, h['now']), reverse=True)
     mine = set(ids)
     if plan:
@@ -427,7 +453,7 @@ def evaluate(cat, ids, ctx):
         for rid, it in cat.items.items():
             if it.get('typeName') != 'rune' or rid in mine:
                 continue
-            run = run_gain(cat, keep, ctx, rid)
+            run = run_gain(cat, ids, ctx, rid)
             if helps(run):
                 rows.append(dict(id=rid, name=C.title(cat.name(rid)), now=gain(cat, ids, ctx, rid)['pct'] or 0.0,
                                  run=run['pct'] or 0.0, helps=True))
@@ -449,11 +475,10 @@ def wall_marks(cat, ids, ctx, pool):
     'favor' one that adds FAVOR_SHARE (+10%) or more to the holy damage of what you keep past the boss (a new holy
     rune counts: they all fire on the one trigger), 'leave' the rest (a smaller gain, or no holy damage yet to
     compare with) and any rune the catalog does not know."""
-    keep = persistent(cat, ids, ctx)
     wide = None
     out = {}
     for i in pool:
-        row = run_gain(cat, keep, ctx, i)
+        row = run_gain(cat, ids, ctx, i)
         if row['kind'] is None:
             mark = 'leave'
         elif helps(row):
@@ -525,11 +550,7 @@ def shop_plan(cat, ids, ctx, shelf, pool, dice, only_one=False):
 
 def gem_loss(cat, ids, ctx, gem, n=1):
     """Holy damage per second lost by handing over n gems of `gem`."""
-    rest = list(ids)
-    for _ in range(n):
-        if gem in rest:
-            rest.remove(gem)
-    return holy.holy_dps(cat, ids, ctx)['total'] - holy.holy_dps(cat, rest, ctx)['total']
+    return loss(cat, ids, ctx, [gem] * n)
 
 
 def pick_gem(cat, ids, ctx, gems):

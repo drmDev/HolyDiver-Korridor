@@ -76,23 +76,31 @@ HELPS = 1e-9                           # an option helps when it adds more than 
 # Level combat per stage (0..5), measured by the crowd sampler (`run_report --crowd`), the mean of two full runs
 # (2026-12-08; the second build killed faster, so its crowds were thinner and its deaths near you more frequent):
 # ahead15 / ahead30 = enemies ahead within 15 / 30 on every lane, lane30 = in your lane (+-0.6) within 30,
-# near4/5/6 = within that distance of you, hp = their mean HP, deaths = deaths within 3.2 of you per second
-# (stage 0: the second run only). Deaths count enemies that walked past and despawned too: an upper bound.
+# near4/5/6 = within that distance of you, hp = their mean HP, deaths = deaths within 3.2 of you per second (the
+# mean of the two runs of 2026-12-08/09; the first table counted despawns too and was 3 to 15 times higher).
 # supply = the max HP of the enemies arriving per game second (the sampler's flow; run 3 of 2026-12-08, its wall-time
 # segments re-timed by the logged game speed, x1.1 to x2.6), averaged with run 1 of 2026-12-09 (a Descend run: the
 # level, not only the stage, sets what arrives: stage 5 was 6000 / 14910): no build deals more than the stage sends.
+# Supply by level and stage: enemies arrive at a rate the level sets (Inab 3.2 / 2.9 per s at stages 2 and 5, Toulouse
+# 5.7 / 6.3 at stages 1 and 5) with the max HP the stage sets. supply = LEVEL_RATE[level] x ARRIVE_HP[stage]; an
+# unknown level (Marseille, or a stage not reached yet) keeps the stage's mean CROWD supply. Two runs of 2026-12-08/09.
+LEVEL_RATE = {0: 3.77, 1: 3.32, 2: 5.97, 4: 3.04, 5: 5.96}     # catalog.LEVELS: Anagni, Cluny, Toulouse, Inab, Sorbonne
+ARRIVE_HP = (92.0, 250.0, 752.0, 1755.0, 2219.0, 5476.0)       # max HP per arriving enemy, by stage
+BLOODLUST_SEEN = 0.15                  # bloodlust was on at most this share of the time with it held (10-15%, three
+                                       # stages of two runs), well under what the deaths near you predict: the mean
+                                       # stacks are capped softly at it (bloodlust_stacks)
 CROWD = (
-    dict(ahead15=19.09, ahead30=44.94, lane30=7.03, near4=3.17, near5=5.03, near6=7.14, hp=98.0, deaths=2.65,
+    dict(ahead15=19.09, ahead30=44.94, lane30=7.03, near4=3.17, near5=5.03, near6=7.14, hp=98.0, deaths=0.63,
          supply=358.0),
-    dict(ahead15=14.63, ahead30=35.73, lane30=5.87, near4=2.13, near5=3.38, near6=4.77, hp=292.0, deaths=1.87,
+    dict(ahead15=14.63, ahead30=35.73, lane30=5.87, near4=2.13, near5=3.38, near6=4.77, hp=292.0, deaths=0.545,
          supply=918.0),
-    dict(ahead15=11.59, ahead30=30.62, lane30=4.96, near4=1.35, near5=2.29, near6=3.26, hp=554.0, deaths=1.44,
+    dict(ahead15=11.59, ahead30=30.62, lane30=4.96, near4=1.35, near5=2.29, near6=3.26, hp=554.0, deaths=0.185,
          supply=1508.0),
-    dict(ahead15=15.61, ahead30=40.18, lane30=6.21, near4=0.96, near5=1.85, near6=3.09, hp=1084.0, deaths=1.73,
+    dict(ahead15=15.61, ahead30=40.18, lane30=6.21, near4=0.96, near5=1.85, near6=3.09, hp=1084.0, deaths=0.095,
          supply=6470.0),
-    dict(ahead15=8.39, ahead30=25.13, lane30=4.05, near4=0.56, near5=0.99, near6=1.44, hp=2046.0, deaths=1.15,
+    dict(ahead15=8.39, ahead30=25.13, lane30=4.05, near4=0.56, near5=0.99, near6=1.44, hp=2046.0, deaths=0.11,
          supply=10455.0),
-    dict(ahead15=9.48, ahead30=31.28, lane30=4.44, near4=0.88, near5=1.43, near6=2.12, hp=5436.0, deaths=1.65,
+    dict(ahead15=9.48, ahead30=31.28, lane30=4.44, near4=0.88, near5=1.43, near6=2.12, hp=5436.0, deaths=0.125,
          supply=33790.0),
 )
 STAGES = len(CROWD)                    # LevelSettings.levels: 6 stages in a run
@@ -143,12 +151,20 @@ EYES = {'priestsGive2Gems_Holy': 'gem_holy', 'priestsGive2Gems_Armor': 'gem_armo
 PRIESTS_PER_STAGE = {'gem_holy': 4.4, 'gem_armor': 4.4, 'gem_damage': 4.4, 'gem_regen': 4.4, 'gem_reload': 4.0}
 
 
+# The single-target number (ctx single: the log's 'one target' column and the formula tests): the same model with one
+# enemy, straight ahead in your lane, every hit reaching it, no HP cap (hp None), no chain room, no deaths near you
+# (no bloodlust), no supply cap. Angled side cannons miss it.
+SINGLE = dict(ahead15=1.0, ahead30=1.0, lane30=1.0, near4=1.0, near5=1.0, near6=1.0, hp=None, deaths=0.0,
+              supply=None, one=True)
+
+
 def crowd_at(ctx):
-    """The CROWD row for ctx's stage (clamped to the measured stages); None for the single-target number."""
+    """The CROWD row for ctx's stage (clamped to the measured stages); SINGLE for the single-target number."""
     if (ctx or {}).get('single'):
-        return None
-    st = (ctx or {}).get('stage') or 0
-    return CROWD[max(0, min(STAGES - 1, int(st)))]
+        return SINGLE
+    st = max(0, min(STAGES - 1, int((ctx or {}).get('stage') or 0)))
+    rate = LEVEL_RATE.get((ctx or {}).get('level'))
+    return CROWD[st] if rate is None else dict(CROWD[st], supply=rate * ARRIVE_HP[st])
 
 
 def supply_cap(potential, supply):
@@ -181,7 +197,7 @@ def volley_hits(dmg, hp, reach, bullets, lane):
     there. A hit of dmg kills with p = 1 - e^(-dmg / hp) (HP spread exponentially, as in land); the dead leave room
     for the next bullet to hit those behind. A survivor's HP left is spread like a fresh enemy's (memoryless), so
     every hit lands the same hp x p and a list of hits is all the land cap needs."""
-    p = 1 - math.exp(-dmg / hp) if hp > 0 else 1.0
+    p = 0.0 if hp is None else 1 - math.exp(-dmg / hp) if hp > 0 else 1.0     # no HP (one target): no kills
     alive, out = max(0.0, lane), []
     for _ in range(bullets):
         n = min(reach, alive)
@@ -214,7 +230,8 @@ def bloodlust_stacks(T, crowd):
         below += term
         out += max(0.0, 1 - below)
         term *= lam / (k + 1)
-    return out
+    cap = BLOODLUST_SEEN * top                 # softly capped at what was seen in play (more range still adds)
+    return cap * (1 - math.exp(-out / cap))
 
 
 def eye_gems(cat, iid, ctx):
@@ -247,7 +264,36 @@ def vitals(cat, ids, ctx):
     return C.vitals(types.SimpleNamespace(items=cat.items, settings=_settings(cat)), _known(cat, ids), ctx or {})
 
 
+DPS_CACHE_MAX = 20000                   # holy_dps results kept per catalog (cleared when full)
+
+
 def holy_dps(cat, ids, ctx):
+    """_holy_dps, cached per catalog on everything it reads: the items (sorted), the stage, the level, gold, marks,
+    teeth, epiphany, single and whether you are at full HP. The advice asks the same few builds hundreds of times per
+    decision (every option, every stage ahead). Each call gets its own copy of the top dict and the parts."""
+    ctx = ctx or {}
+    known = _known(cat, ids)
+    hp = ctx.get('hp')
+    full = hp is not None and hp >= vitals(cat, known, ctx)['hp']
+    key = (tuple(sorted(known)), ctx.get('stage') or 0, ctx.get('gold', 0) or 0, ctx.get('marks', 0) or 0,
+           ctx.get('teeth', 0) or 0, ctx.get('epiphany', 0) or 0, bool(ctx.get('single')), full, ctx.get('level'),
+           id(cat.items), len(cat.items))
+    cache = getattr(cat, '_holy_dps_cache', None)
+    if cache is None:
+        cache = {}
+        try:
+            cat._holy_dps_cache = cache
+        except AttributeError:               # a catalog that takes no attributes: no cache
+            pass
+    res = cache.get(key)
+    if res is None:
+        if len(cache) >= DPS_CACHE_MAX:
+            cache.clear()
+        res = cache[key] = _holy_dps(cat, known, ctx)
+    return dict(res, parts=dict(res['parts']), raw_parts=dict(res['raw_parts']))
+
+
+def _holy_dps(cat, ids, ctx):
     """dict(total, parts={bash, bullet, collapse, hammer, laser, fervor}, cooldown, uptime, casts, echo, shadow, gun):
     single-target holy damage per second of `ids`. Each part already carries its shadow and echo factors, so the
     total is the sum of the parts. gun = the main gun's damage per second outside fervor (Damage() x shots per
@@ -296,10 +342,10 @@ def holy_dps(cat, ids, ctx):
     # Lightning chains every hit, the gun's bullets too (docs/RUNES.md): in a crowd each bounce adds a hit at
     # x chain_mult per bounce; the single-target number stays plain
     chain = 1.0
-    if crowd and T['lightning'] >= 1:
+    if not crowd.get('one') and T['lightning'] >= 1:
         mult = 1 + T['lightingBouncesDamageMultiplierBonus'] / 100.0
         chain += sum(mult ** k for k in range(1, int(T['lightning']) + 1))
-    stacks = bloodlust_stacks(T, crowd)                                # 0 for the single-target number
+    stacks = bloodlust_stacks(T, crowd)                                # 0 for the single-target number (no deaths)
 
     def shots(fervors):
         """Main-gun bullets per second with `fervors` active fervor timers: each cycle is one shot plus Burst()
@@ -319,177 +365,158 @@ def holy_dps(cat, ids, ctx):
     # enemies one bullet reaches (Pierce() + 3 + HolyBulletPierce())
     bullet = dict(hit=round(holy_dmg + T['holyBulletDamage'] * dm) if T['holyBulletDamage'] > 0 else 0,
                   reach=1 + max(0.0, T['pierce']) + HOLY_BULLET_PIERCE + T['holyBulletPierce'])
-    if crowd:
-        parts = _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, uptime, echo, shadow,
-                             burst, focus, damage, shots, lanes, scar_point)
-        raw, potential = parts, sum(parts.values())
-        total = supply_cap(potential, crowd.get('supply'))         # the stage's HP runs out: every part scaled alike
-        if potential > 0:
-            parts = {k: v * total / potential for k, v in raw.items()}
-        return dict(total=total, potential=potential, parts=parts, raw_parts=raw, cooldown=cooldown, uptime=uptime, casts=casts,
-                    echo=echo, shadow=shadow, gun=(damage(0) + focus + SCAR_SHOT * scar_point) * shots(0) * chain,
-                    crowd=crowd, stacks=stacks,
-                    bullet=bullet, shots=dict(on=shots(1), off=shots(0)))
-    parts = dict.fromkeys(PARTS, 0.0)
-    parts['bash'] = round(T['holyBashAmount']) * vit['armor'] * BASH_ARMOR * casts * (1 + shadow)
-    if T['holyBulletDamage'] > 0:
-        # SpendHolyBullet flags the next shot: every bullet (or laser strike) of it, burst repeats included, adds
-        # HolyBulletDamage() on top of its own damage; the shadow's copies add x ShadowDamageMultiplier
-        parts['bullet'] = round(holy_dmg + T['holyBulletDamage'] * dm) * (1 + burst) * casts * (1 + shadow)
-    parts['collapse'] = (round(T['holyCollapseDamageMultiplier'] / 100.0 * vit['hp'] * dm) * sum(lanes) / len(lanes)
-                         * casts)
-    parts['hammer'] = hammer_dmg * dm * uptime * (1 + shadow)          # one hit a second while fervor is on
-    if fervor_on:
-        # lasers replace the gun's bullets in fervor: each strike is Damage() + T(holyLaser), the bullet was Damage()
-        # plus Focus; a laser strike gets no Focus (OpponentBehavior.HandleLaserDamage)
-        laser_on = T['holyLaser'] > 0
-        parts['laser'] = T['holyLaser'] * shots(1) * uptime * (1 + shadow)
-        parts['fervor'] = max(0.0, (damage(1) + (0 if laser_on else focus)) * shots(1)
-                              - (damage(0) + focus) * shots(0)) * uptime
-    if scar_point > 0:                       # holy hits per second x 16 points, the fervor's extra shots x 4
-        holy_hits = (round(T['holyBashAmount']) * casts + (casts if T['holyCollapseDamageMultiplier'] > 0 else 0)
-                     + (uptime if hammer_dmg > 0 else 0))
-        extra_shots = max(0.0, shots(1) - shots(0)) * uptime if fervor_on else 0.0
-        parts['scar'] = scar_point * (SCAR_HOLY * holy_hits + SCAR_SHOT * extra_shots)
-    parts = {k: v * (1 + echo) for k, v in parts.items()}
-    return dict(total=sum(parts.values()), parts=parts, raw_parts=parts, cooldown=cooldown, uptime=uptime, casts=casts, echo=echo,
-                shadow=shadow, gun=(damage(0) + focus + SCAR_SHOT * scar_point) * shots(0), bullet=bullet,
-                shots=dict(on=shots(1), off=shots(0)))
+    parts = _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, uptime, echo, shadow,
+                         burst, focus, damage, shots, lanes, scar_point)
+    raw, potential = parts, sum(parts.values())
+    total = supply_cap(potential, crowd.get('supply'))             # the stage's HP runs out: every part scaled alike
+    if potential > 0:
+        parts = {k: v * total / potential for k, v in raw.items()}
+    return dict(total=total, potential=potential, parts=parts, raw_parts=raw, cooldown=cooldown, uptime=uptime,
+                casts=casts, echo=echo, shadow=shadow,
+                gun=(damage(0) + focus + SCAR_SHOT * scar_point) * shots(0) * chain,
+                crowd=crowd, stacks=stacks, bullet=bullet, shots=dict(on=shots(1), off=shots(0)))
+
+
+class Hit:
+    """One kind of hit in a fight: `dmg` on each of `n` enemies, `rate` times a second, x `own` on those enemies (the
+    shadow's copies land there too, `dmg` x (1 + shadow)). A hit leaves a stack of `ticks` fire / plague ticks (6;
+    3 from a side cannon; 0 for none) and adds `points` scar points (16 for a holy hit, 4 a gun bullet or laser
+    strike, 2 a side cannon's); `count` hits of it land per event for the stacks and the scar (Bash: one event of
+    every Bash hit's damage)."""
+    __slots__ = ('dmg', 'n', 'rate', 'own', 'ticks', 'points', 'count')
+
+    def __init__(self, dmg, n, rate, own=1.0, ticks=DOT_TICKS, points=SCAR_HOLY, count=1):
+        self.dmg, self.n, self.rate, self.own = dmg, n, rate, own
+        self.ticks, self.points, self.count = ticks, points, count
 
 
 def _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, uptime, echo, shadow, burst, focus,
                  damage, shots, lanes, scar_point=0.0):
-    """The parts in an average level fight at crowd's stage (see the module doc). Each part includes its echo and
-    shadow; every hit is capped softly at the enemies' HP (land). scar_point: what one scar point is worth (0 without
-    Scar)."""
+    """The parts in an average level fight at crowd's stage (see the module doc). Every holy source is a list of Hits
+    (minus the hits it replaces: the laser's beams replace the gun's bullets in fervor); one loop turns each into its
+    part, the fire and plague its hits leave and the scar they add. Each part includes its echo and shadow; every hit
+    is capped softly at the enemies' HP (land). scar_point: what one scar point is worth (0 without Scar)."""
     hp = crowd['hp']
     bounces = max(0, int(T['lightning']))
     chain_mult = 1 + T['lightingBouncesDamageMultiplierBonus'] / 100.0
+    fire_hit = DOT_TICKS * T['fire'] * dm if T['fire'] > 0 else 0.0          # one stack's damage
+    plague_hit = DOT_TICKS * T['plague'] * dm if T['plague'] > 0 else 0.0
 
     def land(dmg, n):
         """dmg (its echo included) landed on each of n enemies, capped at their HP: what one enemy takes from one
         event (a cast's every Bash hit, a second of Cleanse) counts once, so damage past the kill adds nothing.
         Enemy HP varies a lot around the mean (an imp, a troll), so the cap is soft: the expected min(dmg, HP) with
-        HP spread exponentially around the mean, hp x (1 - e^(-dmg / hp))."""
+        HP spread exponentially around the mean, hp x (1 - e^(-dmg / hp)). No HP (one target): no cap."""
         if dmg <= 0 or n <= 0:
             return 0.0
+        if not hp:
+            return dmg * (1 + echo) * n
         return hp * (1 - math.exp(-dmg * (1 + echo) / hp)) * n
 
-    def strike(dmg, n, own=1.0):
-        """One event of dmg per enemy on n enemies (x own on them: the shadow's copies land there too) plus its
-        lightning: each bounce reaches n more enemies (as many as are left ahead within 30) at x chain_mult per
-        bounce. Shadow hits do not chain (OpponentsManager.ChainLightning skips type 17)."""
-        out, room = land(dmg * own, n), crowd['ahead30'] - n
+    def strike(h):
+        """One event of h on its n enemies plus its lightning: each bounce reaches n more enemies (as many as are
+        left ahead within 30) at x chain_mult per bounce. Shadow hits do not chain (OpponentsManager.ChainLightning
+        skips type 17)."""
+        out, room = land(h.dmg * h.own, h.n), crowd['ahead30'] - h.n
         for k in range(1, bounces + 1):
-            m = max(0.0, min(n, room))
+            m = max(0.0, min(h.n, room))
             room -= m
-            out += land(dmg * chain_mult ** k, m)
+            out += land(h.dmg * chain_mult ** k, m)
         return out
 
-    def with_shadow(dmg, n):
-        return strike(dmg, n, 1 + shadow)
-
-    fire_hit = DOT_TICKS * T['fire'] * dm if T['fire'] > 0 else 0.0          # one stack's damage
-    plague_hit = DOT_TICKS * T['plague'] * dm if T['plague'] > 0 else 0.0
-    dot = dict(fire=0.0, plague=0.0)
-
-    def dot_of(direct, n, rate, ticks=DOT_TICKS):
-        """rate x what the stacks (of `ticks` ticks) of one hit of `direct` on n enemies land on top of the hit,
-        under the same soft cap (fire and plague together)."""
-        both = (fire_hit + plague_hit) * ticks / DOT_TICKS
-        if both <= 0 or n <= 0 or rate <= 0:
+    def dot(h):
+        """What the stacks of h's hits land on top of the hits, under the same soft cap (fire and plague together)."""
+        both = (fire_hit + plague_hit) * h.ticks / DOT_TICKS
+        if both <= 0 or h.n <= 0 or h.rate <= 0:
             return 0.0
-        return (land(direct + both, n) - land(direct, n)) * rate
+        direct = h.dmg * h.own
+        return (land(direct + both, h.n) - land(direct, h.n)) * h.rate * h.count
 
-    scar = [0.0]
-
-    def scar_of(direct, n, rate, points):
-        """rate x what `points` scar points per hit of `direct` on n enemies add on top of the hit (soft cap)."""
-        if scar_point <= 0 or n <= 0 or rate <= 0:
+    def scar_of(h):
+        """What h's scar points add on top of its hits (soft cap)."""
+        if scar_point <= 0 or h.n <= 0 or h.rate <= 0 or h.points <= 0:
             return 0.0
-        return (land(direct + points * scar_point, n) - land(direct, n)) * rate
+        direct = h.dmg * h.own
+        return (land(direct + h.points * scar_point, h.n) - land(direct, h.n)) * h.rate * h.count
 
-    def stacks(extra):
-        """Credit `extra` (from dot_of) to fire and plague, split by their damage."""
-        both = fire_hit + plague_hit
-        if both > 0 and extra > 0:
-            dot['fire'] += extra * fire_hit / both
-            dot['plague'] += extra * plague_hit / both
+    parts = dict.fromkeys(PARTS, 0.0)
+    extra = dict(dot=0.0, scar=0.0)
+
+    def dealt(hits):
+        return sum(strike(h) * h.rate for h in hits)
+
+    def extras(hits, base=()):
+        """The stacks and scar of `hits` over those of the hits they replace (never below 0)."""
+        extra['dot'] += max(0.0, sum(dot(h) for h in hits) - sum(dot(h) for h in base))
+        extra['scar'] += max(0.0, sum(scar_of(h) for h in hits) - sum(scar_of(h) for h in base))
+
+    def source(part, hits, replaced=()):
+        """Add a holy source: its part = its hits minus the hits it replaces (never below 0), and its extras."""
+        parts[part] += max(0.0, dealt(hits) - dealt(replaced))
+        extras(hits, replaced)
 
     lane = crowd['lane30']
     pierce = max(0.0, T['pierce'])
     shot_n = min(1 + pierce, lane)                                   # a gun bullet: the front enemy + its pierce
-    parts = dict.fromkeys(PARTS, 0.0)
-    bash_n = crowd['ahead15'] * (BASH_LANES_WIDE if T['widerHolyBash'] > 0 else BASH_LANES)
-    bash = round(T['holyBashAmount']) * vit['armor'] * BASH_ARMOR
-    parts['bash'] = casts * with_shadow(bash, bash_n)
-    if round(T['holyBashAmount']) > 0:
-        stacks(dot_of(bash * (1 + shadow), bash_n, casts * round(T['holyBashAmount'])))
-        scar[0] += scar_of(bash * (1 + shadow), bash_n, casts * round(T['holyBashAmount']), SCAR_HOLY)
+    own = 1 + shadow
+    one = crowd.get('one')                                           # one target: every hit reaches it
+    amount = round(T['holyBashAmount'])
+    if amount > 0:
+        bash_n = 1.0 if one else crowd['ahead15'] * (BASH_LANES_WIDE if T['widerHolyBash'] > 0 else BASH_LANES)
+        source('bash', [Hit(amount * vit['armor'] * BASH_ARMOR, bash_n, casts, own, count=amount)])
     if T['holyBulletDamage'] > 0:
-        extra = round(holy_dmg + T['holyBulletDamage'] * dm)
+        add = round(holy_dmg + T['holyBulletDamage'] * dm)
         # every bullet of the flagged shot (the shot and each Burst repeat) carries it, each its own hit: a repeat
         # reaches the enemies behind those the earlier bullets killed (volley_hits), not the dead again
         reach = 1 + pierce + HOLY_BULLET_PIERCE + T['holyBulletPierce']
-        hits = volley_hits(extra * (1 + shadow) * (1 + echo), hp, reach, 1 + burst, lane)
-        parts['bullet'] = casts * sum(with_shadow(extra, n) for n in hits)
+        hits = volley_hits(add * own * (1 + echo), hp, reach, 1 + burst, lane)
+        source('bullet', [Hit(add, n, casts, own, ticks=0, points=0) for n in hits])
     collapse = round(T['holyCollapseDamageMultiplier'] / 100.0 * vit['hp'] * dm)
-    if collapse > 0:
-        per_lane = crowd['ahead30'] / LANES
-        parts['collapse'] = casts * 2 * sum(strike(collapse * m, per_lane) for m in lanes)   # both walls in
-        for m in lanes:
-            stacks(dot_of(collapse * m, per_lane, casts * 2))
-            scar[0] += scar_of(collapse * m, per_lane, casts * 2, SCAR_HOLY)
+    if collapse > 0:                                                 # both walls in, a share of the lanes each
+        source('collapse', [Hit(collapse * m, crowd['ahead30'] / LANES, casts * 2) for m in lanes])
     if hammer_dmg > 0:
-        parts['hammer'] = uptime * with_shadow(hammer_dmg * dm, near(crowd, hammer_size(T)))
-        stacks(dot_of(hammer_dmg * dm * (1 + shadow), near(crowd, hammer_size(T)), uptime))
-        scar[0] += scar_of(hammer_dmg * dm * (1 + shadow), near(crowd, hammer_size(T)), uptime, SCAR_HOLY)
+        source('hammer', [Hit(hammer_dmg * dm, 1.0 if one else near(crowd, hammer_size(T)), uptime, own)])
     if fervor_on:
         pairs_off = max(0, round(T['sideCannonsPairAmount']))
         pairs_on = pairs_off + max(0, round(T['holySideCannonsPairBonus']))     # the Laser Gem: while holy is on
         on, off = side_angles(T, pairs_on), side_angles(T, pairs_off)
 
         def beam_n(angle):
-            """Enemies an angled beam reaches: your lane's count over the length it stays on the track."""
+            """Enemies an angled beam reaches: your lane's count over the length it stays on the track (none of the one
+            target straight ahead)."""
+            if one:
+                return 0.0
             s = math.sin(math.radians(angle))
             return lane * (min(LASER_LENGTH, HALF_TRACK / s) / LASER_LENGTH if s > 1e-6 else 1.0)
 
-        def volley(fervors, angles):
-            """One shot's bullets: the main one (its Focus on the front enemy) and each side cannon's half bullet,
-            as many enemies as it pierces along its line; and their stacks (6 ticks, 3 from the sides)."""
+        def volley(fervors, angles, rate):
+            """One shot's bullets, `rate` shots a second: the main one (its Focus on the front enemy) and each side
+            cannon's half bullet, as many enemies as it pierces along its line."""
             d, side = damage(fervors) + focus, round(damage(fervors) * 0.5)
-            hit = with_shadow(d, shot_n) + sum(with_shadow(side, min(1 + pierce, beam_n(a))) for a in angles)
-            return hit, (d * (1 + shadow), shot_n), [(side * (1 + shadow), min(1 + pierce, beam_n(a))) for a in angles]
+            return [Hit(d, shot_n, rate, own, points=SCAR_SHOT)] + [
+                Hit(side, min(1 + pierce, beam_n(a)), rate, own, ticks=SIDE_TICKS, points=SCAR_SIDE) for a in angles]
 
-        b_on, main_on, sides_on = volley(1, on)
-        b_off, main_off, sides_off = volley(0, off)
-        bullets_on, bullets_off = shots(1) * b_on, shots(0) * b_off
-
-        def volley_dot(main, sides, rate):
-            return dot_of(*main, rate) + sum(dot_of(d, n, rate, SIDE_TICKS) for d, n in sides)
-
-        def volley_scar(main, sides, rate):
-            return scar_of(*main, rate, SCAR_SHOT) + sum(scar_of(d, n, rate, SCAR_SIDE) for d, n in sides)
-        scar_off = volley_scar(main_off, sides_off, shots(0) * uptime)   # the bullets fervor replaces had their scar
-
-        # gun bullets leave stacks too (HandleBulletDamage), so what holy adds is the stacks of the strikes or the
-        # faster fervor bullets over those of the bullets they replace
-        gun_off = volley_dot(main_off, sides_off, shots(0) * uptime)
-        if T['holyLaser'] > 0:                   # lasers replace the bullets: every cannon's beam, no Focus
-            beam_hit = damage(1) + T['holyLaser']
-            lasers_on = shots(1) * (with_shadow(beam_hit, lane) + sum(with_shadow(beam_hit, beam_n(a)) for a in on))
-            parts['laser'] = max(0.0, lasers_on - bullets_on) * uptime
-            stacks(volley_dot((beam_hit * (1 + shadow), lane), [(beam_hit * (1 + shadow), beam_n(a)) for a in on],
-                              shots(1) * uptime) - gun_off)
-            scar[0] += max(0.0, volley_scar((beam_hit * (1 + shadow), lane),
-                                            [(beam_hit * (1 + shadow), beam_n(a)) for a in on], shots(1) * uptime)
-                           - scar_off)
+        bullets_on, bullets_off = volley(1, on, shots(1) * uptime), volley(0, off, shots(0) * uptime)
+        if T['holyLaser'] > 0:
+            # lasers replace the bullets in fervor: every cannon's beam, no Focus (OpponentBehavior.HandleLaserDamage);
+            # gun bullets leave stacks and scar too (HandleBulletDamage), so the laser's are counted over those of the
+            # bullets it replaces, and the fervor part is only the faster bullets' damage
+            beam = damage(1) + T['holyLaser']
+            beams = [Hit(beam, lane, shots(1) * uptime, own, points=SCAR_SHOT)] + [
+                Hit(beam, beam_n(a), shots(1) * uptime, own, ticks=SIDE_TICKS, points=SCAR_SIDE) for a in on]
+            # what fervor adds in all: the beams over the bullets outside fervor (a laser strike loses Focus, so with
+            # Focus that can be nothing); the laser's share is the beams over the faster bullets, the rest is fervor's
+            total = max(0.0, dealt(beams) - dealt(bullets_off))
+            parts['laser'] += min(total, max(0.0, dealt(beams) - dealt(bullets_on)))
+            parts['fervor'] += total - min(total, max(0.0, dealt(beams) - dealt(bullets_on)))
+            extras(beams, bullets_off)
         else:
-            stacks(volley_dot(main_on, sides_on, shots(1) * uptime) - gun_off)
-            scar[0] += max(0.0, volley_scar(main_on, sides_on, shots(1) * uptime) - scar_off)
-        parts['fervor'] = max(0.0, bullets_on - bullets_off) * uptime
-    parts.update(dot)
-    parts['scar'] = scar[0]
+            source('fervor', bullets_on, replaced=bullets_off)
+    both = fire_hit + plague_hit
+    if both > 0:                                                     # the stacks, split by their damage
+        parts['fire'] = extra['dot'] * fire_hit / both
+        parts['plague'] = extra['dot'] * plague_hit / both
+    parts['scar'] = extra['scar']
     return parts
 
 
@@ -502,6 +529,20 @@ def held(cat, ids, ctx, dps=None):
     """The words of the holy effects you have (parts above 0), in PART_WORDS order: ['Bash', 'Laser']."""
     parts = (dps or holy_dps(cat, ids, ctx))['parts']
     return [PART_WORDS[k] for k in PARTS if parts[k] > HELPS]
+
+
+def words(value, pct, grows, shrinks, have):
+    """(short, why) for a gain of `value` (pct of the holy damage before, None with none yet): 'Starts Holy',
+    '+45% holy' (why adds what grows: '+45% holy: Bash'), 'Hurts Laser' (a loss, with what shrinks), else
+    'Nothing for Bash' (have: the words of the holy effects you hold)."""
+    if value > HELPS:
+        short = 'Starts Holy' if pct is None else pct_words(pct)
+        return short, short + (': ' + ', '.join(grows) if grows and pct is not None else '')
+    if value < -HELPS:
+        short = 'Hurts ' + (', '.join(shrinks[:2]) or 'Holy')
+        return short, short
+    short = nothing_for(have)
+    return short, short
 
 
 def nothing_for(words):
@@ -531,15 +572,9 @@ def gain(cat, ids, ctx, option):
     # read as a loss for Bash)
     b_raw, a_raw = base['raw_parts'], after['raw_parts']
     grows = [PART_WORDS[k] for k in PARTS if b_raw[k] > HELPS and a_raw[k] > b_raw[k] + HELPS]
+    shrinks = [PART_WORDS[k] for k in PARTS if a_raw[k] < b_raw[k] - HELPS]   # weight slows the gun, so the laser
     pct = value / base['total'] if base['total'] > HELPS else None
-    if value > HELPS:
-        short = 'Starts Holy' if pct is None else pct_words(pct)
-        why = short + (': ' + ', '.join(grows) if grows and pct is not None else '')
-    elif value < -HELPS:                         # it costs holy damage (weight slows the gun, so the laser): say where
-        shrinks = [PART_WORDS[k] for k in PARTS if a_raw[k] < b_raw[k] - HELPS]
-        short = why = 'Hurts ' + (', '.join(shrinks[:2]) or 'Holy')
-    else:
-        short = why = nothing_for(held(cat, ids, ctx, base))
+    short, why = words(value, pct, grows, shrinks, held(cat, ids, ctx, base))
     row.update(value=value, pct=pct, after=after['total'], grows=grows, why=why, short=short)
     return row
 

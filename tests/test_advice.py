@@ -52,6 +52,13 @@ class Gates(unittest.TestCase):
         with mock.patch.object(AD, 'REROLL_WORTH', 10.0):
             self.assertTrue(AD.gate_reroll(self.cat, [], ctx(), ['rune_giant', 'rune_sidecannons'], 2)['reroll'])
 
+    def test_on_the_last_stage_a_die_is_always_spent(self):
+        """Dice have no use after the last stage: a pair that does not help is rerolled whatever a new pair adds."""
+        from unittest import mock
+        with mock.patch.object(AD, 'REROLL_WORTH', 10.0):
+            info = AD.gate_reroll(self.cat, BASH, ctx(stage=5), ['rune_burst', 'rune_giant'], 2)
+        self.assertTrue(info['reroll'])
+
     def test_take_when_something_helps(self):
         info = AD.gate_reroll(self.cat, BASH, ctx(), ['rune_burst', 'rune_holybash'], 2)
         self.assertEqual((info['reroll'], info['best']['id']), (False, 'rune_holybash'))
@@ -450,13 +457,35 @@ class OverTheRun(unittest.TestCase):
 
     def test_run_gain_is_the_mean_over_the_stages_ahead(self):
         cat, ids = HolyCat(), BASH + ['gem_armor'] * 30
-        c = ctx(stage=1, single=False)
+        c = ctx(stage=1, single=False, permanent=BASH)                    # judged on what you keep: Bash stays
         r = AD.run_gain(cat, ids, c, 'rune_echo')
         per = [AD.gain(cat, ids, dict(c, stage=s), 'rune_echo')['value'] for s in (2, 3, 4, 5)]
         self.assertAlmostEqual(r['value'], sum(per) / 4, places=6)
         self.assertEqual(r['stages'], [2, 3, 4, 5])
         # Bash overkills the stage just finished; Echo pays on the tougher ones ahead
         self.assertGreater(r['value'], AD.gain(cat, ids, c, 'rune_echo')['value'])
+
+    def test_the_level_is_known_only_for_the_stage_you_are_on(self):
+        c = ctx(stage=2, single=False)
+        c['level'] = 4
+        self.assertEqual(AD.at_stage(c, 2)['level'], 4)
+        self.assertNotIn('level', AD.at_stage(c, 3))
+
+    def test_run_gain_drops_floor_runes(self):
+        """A floor rune goes at the boss: what you keep is judged without it."""
+        cat = HolyCat()
+        c = ctx(stage=1, single=False, permanent=['rune_holybash'])
+        floor = AD.run_gain(cat, ['rune_holybash', 'rune_echo'], c, 'rune_shadow')
+        self.assertAlmostEqual(floor['value'], AD.run_gain(cat, ['rune_holybash'], c, 'rune_shadow')['value'])
+
+    def test_loss_is_the_other_side_of_gain(self):
+        cat, ids = HolyCat(), BASH + ['gem_armor'] * 5
+        c = ctx(single=False)
+        self.assertAlmostEqual(AD.loss(cat, ids + ['rune_echo'], c, ['rune_echo']),
+                               AD.gain(cat, ids, c, 'rune_echo')['value'])
+        self.assertAlmostEqual(AD.share_of(cat, ids + ['rune_echo'], c, 'rune_echo'),
+                               AD.loss(cat, ids + ['rune_echo'], c, ['rune_echo'])
+                               / holy.holy_dps(cat, ids + ['rune_echo'], c)['total'])
 
     def test_the_permanent_pick_uses_it(self):
         cat, ids = HolyCat(), BASH + ['gem_armor'] * 30

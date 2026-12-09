@@ -59,8 +59,13 @@ class Effects(unittest.TestCase):
     def test_focus_on_every_bullet(self):             # +15 per bullet; +30 fire rate: 6.5 and 21.5 bullets/s
         self.assertAlmostEqual(dps(['rune_holyfervor', 'rune_focus'])['parts']['fervor'], 21 * 15 * 3 / 14, places=2)
 
-    def test_focus_lost_on_laser_strikes(self):       # in fervor 6 x 21.5 = 129 < 21 x 6.5 = 136.5 outside: nothing
-        self.assertEqual(dps(['rune_holyfervor', 'rune_holylaser', 'rune_focus'])['parts']['fervor'], 0.0)
+    def test_focus_lost_on_laser_strikes(self):
+        """In fervor the laser strikes 7 x 21.5 = 150.5/s (no Focus) for the 21 x 6.5 = 136.5/s of bullets outside:
+        +14/s while fervor is on (3/14 of the time). The faster bullets with Focus (21 x 21.5) never happen, so the
+        laser's own share is nothing."""
+        d = dps(['rune_holyfervor', 'rune_holylaser', 'rune_focus'])
+        self.assertAlmostEqual(d['parts']['laser'] + d['parts']['fervor'], 14 * 3 / 14, places=6)
+        self.assertEqual(d['parts']['laser'], 0.0)
 
     def test_echo_multiplies_every_part(self):
         self.assertAlmostEqual(dps(['rune_holybash', 'rune_echo'])['total'], 117 / 14 * 1.5, places=2)
@@ -213,7 +218,11 @@ class Crowd(unittest.TestCase):
     def test_bloodlust_needs_a_blood_effect_and_lasers(self):
         T = holy.C.totals(HolyCat(), ['rune_bloodlust'])
         stacks = holy.bloodlust_stacks(T, holy.CROWD[2])
-        self.assertAlmostEqual(stacks, 1 - __import__('math').exp(-holy.CROWD[2]['deaths'] * 1.2), places=6)
+        exp = __import__('math').exp
+        raw = 1 - exp(-holy.CROWD[2]['deaths'] * 1.2)                     # Poisson: P(a death within 1.2 s)
+        cap = holy.BLOODLUST_SEEN                                         # softly capped at what play showed
+        self.assertAlmostEqual(stacks, cap * (1 - exp(-raw / cap)), places=6)
+        self.assertLess(stacks, cap)
         self.assertEqual(holy.bloodlust_stacks(holy.C.totals(HolyCat(), []), holy.CROWD[2]), 0)
         self.assertEqual(crowd_gain(['rune_holybash'], 'rune_bloodlust')['value'], 0)      # no fervor: gun only
         # its fire rate adds alike in and out of fervor, so Holy gains only where fervor's shots hit harder: lasers
@@ -234,7 +243,7 @@ class Crowd(unittest.TestCase):
             self.assertAlmostEqual(crowd(held + ['rune_fire'])['potential'] - crowd(held)['potential'],
                                    crowd(held + ['rune_fire'])['raw_parts']['fire'], places=6, msg=held)
         self.assertGreater(crowd_gain(['rune_holyfervor', 'rune_holylaser'], 'rune_plague')['value'], 0)
-        self.assertEqual(gain(['rune_holybash'], 'rune_fire')['value'], 0)               # not in the single number
+        self.assertGreater(gain(['rune_holybash'], 'rune_fire')['value'], 0)             # the one target burns too
 
     def test_stacks_count_only_below_the_hp_cap(self):
         late = crowd_gain(['rune_holyfervor', 'rune_holylaser'], 'rune_fire', stage=5)
@@ -320,9 +329,21 @@ class Supply(unittest.TestCase):
         near = crowd_gain(self.BIG, 't_holydmg30', 2)
         self.assertLess(near['value'], crowd(self.BIG + ['t_holydmg30'], 2)['potential'] - crowd(self.BIG, 2)['potential'])
 
+    def test_the_level_sets_the_supply(self):
+        """Enemies arrive at the level's rate with the stage's HP (Inab thin, Toulouse dense); an unknown level keeps
+        the stage's mean."""
+        inab, toulouse = holy.crowd_at(dict(stage=4, level=4)), holy.crowd_at(dict(stage=4, level=2))
+        self.assertAlmostEqual(inab['supply'], holy.LEVEL_RATE[4] * holy.ARRIVE_HP[4])
+        self.assertGreater(toulouse['supply'], 1.5 * inab['supply'])
+        self.assertEqual(holy.crowd_at(dict(stage=4, level=3)), holy.CROWD[4])     # Marseille: not measured
+        self.assertEqual(holy.crowd_at(dict(stage=4)), holy.CROWD[4])
+        big = dict(stage=4, single=False)
+        self.assertLess(holy.holy_dps(HolyCat(), self.BIG, dict(big, level=4))['total'],
+                        holy.holy_dps(HolyCat(), self.BIG, dict(big, level=2))['total'])
+
     def test_the_single_target_number_has_no_cap(self):
         d = dps(self.BIG)
-        self.assertNotIn('potential', d)
+        self.assertEqual(d['total'], d['potential'])
 
 
 class Scar(unittest.TestCase):

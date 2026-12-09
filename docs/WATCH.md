@@ -11,48 +11,33 @@ check show as [look]: only the user or a screenshot settles them.
 
 ## Open
 
-- **Treasure rings on X**: in a room with treasure the plaque's last line reads "[V]: Hide  [X]: Treasure"; X puts
-  a gold ring around each treasure left (around it, not over it, near and far), X again clears them, a taken
-  treasure's ring goes, and the next room starts with no rings (0.9060: `treasure rings off: new room`). Log `treasure rings on (X)` and `catacombs: N treasure ring(s) on screen`. Does X do
-  anything in the game itself? In game, screenshot. (0.9059)
+- **Supply by level**: the summary's model / supply stays at or under 100% on thin levels (Inab, Cluny) as well as
+  dense ones (Toulouse, Sorbonne); compare each stage's measured supply with `LEVEL_RATE[level] x ARRIVE_HP[stage]`
+  and refine the two tables (Marseille has no rate yet). (0.9061)
+  check: model_below_supply
+- **Last stage spends its dice**: on the last stage no gate line says "keep the dice"; a run that reaches it with
+  dice ends with fewer unused. `run_report` gate lines of the last stage. (0.9061)
+- **Bloodlust model vs measured**: Bloodlust's model gain in `--spikes` is now small (the bloodlust time is capped at
+  15%); compare with the measured change and the crowd report's "bloodlust: on N% of the time". (0.9061)
 
 - **Rerolls kept once Holy is online**: with Holy held and nothing helping, a gate worth ~<10% expected (floor runes x0.25 + the permanent upside) says
   "...a new pair adds ~N%, keep the dice" and no ↻ Reroll plaque; pre-Holy gates still reroll. Count the dice used
   by the end of stage 1 (before: all 3). `run_report` gate lines "Reroll: no ... keep the dice". Does the harmless
   pick taken instead cost anything (weight, HP), and did a kept die later buy something (shop, a later gate)?
   (0.9058)
-- **Spikes model column is real**: the Power spikes table's `model` is no longer +0% for every row; compare it with
-  the measured change (the last run re-read: Haste +16% vs +91%, Scar +9% vs +72%, Lightning -7% / -1% vs +31% /
-  +35%). Lightning chains the gun in a crowd now (shots line up on Lightning); if the model still says Lightning
-  is flat or negative while the run measures +30%, the weight cost or the chain reach is wrong. (0.9057)
-- **Supply table refreshed**: stage 4 model below its supply (the old 7100 vs 5840 measured); stages 5 and 6 near
-  their measured supply. `run_report --summary` supply check. Supply depends on the level (stage 5: 6000 vs 14910),
-  so a per-level table may be due. (0.9057)
-  check: model_below_supply
-- **Summary mode line**: "Mode: Descend (first level recorded: X at stage N)" names no start level it did not see.
-  A run played on 0.9053 or later from stage 1 shows the real start. (0.9057)
-
+  Run 2: not seen in stage 1 (it ran 0.9057 and spent all 3 dice there; stages 2-4 had none). Stage 6: "keep the
+  dice" twice with 3 dice, and the run ended with all 3 unused: on the last stage a die has no later use.
 - **Shop rings on the item**: the shelf rings sit on their items (lifted 0.11 of the screen height from the table's
   foot; tuned on one shop's screenshot: check other shops), the same item twice gets two rings, and the plaque under
   the tables ("Buy 1 Ale · 2 Ale · 3 Mutton") does not cover anything. Buying the second of two copies first may leave
   the remaining ring on the bought spot (a bought display keeps its item; only counts are known). (0.9056)
   Not seen (run 1, Dec 8-9): the run never loaded 0.9056 (last F5 was 0.9055).
-- **Scar priced**: with a holy rune, Scar and the Scar Gem show a gain (never banned at the wall); the panel's holy
-  split shows "Scar" while you hold it; after taking it, `run_report --spikes` shows the measured change beside the
-  model's. (0.9055)
-  Run 1 (0.9055 only from 00:16:33, stage 4 on): Scar was already held (taken 00:09:25 under 0.9053, then 'Hurts
-  Laser'); the one later Scar line says '+1% holy' (222/s), not the +10% the changelog expects with Holy Laser; no
-  gate offered it before holding it, so no wall ban to check. Still open.
 - **Power spikes**: do the marked spikes match the moments a run felt stronger, and the dips the weaker ones? With
   0.9054 from the start, the model column is filled: compare it with the measured change. (0.9054)
   Run 1: Lightning +31% / +35% measured (stages 3, 4) vs model +0%; Haste +91% vs +0%; Holy Laser +41% (stage 6)
   vs +2%; Scar +72% vs +3% (kills/s fell, so gem noise). The model misses Lightning's chain, Haste and laser gains.
 - **Evaluator panel**: Held shares look right (the permanent holy rune near 100, a dead rune dim, a weight rune red
   with Laser), Wants names helpful runes you lack; no "Gun" anywhere. `eval:` lines in the log. (0.9053)
-- **Descend level in the records**: a Descend run's summary says `Mode: Descend (starts in Toulouse)` and the stage
-  table has a level column; compare its crowd/supply per stage with an Anagni run. (0.9053)
-  Wrong (run 1): the summary says 'Descend (starts in Anagni)', not Toulouse, and the level column is n/a for stages
-  1-2, then Anagni, Cluny, Toulouse, Sorbonne for stages 3-6: the mode or level record is off.
 - **Cups label goes after the win**: win the cups game and take the gem: the "★ Damage" (etc.) label over the cup
   is gone at once; the log says `cups: a gem_... was taken, label off`. (0.9052)
 - **Holy Fervor panel**: with Holy Fervor permanent, heading "Holy Fervor", holy vs gun, "Fervor N% · X vs Y shots/s",
@@ -118,3 +103,23 @@ check show as [look]: only the user or a screenshot settles them.
 - **Run files and the summary**: after a run, `logs/runs/` holds one file for it (F5 reloads in the same file),
   and `run_report --summary` gives versions, the stage table (game seconds), decision counts, anomalies and these
   checks. (0.9052) Run 1: one file `logs/runs/`, F5 reloads kept it, summary complete. (run 1, v0.9055)
+- **Treasure rings on X**: in a room with treasure the plaque's last line reads "[V]: Hide  [X]: Treasure"; X puts
+  a gold ring around each treasure left (around it, not over it, near and far), X again clears them, a taken
+  treasure's ring goes, and the next room starts with no rings (0.9060: `treasure rings off: new room`). Log `treasure rings on (X)` and `catacombs: N treasure ring(s) on screen`. Does X do
+  anything in the game itself? In game, screenshot. (0.9059) Run 2 (Dec 9): rings drawn (1-3 on screen), X toggles, `treasure rings off: new room` at 12:11:52; the user found a missed treasure with them. (run 2, v0.9060)
+- **Spikes model column is real**: the Power spikes table's `model` is no longer +0% for every row; compare it with
+  the measured change (the last run re-read: Haste +16% vs +91%, Scar +9% vs +72%, Lightning -7% / -1% vs +31% /
+  +35%). Lightning chains the gun in a crowd now (shots line up on Lightning); if the model still says Lightning
+  is flat or negative while the run measures +30%, the weight cost or the chain reach is wrong. (0.9057) Run 2: model filled for 17 of 22 rows (Scar +51% vs +41% measured, Radius +14% vs +44%). (run 2, v0.9058)
+- **Summary mode line**: "Mode: Descend (first level recorded: X at stage N)" names no start level it did not see.
+  A run played on 0.9053 or later from stage 1 shows the real start. (0.9057) Run 2: 'Mode: Descend (first level recorded: Toulouse)', from stage 1. (run 2, v0.9058)
+- **Descend level in the records**: a Descend run's summary says `Mode: Descend (starts in Toulouse)` and the stage
+  table has a level column; compare its crowd/supply per stage with an Anagni run. (0.9053)
+  Wrong (run 1): the summary says 'Descend (starts in Anagni)', not Toulouse, and the level column is n/a for stages
+  1-2, then Anagni, Cluny, Toulouse, Sorbonne for stages 3-6: the mode or level record is off. Run 2 (0.9057 from the start): Toulouse at stage 1, a level for every stage; Descend starts in Toulouse. (run 2, v0.9058)
+- **Scar priced**: with a holy rune, Scar and the Scar Gem show a gain (never banned at the wall); the panel's holy
+  split shows "Scar" while you hold it; after taking it, `run_report --spikes` shows the measured change beside the
+  model's. (0.9055)
+  Run 1 (0.9055 only from 00:16:33, stage 4 on): Scar was already held (taken 00:09:25 under 0.9053, then 'Hurts
+  Laser'); the one later Scar line says '+1% holy' (222/s), not the +10% the changelog expects with Holy Laser; no
+  gate offered it before holding it, so no wall ban to check. Still open. Run 2: Scar +54% / +15% / +17% at the picks, favored at the wall (+20%), never banned; panel split showed Scar. (run 2, v0.9058)
