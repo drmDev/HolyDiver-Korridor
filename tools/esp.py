@@ -379,6 +379,12 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
         pos = self.scene.nat.go_position(go) if cw else None
         return U.project(cw[0], cw[1], fov, w, h, (pos[0], pos[1] + dy, pos[2])) if pos else None
 
+    def obj_chip(self, obj, text, col, size, why, w, h, dy=1.2):
+        """A compact chip above a world object (overlay 'chip': a small plate rimmed in `col`, its few words of why
+        just above it); [] off screen."""
+        s = self.obj_screen(obj, w, h, None, dy)
+        return [('chip', s[0], s[1], text, col, size, why, P_PARCH, max(8, int(size * 0.7)))] if s else []
+
     def obj_label(self, obj, text, col, size, w, h, cam=None, dy=1.2):
         """Text above a world object (managed component) using the given or the catacomb camera."""
         s = self.obj_screen(obj, w, h, cam, dy)

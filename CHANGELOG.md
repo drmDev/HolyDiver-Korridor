@@ -2,6 +2,12 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9049
+- **Evaluator view in the info panel (Holy Bullet first), for tuning while playing.** With Holy Bullet as your permanent rune, the heading says "Holy Bullet" and the panel grows taller: holy vs gun damage per second, then Lightning, Burst, Echo and Shadow with their gain **now** (what a gate judges) and over the **run** (what the wall and the permanent pick judge), gold from +10%. The version moves under the speed box, and the panel sits higher (27% down the screen, was 37%) to leave room for the taller plate. Each new plan is logged (`plan: ...`, with the Holy Bullet hit, enemy HP, enemies per bullet and the seconds between casts). Option `plan` in `config/overlay.json`.
+- **Shop plaque: the rings say what to buy.** An item to buy that has its ring on the shelf is no longer named on the room plaque ("Shelf: buy Hand of Saint Ladislas, Tongue of ..." is gone): the plaque says only "Buy, then reroll", or nothing. The page seller's line is short: "Pages ✔ Collapse, Bash" (✔ favor, ✖ ban, names without "Holy"). Favor is a check mark everywhere now ("✔ Favor"): the star read like an X.
+- **Shop: a tight purse buys the most gain per gold.** When the gold cannot pay for every item that helps, the shelf's buys are ranked by gain per gold instead of raw gain, so the gold left buys what a reroll finds. In a stage 6 shop with 5451 gold the Bust of Saint Louis (3000, +7% from its -10 weight speeding the laser) was picked over the Collapse Gem (2500, +6%); now the gem is.
+- **Rune wall: small chips, why on top.** Each page's Favor / Ban / Leave is a compact plate with a thin green, red or dim rim (no spiked ends), a little higher than before, with its few words of why ("+75% holy") above the chip instead of under it on the page's name. The summary line at the top ("✔ Focus ✖ Hystery") is gone; "✔ Done" still shows when nothing is left to favor or ban.
+
 ## 0.9048
 - **Burst with Holy Bullet, each repeat its own bullet.** Every Burst repeat of the flagged shot is a separate bullet fired a moment later: where the first bullet killed, the repeat hits the enemies behind instead of the dead again. Burst on a lone Holy Bullet in stage 1 goes from +0% to +17% (more enemies in your lane than one bullet pierces); later stages barely move (stage 4: +71% to +76%).
 - **A tiny gain says "+<1% holy"**, never "+0% holy".

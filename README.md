@@ -92,6 +92,9 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
   one row, no stat words. The game speed sits big in its own compartment on the right (blue below 1x, parchment at 1x, gold
   above, orange from 2x; its edge lights up and fades when it changes). Shown in the corridor (Epiphany
   included) and at the permanent rune pick; never in a catacomb room (the room's plaque says what matters there).
+  With Holy Bullet as your permanent rune, the heading says "Holy Bullet" and the panel grows taller to show what
+  the advisor sees: holy vs gun damage per second, and Lightning, Burst, Echo and Shadow with their gain now (a gate) and over the run (the
+  wall). Other builds get theirs later.
 * **Advice plaques:** in a catacomb room one compact plaque on the far left, under the gold and dice counters, says
   what to do there (the shop, the rune wall, which gems to give: "Gems: give 3 Regen, 1 Fire Rate, 1 Damage", the Turks deal, "Treasure"). The middle of the screen stays clear, since treasure can be anywhere. After a boss the permanent rune to take gets a gold ring with a few words of why ("Starts Holy") below it, clear of the rune's name.
 * **Enemies:** the only marks are warnings: small red triangles on enemies that can kill you in one hit, orange
@@ -105,12 +108,12 @@ Rosaries are the only thing a difficulty changes: starting HP and the gems are t
   beside it; when neither is better, a small "Either" plaque. The full reason is in the log. On a rune gate where
   neither rune helps Holy and you have reroll dice, a "Reroll" plaque says why.
 * **Permanent rune:** after a boss, a check mark on the rune to take and the reason.
-* **Rune wall:** every page says Favor, Ban or Leave, with a few words of why. The plan is made once when you
-  arrive and does not change as you act on it.
-* **Shop:** the room plaque on the left, every line naming what it is about. The shelf: "Shelf: buy Red Mare ↘" and
-  "then reroll",
-  "Shelf: reroll" (Holy gear is still in that shop), "Shelf: nothing for Holy" or "Shelf: done". The page seller:
-  "Pages: favor Focus, Burst" (as big as the shelf line when a page is worth paying for, small for "skip"). And
+* **Rune wall:** every page gets a small chip, green "✔ Favor", red "✖ Ban" or dim "Leave", with a few words of
+  why just above it ("+75% holy"). The plan is made once when you arrive and does not change as you act on it.
+* **Shop:** each item to buy gets a gold ring on the shelf ("Buy 1", "Buy 2"); the room plaque on the left adds only
+  what the rings cannot say: "Buy, then reroll", "Shelf: reroll" (Holy gear is still in that shop), "Shelf: nothing
+  for Holy" or "Shelf: done" (an item without a ring is named: "Shelf: buy Red Mare ↘"). The page seller: "Pages ✔
+  Collapse, Bash" (✔ favor, ✖ ban, as on the wall's chips; small for "skip"). And
   "Treasure" while the room holds some. The reasons are in the log.
   Also: which cup hides the gem that helps Holy most, whether the Turks deal is worth it, and which gems to keep
   when the merchant wants some.
@@ -129,7 +132,7 @@ Every part is on by default. To turn one off, create `config\overlay.json` and p
 ```
 
 Keys: `panel`, `danger`, `hitbox`, `hazards`, `gates`, `runepick`, `runes`, `shop`,
-`secrets`, `treasure`, `update`. `"overlay": false` turns the whole overlay off.
+`secrets`, `treasure`, `update`, `plan`. `"overlay": false` turns the whole overlay off.
 
 ## Holy advice
 
@@ -146,7 +149,8 @@ your gun.
   Holy Laser or Holy Fervor). Favor the ones that add +10% or more to your holy damage (a second holy rune counts:
   all holy runes fire together). Leave the rest; a rune left for a holy rune you do not have yet says which ("For
   Collapse").
-* **Shop:** buy what helps Holy, best first, while you can pay; with dice, reroll while the shop still holds Holy
+* **Shop:** buy what helps Holy, best first, while you can pay (when the gold cannot cover it all, most gain per
+  gold first, so gold is left for what a reroll finds); with dice, reroll while the shop still holds Holy
   gear.
 * **Gems:** the cup with the gem that helps most; when a merchant wants gems, which to give: the ones Holy misses least, one at a time and at most 3 of one kind (regen adds no holy damage but keeps you alive, so the cost is spread), ticked off as you give; take the Turks deal when
   its item adds more than the gems it costs.

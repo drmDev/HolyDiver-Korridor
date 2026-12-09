@@ -69,6 +69,37 @@ class Gates(unittest.TestCase):
         self.assertEqual(rows[0]['id'], 'rune_holybash')        # Collapse is a floor rune: Giant feeds nothing next floor
 
 
+class BuildPlan(unittest.TestCase):
+    def setUp(self):
+        self.cat = HolyCat()
+
+    def test_holy_bullet_plan_shows_what_the_evaluator_sees(self):
+        """The evaluator's view: holy vs gun damage per second, the hit against enemy HP, enemies per bullet, the
+        cast interval; then each rune's gain now (a gate) and over the run (the wall), best over the run first."""
+        ids = ['rune_holybullet']
+        c = ctx(permanent=frozenset(ids), single=False)
+        plan = AD.build_plan(self.cat, ids, c)
+        dps = holy.holy_dps(self.cat, ids, c)
+        self.assertEqual(plan['title'], 'Holy Bullet')
+        self.assertAlmostEqual(plan['holy'], dps['total'])
+        self.assertAlmostEqual(plan['gun'], dps['gun'])
+        self.assertEqual(plan['hit'], 800)                                  # 800 x damage multiplier 1, no holy damage
+        self.assertEqual(plan['hp'], holy.CROWD[0]['hp'])
+        self.assertAlmostEqual(plan['interval'], dps['cooldown'])
+        self.assertEqual(plan['hits'], min(1 + 3 + 2, holy.CROWD[0]['lane30']))   # pierce 0 + 3 + the rune's 2
+        ids_ = [lv['id'] for lv in plan['levers']]
+        self.assertEqual(sorted(ids_), ['rune_burst', 'rune_echo', 'rune_lightning', 'rune_shadow'])  # no Pierce here
+        echo = next(lv for lv in plan['levers'] if lv['id'] == 'rune_echo')
+        self.assertAlmostEqual(echo['now'], AD.gain(self.cat, ids, c, 'rune_echo')['pct'])
+        self.assertAlmostEqual(echo['run'], AD.run_gain(self.cat, ids, c, 'rune_echo')['pct'])
+        runs = [lv['run'] for lv in plan['levers']]
+        self.assertEqual(runs, sorted(runs, reverse=True))
+
+    def test_no_plan_without_a_permanent_holy_bullet(self):
+        self.assertIsNone(AD.build_plan(self.cat, ['rune_holybullet'], ctx(single=False)))   # a floor rune
+        self.assertIsNone(AD.build_plan(self.cat, ['rune_holybash'], ctx(permanent=frozenset(['rune_holybash']))))
+
+
 class Fallback(unittest.TestCase):
     """When Holy gives no answer: heal when hurt, Lightning with a holy effect, more gun, armor, regen; never Aura or
     Portals."""
@@ -212,6 +243,18 @@ class Shop(unittest.TestCase):
 
     def test_shop_buys_while_the_purse_pays(self):
         self.assertEqual([r['id'] for r in self.plan(['gem_armor', 't_cd60'], gold=1500)['buys']], ['t_cd60'])
+
+    def test_a_tight_purse_buys_the_most_gain_per_coin(self):
+        """Stage 6: Bust 3000 for +1636/s, Collapse Gem 2500 for +1405/s, 5451 gold: both do not fit, so the gem
+        (0.56 per gold against 0.55) is the buy and 500 more gold is left for the reroll."""
+        rows = [dict(id='bust', value=1636.0, price=3000, currency='gold', name='Bust'),
+                dict(id='gem', value=1405.0, price=2500, currency='gold', name='Gem')]
+        real = AD.offer_rows
+        AD.offer_rows = lambda *a, **kw: [dict(r) for r in rows]
+        self.addCleanup(setattr, AD, 'offer_rows', real)
+        buys = lambda gold: [r['id'] for r in AD.shop_plan(self.cat, BASH, ctx(gold=gold), ['bust', 'gem'], [], 0)['buys']]
+        self.assertEqual(buys(5451), ['gem'])
+        self.assertEqual(buys(5500), ['bust', 'gem'])          # both fit: best first, as before
 
     def test_shop_skips_without_holy_gear(self):
         p = self.plan(['gem_regen'])

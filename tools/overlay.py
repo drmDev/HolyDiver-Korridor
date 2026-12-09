@@ -8,6 +8,8 @@ shapes: list of ('path', [x, y, ...], color, width) (a polyline, far cheaper tha
           plaque; with 'left', cx is the plaque's left edge instead of its centre
         | ('image', x, y, name, height, anchor): procedural / replaceable art (panel_art.Images)
         | ('plate', x0, y0, x1, y1, k, (sx0, sy0, sx1, sy1)): the info panel's iron plaque with its speed slot
+        | ('chip', cx, cy, str, color, size, above, above_color, above_size): a compact plate rimmed in `color` (no
+          spiked ends), its text centred; `above` (may be '') in small shadowed serif just over it (rune wall)
 """
 import ctypes
 import ctypes.wintypes as wt
@@ -239,6 +241,25 @@ class Overlay:
                 c.create_line(cx + 9, ry, cx + half, ry, fill=P_EMBER_DIM, width=1)
                 c.create_polygon(diamond(cx, ry, 4), fill=P_EMBER, outline='')
 
+    def chip(self, cx, cy, text, col, size, above='', above_col=P_PARCH, above_size=10):
+        """A compact chip: a small square-cornered plate with a thin rim in the theme's tone of `col` and a hard
+        shadow, its text centred; `above` sits just over it. For many marks side by side (the rune wall)."""
+        c, col = self.canvas, TONE.get(col, col)
+        f = self.font(size, True)
+        tw, th = self.measure(text, size), f.metrics('linespace')
+        px, py = size * 0.5, size * 0.12
+        x0, y0, x1, y1 = cx - tw / 2 - px, cy - th / 2 - py, cx + tw / 2 + px, cy + th / 2 + py
+        c.create_rectangle(x0 + 2, y0 + 3, x1 + 2, y1 + 3, fill=INK, outline=INK)
+        c.create_rectangle(x0, y0, x1, y1, fill=P_PLATE, outline=INK, width=4)
+        c.create_rectangle(x0, y0, x1, y1, fill='', outline=col, width=2)
+        c.create_text(cx + 1, cy + 1, text=text, fill=INK, font=f)
+        c.create_text(cx, cy, text=text, fill=col, font=f)
+        if above:
+            fa = self.font(above_size, True)
+            ay = y0 - 3 - fa.metrics('linespace') / 2
+            c.create_text(cx + 1, ay + 1, text=above, fill=INK, font=fa)
+            c.create_text(cx, ay, text=above, fill=TONE.get(above_col, above_col), font=fa)
+
     def image(self, x, y, name, height, anchor='nw'):
         if self.images is None:
             import panel_art
@@ -309,6 +330,8 @@ class Overlay:
                 self.label(s[1], s[2], s[3], s[4], s[5], kind == 'textl')
             elif kind == 'plaque':                      # ('plaque', cx, y_top, [(str, color, size, serif), ...])
                 self.plaque(s[1], s[2], s[3], s[4] if len(s) > 4 else 'center')
+            elif kind == 'chip':                        # ('chip', cx, cy, str, color, size, above, above_color, above_size)
+                self.chip(*s[1:])
             elif kind == 'image':                       # ('image', x, y, name, height, anchor)
                 try:
                     self.image(*s[1:])

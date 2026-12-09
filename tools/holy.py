@@ -226,7 +226,8 @@ def holy_dps(cat, ids, ctx):
     """dict(total, parts={bash, bullet, collapse, hammer, laser, fervor}, cooldown, uptime, casts, echo, shadow, gun):
     single-target holy damage per second of `ids`. Each part already carries its shadow and echo factors, so the
     total is the sum of the parts. gun = the main gun's damage per second outside fervor (Damage() x shots per
-    second), for advice.fallback when nothing helps Holy."""
+    second), for advice.fallback when nothing helps Holy. bullet = dict(hit, reach): what each bullet of a Holy
+    Bullet shot adds and how many enemies it pierces to (the panel's evaluator view)."""
     ctx = ctx or {}
     ids = _known(cat, ids)
     P = _settings(cat)
@@ -279,11 +280,15 @@ def holy_dps(cat, ids, ctx):
         return speed * (1 + burst) / (P['baseReloadTime'] + P['baseBurstDelay'] * burst)
 
     lanes = COLLAPSE_LANES_LESS if T['holyCollapseLessReduction'] > 0 else COLLAPSE_LANES
+    # Holy Bullet's numbers for the panel's evaluator view: what each bullet of the flagged shot adds, how many
+    # enemies one bullet reaches (Pierce() + 3 + HolyBulletPierce())
+    bullet = dict(hit=round(holy_dmg + T['holyBulletDamage'] * dm) if T['holyBulletDamage'] > 0 else 0,
+                  reach=1 + max(0.0, T['pierce']) + HOLY_BULLET_PIERCE + T['holyBulletPierce'])
     if crowd:
         parts = _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, uptime, echo, shadow,
                              burst, focus, damage, shots, lanes)
         return dict(total=sum(parts.values()), parts=parts, cooldown=cooldown, uptime=uptime, casts=casts, echo=echo,
-                    shadow=shadow, gun=(damage(0) + focus) * shots(0), crowd=crowd, stacks=stacks)
+                    shadow=shadow, gun=(damage(0) + focus) * shots(0), crowd=crowd, stacks=stacks, bullet=bullet)
     parts = dict.fromkeys(PARTS, 0.0)
     parts['bash'] = round(T['holyBashAmount']) * vit['armor'] * BASH_ARMOR * casts * (1 + shadow)
     if T['holyBulletDamage'] > 0:
@@ -302,7 +307,7 @@ def holy_dps(cat, ids, ctx):
                               - (damage(0) + focus) * shots(0)) * uptime
     parts = {k: v * (1 + echo) for k, v in parts.items()}
     return dict(total=sum(parts.values()), parts=parts, cooldown=cooldown, uptime=uptime, casts=casts, echo=echo,
-                shadow=shadow, gun=(damage(0) + focus) * shots(0))
+                shadow=shadow, gun=(damage(0) + focus) * shots(0), bullet=bullet)
 
 
 def _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, uptime, echo, shadow, burst, focus,

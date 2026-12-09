@@ -13,7 +13,7 @@ import overlay as O  # noqa: E402
 from esp_common import (
     CUP_NAMES, DIM, GEMS_REQUIRED, GEM_BY_INDEX, GREEN, PLAQUE_SECOND,
     PLAQUE_TOP, P_BRONZE, P_GOLD, P_GREEN, P_PARCH, P_RED, RED, RUNE_ACTION, RUNE_PICK_FALLBACK,
-    RUNE_PICK_RING, RUNE_PICK_WHY_DY, SHELF_RING, SHELF_SPOTS, SHOP_HOLD, SHOP_SETTLE, WALL_LINE_SIZE, item_id, log,
+    RUNE_PICK_RING, RUNE_PICK_WHY_DY, SHELF_RING, WALL_CHIP_DY, SHELF_SPOTS, SHOP_HOLD, SHOP_SETTLE, WALL_LINE_SIZE, item_id, log,
     log_once, scale, scaled, shelf_place
 )  # noqa: E402
 
@@ -371,7 +371,8 @@ class ShopMixin:
 
     def ban_pages_note(self, deal, kind, ids, ctx):
         """Vendor deal 'pay gold, then favor or ban a rune': one short note for the shop plaque, (text, actionable),
-        grouped by what to do ('Pages: ban Noise · favor Echo · skip Focus, Burst'; the page is hidden until you pay,
+        grouped by what to do with the wall chips' symbols ('Pages ✖ Noise · ✔ Echo · skip Focus, Burst', names
+        without 'Holy': 'Pages ✔ Collapse, Bash'; the page is hidden until you pay,
         so it says what paying gets); actionable when a page is worth paying for. None when every page is banned or
         favored already. The reasons go to the log."""
         g = self.lv.g
@@ -396,11 +397,14 @@ class ShopMixin:
             txt = plan[iid][0]
             act = ('skip' if txt.startswith(RUNE_ACTION['leave'][0]) else
                    'ban' if txt.startswith(RUNE_ACTION['ban'][0]) else 'favor')
-            groups[act].append(C.title(self.cat.name(iid)))
-        parts = ['%s %s' % (act, ', '.join(names)) for act, names in groups.items() if names]
+            name = C.title(self.cat.name(iid))
+            groups[act].append(name[5:] if name.startswith('Holy ') else name)      # 'Collapse': short
+        mark = {act: RUNE_ACTION[a][0].split()[0] for act, a in (('favor', 'favor'), ('ban', 'ban'))}
+        mark['skip'] = 'skip'                                                       # the wall chips' symbols
+        parts = ['%s %s' % (mark[act], ', '.join(names)) for act, names in groups.items() if names]
         if not parts:
             return None
-        return 'Pages: ' + ' · '.join(parts), bool(groups['ban'] or groups['favor'])
+        return 'Pages ' + ' · '.join(parts), bool(groups['ban'] or groups['favor'])
 
     def shelf_items(self, disp):
         """[(display object, item id)] for the items currently on the shop shelves."""
@@ -461,7 +465,7 @@ class ShopMixin:
                 out += self.rune_pick_ring(p, 'Buy %d' % (n + 1) if len(todo) > 1 else 'Buy', k, SHELF_RING,
                                            SHELF_RING + 22)
         self.log_shelf_spots(cur, todo, spots)
-        todo = [(i, '' if spots[i][0] else self.shelf_hint(items, disp[i], w, h), b) for i, b in todo]
+        todo = [(i, '' if spots[i][0] else self.shelf_hint(items, disp[i], w, h), bool(spots[i][0])) for i, _ in todo]
         if items or bought:
             out += self.shop_advice_line(rr, todo, w, h, planned=bool(buys))
             enc.say(cur, (rr, todo, bool(buys)))
@@ -550,23 +554,29 @@ class ShopMixin:
         names what it is about: the shelf ('Shelf: buy Red Mare ↘' + 'then reroll', 'Shelf: reroll', 'Shelf: buy Red Mare ↘', 'Shelf: nothing for Holy', 'Shelf: done' once the planned
         buys are made), then the room's notes (note_lines: 'Pages: favor Focus', 'Treasure'). The plan's why
         ('Looking for Holy gear: ...') goes to the log only.
-        todo: [(item id, where, unused)] still to buy from the shelf's plan; planned: the plan had buys at all."""
+        todo: [(item id, where, ringed)] still to buy from the shelf's plan: a ringed item ('Buy 1' on the shelf) is
+        not named again, only one without a ring; planned: the plan had buys at all. Nothing to say: no plaque."""
         k = scale(h)
-        name = ', '.join(C.title(self.cat.name(i)) + (where or '') for i, where, _ in todo)
+        named = [(i, where) for i, where, ringed in todo if not ringed]
+        name = ', '.join(C.title(self.cat.name(i)) + (where or '') for i, where in named)
         lines = []
-        if rr and rr['reroll'] and todo:            # two short lines: the room plaque on the left is narrow
+        if rr and rr['reroll'] and named:           # two short lines: the room plaque on the left is narrow
             lines += [('Shelf: buy %s' % name, P_GREEN, 24), ('then reroll', P_GOLD, 15)]
+        elif rr and rr['reroll'] and todo:          # the rings say what to buy first
+            lines.append(('Buy, then reroll', P_GOLD, 20))
         elif rr and rr['reroll']:
             lines.append(('Shelf: reroll', P_GOLD, 24))
-        elif todo:
+        elif named:
             lines.append(('Shelf: buy %s' % name, P_GREEN, 24))
+        elif todo:
+            pass                                    # every item to buy has its ring: nothing to add
         elif planned:
             lines.append(('Shelf: done', P_GREEN, 20))
         else:
             lines.append(('Shelf: nothing for Holy', P_PARCH, 20))
         lines += self.note_lines(getattr(self, '_shop_notes', None) or [])
         self._shop_line = True
-        return [('plaque', w / 2, h * PLAQUE_TOP, scaled(lines, k))]
+        return [('plaque', w / 2, h * PLAQUE_TOP, scaled(lines, k))] if lines else []
 
     def cups_shapes(self, deal, kind, ids, ctx, w, h):
         """Cups game: a starred name above the cup holding the gem that adds most to Holy (advice.pick_gem); nothing
@@ -645,30 +655,21 @@ class ShopMixin:
         return self.banwall_marks(found, verdict, 'ban' not in (v[0] for v in plan.values()), w, h)
 
     def banwall_marks(self, found, verdict, can_ban, w, h):
-        """Every uncovered page gets a chip above it (Favor / Ban / Leave, RUNE_ACTION) with its few words of why
-        under it, and one small line at the top edge sums it up out of the way ('★ Haste  ✖ Scar', or '✔ Done'), for
-        pages off screen. found: [(page object, rune id)]; verdict: {rune id: (action, rune name, why)} from
-        banwall_verdict."""
+        """Every uncovered page gets one compact chip above it (green '✔ Favor', red '✖ Ban', dim 'Leave':
+        RUNE_ACTION) with its few words of why just above the chip, clear of the page's printed name, WALL_CHIP_DY
+        above the page. No summary line (it repeated the chips and ran into them); '✔ Done' when nothing is left to
+        act on. found: [(page object, rune id)]; verdict: {rune id: (action, rune name, why)} from banwall_verdict."""
         k = scale(h)
         acts = [v[0] for v in verdict.values()]
         size = max(8, int(WALL_LINE_SIZE * k))
         if 'favor' not in acts and 'ban' not in acts:
             return [('plaque', w / 2, h * PLAQUE_TOP, [('✔ Done', P_GREEN, size, True)])]
         out = []
-        for p, iid in found:                             # chips above the pages in the world
+        for p, iid in found:                             # one chip above each page in the world, its why on top
             if iid in verdict:
                 text, col, csize = RUNE_ACTION[verdict[iid][0]]
-                out += self.obj_label(p, text, col, int(csize * k), w, h, dy=1.0)
                 why = verdict[iid][2] if len(verdict[iid]) > 2 else ''
-                if why:
-                    out += self.obj_label(p, why, P_PARCH, max(8, int(12 * k)), w, h, dy=0.8)
-        parts = []                                       # one small line at the top edge: the chips say the rest
-        for act in ('favor', 'ban'):
-            names = [v[1] for v in verdict.values() if v[0] == act]
-            if names:
-                parts.append('%s %s' % (RUNE_ACTION[act][0].split()[0], ', '.join(names)))
-        col = RUNE_ACTION['favor'][1] if 'favor' in acts else RUNE_ACTION['ban'][1]
-        out.append(('plaque', w / 2, h * PLAQUE_TOP, [('  '.join(parts), col, size, True)]))
+                out += self.obj_chip(p, text, col, max(8, int(csize * k * 0.8)), why, w, h, dy=WALL_CHIP_DY)
         return out
 
     def banwall_verdict(self, ids, ctx, pool):

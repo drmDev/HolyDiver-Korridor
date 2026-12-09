@@ -115,10 +115,12 @@ GATE_WORD_SIZE = 12                 # the gate's word: plain text (under overlay
 GREEN, RED, DIM = '#6dff3a', '#ff3b30', '#8d9199'
 # feature switches: name -> default (overridden by config/overlay.json, edited by hand)
 DEFAULT_OPTS = dict(panel=True, danger=True, hitbox=True, hazards=True,
-                    gates=True, runepick=True, runes=True, shop=True, secrets=True, treasure=True, update=True)
+                    gates=True, runepick=True, runes=True, shop=True, secrets=True, treasure=True, update=True,
+                    plan=True)
 # rune favor / ban / leave: one word per action, always the same colour and symbol (never colour alone); 'leave'
 # is small and dim so the two actions stand out: (chip text, colour, size at 1080p)
-RUNE_ACTION = {'favor': ('★ Favor', GREEN, 20), 'ban': ('✖ Ban', RED, 20), 'leave': ('Leave', DIM, 14)}
+WALL_CHIP_DY = 1.15                # metres above a rune wall page for its chip (its why sits just above the chip)
+RUNE_ACTION = {'favor': ('✔ Favor', GREEN, 20), 'ban': ('✖ Ban', RED, 20), 'leave': ('Leave', DIM, 14)}
 GEMS_REQUIRED = 5                  # gems a vendor asks for (ShopConfig.requireGemsToMakeOffers is only a yes/no flag:
                                    # Rome, Lisbon, Naples yes; Lyon and the others want marks; Mephisto nothing)
 SHOP_HOLD = 6.0                    # seconds the last shop advice stays up while a rerolled shelf settles (then gone:
@@ -155,6 +157,7 @@ P_GOLD, P_AMBER, P_PARCH, P_LABEL, P_DIM = O.P_GOLD, O.P_AMBER, O.P_PARCH, O.P_L
 P_GREEN, P_RED, P_CYAN = O.P_GREEN, O.P_RED, O.P_CYAN
 P_BRASS = '#9a7a3c'                # the speed compartment's resting line: antique bronze
 P_SLOW, P_FAST, P_FASTER = '#7fb6e6', P_GOLD, '#ff7a2a'     # game speed: below 1x cool blue, above it gold, orange from 2x
+P_HOLY, P_GUN = '#8fd0ff', '#e8b070'   # the panel's damage per second: holy a pale sky blue, the gun a warm brass
 
 
 def speed_color(sp):
@@ -172,7 +175,7 @@ def blend(a, b, t):
     return '#%02x%02x%02x' % tuple(round(x + (y - x) * min(1.0, max(0.0, t))) for x, y in zip(ca, cb))
 PANEL_LEFT = 0.045                 # panel's left edge, share of the width (the game's thin bar is left of it)
 MIN_PANEL_H = 72                    # px at 1080p: the least the plate is tall (the speed compartment needs it)
-PANEL_TOP = 0.37                   # panel's top edge, share of the height: under the gold counter, so the middle of the
+PANEL_TOP = 0.27                   # panel's top edge, share of the height: under the gold counter, so the middle of the
                                    # left wall stays free
 ROSARY_POPUP = 2.5                 # seconds the 'ROSARIES +3' plaque stays after F1
 SPEED_POPUP = 1.4                  # seconds the 'SPEED 1.5x' popup stays after + / - changed the game speed

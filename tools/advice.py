@@ -270,6 +270,43 @@ def keeper(cat, ids, ctx, option):
     return dict(builds=words, score=score, short=short, why='For %s (no Holy yet)' % ', '.join(words))
 
 
+# The build plan on the info panel, a view of what the evaluator sees (for tuning it while playing): once Holy Bullet
+# is the permanent pick, its numbers and the runes that grow it with their gain now and over the run. Every cast flags
+# one shot and every bullet of it carries the +800 (docs/FORMULAS.md, Holy Bullet), so the runes are more bullets in
+# the shot (Burst), more hits (Lightning) and repeats of the hit (Echo, Shadow); fire rate and flat damage (the
+# Damage gem, Strength: the gun's own bullet) add nothing. More casts (holy cooldown) and another holy rune always
+# help, so they are not listed.
+BULLET_RUNES = ('rune_lightning', 'rune_burst', 'rune_echo', 'rune_shadow')   # Pierce left out: one bullet
+                                       # already reaches most lanes, and its weight drags the gun
+
+
+def build_plan(cat, ids, ctx):
+    """With Holy Bullet as a permanent rune, what the evaluator sees: dict(title, holy = holy damage per second,
+    gun = the gun's (holy_dps), hit = what each bullet of the flagged shot adds, hp = the stage's mean enemy HP, hits
+    = enemies one bullet reaches in your lane, interval = seconds between casts, levers = [dict(id, name, now, run,
+    helps)]: each of BULLET_RUNES the catalog knows, its gain share now (gain: what a gate judges) and over the stages
+    ahead on what you keep (run_gain: the wall and the permanent pick), best over the run first). None for any other
+    build."""
+    perm = {C.norm_id(i) for i in (ctx or {}).get('permanent') or ()}
+    if 'rune_holybullet' not in perm:
+        return None
+    dps = holy.holy_dps(cat, ids, ctx)
+    crowd = holy.crowd_at(ctx) or {}
+    keep = persistent(cat, ids, ctx)
+    levers = []
+    for rid in BULLET_RUNES:
+        if rid not in cat.items:
+            continue
+        now, run = gain(cat, ids, ctx, rid), run_gain(cat, keep, ctx, rid)
+        levers.append(dict(id=rid, name=C.title(cat.name(rid)), now=now['pct'] or 0.0, run=run['pct'] or 0.0,
+                           helps=helps(now) or helps(run)))
+    levers.sort(key=lambda lv: -lv['run'])
+    lane = crowd.get('lane30')
+    return dict(title='Holy Bullet', holy=dps['total'], gun=dps['gun'], hit=dps['bullet']['hit'],
+                hp=crowd.get('hp'), hits=min(dps['bullet']['reach'], lane) if lane is not None else None,
+                interval=dps['cooldown'], levers=levers)
+
+
 def wall_marks(cat, ids, ctx, pool):
     """{rune id: dict(mark, row)} for every page of a rune wall or page seller. A ban lasts the run, so 'ban' only a
     rune that adds nothing to what you hold, nor to a holy hit (HOLY_HITS: Bash, Bullet, Collapse, Cleanse) of the
@@ -323,11 +360,18 @@ def offer_rows(cat, ids, ctx, shelf):
 
 def shop_plan(cat, ids, ctx, shelf, pool, dice, only_one=False):
     """dict(buys, reroll, dice, hope, why) for one shop shelf: buy every item that helps, best first, while the purse
-    pays (only_one: the shop sells one item per visit, the best buy only). With dice, reroll when the shop's pool (not
+    pays (only_one: the shop sells one item per visit, the best buy only). When the purse cannot pay for every item
+    that helps, best means most gain per coin: the gold left over buys what a reroll finds (stage 6: a Collapse Gem
+    at 2500 for +6% beat a Bust at 3000 for +7%, and both did not fit). With dice, reroll when the shop's pool (not
     owned, not on the shelf, not bought) holds an item that still helps after the buys and the purse can pay for."""
     purse = dict(gold=ctx.get('gold', 0) or 0, marks=ctx.get('marks', 0) or 0)
+    rows = [r for r in offer_rows(cat, ids, ctx, shelf) if helps(r)]
+    need = {}
+    for r in rows:
+        need[r['currency']] = need.get(r['currency'], 0) + r['price']
+    tight = not only_one and any(n > purse.get(c, 0) for c, n in need.items())
     buys = []
-    for r in sorted((r for r in offer_rows(cat, ids, ctx, shelf) if helps(r)), key=lambda r: -r['value']):
+    for r in sorted(rows, key=(lambda r: -r['value'] / max(1, r['price'])) if tight else (lambda r: -r['value'])):
         if r['price'] <= purse[r['currency']]:
             purse[r['currency']] -= r['price']
             buys.append(r)
