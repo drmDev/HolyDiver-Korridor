@@ -1,119 +1,181 @@
 # How the advice works
 
-A high-level guide for developers new to the codebase: how the mod decides what to recommend at gates, after a
-boss, at the rune wall, in shops and at the gem handover. It names the functions to read; the formulas themselves are
-in `docs/FORMULAS.md` and the per-rune behavior in `docs/RUNES.md`.
+This page explains, in plain words, how KORRIDOR Helper decides what to recommend: which rune to take at a gate,
+which one to keep after a boss, what to favor or ban at the rune wall, what to buy in a shop and which gems to hand
+over.
 
-Status: a working draft, not yet reviewed for release. Update it when the advice rules change.
+## The one question
 
-## 1. One question behind every decision
+The helper coaches one build: **Holy**. Every rune, gem, trinket or wall page it looks at gets the same question:
 
-The mod coaches one build, Holy. Every option it judges (a rune, gem, shop item or wall page) gets the same
-question:
+> If you took this, how much more holy damage per second would you deal in an ordinary fight on this stage?
 
-> How much holy damage per second would this add, in an average level fight at your current stage?
+The bigger the answer, the better the option. Gates, shops, the rune wall and the gem handover all ask this one
+question, each in its own place.
 
-Gates, shops, the rune wall and the gem handover are different ways of asking that question. Side cannons,
-Bloodshots and the boss fight are not counted.
+## How it works out your holy damage
 
-## 2. Three layers, each importing only the one below
+1. **It adds up everything you hold:** every rune, gem and trinket.
+2. **It works out each holy effect with the game's own numbers.** These were read from the game's files, not
+   guessed:
 
-| Module | Job |
-|---|---|
-| `tools/catalog.py` | What exists in the game: items, their bonuses, `totals(ids)` (the bonuses of everything held, summed). |
-| `tools/holy.py` | The calculator: `holy_dps(ids)` = your holy damage per second; `gain(ids, option)` = what one option adds. |
-| `tools/advice.py` | The decisions: turns `gain` numbers into favor, ban, buy, reroll or give. |
-
-The overlay (`tools/esp_level.py` for gates, `tools/esp_shop.py` for shops, the rune wall and gems) only draws what
-`advice` returns. Imports go one way: catalog <- holy <- advice <- esp.
-
-## 3. The calculator (`holy.holy_dps`)
-
-1. **Sum the bonuses** of everything held into `T` (for example `T['holyLaser']` = the number of Laser copies).
-2. **Compute each holy effect** with the game's own formulas, read from its machine code (`docs/FORMULAS.md`):
-
-   | Part | What it is |
+   | Effect | What it does |
    |---|---|
-   | Bash | An armor-based hit on the enemies near you, on each holy trigger. |
-   | Bullet | The next shot after a trigger hits harder and pierces further. |
-   | Collapse | Hits every enemy from both walls in, scaled by your max HP. |
-   | Cleanse | The game's code calls it holy hammer: a hit about once a second around you while fervor is on. |
-   | Laser | While fervor is on, beams replace the gun's bullets and hit every enemy in your lane; each side cannon fires its own full-damage beam at an angle. |
-   | Fervor | What fervor adds to the gun (more damage or fire rate while it is on). |
-   | Fire, Plague | Stacks every holy hit and laser strike leaves on each enemy it hits; they tick over a few seconds. Only the stacks beyond those the gun would leave anyway count. |
+   | Holy Bash | A hit based on your armor, on the enemies just in front of you, each time Holy triggers. |
+   | Holy Bullet | The shot after a trigger hits much harder and pierces further. Every Burst bullet of that shot carries it. |
+   | Holy Collapse | Hits every enemy on screen, hardest in the lanes by the walls, based on your max HP. |
+   | Holy Cleanse | About one hit a second on the enemies around you, while fervor is on. |
+   | Holy Laser | While fervor is on, your gun fires beams instead of bullets. Each beam hits every enemy in your lane, and side cannons fire beams too. |
+   | Fervor | What fervor itself adds to your gun: faster or harder shots while it is on. |
+   | Fire, Plague | The burn and plague stacks that your holy hits and laser beams leave on enemies. |
+   | Scar | The extra scar hits that your holy hits and fervor shots set off. |
 
-3. **Scale by the crowd.** `holy.CROWD` holds the measured enemy counts, HP and deaths near you per stage, logged by
-   `tools/crowd.py` during real runs (`python tools/run_report.py --crowd`). Each effect hits as many enemies as it
-   really reaches. Damage beyond an enemy's HP is discounted with a soft cap (`land()`), so early on reaching more
-   enemies beats hitting harder.
-4. **Add the multipliers:** Echo repeats hits, Shadow copies some of them, Lightning chains them to more enemies.
+3. **It counts how many enemies each effect really reaches.** The helper measured real fights, stage by stage: how
+   many enemies are in front of you, in your lane and close to you, and how much HP they have. A Collapse counts for
+   the whole screen; a Bash counts only for the few enemies in front of you.
+4. **It gives no credit for overkill.** Hitting an enemy for more than its HP adds nothing. That is why, early on,
+   reaching more enemies beats hitting harder.
+5. **You can't kill more than the level sends.** Each level sends enemies at its own pace (Inab is thin, Toulouse
+   and Sorbonne are crowded), and each stage makes them tougher. Holy damage is capped at the enemy HP that arrives
+   each second. Near that cap, more of the same buys less.
+6. **It adds the multipliers last:** Echo repeats hits, Shadow copies some of them, and Lightning chains them to
+   nearby enemies.
 
-`holy.gain` = `holy_dps(held + option)` - `holy_dps(held)`, plus a few words of why:
+**What an option is worth** = your holy damage with it, minus your holy damage without it. On screen you see a few
+words, never the number:
 
 | Words | Meaning |
 |---|---|
-| `Starts Holy` | You have no holy effect yet; this gives you one. |
-| `+46% holy: Bash` | Adds 46% to your holy damage; Bash is what grows. |
-| `Nothing for Laser` | Adds nothing to the holy effects you have. |
-| `Hurts Laser` | Lowers your holy damage (weight slows the gun, so the laser fires less). |
+| Starts Holy | You have no holy effect yet; this gives you one. |
+| +46% holy: Bash | Adds 46% to your holy damage, and Bash is what grows. |
+| Nothing for Laser | Adds nothing to the holy effects you have. |
+| Hurts Laser | Lowers your holy damage (for example, weight slows the gun, so the laser fires less). |
 
-The overlay shows the words only; the log has the numbers too. With the context flag `single`, the calculator gives
-the old one-enemy number instead of the crowd number; it is logged beside every option for comparison.
+## Now, or for the rest of the run?
 
-## 4. The decisions (`advice.py`)
+Floor runes vanish at the boss. The permanent rune and wall pages last the whole run. So:
 
-| Where | Function | Rule |
-|---|---|---|
-| Gate (pick one of two) | `gate_choice`, `gate_reroll`, `keeper` | Take the bigger gain. Before you hold any holy effect, a rune good for many holy builds (`keeper`: +5% or more, `KEEPER_SHARE`, for at least two of Bash, Bullet, Collapse, Cleanse and Fervor (Holy Laser and Holy Fervor as one: both work only during fervor); Lightning, Echo, Fire, Plague, Shadow, Destroyer, Pierce) is the pick ('For Bash, Fervor', in green) and keeps the dice. If neither helps Holy, reroll while you have dice, but once you hold Holy only when a fresh pair is expected to be worth 10% or more (`REROLL_WORTH`, `reroll_worth`: the better of two random runes) of your holy damage, and only while you have fewer than 3 dice (`REROLL_PLENTY`: with 3 or more, or on the last stage, a pair that does not help is always rerolled). Floor runes vanish at the boss, so a rune counts for its stage x0.25 plus what it adds as the permanent pick beyond the best floor rune you hold; the last stage counts in full. A full build keeps its dice; otherwise `fallback` picks something safe (healing below 40% HP, Lightning with a holy effect, gun damage, armor, regen), shown in gold, never the green of Holy advice. |
-| Permanent rune after a boss | `rank_runes` | Same as a gate, but `run_gain` averages the gain over the stages ahead: the rune stays for the run. |
-| Rune wall / page seller | `wall_marks` | **Favor** if it adds 10% or more (`FAVOR_SHARE`). **Ban** if it adds nothing to your build and nothing to any holy hit (or the Fire and Plague stacks it leaves) of the widest Holy build, so a ban never closes off a future holy rune. **Leave** everything in between. Lightning is never banned. |
-| Shop | `shop_plan` | Buy everything that helps, best first, while the gold lasts; reroll when the shelf has nothing and dice are left. |
-| Gem handover | `gems_to_give` | Give the gem whose loss costs Holy least, one at a time, at most 3 of one kind while another is left. |
-| Turks, single gem | `turks_deal`, `pick_gem` | The option with the bigger gain. |
+- **At a gate**, an option is judged on what it adds right now, on this stage.
+- **For the permanent rune and the rune wall**, it is judged on what it adds to the things you keep past the boss,
+  averaged over the stages still to come. A rune that looks like overkill now can pay off on the tougher stages
+  ahead.
 
-Two rules apply to all of them:
+## Decision by decision
 
-- **Max HP has a price** (`_price`). A rune that costs max HP (Passion, Hystery, the nails) helps only if the share
-  of holy damage it adds is at least the share of max HP it takes (`HP_PRICE` = 1): `+35% holy, -30% HP`, else
-  `Not worth -30% HP`. The fallback never picks one.
-- **An option that adds nothing does not help.** Every comparison uses `holy.HELPS` (a tiny threshold), never
-  exactly zero.
+### Gates
 
-## 5. Two rules that look odd but are deliberate
+- **It takes the option that adds the most.**
+- **Before you have any Holy:** if neither option starts Holy, it picks a rune that would help at least two
+  different Holy builds by +5% or more (Echo, Burst or Lightning, for example). The label says which builds it
+  helps, like "For Bash, Collapse", and no die is spent. Holy Laser and Holy Fervor count as one build, "Fervor", and
+  a rune only counts for it when it helps both.
+- **When neither option helps Holy, it rerolls**, with these limits once you hold Holy:
+  - With 3 or more dice, it always rerolls.
+  - With 2 dice or fewer, it rerolls only when a fresh pair is expected to add at least 10% to your holy damage.
+    Otherwise it says "keep the dice".
+  - On the last stage it always rerolls, since a die has no later use.
 
-- **Plan once per encounter** (`plans.Encounter`). Shop shelves, the rune wall, the page seller and the gem handover
-  decide their advice when you arrive and only tick items off as you act. Recomputing every frame made the advice
-  move as soon as it was followed: buy the starred item and the star jumped to the next one.
-- **Never guess a formula.** Every formula and offset comes from the game's code. When a number looks wrong, read
-  the code (`python tools/il2cpp_code.py Player HolyHammerSize`) and correct `docs/FORMULAS.md`, rather than tuning
-  the number until it looks right.
+### After a boss: the permanent rune
 
-## 6. Reading or questioning a decision
+It recommends the rune with the biggest gain over the stages ahead, counting only what you keep.
 
-Every decision is logged with its context and every option's value (the `decide` records, see `AGENTS.md`). After a
-run:
+### Rune wall and page seller
 
-```
-python tools/run_report.py          # each decision, its options, what was advised and what you took
-python tools/run_report.py --crowd  # the crowd measurements that feed holy.CROWD
-```
+- **Favor** a rune that adds 10% or more to what you keep.
+- **Ban** a rune only if it does nothing for what you hold, and would do nothing for any Holy hit even in the
+  widest Holy build. The Holy hits are Bash, Bullet, Collapse and Cleanse, plus the fire, plague and scar they
+  leave. So a ban never shuts out a Holy rune you might take later.
+  - Laser and Fervor are left out of this test, because nearly every gun rune helps them, so nothing would ever be
+    banned. Once you hold Laser or Fervor, gun runes help you and are kept.
+- **Leave** everything else.
+  - A rune kept for later says which hit it is for ("For Collapse").
+  - Lightning is never banned ("Chains holy hits").
+  - A rune that costs HP but helps a little is left, because it may pay off later.
 
-The tests use a synthetic catalog (`tests/holy_cat.py`) and read as a list of the rules: `tests/test_holy.py` for
-the calculator, `tests/test_advice.py` for the decisions, the `FollowTheAdvice` tests in `tests/test_overlay.py` for
-planned-once advice.
+### Shops
 
-## 7. Known limits of the model
+- **It buys every item that helps, best first, while you can pay.** If you can't afford all of them, it ranks by
+  gain per coin, so the gold left over can buy what a reroll finds. In a shop that sells one item per visit, it
+  recommends the best one only.
+- **It rerolls the shelf** when you have dice and the shop could still offer something that helps and that you
+  could pay for.
+- **An Eye of Saint X** is priced as the gems its priests will drop over the rest of the run.
 
-- Lightning assumes every bounce finds a fresh enemy, so it is likely overvalued.
-- The laser's length is assumed to be 30.
-- All of one cast's Bash hits are assumed to land on the same enemies.
-- Armor's survival value is not counted, so the gem handover may give armor away.
-- Fire and Plague: lightning bounces, echo and shadow hits also leave small stacks, Plague spreads, and the Fire
-  Gem burns an enemy out early; none of that is counted yet. `run_report --crowd` shows the stacks measured on the
-  enemies and the damage per second they deal, to compare with the model's `fire` and `plague` parts.
-- The crowd figures come from two runs; one Cleanse's radius (3.2) is estimated from the counts measured at 4, 5
-  and 6.
+### Gem handover
 
-## Suggested reading order
+It gives one gem at a time: always the one whose loss costs Holy the least.
 
-This page, then `holy.gain`, `holy.holy_dps`, `advice.wall_marks`, then one `run_report` output next to the code.
+- On a tie, it gives the gem the fallback values least: gun damage, then armor, then regen.
+- It gives at most 3 of one kind while you still have another kind to give. Regen adds no holy damage but keeps you
+  alive, so the cost is spread out: "Gems: give 3 Regen, 1 Fire Rate, 1 Damage".
+
+### Cups game and the Turk
+
+- **Cups:** the gem with the biggest gain. If none helps, the fallback chooses.
+- **The Turk:** the offer that helps most, marked as a good deal when it adds more than the gems it costs you.
+
+## When Holy has no answer: the fallback
+
+When nothing helps Holy, or two options are equal, the fallback chooses. It goes down this list and stops at the
+first rule that tells the options apart:
+
+1. Below 40% HP, whichever heals you more when you pick it up.
+2. Lightning, if you have any holy effect (it chains holy hits).
+3. More gun damage.
+4. More armor.
+5. More regen.
+
+It never picks Aura or Portals, or anything that costs max HP. Its advice is shown in **gold**, never in the
+**green** of Holy advice. Shops and wall bans never use it.
+
+## Max HP has a price
+
+Passion, Hystery and the nails cost max HP. Such an option counts as helping only if the share of holy damage it
+adds is at least the share of max HP it takes: "+35% holy, -30% HP" helps, but "Not worth -30% HP" does not.
+
+## Advice that stays put while you follow it
+
+In shops, at the rune wall, at the page seller and at the gem handover, the advice is decided once, when you arrive.
+After that it only ticks items off as you act. If it were worked out again every moment, it would change as soon as
+you followed it: buy the starred item and the star would jump to the next one.
+
+## The info panel
+
+Once you have holy damage, the panel at the top shows what the helper sees:
+
+- **Holy vs shots:** your holy damage per second next to your gun's.
+- **The split:** how much of your holy damage each effect deals (Collapse, Laser, Fire...).
+- **Held:** each rune you hold, with its share of your holy damage now and over the rest of the run. A floor rune
+  shows "-" for the run, because it goes at the boss.
+- **Wants:** the runes you don't have that would help most.
+
+With Holy Bullet or Holy Fervor as your permanent rune, the panel's heading becomes that plan. Wants then lists the
+runes that grow that plan: Lightning, Burst, Echo and Shadow for Holy Bullet; Fire, Plague, Destroyer, Focus, Pierce
+and Burst for Holy Fervor. Holy Fervor also shows how much of the time fervor is on. In a catacomb room the panel
+steps aside, and the room's advice goes on a small plaque on the far left.
+
+## What the helper doesn't see (known limits)
+
+- **The boss fight** is not counted.
+- **Runes that only make your gun stronger or faster** count only when they feed a holy effect (Holy Laser, fervor).
+  Otherwise they show "Nothing for ..." even if they make you clear faster.
+- **Staying alive** is not valued, except to break ties. So the gem handover may give armor away.
+- **Lightning** assumes every bounce finds a fresh enemy while any are left in front of you, so it is probably
+  rated too high.
+- **The laser's reach** is assumed to be 30.
+- **Holy Bash:** all of one trigger's hits are assumed to land on the same enemies.
+- **Some fire and plague isn't counted:** the stacks from Lightning bounces, Echo and Shadow hits, plague spreading
+  between enemies, and the Fire Gem's early burst.
+- **The crowd and arrival figures** come from a handful of runs. Some levels (Marseille) have no arrival rate yet,
+  so they use the stage's average.
+
+## For developers
+
+| Where | What |
+|---|---|
+| `tools/holy.py` | The holy damage calculator (`holy_dps`, `gain`), the crowd and arrival tables (`CROWD`, `LEVEL_RATE`, `ARRIVE_HP`). |
+| `tools/advice.py` | Every decision on this page, with its numbers as named constants (`FAVOR_SHARE`, `REROLL_WORTH`, `GEM_CAP`...). |
+| `docs/FORMULAS.md`, `docs/RUNES.md` | The game's formulas and each rune's behavior, as read from the game's code. |
+| `python tools/run_report.py` | Every decision of your last run, with its options and numbers (`--crowd` for the measured fights). |
+
+Update this page when an advice rule changes.

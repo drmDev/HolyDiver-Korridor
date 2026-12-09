@@ -526,13 +526,13 @@ def render_summary(run, records, events, watch=None):
                 st, C.level_name(r.get('level')) or 'n/a', r['secs'], num(r['supply'], '%.0f'),
                 num(r['dealt'], '%.0f'), num(r['model'], '%.0f'), share))
     changes = SPK.power_changes(records, events)
-    marked = [c for c in changes if c['kind'] in ('spike', 'dip')]
+    marked = [c for c in changes if c['kind'] in SPK.MARKED]
     if marked:
-        out += ['', '## Power spikes (dealt/s, %d segments before vs after, same stage; all gains: --spikes)'
-                % SPK.WINDOW] + SPK.render(marked)
+        out += ['', '## Power spikes (dealt/s, or enemy life when nobody got away; %d segments before vs after, same '
+                'stage; all gains: --spikes)' % SPK.WINDOW] + SPK.render(marked)
     elif changes:
         out += ['', 'Power spikes: none in %d rune / trinket gains' % len(changes)]
-    unread = [c for c in changes if c['kind'] in ('bound', 'arrivals')]
+    unread = [c for c in changes if c['kind'] in SPK.UNREAD]
     if unread:
         out.append('No reading for %d gains: %d supply-bound (nobody got away), %d following the arrivals (--spikes)'
                    % (len(unread), sum(c['kind'] == 'bound' for c in unread),
@@ -562,9 +562,10 @@ def render_spikes(run, records, events):
     """--spikes: every rune / trinket gain of the run with the damage dealt per second before and after it."""
     head = ['# Power spikes: ' + summary(run),
             'Median dealt/s of up to %d combat segments before vs after each gain, same stage; spike from %+.0f%%, '
-            'dip from %+.0f%%; model = what the advisor expected (holy + shots). Supply-bound: at most %.0f%% walked '
-            'past on both sides, so dealt/s followed the arrivals; dealt / arrived is the share of the arriving HP '
-            'dealt, which the arrivals do not move.'
+            'dip from %+.0f%%; model = what the advisor expected (holy + shots). When at most %.0f%% walked past on '
+            'both sides dealt/s follows the arrivals, so the gain is read on enemy life (game seconds from arrival '
+            'to death; supply-bound: no reading for runs before 0.9064, which lack it). dealt / arrived is the share '
+            'of the arriving enemies\' HP dealt. Overlaps: other gains inside the window, mixed into the reading.'
             % (SPK.WINDOW, 100 * (SPK.SPIKE - 1), 100 * (SPK.DIP - 1), 100 * SPK.BOUND_PASSED), '']
     return '\n'.join(head + (SPK.render(SPK.power_changes(records, events)) or ['no rune or trinket gains'])) + '\n'
 

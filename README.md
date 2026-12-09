@@ -3,14 +3,13 @@
 A Windows mod for KORRIDOR that draws an advisor overlay on
 top of the game and lets you set the difficulty and game speed.
 
-* **Overlay:** marks the enemies worth killing and the ones that can kill you, finds catacomb secrets, and says which gate, rune or shop item to take.
+* **Overlay:** marks the enemies that can kill you, finds catacomb secrets, and says which gate, rune or shop item to take.
 * **Difficulty:** three presets for how many Rosaries (revives) a run starts with: 3, 1 or 0 (the base game).
   Starting HP and the gems are always the game's own.
 * **Game speed:** `+` / `-` speed the game up or slow it down, and a boss fight drops back to normal speed on its
   own.
 
-There is no helper window. Everything shows in the game's overlay, and what the mod is doing is written to the
-console window it runs in and to `logs\debug.txt`.
+Everything shows in the game's overlay, and what the mod is doing is written to the console window it runs in and to `logs\debug.txt`.
 
 > **This mod writes to the game's memory.** The overlay and its advice only read the game, but the difficulty, game
 > speed and F1 key change the running game: Rosaries and Unity's time scale. The game speed is
@@ -77,7 +76,7 @@ Set in `config\difficulty.ini` (default **easy**); press F5 in the game after ch
 | `normal` | Hey, Not Too Penitent | 1 |
 | `hard` | Smite Me Plenty | 0 (the base game) |
 
-Rosaries are the only thing a difficulty changes: starting HP and the gems are the game's own.
+Rosaries are the only thing a difficulty changes.
 
 ## Game speed
 

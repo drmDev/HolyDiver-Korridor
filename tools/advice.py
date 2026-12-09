@@ -1,5 +1,6 @@
 """What should the player do? Every decision ranks options by one measure, holy.gain: how much an option raises the
-single-target holy damage per second of what you hold right now (docs/FORMULAS.md). An option that adds nothing does
+holy damage per second of what you hold in an average level fight at your stage (holy.py's crowd model, capped at
+the enemy HP the level sends; docs/ADVICE.md explains it in plain words). An option that adds nothing does
 not help Holy. A row is a holy.gain dict (id, name, value, pct, grows, why, short) priced by `gain`: an option that
 costs max HP helps only when its holy gain beats the HP it takes (HP_PRICE); shop rows add price and currency.
 

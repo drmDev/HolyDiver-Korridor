@@ -2,6 +2,12 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9064
+- **Power spikes read even when you kill everything.** In the last run 30 of 39 gains had no reading: from stage 3 on you killed 95-99% of what arrived, so damage dealt per second only followed the level. The crowd log now times how long each enemy lives from arrival to death, and such a gain is read on that: "spike: enemies die faster" or "dip: enemies live longer". `--spikes` shows it as "enemy life s".
+- **"dealt / arrived" stays at or under 100%.** It counted damage on enemies that were there before the window (108%, 120% in the last run); it now counts only the enemies that arrived in it. Runs before 0.9064 show n/a.
+- **Gains close together are flagged.** A gain whose window holds another gain says "overlaps ..." in the reading: both are mixed into it.
+- **Rosaries are not power gains.** The 3 Rosaries a run starts with (and F1's) showed up as gains in the spike table.
+
 ## 0.9063
 - **A bought die no longer re-plans the shop.** Buying a Wooden Die added a die, the shelf took that for a reroll, re-planned and rang the die you had just bought. The shelf now re-plans only when a die is spent in that room.
 - **Power spikes read honestly.** When almost nobody walks past (5% or less on both sides), damage dealt per second only follows what the level sends, so such a gain is marked "supply-bound: no reading" (run 3 of Dec 9: Burst's +140% was this); one where the arriving HP moved the same way is "follows the arrivals". `--spikes` adds the arrived HP per second and the share of it dealt; `--summary` lists only real spikes and dips and counts the rest.

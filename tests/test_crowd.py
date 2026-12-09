@@ -129,10 +129,25 @@ class Sampler(unittest.TestCase):
             c.sample(frame(foe(1, 40.0, hp=300.0, ptr=3)), 1, 1, 1, 12.0)        # 3 reused far away: killed + arrived
             c.flush()
         f = json.loads(cm.output[0].split('crowd ', 1)[1])['flow']
-        self.assertEqual(f, dict(arrived=2, arrived_hp=1200.0, killed=2, passed=1, dealt=30.0 + 70.0 + 50.0 + 250.0))
+        self.assertEqual(f, dict(arrived=2, arrived_hp=1200.0, killed=2, passed=1, dealt=30.0 + 70.0 + 50.0 + 250.0,
+                                 own_dealt=50.0 + 250.0, life=1.5, lived=1))
+        # own_dealt, life and lived count only the enemies that arrived in the segment: 3 arrived at 10.5, lost 50,
+        # and was killed at 12.0 with 250 left, 1.5 game seconds later (1 was there from the first frame)
         s = CR.summary([json.loads(cm.output[0].split('crowd ', 1)[1])])[1]
         self.assertEqual((s['flow']['arrive_rate'], s['flow']['supply'], s['flow']['dealt']), (1.0, 600.0, 200.0))
         self.assertIsNone(CR.summary([dict(stage=1, samples=1, secs=2.0)])[1]['flow'])   # older lines: no flow
+
+    def test_an_enemy_that_walks_past_has_no_life(self):
+        """Only kills count toward the time from arrival to death; a walk-past ends its clock without counting."""
+        c = CR.CrowdSampler()
+        with self.assertLogs('crowd', 'INFO') as cm:
+            c.sample(frame(), 1, 1, 1, 10.0)
+            c.sample(frame(foe(0, 20.0, hp=100.0, ptr=1), foe(0, 5.0, hp=100.0, ptr=2)), 1, 1, 1, 11.0)
+            c.sample(frame(foe(0, -2.0, hp=100.0, ptr=2)), 1, 1, 1, 14.0)       # 1 killed after 3 s; 2 behind
+            c.sample(frame(), 1, 1, 1, 15.0)                                     # 2 walked past
+            c.flush()
+        f = json.loads(cm.output[0].split('crowd ', 1)[1])['flow']
+        self.assertEqual((f['killed'], f['passed'], f['life'], f['lived']), (1, 1, 3.0, 1))
 
     def test_burning_enemies_by_distance(self):
         """Where the burning enemies are: behind you, past 30 ahead, and the farthest one ahead (the laser's reach)."""

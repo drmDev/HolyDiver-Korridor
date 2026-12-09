@@ -44,6 +44,11 @@ Checked every frame, not once a second:
                       segment's first frame, those were already there), arrived_hp = their max HP; dealt = the HP
                       enemies lost (every source: gun, holy, stacks), an enemy that vanished ahead counting the HP it
                       had left; killed = enemies that vanished ahead, passed = behind (BEHIND: walked past).
+                      Of the enemies that arrived in the segment only: own_dealt = the HP they lost (never more than
+                      arrived_hp, unlike dealt, which also counts enemies there before), life = the game seconds
+                      from arrival to death summed over those killed, lived = how many: life / lived is how long an
+                      enemy lives, a power measure that still reads when you kill everything that arrives (dealt
+                      per second then follows the arrivals). An enemy still alive when the segment ends is not counted.
 """
 import json
 import logging
@@ -64,7 +69,8 @@ SLOT = 1.25                     # R.SpawnSlotSize: track width 7.5 / 6 lanes (th
 DEATH_RADII = (3.2, 4, 5)       # 3.2: Player.BloodlustRange (baseBloodlustRange)
 DOT_TICK = dict(fire=0.4375, plague=0.875)   # OpponentHealth.FireUpdate / PlagueUpdate: seconds per tick
 DOTS = tuple('%s_%s' % (d, k) for d in DOT_TICK for k in ('on', 'stacks', 'ticks', 'dps', 'behind', 'past30', 'far'))
-FLOW = ('arrived', 'arrived_hp', 'killed', 'passed', 'dealt')
+FLOW = ('arrived', 'arrived_hp', 'killed', 'passed', 'dealt', 'own_dealt', 'life', 'lived')
+FLOW_ROUND = ('arrived_hp', 'dealt', 'own_dealt', 'life')       # floats, written to one decimal
 
 
 def dots(fr, read, per_tick):
@@ -164,6 +170,7 @@ class CrowdSampler:
         self.dots = Counter()       # DOTS summed over the samples (*_far: over the samples with one burning ahead)
         self.far_n = Counter()      # 'fire' / 'plague' -> samples with a burning enemy ahead
         self.flow = Counter()       # FLOW summed over every frame
+        self.born = {}              # enemy ptr -> game time it arrived in this segment (own_dealt, life)
         self.primed = False         # the segment's first frame was watched (arrivals count from the next)
 
     def sample(self, fr, run, stage, segment, now, read=None, per_tick=None, level=None):
@@ -204,7 +211,7 @@ class CrowdSampler:
         p = fr.get('player')
         if not p:
             return
-        cur = {}
+        cur, born = {}, {}
         for e in fr.get('enemies') or ():
             if e.get('boss') or not e.get('pos') or e.get('ptr') is None:
                 continue
@@ -216,8 +223,12 @@ class CrowdSampler:
                 if self.primed:
                     self.flow['arrived'] += 1
                     self.flow['arrived_hp'] += e.get('maxhp') or hp
+                    born[e['ptr']] = now                  # after the deaths below: a reused object died first
             else:
-                self.flow['dealt'] += max(0.0, old[5] - hp)
+                lost = max(0.0, old[5] - hp)
+                self.flow['dealt'] += lost
+                if e['ptr'] in self.born:
+                    self.flow['own_dealt'] += lost
             if item:
                 last = self.known.get(e['ptr'])
                 if last is None or abs(e['pos'][2] - last) >= RESPAWN_JUMP:
@@ -231,13 +242,19 @@ class CrowdSampler:
             for r in DEATH_RADII:
                 if dist <= r:
                     self.deaths[r] += 1
+            arrived = self.born.pop(ptr, None)
             if z - pz > BEHIND:
                 self.flow['killed'] += 1
                 self.flow['dealt'] += max(0.0, hp)
+                if arrived is not None:
+                    self.flow['own_dealt'] += max(0.0, hp)
+                    self.flow['life'] += now - arrived
+                    self.flow['lived'] += 1
                 if item:
                     self.pkilled[item] += 1
             else:
                 self.flow['passed'] += 1
+        self.born.update(born)
         self.seen = cur
         self.primed = True
         if len(self.known) > 400:
@@ -262,7 +279,7 @@ class CrowdSampler:
                        bl_on=round(sum(1 for b in self.bl if b > 0) / len(self.bl), 2) if self.bl else 0.0,
                        dots={k: round(self.dots[k] / (max(1, self.far_n[k[:-4]]) if k.endswith('_far') else self.n),
                                       2) for k in DOTS},
-                       flow={k: round(self.flow[k], 1) if k in ('arrived_hp', 'dealt') else self.flow[k] for k in FLOW},
+                       flow={k: round(self.flow[k], 1) if k in FLOW_ROUND else self.flow[k] for k in FLOW},
                        priests={g: dict(seen=self.pseen[g], killed=self.pkilled[g])
                                 for g in sorted(set(self.pseen) | set(self.pkilled))})
             log.info('crowd %s', json.dumps(rec, separators=(',', ':')))

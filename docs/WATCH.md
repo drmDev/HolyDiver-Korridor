@@ -11,38 +11,38 @@ check show as [look]: only the user or a screenshot settles them.
 
 ## Open
 
+- **Enemy life reading**: in a run on 0.9064, `--spikes` fills 'enemy life s' and the gains where nobody got away
+  read 'spike: enemies die faster' / 'dip: enemies live longer' or nothing, not 'supply-bound: no reading'. Does a
+  rune the model rates high (Holy Laser, Lightning in stages 4-6) shorten enemy life? Is the life number steady
+  between gains (no swings of 30% with nothing gained)? 'dealt / arrived' never passes 100%. Rows that share a window
+  say 'overlaps ...'. The summary's 'No reading for N gains' line should count 0 supply-bound. (0.9064)
 - **Bought die ticks off**: buying a Wooden Die (or any die) the shelf rings drops its ring and the 'Buy Wooden Die'
   plaque at once and the shelf is not re-planned (no second `shop: plan for this shelf` line with the same items
   right after `items gained: Wooden Die`); a real reroll still re-plans the new shelf. In-game: confirm by screenshot.
   (0.9063)
+  Run 4 (Dec 9, v0.9062, before the fix): the bug shows: shop #80 took Wooden Die, #81 4 s later re-planned the
+  same shelf and said "Buy: Wooden Die" again.
 - **Spike readings**: `--summary`'s Power spikes table lists only gains where enemies still got away and the
   arrivals held still; the rest are counted on the 'No reading for N gains' line. In `--spikes`, do the remaining
   spikes line up with a rise in 'dealt / arrived', and is 5% walked past (`BOUND_PASSED`) the right cutoff? Run 3 of
   Dec 9 replayed: 14 of 50 gains supply-bound (Burst's +140% among them), 2 following the arrivals. (0.9063)
+  Run 4 (Dec 9): 30 of 39 gains supply-bound, 3 following the arrivals; stages 4-6 dealt 95-99% of arrivals, so
+  almost nothing after stage 3 reads. Of the 6 left, Haste, Holy Collapse, Holy Fervor and Destroyer moved with
+  walked past (e.g. Destroyer 44% -> 15%); the Holy Bash and Holy Cleanse dips did not (noise). 'dealt / arrived'
+  often passes 100% (108%, 120%: damage on enemies that arrived before the window), so it is no clean measure.
 - **Treasure pointer and room version**: in a room whose treasure is off screen, X draws a gold arrow at the
   screen edge with 'Treasure', pointing at it (the Rome shop's spot sat at x=1941 on a 1920 screen); walking that way
   finds it. The room plaque's last line ends with the version ('v0.9062'), so an F5 reload shows. The log line
   'treasure ring(s) on screen; not drawn: ...' says why a spot got no ring. (0.9062)
-- **Plenty of dice rerolls**: with 3 or more dice, a rune gate where nothing helps Holy shows the ↻ Reroll plaque
-  even with Holy held (no "keep the dice" in its gate line); with 2 or fewer the worth test still decides.
-  `run_report` gate lines: "Reroll: YES" with dice >= 3. Does spending down to 2 leave enough for later shops? (0.9062)
 - **Supply by level**: the summary's model / supply stays at or under 100% on thin levels (Inab, Cluny) as well as
   dense ones (Toulouse, Sorbonne); compare each stage's measured supply with `LEVEL_RATE[level] x ARRIVE_HP[stage]`
   and refine the two tables (Marseille has no rate yet). (0.9061)
   check: model_below_supply
   Run 3 (Dec 9): pass on 6 stages (15% to 64%); Marseille (stage 3) still has no rate.
+  Run 4 (Dec 9): pass on 6 stages (25% to 75%; Anagni, Cluny, Inab, Sorbonne).
 - **Bloodlust model vs measured**: Bloodlust's model gain in `--spikes` is now small (the bloodlust time is capped at
   15%); compare with the measured change and the crowd report's "bloodlust: on N% of the time". (0.9061)
 
-- **Rerolls kept once Holy is online**: with Holy held and nothing helping, a gate worth ~<10% expected (floor runes x0.25 + the permanent upside) says
-  "...a new pair adds ~N%, keep the dice" and no ↻ Reroll plaque; pre-Holy gates still reroll. Count the dice used
-  by the end of stage 1 (before: all 3). `run_report` gate lines "Reroll: no ... keep the dice". Does the harmless
-  pick taken instead cost anything (weight, HP), and did a kept die later buy something (shop, a later gate)?
-  (0.9058)
-  Run 2: not seen in stage 1 (it ran 0.9057 and spent all 3 dice there; stages 2-4 had none). Stage 6: "keep the
-  dice" twice with 3 dice, and the run ended with all 3 unused: on the last stage a die has no later use.
-  Run 3 (Dec 9, v0.9061): stages 2-3 said "keep the dice" with 5 dice (~1% and ~4% expected); superseded by
-  "Plenty of dice rerolls" (0.9062).
 - **Shop rings on the item**: the shelf rings sit on their items (lifted 0.11 of the screen height from the table's
   foot; tuned on one shop's screenshot: check other shops), the same item twice gets two rings, and the plaque under
   the tables ("Buy 1 Ale · 2 Ale · 3 Mutton") does not cover anything. Buying the second of two copies first may leave
@@ -105,6 +105,18 @@ check show as [look]: only the user or a screenshot settles them.
   stage 4; 82% in stage 6. Plague measured 747/s (stage 5) vs model 311.
 
 ## Verified
+
+- **Plenty of dice rerolls**: with 3 or more dice, a rune gate where nothing helps Holy shows the ↻ Reroll plaque
+  even with Holy held (no "keep the dice" in its gate line); with 2 or fewer the worth test still decides.
+  `run_report` gate lines: "Reroll: YES" with dice >= 3. Does spending down to 2 leave enough for later shops?
+  (run 4 of Dec 9, v0.9062)
+  Run 4: stage 1 with 3 dice and Collapse held: "Reroll: yes ... Nothing for Collapse"; every "keep the dice" had
+  2 dice or fewer (~3%, ~8%, ~2%). Shops still rerolled (stage 3 shelves with 3 and 2 dice).
+- **Rerolls kept once Holy is online**: with Holy held and nothing helping, a gate worth ~<10% expected says
+  "...a new pair adds ~N%, keep the dice" and no ↻ Reroll plaque; pre-Holy gates still reroll. (run 4 of Dec 9,
+  v0.9062)
+  Run 4: stage 2 "a new pair adds ~3%, keep the dice" (2 dice; Haste taken, no HP or weight cost); the kept dice
+  went into stage 3 shop rerolls that found the Collapse Gem and Wooden Die.
 
 - **Overlay and writers after the module split**: no behaviour change is intended. The overlay's features are now
   objects (`esp.level`, `esp.panel`, `esp.shop`, `esp.secrets`), the plans live in `plans.Planner`, and the memory

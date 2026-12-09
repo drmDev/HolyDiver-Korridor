@@ -8,9 +8,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import spikes as SP  # noqa: E402
 
 
-def seg(t, stage, segment, dealt, secs=10.0, killed=10, passed=5, arrived=20, arrived_hp=1000.0):
-    return dict(_t='2026-12-09 00:%s' % t, stage=stage, segment=segment, secs=secs,
-                flow=dict(arrived=arrived, arrived_hp=arrived_hp, killed=killed, passed=passed, dealt=dealt))
+def seg(t, stage, segment, dealt, secs=10.0, killed=10, passed=5, arrived=20, arrived_hp=1000.0, own=None, life=None,
+        lived=None):
+    """A crowd segment; own / life / lived (crowd.py from 0.9064) only when given, like an older run file without."""
+    flow = dict(arrived=arrived, arrived_hp=arrived_hp, killed=killed, passed=passed, dealt=dealt)
+    if lived is not None:
+        flow.update(own_dealt=own if own is not None else dealt, life=life, lived=lived)
+    return dict(_t='2026-12-09 00:%s' % t, stage=stage, segment=segment, secs=secs, flow=flow)
 
 
 def gain(t, **names):
@@ -42,6 +46,8 @@ class PowerChanges(unittest.TestCase):
         ev = dict(gain('01:15', **{'Sketch of Crusaders': 1, 'Fire rate gem': 1}),
                   kinds={'Sketch of Crusaders': 'trinket', 'Fire rate gem': 'gem'})
         self.assertEqual(SP.gain_events([ev]), [('2026-12-09 00:01:15', ['Sketch of Crusaders'])])
+        rosary = dict(gain('01:16', Rosary=3), kinds={'Rosary': 'trinket'})    # a trinket by kind, never a gain
+        self.assertEqual(SP.gain_events([rosary]), [])
 
     def test_only_the_same_stage_counts_and_odd_segments_are_skipped(self):
         """A stage's enemies have more HP: segments of another stage never count. Pauses (a very long segment), the
@@ -92,8 +98,34 @@ class PowerChanges(unittest.TestCase):
         self.assertGreater(c['ratio'], 2.0)                              # the raw number stays in the row
         self.assertAlmostEqual(c['arrived_before'], 245.0)              # median arrived HP per second
         self.assertAlmostEqual(c['arrived_after'], 530.0)
-        self.assertAlmostEqual(c['share_before'], 4500 / 4900)          # dealt / arrived HP over the window
-        self.assertAlmostEqual(c['share_after'], 10400 / 10600)
+        self.assertIsNone(c['share_before'])                             # a run before 0.9064: no own_dealt
+        self.assertIsNone(c['life_before'])
+
+    def test_killing_everything_reads_on_enemy_life(self):
+        """Nobody gets away, but enemies die in half the time after the gain: a spike the arrivals cannot fake."""
+        def bound(t, n, dealt, hp, life):
+            return seg(t, 0, n, dealt, killed=25, passed=0, arrived_hp=hp, own=dealt * 0.9, life=life * 25, lived=25)
+        records = [bound('01:00', 1, 2300, 2500.0, 4.0), bound('01:10', 2, 2200, 2400.0, 4.0),
+                   bound('01:40', 3, 2300, 2500.0, 2.0), bound('01:50', 4, 2200, 2400.0, 2.0)]
+        c = SP.power_changes(records, [gain('01:20', Burst=1)])[0]
+        self.assertEqual(c['kind'], 'life spike')
+        self.assertAlmostEqual(c['life_before'], 4.0)
+        self.assertAlmostEqual(c['life_after'], 2.0)
+        self.assertAlmostEqual(c['share_before'], 4500 * 0.9 / 4900)    # own_dealt / arrived HP: at most 100%
+        records[2], records[3] = bound('01:40', 3, 2300, 2500.0, 3.8), bound('01:50', 4, 2200, 2400.0, 3.8)
+        self.assertIsNone(SP.power_changes(records, [gain('01:20', Burst=1)])[0]['kind'])   # life held: no change
+        records[2], records[3] = bound('01:40', 3, 2300, 2500.0, 6.0), bound('01:50', 4, 2200, 2400.0, 6.0)
+        self.assertEqual(SP.power_changes(records, [gain('01:20', Burst=1)])[0]['kind'], 'life dip')
+
+    def test_gains_inside_each_others_window_overlap(self):
+        """Run 4 of Dec 9, stage 4: Holy Laser, Lightning, Haste and Holy Laser within 66 s shared their segments."""
+        records = [seg('01:00', 0, 1, 1000), seg('01:10', 0, 2, 1000), seg('01:30', 0, 3, 1000),
+                   seg('01:50', 0, 4, 1000), seg('03:00', 0, 5, 1000), seg('03:10', 0, 6, 1000),
+                   seg('05:00', 0, 7, 1000), seg('05:10', 0, 8, 1000), seg('05:20', 0, 9, 1000)]
+        events = [gain('01:15', Lightning=1), gain('01:35', Haste=1), gain('04:00', Echo=1)]
+        rows = SP.power_changes(records, events)
+        self.assertEqual([r['overlaps'] for r in rows], [['Haste'], ['Lightning'], []])
+        self.assertIn('| overlaps Haste |', '\n'.join(SP.render(rows[:1])))
 
     def test_a_change_that_follows_the_arrivals_is_no_spike(self):
         """Enemies still walk past, but twice the HP arrived after the gain: the jump is the level, not the rune."""
@@ -103,8 +135,10 @@ class PowerChanges(unittest.TestCase):
         self.assertEqual(SP.power_changes(records, [gain('01:20', Noise=1)])[0]['kind'], 'arrivals')
 
     def test_a_real_spike_kills_more_of_what_arrives(self):
-        records = [seg('01:00', 0, 1, 500, killed=10, passed=10), seg('01:10', 0, 2, 500, killed=10, passed=10),
-                   seg('01:40', 0, 3, 1000, killed=18, passed=2), seg('01:50', 0, 4, 1000, killed=18, passed=2)]
+        records = [seg('01:00', 0, 1, 500, killed=10, passed=10, lived=0, life=0.0),
+                   seg('01:10', 0, 2, 500, killed=10, passed=10, lived=0, life=0.0),
+                   seg('01:40', 0, 3, 1000, killed=18, passed=2, lived=0, life=0.0),
+                   seg('01:50', 0, 4, 1000, killed=18, passed=2, lived=0, life=0.0)]
         c = SP.power_changes(records, [gain('01:20', **{'Holy Laser': 1})])[0]
         self.assertEqual(c['kind'], 'spike')
         self.assertAlmostEqual(c['share_before'], 0.5)
@@ -114,10 +148,13 @@ class PowerChanges(unittest.TestCase):
         records = [seg('01:00', 0, 1, 1000), seg('01:40', 0, 2, 3000, killed=30)]
         rows = SP.power_changes(records, [gain('01:20', **{'Holy Laser': 1})])
         text = '\n'.join(SP.render(rows))
-        self.assertIn('| 00:01:20 | 1 | Holy Laser | 100 -> 300 (+200%) | 100 -> 100 | 100% -> 300% | 1.0 -> 3.0 | '
-                      '33% -> 14% | n/a | spike |', text)
+        self.assertIn('| 00:01:20 | 1 | Holy Laser | 100 -> 300 (+200%) | 100 -> 100 | n/a -> n/a | n/a -> n/a | '
+                      '1.0 -> 3.0 | 33% -> 14% | n/a | spike |', text)
         bound = '\n'.join(SP.render([dict(rows[0], kind='bound')]))
         self.assertIn('| supply-bound: no reading |', bound)
+        life = '\n'.join(SP.render([dict(rows[0], kind='life spike', life_before=4.0, life_after=2.0)]))
+        self.assertIn('| 4.0 -> 2.0 |', life)
+        self.assertIn('| spike: enemies die faster |', life)
         self.assertEqual(SP.render([]), [])
 
 
