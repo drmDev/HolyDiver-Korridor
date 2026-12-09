@@ -340,7 +340,7 @@ class InfoPanel(unittest.TestCase):
     def test_the_slot_lights_while_a_speed_change_is_announced(self):
         """The compartment's edge takes the speed colour when the speed changes and fades back to bronze."""
         e = panel_esp(HOLY, dict(speed=2.0))
-        lit = lambda out: [s[3] for s in out if s[0] == 'poly' and s[2] == '']
+        lit = lambda out: [s[3] for s in out if s[0] == 'poly' and s[2] == '' and s[3] != esp.P_RED]   # not the 0-Rosary rim
         self.assertFalse(lit(e.info_panel_shapes(None, [], {}, 1920, 1080, now=100.0)))
         e._speed_pop = (100.0, 2.0)
         start = lit(e.info_panel_shapes(None, [], {}, 1920, 1080, now=100.0))
@@ -414,6 +414,19 @@ class InfoPanel(unittest.TestCase):
         self.assertEqual((texts['0'][4], texts['F1'][4]), (esp.P_RED, esp.P_RED))
         out = panel_esp(HOLY).info_panel_shapes(None, [], {}, 1920, 1080)        # no mod: the key does nothing
         self.assertNotIn('F1', [s[3] for s in out if s[0] == 'textp'])
+
+    def test_no_rosaries_left_turns_the_panel_red(self):
+        """0 Rosaries: dying ends the run. The plate gets a red rim and the Rosary icon a red strike; with one left,
+        neither."""
+        def red(n):
+            out = panel_esp(HOLY, dict(speed=1.0)).info_panel_shapes(None, ['trinket_revive'] * n, {}, 1920, 1080)
+            p = plate_of(out)
+            rim = [s for s in out if s[0] == 'poly' and s[3] == esp.P_RED and min(s[1][0::2]) <= p[1] + 5]
+            icon = next(s for s in out if s[0] == 'image' and s[3] == 'icon_rosary')
+            strike = [s for s in out if s[0] == 'line' and s[5] == esp.P_RED and icon[1] <= s[1] <= icon[1] + icon[4]]
+            return bool(rim), bool(strike)
+        self.assertEqual(red(0), (True, True))
+        self.assertEqual(red(1), (False, False))
 
     def test_the_keys_are_hinted_small(self):
         """F1 (adds Rosaries) by the Rosary count and + - (game speed) in the speed slot: small, in the label colour, there

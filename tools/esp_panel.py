@@ -201,6 +201,12 @@ class PanelMixin:
             out.append(('image', ix, cy, 'icon_rosary', ricon, 'w'))    # gold: the game's brown one vanishes on iron
             if m['keys']:                                   # F1 adds 3: small and dim, red with none left
                 out.append(('textp', ix + ricon + 4 * k, cy, 'F1', P_RED if n == 0 else P_LABEL, hint_size))
+            if n == 0:                                      # dying ends the run: the plate's rim and the icon in red
+                i = 3 * k
+                out.append(('poly', O.octagon(x0 + i, y0 + i, x1 - i, y1 - i, 9 * k), '', P_RED, max(2, round(2 * k)),
+                            ''))
+                out.append(('line', ix + 2 * k, cy + ricon * 0.4, ix + ricon - 2 * k, cy - ricon * 0.4, P_RED,
+                            max(2, round(3 * k))))
         if treasure:                                        # the player does the finding: just say there is some
             label = 'x%d' % treasure if treasure > 1 else ''
             edge = rx - gap
