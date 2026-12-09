@@ -77,13 +77,21 @@ HELPS = 1e-9                           # an option helps when it adds more than 
 # ahead15 / ahead30 = enemies ahead within 15 / 30 on every lane, lane30 = in your lane (+-0.6) within 30,
 # near4/5/6 = within that distance of you, hp = their mean HP, deaths = deaths within 3.2 of you per second
 # (stage 0: the second run only). Deaths count enemies that walked past and despawned too: an upper bound.
+# supply = the max HP of the enemies arriving per game second (the sampler's flow; run 3 of 2026-12-08, its wall-time
+# segments re-timed by the logged game speed, x1.1 to x2.6): no build deals more than the stage sends (SUPPLY_CAP).
 CROWD = (
-    dict(ahead15=19.09, ahead30=44.94, lane30=7.03, near4=3.17, near5=5.03, near6=7.14, hp=98.0, deaths=2.65),
-    dict(ahead15=14.63, ahead30=35.73, lane30=5.87, near4=2.13, near5=3.38, near6=4.77, hp=292.0, deaths=1.87),
-    dict(ahead15=11.59, ahead30=30.62, lane30=4.96, near4=1.35, near5=2.29, near6=3.26, hp=554.0, deaths=1.44),
-    dict(ahead15=15.61, ahead30=40.18, lane30=6.21, near4=0.96, near5=1.85, near6=3.09, hp=1084.0, deaths=1.73),
-    dict(ahead15=8.39, ahead30=25.13, lane30=4.05, near4=0.56, near5=0.99, near6=1.44, hp=2046.0, deaths=1.15),
-    dict(ahead15=9.48, ahead30=31.28, lane30=4.44, near4=0.88, near5=1.43, near6=2.12, hp=5436.0, deaths=1.65),
+    dict(ahead15=19.09, ahead30=44.94, lane30=7.03, near4=3.17, near5=5.03, near6=7.14, hp=98.0, deaths=2.65,
+         supply=400.0),
+    dict(ahead15=14.63, ahead30=35.73, lane30=5.87, near4=2.13, near5=3.38, near6=4.77, hp=292.0, deaths=1.87,
+         supply=620.0),
+    dict(ahead15=11.59, ahead30=30.62, lane30=4.96, near4=1.35, near5=2.29, near6=3.26, hp=554.0, deaths=1.44,
+         supply=940.0),
+    dict(ahead15=15.61, ahead30=40.18, lane30=6.21, near4=0.96, near5=1.85, near6=3.09, hp=1084.0, deaths=1.73,
+         supply=7100.0),
+    dict(ahead15=8.39, ahead30=25.13, lane30=4.05, near4=0.56, near5=0.99, near6=1.44, hp=2046.0, deaths=1.15,
+         supply=6000.0),
+    dict(ahead15=9.48, ahead30=31.28, lane30=4.44, near4=0.88, near5=1.43, near6=2.12, hp=5436.0, deaths=1.65,
+         supply=36300.0),
 )
 STAGES = len(CROWD)                    # LevelSettings.levels: 6 stages in a run
 LANES = 6
@@ -132,6 +140,14 @@ def crowd_at(ctx):
         return None
     st = (ctx or {}).get('stage') or 0
     return CROWD[max(0, min(STAGES - 1, int(st)))]
+
+
+def supply_cap(potential, supply):
+    """What a build delivers when it could deal `potential` per second but the stage sends `supply` HP per second:
+    supply x (1 - e^(-potential / supply)). Close to potential while it is small, never past the supply."""
+    if not supply or potential <= 0:
+        return potential
+    return supply * (1 - math.exp(-potential / supply))
 
 
 def near(crowd, r):
@@ -287,8 +303,13 @@ def holy_dps(cat, ids, ctx):
     if crowd:
         parts = _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, uptime, echo, shadow,
                              burst, focus, damage, shots, lanes)
-        return dict(total=sum(parts.values()), parts=parts, cooldown=cooldown, uptime=uptime, casts=casts, echo=echo,
-                    shadow=shadow, gun=(damage(0) + focus) * shots(0), crowd=crowd, stacks=stacks, bullet=bullet)
+        raw, potential = parts, sum(parts.values())
+        total = supply_cap(potential, crowd.get('supply'))         # the stage's HP runs out: every part scaled alike
+        if potential > 0:
+            parts = {k: v * total / potential for k, v in raw.items()}
+        return dict(total=total, potential=potential, parts=parts, raw_parts=raw, cooldown=cooldown, uptime=uptime, casts=casts,
+                    echo=echo, shadow=shadow, gun=(damage(0) + focus) * shots(0), crowd=crowd, stacks=stacks,
+                    bullet=bullet)
     parts = dict.fromkeys(PARTS, 0.0)
     parts['bash'] = round(T['holyBashAmount']) * vit['armor'] * BASH_ARMOR * casts * (1 + shadow)
     if T['holyBulletDamage'] > 0:
@@ -306,7 +327,7 @@ def holy_dps(cat, ids, ctx):
         parts['fervor'] = max(0.0, (damage(1) + (0 if laser_on else focus)) * shots(1)
                               - (damage(0) + focus) * shots(0)) * uptime
     parts = {k: v * (1 + echo) for k, v in parts.items()}
-    return dict(total=sum(parts.values()), parts=parts, cooldown=cooldown, uptime=uptime, casts=casts, echo=echo,
+    return dict(total=sum(parts.values()), parts=parts, raw_parts=parts, cooldown=cooldown, uptime=uptime, casts=casts, echo=echo,
                 shadow=shadow, gun=(damage(0) + focus) * shots(0), bullet=bullet)
 
 
@@ -459,13 +480,16 @@ def gain(cat, ids, ctx, option):
     value = after['total'] - base['total']
     if not (ctx or {}).get('single'):            # the old single-target value, for the log only
         row['single'] = gain(cat, ids, dict(ctx or {}, single=True), option)['value']
-    grows = [PART_WORDS[k] for k in PARTS if base['parts'][k] > HELPS and after['parts'][k] > base['parts'][k] + HELPS]
+    # which parts it grows or shrinks, before the supply cap (the cap scales every part alike, so a laser boost would
+    # read as a loss for Bash)
+    b_raw, a_raw = base['raw_parts'], after['raw_parts']
+    grows = [PART_WORDS[k] for k in PARTS if b_raw[k] > HELPS and a_raw[k] > b_raw[k] + HELPS]
     pct = value / base['total'] if base['total'] > HELPS else None
     if value > HELPS:
         short = 'Starts Holy' if pct is None else pct_words(pct)
         why = short + (': ' + ', '.join(grows) if grows and pct is not None else '')
     elif value < -HELPS:                         # it costs holy damage (weight slows the gun, so the laser): say where
-        shrinks = [PART_WORDS[k] for k in PARTS if after['parts'][k] < base['parts'][k] - HELPS]
+        shrinks = [PART_WORDS[k] for k in PARTS if a_raw[k] < b_raw[k] - HELPS]
         short = why = 'Hurts ' + (', '.join(shrinks[:2]) or 'Holy')
     else:
         short = why = nothing_for(held(cat, ids, ctx, base))

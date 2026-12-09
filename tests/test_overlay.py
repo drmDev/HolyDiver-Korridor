@@ -1652,3 +1652,21 @@ class IronStyle(unittest.TestCase):
         x0, y0, x1, y1, plated = ov.label_box(500, 100, 'Hello', 20)
         self.assertTrue(plated)
         self.assertEqual(x1 - x0, 100 + 2 * (12 + 0.4 * 20))
+
+
+class CrowdClock(unittest.TestCase):
+    """The crowd sampler counts game seconds (the flow per second is compared with the model's damage per game
+    second): wall time x the game speed the mod set."""
+
+    def test_the_clock_runs_at_the_game_speed(self):
+        e = make_esp()
+        e.mod_info = lambda: dict(speed=2.0)
+        t0 = e.game_clock(100.0)
+        self.assertAlmostEqual(e.game_clock(101.5) - t0, 3.0)
+
+    def test_without_the_mod_or_on_a_speed_error_it_runs_at_x1(self):
+        e = make_esp()
+        t0 = e.game_clock(100.0)
+        self.assertAlmostEqual(e.game_clock(101.0) - t0, 1.0)
+        e.mod_info = lambda: dict(speed=3.0, speed_error='no timeScale')
+        self.assertAlmostEqual(e.game_clock(102.0) - t0, 2.0)

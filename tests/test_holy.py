@@ -177,7 +177,8 @@ class Crowd(unittest.TestCase):
         g = crowd_gain(['rune_holybash'], 't_widebash')
         self.assertGreater(g['value'], 0)
         self.assertEqual(g['single'], 0)                       # one target: the width does nothing
-        self.assertAlmostEqual(g['after'] / g['before'], holy.BASH_LANES_WIDE / holy.BASH_LANES, places=6)
+        wide = crowd(['rune_holybash', 't_widebash'])['potential'] / crowd(['rune_holybash'])['potential']
+        self.assertAlmostEqual(wide, holy.BASH_LANES_WIDE / holy.BASH_LANES, places=6)     # before the supply cap
 
     def test_lightning_chains_holy_hits(self):
         self.assertGreater(crowd_gain(['rune_holybash'], 'rune_lightning')['value'], 0)
@@ -223,8 +224,8 @@ class Crowd(unittest.TestCase):
                      ['rune_holyfervor', 'rune_holylaser']):
             g = crowd_gain(held, 'rune_fire')
             self.assertGreater(g['value'], 0, held)
-            self.assertAlmostEqual(g['value'], holy.holy_dps(HolyCat(), held + ['rune_fire'], ctx(stage=2, single=False))
-                                   ['parts']['fire'], places=6, msg=held)
+            self.assertAlmostEqual(crowd(held + ['rune_fire'])['potential'] - crowd(held)['potential'],
+                                   crowd(held + ['rune_fire'])['raw_parts']['fire'], places=6, msg=held)
         self.assertGreater(crowd_gain(['rune_holyfervor', 'rune_holylaser'], 'rune_plague')['value'], 0)
         self.assertEqual(gain(['rune_holybash'], 'rune_fire')['value'], 0)               # not in the single number
 
@@ -278,3 +279,40 @@ class Crowd(unittest.TestCase):
         g = crowd_gain(['rune_holybash'], 'rune_echo')
         self.assertIn('single', g)
         self.assertNotIn('single', holy.gain(HolyCat(), ['rune_holybash'], ctx(), 'rune_echo'))
+
+
+class Supply(unittest.TestCase):
+    """The flow cap: holy damage per second can never pass the enemy HP the stage sends per second (CROWD supply,
+    measured per game second); delivered = supply x (1 - e^(-potential / supply))."""
+
+    BIG = ['rune_holybash', 'rune_holybullet', 'rune_holycollapse', 'rune_holyhammer', 'rune_holylaser',
+           'rune_holyfervor', 'rune_echo', 'rune_shadow'] + ['t_holydmg30'] * 20 + ['t_cd60'] * 3
+
+    def test_every_stage_has_a_supply(self):
+        self.assertTrue(all(row['supply'] > 0 for row in holy.CROWD))
+
+    def test_a_strong_build_stays_under_the_supply(self):
+        for st in range(holy.STAGES):
+            d = crowd(self.BIG, stage=st)
+            self.assertLess(d['total'], holy.CROWD[st]['supply'])
+            self.assertGreater(d['potential'], d['total'])
+
+    def test_the_cap_follows_the_formula_and_keeps_the_parts_summed(self):
+        import math
+        d = crowd(self.BIG, stage=2)
+        s = holy.CROWD[2]['supply']
+        self.assertAlmostEqual(d['total'], s * (1 - math.exp(-d['potential'] / s)), places=6)
+        self.assertAlmostEqual(sum(d['parts'].values()), d['total'], places=6)
+
+    def test_a_weak_build_is_barely_touched(self):
+        d = crowd(['rune_holybullet'], stage=5)
+        self.assertGreater(d['total'], 0.97 * d['potential'])
+
+    def test_more_holy_gains_less_near_the_cap(self):
+        """The same +30 holy damage is a smaller share of what you deal once the stage's HP runs out."""
+        near = crowd_gain(self.BIG, 't_holydmg30', 2)
+        self.assertLess(near['value'], crowd(self.BIG + ['t_holydmg30'], 2)['potential'] - crowd(self.BIG, 2)['potential'])
+
+    def test_the_single_target_number_has_no_cap(self):
+        d = dps(self.BIG)
+        self.assertNotIn('potential', d)

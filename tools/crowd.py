@@ -1,6 +1,9 @@
 """Crowd sampler: how many enemies the holy effects would reach in ordinary level combat, measured from the frames the
 overlay already reads, so the Holy calculator can stop judging every option on one target (docs/PLANS.md).
 
+Times are game seconds (esp.game_clock: wall time x the game speed the mod set; from 0.9050, wall seconds before), so
+the flow per second compares with the model's damage per game second.
+
 Logging only: it changes no advice. Once a second during level combat (not the boss fight, not Epiphany, not paused)
 it counts the living non-boss enemies around the player; the samples are summed per segment and written as one line
 `crowd {json}` (area `crowd`) when the segment, stage or state changes. `python tools/run_report.py --crowd` averages

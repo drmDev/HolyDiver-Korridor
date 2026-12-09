@@ -236,11 +236,22 @@ class Esp(LevelMixin, PanelMixin, ShopMixin, SecretsMixin):
                     read = self.scene.g.list_i32
                     per_tick = self.memo('dot per tick', self.build_key(ids, ctx), lambda: self.dot_per_tick(ids))
                 sampler.sample(fr, DEC.current_run(), ctx.get('stage'), run.get('segment') or 0,
-                               time.time() if now is None else now, read=read, per_tick=per_tick)
+                               self.game_clock(time.time() if now is None else now), read=read, per_tick=per_tick)
             else:
                 self.crowd_flush()
         except Exception:
             log_once('crowd sampler')
+
+    def game_clock(self, now):
+        """Game seconds: wall time x the game speed the mod set (x1 without the mod or on a speed error), so the
+        crowd's flow per second is per game second, like the model's damage per second (the speed was x1.1 to x2.6
+        on average per stage in run 3 of 2026-12-08)."""
+        mod = self.mod() or {}
+        speed = 1.0 if mod.get('speed_error') else float(mod.get('speed') or 1.0)
+        last, clock = self.__dict__.get('_clock', (now, 0.0))
+        clock += max(0.0, now - last) * speed
+        self._clock = (now, clock)
+        return clock
 
     def dot_per_tick(self, ids):
         """{fire, plague}: the damage one stack deals per tick for this build (Player.FireDamage() / PlagueDamage()
