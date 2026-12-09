@@ -147,15 +147,14 @@ class PanelLine(unittest.TestCase):
         out = self.esp.Esp.speed_status(dict(speed=2.0, speed_error='icall not resolved yet'))
         self.assertEqual(out, ('n/a', self.esp.P_RED))
 
-    def test_popup_on_change_only(self):
+    def test_a_key_press_lights_the_panel_and_draws_no_plaque(self):
+        """+ / -: the panel's speed compartment shows the new speed and lights up; no top-centre plaque."""
         e = self.esp.Esp.__new__(self.esp.Esp)
-        at = lambda sp, t, auto=False: e.speed_popup(dict(speed=sp, speed_auto_slow=auto), 1920, 1080, now=t)
-        self.assertEqual(at(1.0, 0), [])                                      # the starting speed: no popup
-        out = at(2, 1)
-        self.assertEqual([l[0] for s in out for l in s[3]], ['SPEED', '2x'])
-        self.assertTrue(at(2, 1 + self.esp.SPEED_POPUP - 0.1))             # stays a moment...
-        self.assertEqual(at(2, 1 + self.esp.SPEED_POPUP + 0.1), [])        # ...then goes
-        self.assertEqual(at(1.0, 10, auto=True), [])                          # boss auto-slow: the banner says it
+        at = lambda sp, t, auto=False: e.speed_plaques(dict(speed=sp, speed_auto_slow=auto), 1920, 1080, now=t)
+        self.assertEqual(at(1.0, 0), [])                                      # the starting speed: nothing
+        self.assertEqual(at(2, 1), [])                                        # a key press: no plaque...
+        self.assertEqual(e.speed_flash(now=1), 0.0)                           # ...the panel lights up
+        self.assertIsNone(e.speed_flash(now=1 + self.esp.SPEED_POPUP + 0.1))  # and fades back
 
 class TapKeyTests(unittest.TestCase):
     """F1 fires once per press on its own thread (not in the 100 ms tick, where a quick tap could be lost)."""

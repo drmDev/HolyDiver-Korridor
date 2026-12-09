@@ -577,7 +577,7 @@ class RosaryPlaque(unittest.TestCase):
 
 
 class PlaqueSlots(unittest.TestCase):
-    """Centre plaques share two heights: the top slot (one per scene: boss auto-slow, speed popup, rune gate reroll,
+    """Centre plaques share two heights: the top slot (one per scene: boss auto-slow, rune gate reroll,
     shop, rune wall) and the slot under the shop plaque (gem handover, Turks deal). The auto-slow banner sat at 20%
     of the height, over the corridor."""
     def tops(self, out):
@@ -588,12 +588,10 @@ class PlaqueSlots(unittest.TestCase):
         h = 1080
         e.speed_banner(dict(speed_auto_slow=False, speed=2.0), 1920, h, now=0)
         banner = e.speed_banner(dict(speed_auto_slow=True, speed=1.0, speed_after=2.0), 1920, h, now=1)
-        e.speed_popup(dict(speed=1.0), 1920, h, now=0)
-        popup = e.speed_popup(dict(speed=1.5), 1920, h, now=1)
         e.cat = types.SimpleNamespace(name=lambda i: 'Red Mare')
         shop = e.shop_advice_line(None, [], 1920, h)
         wall = e.banwall_marks([], {'rune_a': ('echo', 'A')}, True, 1920, h)        # nothing to act on: 'Done'
-        for out in (banner, popup, shop, wall):
+        for out in (banner, shop, wall):
             self.assertEqual(self.tops(out), [h * esp.PLAQUE_TOP])
 
     def test_second_slot_under_the_shop_plaque(self):

@@ -8,6 +8,9 @@ Each line: **what**: what to look for (in game, or in which `run_report` output)
 
 ## Open
 
+- **No speed plaque on + / -**: pressing + or - shows no top-centre plaque; the panel's speed compartment shows
+  the new speed and lights up for a moment. The boss auto-slow banner still shows. In game. (unreleased)
+
 - **Supply cap**: the model's holy damage per second never passes what the stage sends. `run_report --crowd`: each
   stage's Model holy is below its Flow supply (now per game second); gains shrink near the cap (more of the same
   holy buys less), and the wall still favors runes for the stages ahead. Compare the supply per stage with

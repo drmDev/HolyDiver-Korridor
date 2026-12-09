@@ -177,7 +177,7 @@ MIN_PANEL_H = 72                    # px at 1080p: the least the plate is tall (
 PANEL_TOP = 0.27                   # panel's top edge, share of the height: under the gold counter, so the middle of the
                                    # left wall stays free
 ROSARY_POPUP = 2.5                 # seconds the 'ROSARIES +3' plaque stays after F1
-SPEED_POPUP = 1.4                  # seconds the 'SPEED 1.5x' popup stays after + / - changed the game speed
+SPEED_POPUP = 1.4                  # seconds the panel's speed compartment stays lit after + / - changed the speed
 PANEL_MAX_RIGHT = 0.26             # the panel never reaches past this share of the width (the track is beyond)
 CUP_NAMES = {0: 'Damage', 1: 'Fire Rate', 2: 'Regen', 3: 'Armor', 4: 'Holy'}
 SECRET_CLASSES = {'CatacombsSecretTrivia': ('trivia', '#ff9cf0'), 'CatacombsUniqueObject': ('item', '#ffd84a'),

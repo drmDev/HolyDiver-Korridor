@@ -53,10 +53,11 @@ class PanelMixin:
         return m
 
     def speed_plaques(self, mod, w, h, now=None):
-        """The boss auto-slow banner, else the popup after + / - (both at the same spot)."""
+        """The boss auto-slow banner, else the Rosary popup (the same spot). A + / - press draws no plaque: the
+        panel's speed compartment shows the new speed and lights up (speed_change, speed_flash)."""
         banner = self.speed_banner(mod, w, h, now)
-        popup = self.speed_popup(mod, w, h, now)
-        return banner or popup or self.rosary_popup(mod, w, h, now)
+        self.speed_change(mod, now)
+        return banner or self.rosary_popup(mod, w, h, now)
 
     def speed_banner(self, mod, w, h, now=None):
         """A plaque for SPEED_BANNER seconds when the boss auto-slow starts ('Boss fight: speed x1', with the speed
@@ -115,25 +116,19 @@ class PanelMixin:
                                                        (pop[1], P_GOLD, int(30 * k), True),
                                                        (pop[2], P_PARCH, max(8, int(13 * k)), False)])]
 
-    def speed_popup(self, mod, w, h, now=None):
-        """A small 'SPEED / 1.5x' plaque for SPEED_POPUP seconds after the speed changed (+ / -). Not for the boss
-        auto-slow: speed_banner announces that. Nothing on the first look (the speed the mod started with)."""
+    def speed_change(self, mod, now=None):
+        """Note a speed change from + / - (not the boss auto-slow: speed_banner announces that; nothing on the first
+        look, the speed the mod started with): the panel's speed compartment lights up for SPEED_POPUP seconds."""
         now = time.time() if now is None else now
         sp = round(mod['speed'], 2) if mod and 'speed' in mod and not mod.get('speed_error') else None
         prev = getattr(self, '_speed_seen', None)
         self._speed_seen = (sp, bool(mod and mod.get('speed_auto_slow')))
         if prev is not None and sp is not None and prev[0] != sp and prev[1] == self._speed_seen[1]:
             self._speed_pop = (now, sp)
-        pop = getattr(self, '_speed_pop', None)
-        if not pop or now - pop[0] > SPEED_POPUP:
-            return []
-        k = scale(h)
-        return [('plaque', w / 2, h * PLAQUE_TOP, [kicker('SPEED', k),
-                                                       ('%gx' % pop[1], speed_color(pop[1]), int(30 * k), True)])]
 
     def speed_flash(self, now=None):
-        """How far a speed change announcement has faded, 0 (just now) to 1, or None when there is none (the + / -
-        popup or the boss auto-slow banner): the panel's speed compartment lights up with it and fades back to its
+        """How far a speed change announcement has faded, 0 (just now) to 1, or None when there is none (a + / -
+        press or the boss auto-slow banner): the panel's speed compartment lights up with it and fades back to its
         bronze, so the eye learns where the speed lives."""
         now = time.time() if now is None else now
         pop, ban = getattr(self, '_speed_pop', None), getattr(self, '_slow_banner', None)
