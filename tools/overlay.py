@@ -134,7 +134,7 @@ class Overlay:
         # display falls back to the serif when the bundled font is missing
         self.styles = {'display': loaded.get('display') if loaded.get('display') in fams else self.serif,
                        'numeral': loaded.get('numeral') if loaded.get('numeral') in fams else self.family}
-        log.info('overlay fonts: sans %s, serif %s, display %s, numeral %s', self.family, self.serif,
+        log.debug('overlay fonts: sans %s, serif %s, display %s, numeral %s', self.family, self.serif,
                  self.styles['display'], self.styles['numeral'])
         self.images = None                  # panel_art.Images, made on the first 'image' shape
 

@@ -32,7 +32,6 @@ from esp_level import Level  # noqa: E402
 from esp_panel import Panel  # noqa: E402
 from esp_shop import Shop  # noqa: E402
 from esp_secrets import Secrets  # noqa: E402
-from version import __version__ as VERSION  # noqa: E402
 
 TICK_MS = 33                        # target time between overlay redraws: smooth markers
 # feature switches: name -> default (overridden by config/overlay.json, edited by hand)
@@ -136,7 +135,7 @@ class Esp:
         down = any(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000 for vk in HOTKEY_VKS)
         if down and not self.key_down and O.game_is_foreground():
             self.enabled = not self.enabled
-            log.info('overlay %s (V or F7)', 'shown' if self.enabled else 'hidden')
+            log.debug('overlay %s (V or F7)', 'shown' if self.enabled else 'hidden')
         self.key_down = down
         down = any(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000 for vk in TREASURE_VKS)
         if down and not self.treasure_key_down and O.game_is_foreground():
@@ -341,7 +340,7 @@ class Esp:
             for t, col, size, serif in s[3]:
                 lines.append((t, col, min(size, big) if size > 15 * k else min(size, max(8, int(ROOM_SMALL * k))),
                               serif))
-        hint = HIDE_HINT + ('  ' + TREASURE_HINT if treasure else '') + '  v' + VERSION
+        hint = HIDE_HINT + ('  ' + TREASURE_HINT if treasure else '')
         lines.append((hint, P_DIM, max(8, int(11 * k)), True))           # how to clear the screen (and ring treasure)
         rest = [s for s in out if not (s[0] == 'plaque' and s[2] in slots)]
         return rest + [('plaque', w * ROOM_LEFT, h * ROOM_TOP, lines, 'left')]

@@ -282,7 +282,7 @@ class CrowdSampler:
                        flow={k: round(self.flow[k], 1) if k in FLOW_ROUND else self.flow[k] for k in FLOW},
                        priests={g: dict(seen=self.pseen[g], killed=self.pkilled[g])
                                 for g in sorted(set(self.pseen) | set(self.pkilled))})
-            log.info('crowd %s', json.dumps(rec, separators=(',', ':')))
+            log.debug('crowd %s', json.dumps(rec, separators=(',', ':')))
             runlog.write('crowd', rec)
         self.reset()
 

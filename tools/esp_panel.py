@@ -14,7 +14,6 @@ from esp_style import (  # noqa: E402
     PLAQUE_TOP, P_AMBER, P_BRASS, P_CYAN, P_DIM, P_GOLD, P_GREEN, P_GUN, P_HOLY, P_LABEL, P_PARCH, P_RED, blend,
     kicker, scale, speed_color
 )
-from version import __version__ as VERSION  # noqa: E402
 
 # Info panel left of the track: the build, Rosaries and game speed as single words and numbers (info_panel_shapes).
 PANEL_LEFT = 0.045                 # panel's left edge, share of the width (the game's thin bar is left of it)
@@ -99,7 +98,7 @@ class Panel:
             else:
                 self._slow_banner = None
             if self._slow_banner:
-                log.info('speed banner: %s', ' / '.join(t for t, *_ in self._slow_banner[1]))
+                log.debug('speed banner: %s', ' / '.join(t for t, *_ in self._slow_banner[1]))
         b = self._slow_banner
         if not b or now - b[0] > SPEED_BANNER:
             return []
@@ -163,8 +162,8 @@ class Panel:
 
         An iron plaque read at a glance, one row: the heading ('Holy' in gold, 'No Holy' in parchment), a gold star
         in a catacomb room that still holds treasure ('x2' beside it for two or more), the Rosary count with its
-        icon and the F1 hint, and the game speed big in its own compartment; the mod's version tiny under the plate
-        (to see that an F5 reload took). No sentences, no rune names. The plate
+        icon and the F1 hint, and the game speed big in its own compartment. No sentences, no rune names, no numbers
+        of the advisor (those are in the log and the run file). The plate
         is as wide as its widest content ('No Holy', or 'Holy' with the star and its count) and keeps that one width
         in every state."""
         k = scale(h)
@@ -198,10 +197,7 @@ class Panel:
         x1 = round(x0 + pad + left + gap + slot_w + rpad)
         y0 = round(h * PANEL_TOP)
         row = round(y0 + max(hs * 1.3 + 18 * k, MIN_PANEL_H * k))   # the top row: tall enough for the speed slot
-        plan = self.plan_lines(plan, k, x1 - x0 - 2 * pad) if plan else []
-        lead = 1.45                                         # line height / text size in the plan rows
-        top, bottom = 13 * k, 14 * k                        # plan rows: room above for the version, below for the rim
-        y1 = round(row + (top + sum(r['size'] * lead for r in plan) + bottom if plan else 0))
+        y1 = row
         slot = (x1 - rpad - slot_w, y0 + rpad, x1 - rpad, row - rpad)
         out = [('plate', x0, y0, x1, y1, round(k, 3), slot)]
         cy = (y0 + row) / 2                                 # the top row, centred in its band
@@ -239,29 +235,6 @@ class Panel:
                     out.append(('textp', sx + r + 4 * k, cy, label, P_GOLD, ts, 'serif'))
         if m['speed']:
             out += self.speed_slot_shapes(m['speed'], slot, k, hint_size, now)
-        # the version, tiny and dim (an F5 reload shows the new one at once): with plan rows, inside the plate in the
-        # gap under the speed slot, above the divider; else just under the plate's left edge
-        if plan:                                            # the plan rows under the top row, inside the plate
-            out.append(('textp', (slot[0] + slot[2]) / 2, row + 1 * k, 'v' + VERSION, P_LABEL, max(8, int(9 * k)),
-                        None, 'center'))
-            out.append(('rule', x0 + pad, row + 8 * k, x1 - pad, P_BRASS))
-            y = row + top
-            cell_w = tw('+100', max(r['size'] for r in plan), True) + 6 * k   # the 'now' column's width
-            for r in plan:
-                ty = y + r['size'] * lead / 2
-                if r.get('parts'):                          # one row in several colours, side by side
-                    px = x0 + pad
-                    for text, col in r['parts']:
-                        out.append(('textp', px, ty, text, col, r['size'], r['style']))
-                        px += tw(text, r['size'], True)
-                elif r['text']:
-                    out.append(('textp', x0 + pad, ty, r['text'], r['color'], r['size'], r['style']))
-                for i, (text, col) in enumerate(r['cells'] or ()):              # 'now', then 'run' at the right edge
-                    cx = x1 - pad - (len(r['cells']) - 1 - i) * cell_w
-                    out.append(('textp', cx, ty, text, col, r['size'], r['style'], 'e'))
-                y += r['size'] * lead
-        else:
-            out.append(('textp', x0 + pad, y1 + 9 * k, 'v' + VERSION, P_LABEL, hint_size))
         return out
 
     def evaluation(self, ids, ctx):
@@ -282,7 +255,7 @@ class Panel:
             elif 'uptime' in plan:
                 own = '; fervor %.0f%% of the time, %.1f vs %.1f shots/s' % (100 * plan['uptime'], plan['shots_on'],
                                                                              plan['shots_off'])
-            log.info('eval: %s: holy %.1f/s (%s), shots %.1f/s%s; held %s; wants %s', ev['title'] or 'no plan',
+            log.debug('eval: %s: holy %.1f/s (%s), shots %.1f/s%s; held %s; wants %s', ev['title'] or 'no plan',
                      ev['holy'], ', '.join('%s %.1f' % pv for pv in ev['parts']), ev['shots'], own,
                      ', '.join('%s now %s run %s' % (h['name'], pc(h['now']), pc(h['run'])) for h in ev['held']),
                      ', '.join('%s now %s run %s' % (w['name'], pc(w['now']), pc(w['run'])) for w in ev['wants']))
@@ -304,57 +277,6 @@ class Panel:
         except Exception:
             log_once('info panel: evaluate')
             return None
-
-    PARTS_SHOWN = 4                                         # the holy split names this many parts at most
-
-    def plan_lines(self, ev, k, inner):
-        """The evaluator view as the panel's lower rows (its title, if any, is the panel's heading): holy vs shots
-        per second (your own shots: the word 'gun' read as nothing); the holy split by part; the plan's note; 'Held'
-        with each held rune's share of the holy damage now and over the run ('-' for a floor rune, red when it
-        hurts, gold from +10%); 'Wants' with what the advisor steers toward and its gain now and over the run.
-        [dict(text, color, size, style, cells=[(text, color)] or None, parts)], set smaller when a row would not fit
-        `inner` px (the plate keeps its width)."""
-        def pct(p, sign=True):
-            if p is None:
-                return '-'
-            if abs(p) < 1e-6:
-                return '0'
-            if 0 < p < 0.005:
-                return '<1'
-            return ('%+d' if sign else '%d') % round(100 * p)
-
-        def tone(p):
-            if p is None:
-                return P_DIM
-            return P_GOLD if p >= AD.FAVOR_SHARE else P_PARCH if p > 1e-6 else P_RED if p < -0.005 else P_DIM
-
-        def row(text, color, size, cells=None, parts=None):
-            return dict(text=text, color=color, size=size, style='serif', cells=cells, parts=parts)
-        holy, shots = 'Holy %d/s' % round(ev['holy']), 'Shots %d/s' % round(ev['shots'])
-        rows = [row('%s · %s' % (holy, shots), P_PARCH, 13,                 # each in its own colour
-                    parts=[(holy, P_HOLY), (' · ', P_DIM), (shots, P_GUN)])]
-        if ev.get('parts'):
-            rows.append(row(' · '.join('%s %d' % (w, round(v)) for w, v in ev['parts'][:self.PARTS_SHOWN]), P_LABEL,
-                            11))
-        if ev.get('note'):                                  # the plan's own numbers (Holy Fervor: its share, shots/s)
-            rows.append(row(ev['note'], P_LABEL, 11))
-        head = [('now', P_LABEL), ('run', P_LABEL)]
-        if ev.get('held'):
-            rows.append(row('Held', P_LABEL, 10, head))
-            for h in ev['held']:
-                useful = h['now'] > 1e-6 or (h['run'] or 0) > 1e-6
-                rows.append(row(h['name'], P_PARCH if useful else P_DIM, 13,
-                                [(pct(h['now'], False), tone(h['now'])), (pct(h['run'], False), tone(h['run']))]))
-        if ev.get('wants'):
-            rows.append(row('Wants', P_LABEL, 10, head))
-            for w in ev['wants']:
-                rows.append(row(w['name'], P_PARCH if w['helps'] else P_DIM, 13,
-                                [(pct(w['now']), tone(w['now'])), (pct(w['run']), tone(w['run']))]))
-        widest = max(self.panel_text_w(r['text'], r['size'] * k, True)
-                     + (len(r['cells']) * self.panel_text_w('+100', r['size'] * k, True) if r['cells'] else 0)
-                     for r in rows)
-        fit = min(1.0, inner / widest) if widest > 0 else 1.0
-        return [dict(r, size=max(8, int(r['size'] * k * fit))) for r in rows]
 
     def panel_text_w(self, text, size, style):
         """Width in px as drawn: measured with the overlay's real font (style 'display', 'numeral', True = the bold

@@ -2,6 +2,10 @@
 
 Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9065
+- **A plain info panel.** One row: the heading ("No Holy", "Holy" or the plan's name), the Rosaries and the game speed. The advisor's rows (holy vs shots, the split, Held, Wants) and the version number are gone from the panel and the room plaque; the version is in the startup log line.
+- **A quieter console.** Developer detail (decisions, crowd, evaluator, advice lines, run state, items, art and font loading) moved to DEBUG (`kh.bat --debug`). The run files in `logs/runs` are unchanged.
+
 ## 0.9064
 - **Power spikes read even when you kill everything.** In the last run 30 of 39 gains had no reading: from stage 3 on you killed 95-99% of what arrived, so damage dealt per second only followed the level. The crowd log now times how long each enemy lives from arrival to death, and such a gain is read on that: "spike: enemies die faster" or "dip: enemies live longer". `--spikes` shows it as "enemy life s".
 - **"dealt / arrived" stays at or under 100%.** It counted damage on enemies that were there before the window (108%, 120% in the last run); it now counts only the enemies that arrived in it. Runs before 0.9064 show n/a.

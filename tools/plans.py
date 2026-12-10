@@ -33,7 +33,7 @@ class Encounter:
             self.key, self.since, self.plan, self.ready = key, now, None, False
         if not self.ready and now - self.since >= self.settle:
             self.plan, self.ready = compute(), True
-            log.info('%s: planned once for this encounter (settled %.1fs)', self.name, now - self.since)
+            log.debug('%s: planned once for this encounter (settled %.1fs)', self.name, now - self.since)
         if self.ready:
             self.lost = None
         return self.plan

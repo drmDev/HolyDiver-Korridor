@@ -295,7 +295,7 @@ def load(name, height, art_dir=ART_DIR):
             w = max(1, round(src.width * height / src.height))
             img = src.resize((w, height), Image.LANCZOS)
             img.putalpha(img.getchannel('A').point(lambda v: 255 if v >= 128 else 0))
-            log.info('art: %s from %s (%dx%d)', name, path, w, height)
+            log.debug('art: %s from %s (%dx%d)', name, path, w, height)
             return img
         except Exception:
             log.warning('art: %s unreadable, using the generated one', path, exc_info=True)
@@ -303,7 +303,7 @@ def load(name, height, art_dir=ART_DIR):
     if gen is None:
         raise KeyError('no art named %r' % name)
     img = gen(height)
-    log.info('art: %s generated at %d px', name, height)
+    log.debug('art: %s generated at %d px', name, height)
     return img
 
 
@@ -339,7 +339,7 @@ class Images:
                 for c in [c for c in self.cache if c[0] == 'plate' and c not in self.in_frame]:
                     del self.cache[c]
             img = self.cache[key] = ImageTk.PhotoImage(draw_plate(w, h, k, socket, self.art_dir), master=self.master)
-            log.info('art: panel plate %dx%d', w, h)
+            log.debug('art: panel plate %dx%d', w, h)
         return img
 
 

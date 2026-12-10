@@ -152,7 +152,7 @@ class Shop:
         """Log each change of why the rune pick shows nothing (or that it shows), with what the game offers."""
         if why != self._rune_pick_why:
             self._rune_pick_why = why
-            log.info('rune pick: %s (offered %s, canChoose=%s, picked=%s)', why or 'showing the recommendation',
+            log.debug('rune pick: %s (offered %s, canChoose=%s, picked=%s)', why or 'showing the recommendation',
                      rc.get('items'), rc.get('can_choose'), rc.get('picked'))
 
     def rune_picker_ready(self, rc):
@@ -204,7 +204,7 @@ class Shop:
         key = (tuple(r['id'] for r in rows), best['id'])
         if self._rune_pick_logged != key:
             self._rune_pick_logged = key
-            log.info('rune pick: take %s (+%.2f holy/s, %s); offered %s; marked on screen: %s', best['name'],
+            log.debug('rune pick: take %s (+%.2f holy/s, %s); offered %s; marked on screen: %s', best['name'],
                      best['value'], best.get('why'), ', '.join(r['name'] for r in rows), marked)
             self.core.log_decision('rune_pick', key, advised=best['name'],
                               options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'), before=r.get('before'), after=r.get('after'), single=r.get('single'))
@@ -221,7 +221,7 @@ class Shop:
         """The gems to hand over (advice.gems_to_give: the cheapest for Holy one at a time, at most GEM_CAP of a
         type): [(gem id, n)], None when you hold no gems. Logged with what you hold."""
         plan = AD.gems_to_give(self.core.cat, ids, ctx, left)
-        log.info('shop: %d gems wanted, give %s (held: %s)', left, plan, ', '.join(
+        log.debug('shop: %d gems wanted, give %s (held: %s)', left, plan, ', '.join(
             '%s %d' % (g, n) for g, n in Counter(self.core.gem_ids(ids)).most_common())
             or 'no gems')
         return plan
@@ -253,7 +253,7 @@ class Shop:
         try:
             m = AD.wall_marks(self.core.cat, ids, ctx, [iid])[C.norm_id(iid)]
             act, row = m['mark'], m['row']
-            log.info('rune verdict: %s %s (+%.2f holy/s, %s)', act, name, row['value'], row.get('why'))
+            log.debug('rune verdict: %s %s (+%.2f holy/s, %s)', act, name, row['value'], row.get('why'))
             if act != 'leave':
                 self.core.log_decision(act, (iid, 'verdict', (ctx or {}).get('stage')), id=iid, name=name,
                                   value=row['value'], mark=act, why=row.get('why'))
@@ -288,7 +288,7 @@ class Shop:
                 self.gems_handed_over(cur), gems_total, base.get('total'))
             if line != self._shop_dbg:
                 self._shop_dbg = line
-                log.info('shop: %s', line)
+                log.debug('shop: %s', line)
                 with open(os.path.join(C.ROOT, 'logs', 'shop_debug.txt'), 'a', encoding='utf-8') as f:
                     f.write(time.strftime('%H:%M:%S ') + line + '\n')
         except Exception:
@@ -319,7 +319,7 @@ class Shop:
                                                                   '%d ids' % len(raw))
         if self._pool_logged != (cur, src):
             self._pool_logged = (cur, src)
-            log.info('shop: pool of %d items, %d per shelf, from %s', len(val[0]), val[1], src)
+            log.debug('shop: pool of %d items, %d per shelf, from %s', len(val[0]), val[1], src)
         self._pool_key, self._pool_val = cur, val
         return val
 
@@ -333,7 +333,7 @@ class Shop:
             except Exception:
                 log_once('shop: onlyOneChoice')
             self._only_one_key, self._only_one = cur, val
-            log.info('shop: %s', 'one item per visit (onlyOneChoice)' if val else 'buy as many as you like')
+            log.debug('shop: %s', 'one item per visit (onlyOneChoice)' if val else 'buy as many as you like')
         return self._only_one
 
     def shop_plan(self, cur, ids, ctx, shelf, seen=()):
@@ -346,7 +346,7 @@ class Shop:
         except Exception:
             log_once('shop plan')                    # no advice for this shelf; cups, gems and the panel still show
             return dict(buys=[], reroll=False, hope=[], dice=int(dice), why='')
-        log.info('shop: %s%s (%d dice, pool of %d); %s',
+        log.debug('shop: %s%s (%d dice, pool of %d); %s',
                  'buy ' + ', '.join(r['id'] for r in info['buys']) if info['buys'] else 'buy nothing',
                  ', then reroll' if info['reroll'] else '', dice, len(pool), info['why'])
         return info
@@ -401,7 +401,7 @@ class Shop:
         key = (self.core.room_cls, n)
         if key != self._treasure_logged:
             self._treasure_logged = key
-            log.info('catacombs: %s, treasure left %d', key[0] or 'no room', n)
+            log.debug('catacombs: %s, treasure left %d', key[0] or 'no room', n)
         return [('Treasure' if n == 1 else 'Treasure x%d' % n, False)] if n else []
 
     def room_notes(self, out, notes, w, h):
@@ -577,7 +577,7 @@ class Shop:
         if not todo or self._shelf_spots_logged == key:
             return
         self._shelf_spots_logged = key
-        log.info('shop: rings %s', '; '.join(
+        log.debug('shop: rings %s', '; '.join(
             '%s at %s (%s)' % (i, '%.0f,%.0f' % p if p else 'unknown', src) for (i, _), (p, src) in zip(todo, spots)))
 
     def shelf_rerolls(self, cur):
@@ -603,7 +603,7 @@ class Shop:
         buys = [(r['id'], None) for r in rr['buys']]
         runes = {i: self.rune_verdict(i, ids, ctx) for _, i in items
                  if C.item_kind(self.core.cat, i) == 'rune' and self.core.opt('runes')}
-        log.info('shop: plan for this shelf (%s): %s%s%s', ', '.join(seen) or 'empty',
+        log.debug('shop: plan for this shelf (%s): %s%s%s', ', '.join(seen) or 'empty',
                  'buy ' + ', '.join(r['id'] for r in rr['buys']) if buys else 'buy nothing',
                  ', then reroll' if rr and rr['reroll'] else '',
                  '; runes: ' + ', '.join(v[0] for v in runes.values()) if runes else '')
@@ -669,7 +669,7 @@ class Shop:
         now = Counter(self.core.gem_ids(ids))
         if not plan['done'] and any(n > plan['low'][gem] for gem, n in now.items()):
             plan['done'] = True
-            log.info('cups: a %s was taken, label off', ', '.join(gem for gem, n in now.items() if n > plan['low'][gem]))
+            log.debug('cups: a %s was taken, label off', ', '.join(gem for gem, n in now.items() if n > plan['low'][gem]))
         if plan['done']:
             return []
         plan['low'] = plan['low'] & now
@@ -772,7 +772,7 @@ class Shop:
         marks = AD.wall_marks(self.core.cat, ids, ctx, pool)
         marks = {i: marks.get(C.norm_id(i)) or marks[i] for i in pool}
         verdict = {i: (m['mark'], m['row']['name'], m['row'].get('short') or '') for i, m in marks.items()}
-        log.info('rune wall plan: %s', '; '.join('%s %s (+%.2f holy/s, %s)' % (
+        log.debug('rune wall plan: %s', '; '.join('%s %s (+%.2f holy/s, %s)' % (
             m['mark'], m['row']['name'], m['row']['value'], m['row'].get('why', '')) for m in marks.values()))
         names = {m['row']['name']: m['mark'] for m in marks.values()}
         for i, m in marks.items():

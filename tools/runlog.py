@@ -88,7 +88,7 @@ def start(resumed, version, now=None, runs_dir=None):
                 path = os.path.join(runs_dir, time.strftime('%Y-%m-%d_%H%M%S', time.localtime(now)) + '.jsonl')
             _path = path
             _write_pointer(now, runs_dir)
-            log.info('run file: %s (%s)', path, 'resumed' if resumed else 'new')
+            log.debug('run file: %s (%s)', path, 'resumed' if resumed else 'new')
         except Exception:
             _fail('start')
             _path = None

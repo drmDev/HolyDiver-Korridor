@@ -156,7 +156,7 @@ class Level:
         def choose():
             rows = AD.gate_choice(self.core.cat, ids, ctx, [gate['left'], gate['right']])
             fb = rows[0].get('fallback') if rows else None
-            log.info('gate: %s', '; '.join('%s %s%s' % (
+            log.debug('gate: %s', '; '.join('%s %s%s' % (
                 r.get('name') or r['id'], ('+%.2f holy/s' % r['value']) if r.get('value') is not None else 'no value',
                 ' (%s)' % r['why'] if r.get('why') else '') for r in rows)
                      + ('; %s' % rows[0]['either'] if rows and rows[0].get('either') else '')
@@ -189,7 +189,7 @@ class Level:
                 log_once('gate reroll advice')
                 return None
             if info:
-                logging.getLogger('runes').info(
+                logging.getLogger('runes').debug(
                     'runes: reroll %s at gate %s / %s (%d dice): best here %s +%.2f holy/s; %s',
                     'YES' if info['reroll'] else 'no', self.core.cat.name(gate['left']), self.core.cat.name(gate['right']),
                     dice, info['best']['name'], info['best']['value'], info['why'])

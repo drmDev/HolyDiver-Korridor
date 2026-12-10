@@ -144,7 +144,7 @@ class _PollThread(threading.Thread):
         raise NotImplementedError
 
     def run(self):
-        log.info('%s: key thread started (poll %d ms%s)', self.name, KEY_POLL * 1000, self.note)
+        log.debug('%s: key thread started (poll %d ms%s)', self.name, KEY_POLL * 1000, self.note)
         while not self.stop_event.wait(KEY_POLL):
             try:
                 self.poll()
@@ -316,7 +316,7 @@ class TimeScale:
                 self.err = 'sanity check failed: timeScale = %r' % v
                 return None
             self.addr = tm + off
-            log.info('speed: Time.timeScale at %s (TimeManager %s + 0x%x), now x%g', hex(self.addr), hex(tm), off, v)
+            log.debug('speed: Time.timeScale at %s (TimeManager %s + 0x%x), now x%g', hex(self.addr), hex(tm), off, v)
             return self.addr
         except Exception as ex:
             self.err = str(ex)

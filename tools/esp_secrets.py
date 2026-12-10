@@ -50,13 +50,13 @@ class Secrets:
 
     def toggle_treasure(self):
         self.show_treasure = not self.show_treasure
-        log.info('treasure rings %s (X)', 'on' if self.show_treasure else 'off')
+        log.debug('treasure rings %s (X)', 'on' if self.show_treasure else 'off')
 
     def enter_room(self, cur):
         """A new catacomb room turns the rings off again (X is per room)."""
         if cur != self._treasure_room:
             if self.show_treasure:
-                log.info('treasure rings off: new room')
+                log.debug('treasure rings off: new room')
             self._treasure_room, self.show_treasure = cur, False
 
     def start_secret_scan(self):
@@ -273,7 +273,7 @@ class Secrets:
             said = (drawn, tuple(m.split(' (')[0] for m in missed))     # positions jitter: log what changes
             if said != self._rings_logged:
                 self._rings_logged = said
-                log.info('catacombs: %d treasure ring(s) on screen%s (camera at %.1f, %.1f, %.1f)', drawn,
+                log.debug('catacombs: %d treasure ring(s) on screen%s (camera at %.1f, %.1f, %.1f)', drawn,
                          ''.join('; not drawn: ' + m for m in missed), *cw[0])
             return out
         except Exception:
@@ -339,7 +339,7 @@ class Secrets:
                     g.learn(o)
                     found.append((ks[k], col, o))
             self.found, self.treasures = found, treasures
-            log.info('secrets: %d found, %d treasure spots, in %.1fs (classes %.1fs, heap pass %.1fs): %s', len(found),
+            log.debug('secrets: %d found, %d treasure spots, in %.1fs (classes %.1fs, heap pass %.1fs): %s', len(found),
                      len(treasures), time.time() - t0, t1 - t0, time.time() - t1,
                      ', '.join(sorted({n for n, _, _ in found})) or 'none')
         except Exception:

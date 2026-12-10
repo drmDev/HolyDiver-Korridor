@@ -176,9 +176,9 @@ class Mod:
         on = [k for k in E_DEFAULTS if self.opt(k)]
         off = [k for k in E_DEFAULTS if not self.opt(k)]
         log.info('KORRIDOR Helper %s, overlay %s (V or F7 hides / shows it in game)', ver, 'on' if self.esp else 'off')
-        log.info('log level: %s (--debug or KH_DEBUG=1 for verbose)', logging.getLevelName(logging.getLogger().level))
-        log.info('overlay parts on: %s', ', '.join(on) or '-')
-        log.info('overlay parts off: %s (config/overlay.json)', ', '.join(off) or '-')
+        log.debug('log level: %s (--debug or KH_DEBUG=1 for verbose)', logging.getLevelName(logging.getLogger().level))
+        log.debug('overlay parts on: %s', ', '.join(on) or '-')
+        log.debug('overlay parts off: %s (config/overlay.json)', ', '.join(off) or '-')
 
     def check_update(self):
         try:
@@ -186,10 +186,10 @@ class Mod:
             info = updater.check()
         except Exception as ex:
             if getattr(ex, 'code', None) == 404:
-                log.info('update check skipped: no release found for the repo in config/update.json (404: no '
+                log.debug('update check skipped: no release found for the repo in config/update.json (404: no '
                          'release published yet, or the repo is private)')
             else:
-                log.info('update check skipped: %s', ex, exc_info=log.isEnabledFor(logging.DEBUG))
+                log.debug('update check skipped: %s', ex, exc_info=log.isEnabledFor(logging.DEBUG))
             return
         if info:
             log.warning('version %s is available: download it from the GitHub releases page (%s)', info['version'],
@@ -233,13 +233,13 @@ class Mod:
             if run[1] and not was_running:
                 # attaching (or reloading with F5) in the middle of a run: it goes on, it is not a new one
                 midrun = self.run_last is None and ((st.get('gold') or 0) > 0 or (st.get('stage') or 0) > 0)
-                log.info('decision log: run %d %s', decisions.start_run(), 'resumed' if midrun else 'started')
+                log.debug('decision log: run %d %s', decisions.start_run(), 'resumed' if midrun else 'started')
                 runlog.start(midrun, _version())
             elif was_running and not run[1]:
                 decisions.end_run()
                 runlog.end()
             self.run_last = run
-            log.info('run: in_level=%s started=%s state=%s stage=%s level=%s%s gold=%s marks=%s hp=%.0f',
+            log.debug('run: in_level=%s started=%s state=%s stage=%s level=%s%s gold=%s marks=%s hp=%.0f',
                      run[0], run[1], run[2], (run[3] or 0) + 1 if run[1] else '-',
                      C.level_name(st.get('level')) if run[1] else '-', ' (Descend)' if st.get('descending') else '',
                      st.get('gold'), st.get('marks'), st.get('hp') or 0)
@@ -250,13 +250,13 @@ class Mod:
         if self.items_last is not None and items != self.items_last:
             got, lost = items - self.items_last, self.items_last - items
             if got:
-                log.info('items gained: %s', ', '.join('%s x%d' % (self.cat.name(i), n) for i, n in got.items()))
+                log.debug('items gained: %s', ', '.join('%s x%d' % (self.cat.name(i), n) for i, n in got.items()))
                 runlog.write('items', gained={self.cat.name(i): n for i, n in got.items()},
                              kinds={self.cat.name(i): C.item_kind(self.cat, i) for i in got}
                              if getattr(self.cat, 'items', None) is not None else None)
                 decisions.note_gains(got, self.cat.name)
             if lost:
-                log.info('items lost: %s', ', '.join('%s x%d' % (self.cat.name(i), n) for i, n in lost.items()))
+                log.debug('items lost: %s', ', '.join('%s x%d' % (self.cat.name(i), n) for i, n in lost.items()))
                 runlog.write('items', lost={self.cat.name(i): n for i, n in lost.items()})
         self.items_last = items
 

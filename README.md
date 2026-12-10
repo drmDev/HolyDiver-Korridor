@@ -92,12 +92,7 @@ Rosaries are the only thing a difficulty changes.
   one row, no stat words. The game speed sits big in its own compartment on the right (blue below 1x, parchment at 1x, gold
   above, orange from 2x; its edge lights up and fades when it changes). Shown in the corridor (Epiphany
   included) and at the permanent rune pick; never in a catacomb room (the room's plaque says what matters there).
-  Once you deal holy damage the panel grows taller and shows what the advisor sees: holy vs your shots' damage per
-  second, the holy damage split by part ("Laser 166 · Fire 197"), then **Held**: each rune you hold with its share of
-  your holy damage now and over the run ("-" for a floor rune, which goes at the boss; red when it costs holy
-  damage), and **Wants**: the runes the advisor steers toward, with what each would add now and over the run. With
-  Holy Bullet or Holy Fervor as your permanent rune the heading names it, Wants lists that plan's runes, and Holy
-  Fervor adds a line with how much of the time fervor is on and your shots per second in fervor and out of it.
+  With Holy Bullet or Holy Fervor as your permanent rune the heading names it.
 * **One look:** every plaque, banner, chip and mark is the info panel's blackened iron, with a thin line in its
   colour (green good, red bad, gold).
 * **Advice plaques:** in a catacomb room one compact plaque on the far left, under the gold and dice counters, says

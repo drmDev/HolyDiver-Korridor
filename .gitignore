@@ -23,3 +23,12 @@ venv/
 *.log
 Thumbs.db
 .DS_Store
+
+# developer-only: kept locally, not in the public repo
+docs/superpowers/
+.claude/skills/
+docs/WATCH.md
+docs/PLANS.md
+AGENTS.md
+CLAUDE.md
+tests/
