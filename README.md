@@ -30,7 +30,7 @@ for Holy says reroll while you have dice.
 
 You need Windows 10 or 11 (64-bit) and KORRIDOR on Steam.
 
-1. Download `HolyDiver-<version>-win64.zip` from [Releases](https://github.com/drmDev/Huddidor/releases).
+1. Download `HolyDiver-<version>-win64.zip` from [Releases](https://github.com/drmDev/HolyDiver-Korridor/releases).
 2. Unpack it into any folder outside the game folder.
 
 The exe is not code-signed, and it reads and writes another program's memory, which some antivirus programs flag.
