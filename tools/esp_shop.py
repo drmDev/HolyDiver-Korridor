@@ -336,19 +336,27 @@ class Shop:
             log.debug('shop: %s', 'one item per visit (onlyOneChoice)' if val else 'buy as many as you like')
         return self._only_one
 
+    def shop_name(self, items):
+        """The game files' name of the shop (catalog 'shops') whose offeredItems hold most of `items`, or None."""
+        shops = getattr(self.core.cat, 'shops', None) or {}
+        name = max(shops, key=lambda n: len(set(items) & set(shops[n])), default=None)
+        return name if name and set(items) & set(shops[name]) else None
+
     def shop_plan(self, cur, ids, ctx, shelf, seen=()):
         """advice.shop_plan for the shelf in front of you (what to buy, and whether to reroll for Holy gear), with
-        the shop's pool when you have dice. Each new plan is logged ('shop: ...')."""
+        the shop's pool and name when you have dice. Each new plan is logged ('shop: ...')."""
         dice = self.core.state.get('rerolls') or 0
         try:
-            pool = self.shop_pool(cur, seen or shelf)[0] if dice > 0 else []
-            info = AD.shop_plan(self.core.cat, ids, ctx, shelf, pool, dice, only_one=self.shop_only_one(cur))
+            pool, _ = self.shop_pool(cur, seen or shelf) if dice > 0 else ([], 3)
+            shop = self.shop_name(pool or seen or shelf) if dice > 0 else None
+            info = AD.shop_plan(self.core.cat, ids, ctx, shelf, pool, dice, only_one=self.shop_only_one(cur),
+                                shop=shop)
         except Exception:
             log_once('shop plan')                    # no advice for this shelf; cups, gems and the panel still show
             return dict(buys=[], reroll=False, hope=[], dice=int(dice), why='')
-        log.debug('shop: %s%s (%d dice, pool of %d); %s',
+        log.debug('shop: %s%s (%d dice, shop %s, pool of %d); %s',
                  'buy ' + ', '.join(r['id'] for r in info['buys']) if info['buys'] else 'buy nothing',
-                 ', then reroll' if info['reroll'] else '', dice, len(pool), info['why'])
+                 ', then reroll' if info['reroll'] else '', dice, shop, len(pool), info['why'])
         return info
 
     def shop_object_shapes(self, cur, ids, ctx, w, h):
@@ -519,17 +527,16 @@ class Shop:
         todo, short = self.affordable(cur, todo, rr, ctx)
         # each item to buy gets the rune pick's ring where the item stands (shelf_spot, lifted SHELF_LIFT: the spot
         # is the foot of the item's table); without a spot, a word on the plaque says where it is among the shelf's
-        # displays (the display itself does not sit on its item). With rings, a plaque under the tables names each
-        # numbered buy ('Buy 1 Ale · 2 Ale · 3 Mutton'): on a crowded shelf a ring alone did not say which item
+        # displays (the display itself does not sit on its item). The rings carry no words: a plaque under the tables
+        # names the buys in order ('Buy Ale · Ale · Mutton'; 'Buy 1', 'Buy 2' on the rings only repeated it)
         k = scale(h)
         spots = [self.shelf_spot(d, w, h) for _, d in todo]
         ringed = []
-        for n, ((i, _), (p, _src)) in enumerate(zip(todo, spots)):
+        for (i, _), (p, _src) in zip(todo, spots):
             if p:
                 p = (p[0], p[1] - SHELF_LIFT * h)
-                num = '%d' % (n + 1) if len(todo) > 1 else ''
-                out += self.rune_pick_ring(p, ('Buy ' + num).strip(), k, SHELF_RING, SHELF_RING + 22)
-                ringed.append((num, i))
+                out += self.rune_pick_ring(p, '', k, SHELF_RING)
+                ringed.append(i)
         self.log_shelf_spots(cur, todo, spots)
         if ringed:
             out.append(self.shelf_buy_plaque(ringed, w, h))
@@ -564,9 +571,9 @@ class Shop:
         return keep, short
 
     def shelf_buy_plaque(self, ringed, w, h):
-        """The plaque under the shop's tables (SHELF_BOTTOM) naming the ringed buys by their ring's number:
-        'Buy 1 Ale · 2 Ale · 3 Mutton', or 'Buy Ale' for one. ringed: [(number or '', item id)]."""
-        words = ' · '.join(('%s %s' % (num, C.title(self.core.cat.name(i)))).strip() for num, i in ringed)
+        """The plaque under the shop's tables (SHELF_BOTTOM) naming the ringed buys in order: 'Buy Ale · Ale ·
+        Mutton', or 'Buy Ale' for one. ringed: [item id]."""
+        words = ' · '.join(C.title(self.core.cat.name(i)) for i in ringed)
         return ('plaque', w / 2, h * SHELF_BOTTOM, scaled([('Buy ' + words, P_GREEN, 22)], scale(h)))
 
     def shelf_spot(self, d, w, h):
@@ -657,8 +664,8 @@ class Shop:
 
     def shop_advice_line(self, rr, todo, w, h, planned=False, short=()):
         """The shop's one plaque (moved to the far left with the room's other lines: esp.room_plaque). Every line
-        names what it is about: the shelf ('Shelf: buy Red Mare ↘' + 'then reroll', 'Shelf: reroll', 'Shelf: buy Red Mare ↘', 'Shelf: nothing for Holy', 'Shelf: done' once the planned
-        buys are made), then the room's notes (note_lines: 'Pages: favor Focus', 'Treasure'). The plan's why
+        names what it is about: the shelf ('Shelf: buy Red Mare ↘' + 'then reroll', 'Shelf: reroll', 'Shelf: buy Red Mare ↘', 'Shelf: done' once the planned
+        buys are made, or in parchment when nothing here helps and a reroll is not worth a die), then the room's notes (note_lines: 'Pages: favor Focus', 'Treasure'). The plan's why
         ('Looking for Holy gear: ...') goes to the log only.
         todo: [(item id, where, ringed)] still to buy from the shelf's plan: a ringed item ('Buy 1' on the shelf) is
         not named again, only one without a ring; planned: the plan had buys at all; short: planned buys the purse no
@@ -681,8 +688,8 @@ class Shop:
             lines.append(('Shelf: not enough gold', P_PARCH, 20))
         elif planned:
             lines.append(('Shelf: done', P_GREEN, 20))
-        else:
-            lines.append(('Shelf: nothing for Holy', P_PARCH, 20))
+        else:                                       # nothing to buy and no reroll worth a die: move on
+            lines.append(('Shelf: done', P_PARCH, 20))
         lines += self.note_lines(self._shop_notes)
         self._shop_line = True
         return [('plaque', w / 2, h * PLAQUE_TOP, scaled(lines, k))] if lines else []

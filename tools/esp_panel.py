@@ -10,6 +10,7 @@ import advice as AD  # noqa: E402
 import holy as H  # noqa: E402
 import overlay as O  # noqa: E402
 import runlog  # noqa: E402
+from version import __version__ as MOD_VERSION  # noqa: E402
 from esp_log import log, log_once  # noqa: E402
 from esp_style import (  # noqa: E402
     PLAQUE_TOP, P_AMBER, P_BRASS, P_CYAN, P_DIM, P_GOLD, P_GREEN, P_GUN, P_HOLY, P_LABEL, P_PARCH, P_RED, blend,
@@ -101,6 +102,7 @@ class Panel:
         self._rosary_seen = self._rosary_pop = None     # F1: last Rosary event seen, and the popup shown
         self._speed_seen = self._speed_pop = None       # + / -: last speed seen, and the flash shown
         self._eval_sig = None                           # what the run file last got as 'eval'
+        self._looks_seen = None                         # the build icons last logged (looks)
         self._now_dps = None                            # (wall time, value) the 'Live' column shows until NOW_REFRESH
 
     def speed_shapes(self, w, h):
@@ -217,14 +219,16 @@ class Panel:
         Diver look: outlined gold lettering straight on the game, no plate (title_banner.py). Fixed screen position,
         so the game's screen shake does not move it; sizes are points at 1080p, scaled with the window height.
 
-             + Holy Bullet                 *x2      the heading (a small cross; the plan's title, 'Holy', 'No Holy'),
-            ----------<>----------                  a gold star in a catacomb room that still holds treasure
+             + Holy Bullet [i][i][i]       *x2      the heading (a small cross; the plan's title, 'Holy', 'No Holy'),
+            ----------<>----------                  up to 3 icons of what the build looks for (looks: armor,
+                                                    Lightning...), a gold star in a catacomb room that holds treasure
             3 (rosary) F1          >> 2x  + -       Rosaries with the F1 key, the game speed with its keys
             ----- Live DPS -----
             Holy                 980            what you dealt per game second over the last 1.5 holy cooldowns (8 to
             Other                610            20 s; crowd.recent_rate), split by hit type, three figures, updated
             [====holy====|==gun==]              each NOW_REFRESH; the bar: the holy / gun shares (share_bar)
             62%                 38%
+                   v0.9090                      the mod's version, small (to see an F5 reload take)
 
         0 Rosaries: dying ends the run, the count, the key and the rule go red and the icon is struck through. A
         speed change lights the speed (its outline glows in the speed colour and fades)."""
@@ -257,10 +261,21 @@ class Panel:
         cy = round(h * PANEL_TOP) + hs * 0.55
         out += cross(x0 + 7 * k, cy, 18 * k, col, k)
         out.append(('texto', x0 + 20 * k, cy, name, col, hs, 'display', 'w', stroke))
+        name_end = x0 + 20 * k + tw(name, hs, 'display')
+        if holy:                                            # what the build looks for (looks): icons only, no words
+            isz, gap = int(22 * k), 5 * k
+            ix = name_end + 8 * k
+            for key in self.looks(b, plan, ids):          # may pass the panel's edge, not PANEL_MAX_RIGHT
+                if ix + isz > w * PANEL_MAX_RIGHT:
+                    log_once('info panel: no room for the build icons (%dx%d)' % (w, h))
+                    break
+                out.append(('image', ix, cy, 'icon_look_' + key, isz, 'w'))
+                ix += isz + gap
+                name_end = ix
         if treasure:                                        # the player does the finding: just say there is some
             r, label, ts = 9 * k, ('x%d' % treasure if treasure > 1 else ''), int(14 * k)
             sx = x1 - (tw(label, ts, True) + 4 * k if label else 0) - r
-            if sx - r > x0 + 20 * k + tw(name, hs, 'display'):
+            if sx - r > name_end:
                 out.append(('poly', star(sx, cy, r, r * 0.45), P_GOLD, O.INK, max(1, round(k)), ''))
                 if label:
                     out.append(('texto', sx + r + 4 * k, cy, label, P_GOLD, ts, 'serif', 'w', stroke))
@@ -299,7 +314,22 @@ class Panel:
                         'numeral', 'e', stroke))
         if live:
             out += share_bar(x0, x1, y + 68 * k, live.get('holy'), live.get('gun'), k)
+        out.append(('texto', (x0 + x1) / 2, y + 98 * k, 'v' + MOD_VERSION, P_LABEL, hint, None, 'center', 1))
         return out
+
+    def looks(self, build, plan, ids):
+        """The icon keys beside the build's name (advice.looks_for): for a plan's title its holy part, else the
+        heading's biggest part (holy.describe 'top'); logged when they change."""
+        part = build.get('top')
+        title = (plan or {}).get('title')
+        for _rune, ptitle, ppart, _runes in AD.PLANS:
+            if title == ptitle:
+                part = ppart
+        keys = AD.looks_for(part, ids)
+        if keys != self._looks_seen:
+            self._looks_seen = keys
+            log.debug('info panel: %s looks for %s', title or build.get('name'), ', '.join(keys) or 'nothing')
+        return keys
 
     def live_damage(self, now, cooldown=None):
         """The 'Live' column: the crowd sampler's damage dealt per game second, holy and gun by hit type

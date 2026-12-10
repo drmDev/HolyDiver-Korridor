@@ -98,7 +98,7 @@ It recommends the rune with the biggest gain over the stages ahead, counting onl
   gain per coin, so the gold left over can buy what a reroll finds. In a shop that sells one item per visit, it
   recommends the best one only.
 - **It rerolls the shelf** when you have dice and the shop could still offer something that helps and that you
-  could pay for.
+  could pay for. The imp shop is the one exception: a reroll there only shows more imps, so it says "Shelf: done".
 - **An Eye of Saint X** is priced as the gems its priests will drop over the rest of the run.
 
 ### Gem handover
@@ -151,7 +151,12 @@ Once you have holy damage, the panel at the top shows what the helper sees:
 
 With Holy Bullet or Holy Fervor as your permanent rune, the panel's heading becomes that plan. Wants then lists the
 runes that grow that plan: Lightning, Burst, Echo and Shadow for Holy Bullet; Fire, Plague, Destroyer, Focus, Pierce
-and Burst for Holy Fervor. Holy Fervor also shows how much of the time fervor is on. In a catacomb room the panel
+and Burst for Holy Fervor. Holy Fervor also shows how much of the time fervor is on.
+
+Beside the build's name, up to three icons show what that build looks for, best first; a rune you already hold drops
+off and the next moves up. Holy Bash: armor (its hit is 3 x your armor), Lightning, Echo, then Shadow. Holy Bullet:
+Burst, Lightning, Echo, Shadow. Holy Collapse: max HP, Scar, Lightning, Fire. Holy Cleanse: Lightning, Echo, Shadow.
+Holy Laser: Fire, Plague, Destroyer, Scar. Holy Fervor: Fire, Destroyer, Plague, Pierce. In a catacomb room the panel
 steps aside, and the room's advice goes on a small plaque on the far left.
 
 ## What the helper doesn't see (known limits)

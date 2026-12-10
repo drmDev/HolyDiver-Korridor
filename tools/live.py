@@ -12,6 +12,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import memreader as M  # noqa: E402
+import unitynative  # noqa: E402
 
 GAME_STATES = {0: 'play', 1: 'boss', 2: 'pause', 3: 'defeat', 4: 'cinematic', 5: 'choosePermanentRune',
                6: 'win', 7: 'forgive'}
@@ -109,6 +110,10 @@ class Live:
         st['menu'] = bool(menu)
         if menu:                                            # start clicked: the transition to the stage has begun
             st['menu_starting'] = bool(g.num(menu, 'MenuManager', 'starting', 'b'))
+        if menu:                                            # the book (BookManagerUI.Display / Hide toggle its parent)
+            book = self.singleton('BookManagerUI')
+            if book:
+                st['book_open'] = bool(unitynative.go_active(g, g.ptr(book, 'BookManagerUI', 'parent')))
         rc = self.singleton('PermanentRuneChoiceManager')
         if rc:
             st['rune_choice'] = dict(items=g.list_str(g.ptr(rc, 'PermanentRuneChoiceManager', 'itemIDs')),

@@ -6,6 +6,9 @@
     python tools/run_report.py --raw          also the run's `run:` and `items` lines, in time order
     python tools/run_report.py --summary      a short digest for the review: versions, a table per stage, decision
                                               counts, anomalies, and the docs/WATCH.md checks (`check:` lines)
+    python tools/run_report.py --pool         every run that reached stage 6 together (pool.py): the supply by part of
+                                              the stage and level, today's model re-priced over every run against the
+                                              supply and the burn, and every rune / trinket gain pooled by name
     python tools/run_report.py --log PATH     read this log instead (repeatable; a log someone sent you)
 
 Reads the run files logs/runs/*.jsonl (runlog.py, from 0.9052: one file per run, F5 reloads included) when there are
@@ -584,6 +587,8 @@ def main(argv=None):
     ap.add_argument('--summary', action='store_true', help='a short digest for the review, with the watch checks')
     ap.add_argument('--spikes', action='store_true', help='every rune / trinket gain with the damage dealt per second '
                     'before and after it (power spikes)')
+    ap.add_argument('--pool', action='store_true', help='every run that reached stage 6 together, re-priced with '
+                    "today's model (run files only)")
     ap.add_argument('--log', action='append', metavar='PATH', help='a log file to read (repeatable)')
     ap.add_argument('--runs', metavar='DIR', help='the run files folder (default logs/runs)')
     ap.add_argument('--watch', metavar='PATH', help='the watch list for --summary (default docs/WATCH.md)')
@@ -598,6 +603,10 @@ def main(argv=None):
         if args.list:
             for run, _, _ in files:
                 print(summary(run))
+            return 0
+        if args.pool:
+            import pool as POOL
+            sys.stdout.write('\n'.join(POOL.render(POOL.pooled(files, C.Catalog()))) + '\n')
             return 0
         picked = files[-1] if args.run is None else next((f for f in files if f[0].n == args.run), None)
         if picked is None:

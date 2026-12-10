@@ -9,6 +9,19 @@ import math
 import struct
 
 CACHED_PTR = 0x10
+# Native GameObject: its own active flag (activeSelf), the byte after it the active-in-hierarchy one. Read live on
+# Unity 6000.2 (2026-12-10): the book's parent and the menu's back button 1 with the book open, 0 with it closed;
+# credits and the continue prompt (hidden) 0.
+GO_ACTIVE_SELF = 0x46
+
+
+def go_active(g, managed_go):
+    """activeSelf of a managed GameObject (its native object's flag), None when it cannot be read."""
+    nat = g.q(managed_go + CACHED_PTR) if managed_go else 0
+    if not nat:
+        return None
+    v = g.u8(nat + GO_ACTIVE_SELF)
+    return bool(v) if v in (0, 1) else None
 
 
 def qmul(a, b):

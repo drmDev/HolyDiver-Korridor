@@ -6,9 +6,10 @@ formulas (docs/FORMULAS.md, Holy section, read from GameAssembly.dll) and the cr
 Crowd model (the default; ctx 'single' gives the old single-target number, logged beside it for comparison):
   each hit lands on the enemies it reaches at the stage (CROWD), capped softly at their HP (no credit for overkill;
   HP spread around the stage's mean, see _crowd_parts.land); Bash: the enemies within 15 in the lanes its width reaches (BASH_LANES, all 6 nearly with the Bash Gem);
-  Bullet: 1 + its pierce in your lane; Collapse: every enemy in each lane (no range check in
-  OpponentsManager.HolyCollapseDamage), x the lane's falloff; Cleanse: the enemies within HolyHammerSize();
-  Laser: your lane within 30; the gun in fervor: 1 + pierce in your lane. Lightning chains every non-shadow hit to
+  Bullet: 1 + its pierce in your lane up to the bullet bound (47 ahead, bound_reach); Collapse: every enemy in each
+  lane up to that bound (OpponentsManager.HolyCollapseDamage hits validOpponentsForBullets, no other range check), x
+  the lane's falloff; Cleanse: the enemies within HolyHammerSize(); Laser: your lane within 30; the gun in fervor:
+  1 + pierce in your lane up to the bullet bound. Lightning chains every non-shadow hit to
   that many more enemies (up to the enemies ahead within 30). Bloodlust stacks from the measured deaths near you.
   Fire and Plague: every holy hit (Bash, Collapse, Cleanse), laser strike and gun bullet adds a stack of 6 ticks to
   each enemy it hits (OpponentBehavior.HandleNonBulletDamage / HandleBulletDamage); counted as the extra damage those
@@ -106,6 +107,16 @@ CROWD = (
     dict(ahead15=9.48, ahead30=31.28, lane30=4.44, near4=0.88, near5=1.43, near6=2.12, hp=5436.0, deaths=0.125,
          supply=33790.0),
 )
+# Holy Collapse and bullets reach past 30: OpponentsManager.HolyCollapseDamage hits validOpponentsForBullets, which
+# RefreshLists fills with the active enemies at world z 2.1 .. PlayerSettings.bulletBound 50; the player stands at
+# z 2.85 (read live 2026-12-10), so -0.75 .. 47.15 from you. The crowd counts ahead30 and past30 (further than 30
+# ahead, to the spawn edge near 57): PAST30 = past30 / ahead30 by stage, pooled over the five runs that reached stage 6
+# (2026-12-08..09); BOUND_SHARE = the share of past30 inside 47 (two live looks: all of it, and a frame with enemies
+# out to 56.8). A crowd row's past30 = ahead30 x PAST30; bound_reach scales a 30-unit count to the bullet bound.
+PAST30 = (1.36, 1.43, 2.36, 2.8, 3.25, 3.8)
+BOUND_SHARE = 0.9
+for _row, _r in zip(CROWD, PAST30):
+    _row['past30'] = round(_row['ahead30'] * _r, 2)
 STAGES = len(CROWD)                    # LevelSettings.levels: 6 stages in a run
 LANES = 6
 # PlayerEffects.SingleHolyBash hits an enemy when |dx| < holyBashWidth (1.2, x3 with WiderHolyBash) + its size x
@@ -192,6 +203,13 @@ def crowd_at(ctx):
     st = max(0, min(STAGES - 1, int((ctx or {}).get('stage') or 0)))
     rate = LEVEL_RATE.get((ctx or {}).get('level'))
     return CROWD[st] if rate is None else dict(CROWD[st], supply=rate * ARRIVE_HP[st])
+
+
+def bound_reach(crowd):
+    """How many times a count within 30 ahead the enemies within the bullet bound (47 ahead) are: 1 + BOUND_SHARE x
+    past30 / ahead30; 1 with no past30 (one target, an old crowd row)."""
+    ahead = crowd.get('ahead30') or 0
+    return 1.0 + BOUND_SHARE * (crowd.get('past30') or 0) / ahead if ahead > 0 else 1.0
 
 
 def supply_cap(potential, supply):
@@ -483,8 +501,10 @@ def _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, u
         extras(hits, replaced)
 
     lane = crowd['lane30']
+    far = bound_reach(crowd)
+    bullet_lane = lane * far                         # a bullet flies to the bullet bound (47 ahead), not 30
     pierce = max(0.0, T['pierce'])
-    shot_n = min(1 + pierce, lane)                                   # a gun bullet: the front enemy + its pierce
+    shot_n = min(1 + pierce, bullet_lane)                            # a gun bullet: the front enemy + its pierce
     own = 1 + shadow
     one = crowd.get('one')                                           # one target: every hit reaches it
     amount = round(T['holyBashAmount'])
@@ -496,11 +516,12 @@ def _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, u
         # every bullet of the flagged shot (the shot and each Burst repeat) carries it, each its own hit: a repeat
         # reaches the enemies behind those the earlier bullets killed (volley_hits), not the dead again
         reach = 1 + pierce + HOLY_BULLET_PIERCE + T['holyBulletPierce']
-        hits = volley_hits(add * own * (1 + echo), hp, reach, 1 + burst, lane)
+        hits = volley_hits(add * own * (1 + echo), hp, reach, 1 + burst, bullet_lane)
         source('bullet', [Hit(add, n, casts, own, ticks=0, points=0) for n in hits])
     collapse = round(T['holyCollapseDamageMultiplier'] / 100.0 * vit['hp'] * dm)
     if collapse > 0:                                                 # both walls in, a share of the lanes each
-        source('collapse', [Hit(collapse * m, crowd['ahead30'] / LANES, casts * 2) for m in lanes])
+        # every enemy of the lane inside the bullet bound (47 ahead), not only those within 30 (bound_reach)
+        source('collapse', [Hit(collapse * m, crowd['ahead30'] * far / LANES, casts * 2) for m in lanes])
     if hammer_dmg > 0:
         source('hammer', [Hit(hammer_dmg * dm, 1.0 if one else near(crowd, hammer_size(T)), uptime, own)])
     if fervor_on:
@@ -608,11 +629,15 @@ def gain(cat, ids, ctx, option):
 
 def describe(cat, ids, ctx):
     """The info panel's heading: dict(state 'holy' | 'none', name, words, total). name: 'Holy ' and the biggest holy
-    source part (SOURCE_PARTS: 'Holy Laser', 'Holy Collapse'), 'Holy' when only stacks deal holy damage, 'No Holy'."""
+    source part (SOURCE_PARTS: 'Holy Laser', 'Holy Collapse'), 'Holy' when only stacks deal holy damage, 'No Holy';
+    top: that part's key ('laser'), None with no source part."""
     d = holy_dps(cat, ids, ctx)
     words = held(cat, ids, ctx, d)
-    name = 'No Holy'
+    name, top = 'No Holy', None
     if words:
         top = max(SOURCE_PARTS, key=lambda k: d['parts'][k])
-        name = 'Holy ' + PART_WORDS[top] if d['parts'][top] > HELPS else 'Holy'
-    return dict(state='holy' if words else 'none', name=name, words=words, total=d['total'])
+        if d['parts'][top] > HELPS:
+            name = 'Holy ' + PART_WORDS[top]
+        else:
+            name, top = 'Holy', None
+    return dict(state='holy' if words else 'none', name=name, top=top, words=words, total=d['total'])

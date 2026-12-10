@@ -32,6 +32,7 @@ from esp_level import Level  # noqa: E402
 from esp_panel import Panel  # noqa: E402
 from esp_shop import Shop  # noqa: E402
 from esp_secrets import Secrets  # noqa: E402
+from esp_holy import HolyCue  # noqa: E402
 import panel_art  # noqa: E402
 import title_banner as TB  # noqa: E402
 from version import __version__ as MOD_VERSION  # noqa: E402
@@ -40,7 +41,7 @@ TICK_MS = 33                        # target time between overlay redraws: smoot
 # feature switches: name -> default (overridden by config/overlay.json, edited by hand)
 DEFAULT_OPTS = dict(panel=True, danger=True, hitbox=True, hazards=True,
                     gates=True, runepick=True, runes=True, shop=True, secrets=True, treasure=True,
-                    plan=True)
+                    plan=True, holy_cue=True)
 HOTKEY_VKS = (0x56, 0x76)           # V (visible) or F7: hide / show the overlay in game; the mod keeps running
 HIDE_HINT = '[V]: Hide'             # the last line of a catacomb room's plaque
 TREASURE_VKS = (0x58,)              # X: show / hide rings around the room's treasure (off at start: finding it is the
@@ -85,7 +86,9 @@ class Esp:
         self.panel = Panel(self)
         self.secrets = Secrets(self)
         self.shop = Shop(self)
+        self.holy = HolyCue(self)             # the holy cooldown cue beside the player (esp_holy)
         self.title_diff = None                # (difficulty shown, when it last changed): the picker's glow
+        self.book_open = False                # the title screen's book was open last frame (logged on change)
         self.title_starting = False           # MenuManager.starting last seen (title_wanted logs a change)
         self.title = TB.install(panel_art.RUNTIME, TB.Title(MOD_VERSION))   # the title banner's two lines, this session
         if root is not None:
@@ -203,9 +206,17 @@ class Esp:
         if f.paused:
             self.ov.show(False)                    # the pause menu sits on top of the corridor: keep it clean
             return
+        book = bool((f.run or {}).get('book_open'))
+        if book != self.book_open:
+            self.book_open = book
+            log.info('overlay: %s', 'hidden, the book is open' if book else 'shown, the book closed')
+        if book:
+            self.ov.show(False)                    # the book fills the screen: nothing over its pages
+            return
         if not f.playing:
             self.crowd_flush()
             self.level.leave()
+            self.holy.leave()
             shapes = self.catacombs_shapes(f.ids, f.ctx, w, h)
             shapes += self.panel.speed_shapes(w, h)       # 'Speed back to x2' after the boss (win screen, rune pick)
             if self.title_wanted(f):
@@ -268,6 +279,9 @@ class Esp:
             shapes += lvl.hazard_shapes(fr, w, h)     # markers first, the advice goes on top
             if self.opt('hitbox') and lvl.ring_wanted(hp_now, vit['hp']) and lvl.ring_ready(run):
                 shapes += lvl.player_shapes(fr, hp_now, vit['hp'], w, h)
+            if self.opt('holy_cue') and lvl.ring_ready(run):
+                shapes += guarded('holy cue', lambda: self.holy.shapes(fr, ids, ctx, self.holy_build(ids, ctx), w, h),
+                                  [])
             if lvl.gate_mark_wanted(run, gate):
                 shapes += lvl.gate_shapes(fr, gate, gate_rows, w, h)
                 shapes += lvl.reroll_shapes(fr, gate, w, h, gate_rows)
@@ -275,6 +289,11 @@ class Esp:
             shapes += guarded('info panel', lambda: self.panel.info_panel_shapes(fr, ids, ctx, w, h), [])
         shapes += self.panel.speed_shapes(w, h)
         return shapes
+
+    def holy_build(self, ids, ctx):
+        """Whether the build has a holy effect (holy.describe, the panel heading's memo)."""
+        b = self.plans.memo('panel_build', self.plans.build_key(ids, ctx), lambda: H.describe(self.cat, ids, ctx))
+        return bool(b and b['state'] == 'holy')
 
     # ---- the crowd measurement (logging only)
     def crowd_sample(self, fr, run, ctx, epi_left, now=None, ids=None):

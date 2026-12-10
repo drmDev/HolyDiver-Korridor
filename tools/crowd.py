@@ -16,6 +16,8 @@ What a sample counts (world units; z grows ahead of the player, x across the lan
   lane15 / lane30     the same in the player's own lane (|dx| <= LANE_HALF): Bash, the laser line, Holy Bullet pierce
   behind / past30     enemies behind the player (dz <= 0) / further than 30 ahead: where burning enemies stand
                       compares with these (the laser's reach, LASER_LENGTH in holy.py, is assumed 30)
+  bound / lanebound   enemies inside the bullet bound (dz -0.75 .. 47.15: what Holy Collapse and bullets can hit,
+                      validOpponentsForBullets), every lane / your lane: replaces holy.PAST30 x BOUND_SHARE
   near3 / near4 / near5 / near6  enemies within 3.2 / 4 / 5 / 6 of the player (x, z): Cleanse's radius is
                       HolyHammerSize() (3.2 with one Cleanse, 4.8 with two)
   hp / maxhp          mean current and max HP of the enemies ahead within 30 (for an overkill cap later)
@@ -66,7 +68,9 @@ NOW_WINDOW, NOW_WINDOW_MAX = 8.0, 20.0
 LANE_HALF = 0.6                 # half of Holy Bash's lane (holyBashWidth 1.2)
 RADII = (3.2, 4, 5, 6)                     # near3 = within 3.2: one Cleanse's radius
 COUNTS = (('ahead15', 'ahead30', 'lane15', 'lane30', 'bash15', 'wide15') + tuple('near%d' % r for r in RADII)
-          + ('behind', 'past30'))
+          + ('behind', 'past30', 'bound', 'lanebound'))
+BOUND = (-0.75, 47.15)          # dz of the bullet bound: OpponentsManager.validOpponentsForBullets holds world z 2.1 ..
+                                # bulletBound 50, the player at z 2.85 (Holy Collapse and bullets reach this far)
 BASH_WIDTH = 1.2                # PlayerSettings.holyBashWidth; x3 with WiderHolyBash
 SLOT = 1.25                     # R.SpawnSlotSize: track width 7.5 / 6 lanes (the measured lanes are 1.25 apart)
 DEATH_RADII = (3.2, 4, 5)       # 3.2: Player.BloodlustRange (baseBloodlustRange)
@@ -124,6 +128,9 @@ def count(fr):
         for r in RADII:
             if dist <= r:
                 out['near%d' % r] += 1
+        if BOUND[0] <= dz <= BOUND[1]:
+            out['bound'] += 1
+            out['lanebound'] += abs(dx) <= LANE_HALF
         if dz <= 0:
             out['behind'] += 1
         elif dz > 30:

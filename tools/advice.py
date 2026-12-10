@@ -424,6 +424,33 @@ def build_plan(cat, ids, ctx):
 
 WANTS = 3                              # without a plan, the panel lists this many runes the advisor wants next
 
+# What each Holy build looks for: the icons beside its name on the info panel (LOOKS_SHOWN at most), keyed by the
+# heading's holy part (holy.describe 'top', or a plan's part). A key is a stat ('armor', 'hp': never ticked off) or
+# a rune id without 'rune_' (dropped once you hold that rune, the next one moves up). Picked from run_gain on a start
+# of that one holy rune plus 11 gems at stage 3, other holy runes left out (another holy source always helps),
+# 2026-12-10: Bash = Armor x 3 (Armor Gem +19%, Damocles +86% is armor), Lightning +99%, Echo +46%, Shadow +30%;
+# Bullet: Burst +115%, Lightning, Echo, Shadow; Collapse: max HP (Goliath +178%), Scar +157%, Lightning, Fire;
+# Cleanse: Lightning +99%, Echo, Shadow; Laser: Fire +254%, Plague, Destroyer, Scar; Fervor: Fire +296%, Destroyer,
+# Plague, Pierce. Lightning and Scar also gained in the pooled runs (run_report --pool: +29% each, 'agrees').
+LOOKS_FOR = {
+    'bash': ('armor', 'lightning', 'echo', 'shadow'),
+    'bullet': ('burst', 'lightning', 'echo', 'shadow'),
+    'collapse': ('hp', 'scar', 'lightning', 'fire'),
+    'hammer': ('lightning', 'echo', 'shadow'),
+    'laser': ('fire', 'plague', 'destroyer', 'scar'),
+    'fervor': ('fire', 'destroyer', 'plague', 'pierce'),
+}
+LOOK_STATS = ('armor', 'hp')
+LOOKS_SHOWN = 3
+
+
+def looks_for(part, ids):
+    """The info panel's icon keys for a build whose biggest holy part is `part` (LOOKS_FOR): its stat and runes in
+    order, runes you already hold left out, LOOKS_SHOWN at most; [] for an unknown part."""
+    held = {C.norm_id(i) for i in ids or ()}
+    keys = [k for k in LOOKS_FOR.get(part, ()) if k in LOOK_STATS or 'rune_' + k not in held]
+    return keys[:LOOKS_SHOWN]
+
 
 def evaluate(cat, ids, ctx):
     """The info panel's evaluator view, for tuning: dict(
@@ -518,12 +545,18 @@ def offer_rows(cat, ids, ctx, shelf):
     return [_offer(cat, ids, ctx, i) for i in shelf]
 
 
-def shop_plan(cat, ids, ctx, shelf, pool, dice, only_one=False):
+# Shops whose shelf is never rerolled: the imp shop sells imps (Sketches, Depictions) and three gems; a reroll there
+# shows more imps, so the shelf says 'done' once its buys are made (2026-12-10).
+NO_REROLL_SHOPS = ('mercs',)
+
+
+def shop_plan(cat, ids, ctx, shelf, pool, dice, only_one=False, shop=None):
     """dict(buys, reroll, dice, hope, why) for one shop shelf: buy every item that helps, best first, while the purse
     pays (only_one: the shop sells one item per visit, the best buy only). When the purse cannot pay for every item
     that helps, best means most gain per coin: the gold left over buys what a reroll finds (stage 6: a Collapse Gem
     at 2500 for +6% beat a Bust at 3000 for +7%, and both did not fit). With dice, reroll when the shop's pool (not
-    owned, not on the shelf, not bought) holds an item that still helps after the buys and the purse can pay for."""
+    owned, not on the shelf, not bought) holds items that still help after the buys and the purse can pay for, and a
+    shop: the shop's name (catalog 'shops'); one of NO_REROLL_SHOPS never rerolls."""
     purse = dict(gold=ctx.get('gold', 0) or 0, marks=ctx.get('marks', 0) or 0)
     rows = [r for r in offer_rows(cat, ids, ctx, shelf) if helps(r)]
     need = {}
@@ -539,12 +572,12 @@ def shop_plan(cat, ids, ctx, shelf, pool, dice, only_one=False):
                 break
     out = dict(buys=buys, reroll=False, dice=int(dice or 0), hope=[],
                why='Holy gear here' if buys else 'No Holy gear here')
-    if not dice or dice <= 0:
+    if not dice or dice <= 0 or shop in NO_REROLL_SHOPS:
         return out
     owned = set(ids) | set(shelf) | {r['id'] for r in buys}
     after = list(ids) + [r['id'] for r in buys]
-    gear = sorted((r for r in (_offer(cat, after, ctx, i) for i in dict.fromkeys(pool or ())
-                               if i in cat.items and i not in owned)
+    left = [i for i in dict.fromkeys(pool or ()) if i in cat.items and i not in owned]
+    gear = sorted((r for r in (_offer(cat, after, ctx, i) for i in left)
                    if helps(r) and r['price'] <= purse[r['currency']]), key=lambda r: -r['value'])
     if gear:
         out.update(reroll=True, hope=[r['name'] for r in gear[:2]],

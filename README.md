@@ -101,9 +101,15 @@ Rosaries are the only thing a difficulty changes.
   second over the last one and a half holy cooldowns (8 to 20 seconds, so a holy burst does not make it jump),
   updated each second, to three figures, blank outside level fights. Under them a thin bar splits it into holy (blue)
   and other (orange) with their shares, so you see when Holy takes over. It sorts each hit by the game's own damage type: Bash, Collapse, Cleanse, Laser and the mirror's
-  copies are holy; everything else (bullets, the Holy Bullet too, fire, plague, scar, echo, lightning) counts as Other. Shown in the corridor (Epiphany
+  copies are holy; everything else (bullets, the Holy Bullet too, fire, plague, scar, echo, lightning) counts as Other. The mod's version sits small at the bottom. Shown in the corridor (Epiphany
   included) and at the permanent rune pick; never in a catacomb room (the room's plaque says what matters there).
-  With Holy Bullet or Holy Fervor as your permanent rune the heading names it.
+  With Holy Bullet or Holy Fervor as your permanent rune the heading names it. Beside the name, up to three small
+  icons show what your build looks for next (Holy Bash: armor, Lightning, Echo); a rune you already hold drops off.
+* **Holy cooldown:** over the second half of each holy cooldown, two holy war hammers rise beside the hero,
+  see-through at first and filling in as they grow and light from steel grey toward the Holy Gem's pale gold; just
+  before the cast they turn holy blue with a lightning bolt, and at the cast they swing up, white. With auto-holy off
+  they stay blue and bob while a charge waits.
+  Read from the game's own cooldown.
 * **One look:** the title screen's Holy Diver lettering everywhere: every plaque, banner and chip is outlined
   text straight on the game, in its colour (green good, red bad, gold), with gold rules and diamonds; no plates.
 * **Advice plaques:** in a catacomb room one compact plaque on the far left, under the gold and dice counters, says
@@ -115,7 +121,7 @@ Rosaries are the only thing a difficulty changes.
 * **Player ring:** below 60% HP, a ring under the hero whose colour and arc show your HP. Below 30% it pulses, says
   "LOW HP", and the game's HP orb (bottom left) beats like a heart: a red ring around it, a ripple on every beat.
 * **During the Epiphany** only the info panel stays; every marker on the game world (warnings,
-  hazards, the HP ring, gate marks) is hidden.
+  hazards, the HP ring, the holy cooldown cue, gate marks) is hidden.
 * **Gates:** a small gold cross over the gate to take, with what it adds in a few words in green lettering
   ("+40% holy", "Starts Holy") beside it; a gold diamond and gold words when the pick comes from the simple rules
   instead of Holy; when neither is better, "Either" between two gold diamonds. The full reason is in the log. On a rune gate where
@@ -123,9 +129,9 @@ Rosaries are the only thing a difficulty changes.
 * **Permanent rune:** after a boss, a check mark on the rune to take and the reason.
 * **Rune wall:** every page gets a small chip, green "✔ Favor", red "✖ Ban" or dim "Leave", with a few words of
   why just above it ("+75% holy"). The plan is made once when you arrive and does not change as you act on it.
-* **Shop:** each item to buy gets a gold ring on the shelf ("Buy 1", "Buy 2"); the room plaque on the left adds only
-  what the rings cannot say: "Buy, then reroll", "Shelf: reroll" (Holy gear is still in that shop), "Shelf: nothing
-  for Holy" or "Shelf: done" (an item without a ring is named: "Shelf: buy Red Mare ↘"); when gold spent
+* **Shop:** each item to buy gets a gold ring on the shelf, and a line under the tables names them ("Buy Ale · Mutton"); the room plaque on the left adds only
+  what the rings cannot say: "Buy, then reroll", "Shelf: reroll" (with a die, whenever that shop's stock still holds
+  something that helps Holy and that you can pay for; never in the imp shop) or "Shelf: done" (an item without a ring is named: "Shelf: buy Red Mare ↘"); when gold spent
   elsewhere (favoring pages) leaves too little for a planned buy, its ring goes and the plaque says "Shelf: not
   enough gold". The shop never counts on selling your teeth or gems. The page seller: "Pages ✔
   Collapse, Bash" (✔ favor, ✖ ban, as on the wall's chips; small for "skip"). And
@@ -136,7 +142,7 @@ Rosaries are the only thing a difficulty changes.
   says "Treasure" ("Treasure x2" for two or more; under the shop's or rune wall's own lines) and finding it
   is up to you.
 
-The overlay hides while the game is paused.
+The overlay hides while the game is paused and while the book is open.
 
 ### Turning parts off
 
@@ -147,7 +153,7 @@ Every part is on by default. To turn one off, create `config\overlay.json` and p
 ```
 
 Keys: `panel`, `danger`, `hitbox`, `hazards`, `gates`, `runepick`, `runes`, `shop`,
-`secrets`, `treasure`, `plan`. `"overlay": false` turns the whole overlay off.
+`secrets`, `treasure`, `plan`, `holy_cue`. `"overlay": false` turns the whole overlay off.
 
 ## Holy advice
 

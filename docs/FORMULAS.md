@@ -38,7 +38,9 @@ MaxHolyCharges()    = round(T(holyCharges)) + 1        (no item in the current c
 
 Names: **Hammer is Holy Cleanse.** The game's code calls the rune holy hammer (`rune_holyhammer`, bonus
 `holyHammer`, `HolyHammerDamage()`); in game it is shown as Holy Cleanse, and the overlay says Cleanse.
-`HolyCooldownUpdate` counts one shared cooldown down; at 0 it adds a charge. `StartHoly` (from `HolyUpdate` on the
+`HolyCooldownUpdate` counts one shared cooldown down (static `Player.holyCooldownT -= Time.deltaTime`, game
+seconds left; the overlay reads it, esp_scene.read_holy); at 0 it adds a charge (`holyCharges`, static +0xc) and,
+once the charges reach 1 + holyCharges bonus, holds the timer at 0. `StartHoly` (from `HolyUpdate` on the
 holy key / auto-holy, and from Revive) spends a charge, restarts the cooldown and fires everything at once:
 ```
 [HasHolyFervor()]       activeHolyFervors.Add(HolyFervorDuration())   a timer; HolyUpdate counts each down and drops it at 0
@@ -92,8 +94,10 @@ Holy Collapse per activation: OpponentsManager.HolyCollapseDamage(row, mult) = H
               (rune: 4% of max HP, +200 max HP per level). LevelManager.HolyCollapseCoroutine hits the 6 lanes from
               the walls in, 0.1 s apart: lanes 0 and 5 (at the walls) x1, lanes 1 and 4 x0.5, lanes 2 and 3 x0.25;
               with HolyCollapseHasLessReduction (trinket_extensionholycollapse) x1, x0.75, x0.5.
-              Passed as damage type holyBash (9). A lane's hit reaches every active enemy with that slotID
-              (no range check: OpponentsManager.HolyCollapseDamage).
+              Passed as damage type holyBash (9). A lane's hit reaches every enemy with that slotID in
+              OpponentsManager.validOpponentsForBullets (+0x30; read 2026-12-10), which RefreshLists fills from
+              activeOpponents with world z 2.1 .. PlayerSettings.bulletBound 50 (and under the boss bullet bound when
+              set); the player stands at z 2.85, so from 0.75 behind to 47.15 ahead (holy.bound_reach, crowd 'bound').
 Holy Hammer   while fervor: PlayerEffects.HolyHammerUpdate ticks a timer and about once a second hits every enemy within
               HolyHammerSize() of the player (OpponentBehavior.InHolyHammerRange: 3D distance; an enemy of type 7
               always counts) and less than HolyHammerSize() + 3 ahead, for HolyHammerDamage() (x ShadowDamageMultiplier

@@ -229,6 +229,9 @@ class Mod:
                          level=st.get('level') if run[1] else None, descending=bool(st.get('descending')),
                          gold=st.get('gold'), marks=st.get('marks'), hp=round(st.get('hp') or 0))
         items = Counter(C.norm_id(i) for i in (st.get('items') or []) if i)
+        if self.items_last is None and items:
+            # the first read after a start or an F5: the whole build, so run_report --pool can replay it exactly
+            runlog.write('items', held={self.cat.name(i): n for i, n in items.items()})
         if self.items_last is not None and items != self.items_last:
             got, lost = items - self.items_last, self.items_last - items
             if got:
