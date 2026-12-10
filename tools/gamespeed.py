@@ -324,7 +324,8 @@ class TimeScale:
 
     def get(self):
         a = self.find()
-        return struct.unpack('<f', self.g.bytes(a, 4))[0] if a else None
+        raw = self.g.bytes(a, 4) if a else None         # the read can fail while the game is busy: no value then
+        return struct.unpack('<f', raw)[0] if raw else None
 
     def set(self, value):
         a = self.find()
