@@ -13,7 +13,7 @@ import runlog  # noqa: E402
 from esp_log import log, log_once  # noqa: E402
 from esp_style import (  # noqa: E402
     PLAQUE_TOP, P_AMBER, P_BRASS, P_CYAN, P_DIM, P_GOLD, P_GREEN, P_GUN, P_HOLY, P_LABEL, P_PARCH, P_RED, blend,
-    kicker, scale, speed_color
+    cross, kicker, scale, speed_color
 )
 
 # Info panel left of the track: the build, Rosaries and game speed as single words and numbers (info_panel_shapes).
@@ -25,7 +25,9 @@ PANEL_MAX_RIGHT = 0.26             # the panel never reaches past this share of 
 SPEED_BANNER = 3.5                 # seconds the boss auto-slow announcement stays up
 ROSARY_POPUP = 2.5                 # seconds the 'ROSARIES +3' plaque stays after F1
 SPEED_POPUP = 1.4                  # seconds the panel's speed compartment stays lit after + / - changed the speed
-NOW_REFRESH = 1.0                  # seconds between updates of the 'Now' column (measured damage per second)
+NOW_REFRESH = 1.0                  # seconds between updates of the 'Live' column (measured damage per second)
+LIVE_CASTS = 1.5                   # the Live window spans this many holy cooldowns (crowd clamps it to 8..20 game s):
+                                   # holy hits come in bursts, a shorter window swung with each cast
 
 
 def star(cx, cy, r, ri):
@@ -36,16 +38,6 @@ def star(cx, cy, r, ri):
         rr = r if i % 2 == 0 else ri
         pts += [cx + rr * math.cos(a), cy + rr * math.sin(a)]
     return pts
-
-
-def cross(cx, cy, size, color, k):
-    """A small Latin cross outlined in ink (the Holy Diver banner's cross), `size` px tall, centred on (cx, cy)."""
-    t, arm = size * 0.26, size * 0.72
-    top, bar = cy - size / 2, cy - size / 2 + size * 0.3
-    pts = [cx - t / 2, top, cx + t / 2, top, cx + t / 2, bar, cx + arm / 2, bar, cx + arm / 2, bar + t,
-           cx + t / 2, bar + t, cx + t / 2, cy + size / 2, cx - t / 2, cy + size / 2, cx - t / 2, bar + t,
-           cx - arm / 2, bar + t, cx - arm / 2, bar, cx - t / 2, bar]
-    return [('poly', pts, color, O.INK, max(1, round(1.5 * k)), '')]
 
 
 def rule(x0, x1, y, color, k):
@@ -72,6 +64,33 @@ def per_second(v):
     return '{:,.0f}'.format(v) if v >= 10 else '%.1f' % v
 
 
+def steady(v):
+    """A measured rate rounded to three significant figures (1,234 -> 1,230), so the Live column does not flicker in
+    its last digits; None stays None."""
+    if v is None or v < 100:
+        return v
+    return float(round(v, 2 - int(math.floor(math.log10(v)))))
+
+
+def share_bar(x0, x1, y, holy, gun, k):
+    """The Live column's holy and gun as one thin bar (holy blue from the left, gun orange to the right), inked, with
+    the holy share and the gun share in small figures at its ends. Nothing when nothing was dealt."""
+    total = (holy or 0) + (gun or 0)
+    if total <= 0:
+        return []
+    share = (holy or 0) / total
+    bh, mid = 4 * k, x0 + (x1 - x0) * share
+    out = [('poly', [x0 - 1, y - bh / 2 - 1, x1 + 1, y - bh / 2 - 1, x1 + 1, y + bh / 2 + 1, x0 - 1, y + bh / 2 + 1],
+            O.INK, O.INK, max(1, round(k)), '')]
+    for a, b, c in ((x0, mid, P_HOLY), (mid, x1, P_GUN)):
+        if b - a >= 1:
+            out.append(('poly', [a, y - bh / 2, b, y - bh / 2, b, y + bh / 2, a, y + bh / 2], c, '', 0, ''))
+    size, ty = max(8, int(11 * k)), y + 11 * k
+    out.append(('texto', x0, ty, '%d%%' % round(100 * share), P_HOLY, size, 'numeral', 'w', 1))
+    out.append(('texto', x1, ty, '%d%%' % round(100 * (1 - share)), P_GUN, size, 'numeral', 'e', 1))
+    return out
+
+
 class Panel:
     """The info panel and its popups: the Holy heading, Rosaries, game speed (a plaque of single words). Owns the
     popups' state and the evaluator view; reaches the game, the mod and the treasure count through `core`."""
@@ -82,7 +101,7 @@ class Panel:
         self._rosary_seen = self._rosary_pop = None     # F1: last Rosary event seen, and the popup shown
         self._speed_seen = self._speed_pop = None       # + / -: last speed seen, and the flash shown
         self._eval_sig = None                           # what the run file last got as 'eval'
-        self._now_dps = None                            # (wall time, value) the 'Now' column shows until NOW_REFRESH
+        self._now_dps = None                            # (wall time, value) the 'Live' column shows until NOW_REFRESH
 
     def speed_shapes(self, w, h):
         """The speed and Rosary plaques (speed_plaques), an error logged once and the frame goes on."""
@@ -201,11 +220,11 @@ class Panel:
              + Holy Bullet                 *x2      the heading (a small cross; the plan's title, 'Holy', 'No Holy'),
             ----------<>----------                  a gold star in a catacomb room that still holds treasure
             3 (rosary) F1          >> 2x  + -       Rosaries with the F1 key, the game speed with its keys
-            ---- Damage / sec ----
-                           Build      Now       Build: what the build deals per second (holy.holy_dps, the model of
-            Holy           1,234      980       an average level fight at your stage); Now: what you dealt per game
-            Gun              567      610       second over the last few seconds, split by hit type
-                                                (crowd.recent_rate), updated each NOW_REFRESH
+            ----- Live DPS -----
+            Holy                 980            what you dealt per game second over the last 1.5 holy cooldowns (8 to
+            Other                610            20 s; crowd.recent_rate), split by hit type, three figures, updated
+            [====holy====|==gun==]              each NOW_REFRESH; the bar: the holy / gun shares (share_bar)
+            62%                 38%
 
         0 Rosaries: dying ends the run, the count, the key and the rule go red and the icon is struck through. A
         speed change lights the speed (its outline glows in the speed colour and fades)."""
@@ -233,7 +252,7 @@ class Panel:
         # ---- the heading: a small gold cross and the build's name
         b = m['build']
         holy = bool(b and b['state'] == 'holy')
-        name = ((plan or {}).get('title') or 'Holy') if holy else (b['name'] if b else 'No Holy')
+        name = ((plan or {}).get('title') or b['name']) if holy else (b['name'] if b else 'No Holy')
         col = P_GOLD if holy else P_PARCH
         cy = round(h * PANEL_TOP) + hs * 0.55
         out += cross(x0 + 7 * k, cy, 18 * k, col, k)
@@ -267,32 +286,28 @@ class Panel:
         if m['speed']:
             out += self.speed_row(m['speed'], x1, cy, k, num, hint, stroke, now)
 
-        # ---- what the build deals per second, holy and the gun
-        y = cy + 22 * k
+        # ---- live damage per second, holy and the gun (measured), right-aligned to a fixed edge
+        y = cy + 30 * k                                     # room between the Rosary / speed row and the numbers
         cap = max(9, int(12 * k))
-        out += caption('Damage / sec', (x0 + x1) / 2, y, cap, k, tw)
-        dps = self.damage(ids, ctx)
-        live = self.live_damage(now)
-        build_x = x1 - 82 * k                               # right edge of the Build column; Now ends at x1
-        ry = y + 16 * k
-        for label, cx in (('Build', build_x), ('Now', x1)):
-            out.append(('texto', cx, ry, label, P_LABEL, cap, 'serif', 'e', 1))
-        for i, (word, key, live_key, c) in enumerate((('Holy', 'total', 'holy', P_HOLY), ('Gun', 'gun', 'gun', P_GUN))):
-            ry = y + (38 + 24 * i) * k
+        out += caption('Live DPS', (x0 + x1) / 2, y, cap, k, tw)
+        dps = self.damage(ids, ctx)                         # the model: only its holy cooldown, for the window
+        live = self.live_damage(now, (dps or {}).get('cooldown'))
+        for i, (word, key, c) in enumerate((('Holy', 'holy', P_HOLY), ('Other', 'gun', P_GUN))):
+            ry = y + (22 + 24 * i) * k
             out.append(('texto', x0, ry, word, c, int(20 * k), 'display', 'w', stroke))
-            out.append(('texto', build_x, ry, per_second(dps.get(key) if dps else None), c, int(20 * k), 'numeral',
-                        'e', stroke))
-            out.append(('texto', x1, ry, per_second(live.get(live_key) if live else None), c, int(20 * k),
+            out.append(('texto', x1, ry, per_second(steady(live.get(key)) if live else None), c, int(20 * k),
                         'numeral', 'e', stroke))
+        if live:
+            out += share_bar(x0, x1, y + 68 * k, live.get('holy'), live.get('gun'), k)
         return out
 
-    def live_damage(self, now):
-        """The 'Now' column: the crowd sampler's damage dealt per game second over its last few seconds, holy and gun
-        by hit type (crowd.recent_rate: measured, not the model), read once per NOW_REFRESH so the numbers can be
-        read; None out of level combat."""
+    def live_damage(self, now, cooldown=None):
+        """The 'Live' column: the crowd sampler's damage dealt per game second, holy and gun by hit type
+        (crowd.recent_rate: measured, not the model), over LIVE_CASTS holy cooldowns (crowd clamps it to 8..20 game
+        s), read once per NOW_REFRESH so the numbers can be read; None out of level combat."""
         if self._now_dps is None or not 0 <= now - self._now_dps[0] < NOW_REFRESH:
             try:
-                value = self.core.crowd.recent_rate()
+                value = self.core.crowd.recent_rate(LIVE_CASTS * (cooldown or 0))
             except Exception:
                 log_once('info panel: damage now')
                 value = None
@@ -300,8 +315,8 @@ class Panel:
         return self._now_dps[1]
 
     def damage(self, ids, ctx):
-        """holy.holy_dps of the build (its 'total' holy and its 'gun' per second), made once per build and stage
-        (plans.build_key); None on an error (logged once)."""
+        """holy.holy_dps of the build, made once per build and stage (plans.build_key): the panel reads only its holy
+        cooldown (the Live window); None on an error (logged once)."""
         try:
             return self.core.plans.memo('panel_dps', self.core.plans.build_key(ids, ctx or {}),
                                         lambda: H.holy_dps(self.core.cat, ids, ctx or H.context()))

@@ -60,7 +60,9 @@ import runlog
 log = logging.getLogger('crowd')
 
 PERIOD = 1.0                    # seconds between samples
-NOW_WINDOW = 5.0                # game seconds the info panel's 'Now' (recent_rate: damage dealt per second) spans
+# game seconds the info panel's 'Live' (recent_rate: damage dealt per second) spans: at least NOW_WINDOW, and the
+# caller widens it up to NOW_WINDOW_MAX so it holds more than one holy cast (holy hits come in bursts)
+NOW_WINDOW, NOW_WINDOW_MAX = 8.0, 20.0
 LANE_HALF = 0.6                 # half of Holy Bash's lane (holyBashWidth 1.2)
 RADII = (3.2, 4, 5, 6)                     # near3 = within 3.2: one Cleanse's radius
 COUNTS = (('ahead15', 'ahead30', 'lane15', 'lane30', 'bash15', 'wide15') + tuple('near%d' % r for r in RADII)
@@ -284,17 +286,18 @@ class CrowdSampler:
         self.t1 = now
         self.recent.append((now, got, holy))
         self.recent_t0 = now if self.recent_t0 is None else self.recent_t0
-        while self.recent and self.recent[0][0] < now - NOW_WINDOW:
+        while self.recent and self.recent[0][0] < now - NOW_WINDOW_MAX:
             self.recent.popleft()
 
-    def recent_rate(self):
-        """dict(holy, gun): damage dealt per game second over the last NOW_WINDOW game seconds watched, split by the
-        type of the hit (HOLY_TYPES; gun = everything else), the info panel's 'Now' column. None before a second has
+    def recent_rate(self, window=NOW_WINDOW):
+        """dict(holy, gun): damage dealt per game second over the last `window` game seconds watched (clamped to
+        NOW_WINDOW..NOW_WINDOW_MAX), split by the type of the hit (HOLY_TYPES; gun = everything else), the info
+        panel's 'Live' column. None before a second has
         been watched since clear_recent. Kept across segments, so a gate does not zero it."""
         if not self.recent or self.recent_t0 is None:
             return None
         last = self.recent[-1][0]
-        span = min(NOW_WINDOW, last - self.recent_t0)
+        span = min(max(NOW_WINDOW, min(NOW_WINDOW_MAX, window)), last - self.recent_t0)
         if span < 1.0:
             return None
         rows = [(v, h) for t, v, h in self.recent if t > last - span]

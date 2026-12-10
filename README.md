@@ -94,36 +94,40 @@ Rosaries are the only thing a difficulty changes.
 ## The overlay
 
 * **Info panel** (top left), in the title screen's Holy Diver look (outlined gold lettering, no plate): a small cross and
-  "Holy" once you have a holy effect ("No Holy" before); under a gold rule your Rosary count (green, amber at the last
+  your build's name once you have a holy effect: "Holy" and its biggest source ("Holy Laser", "Holy Collapse"; "No
+  Holy" before); under a gold rule your Rosary count (green, amber at the last
   one, red at none with the F1 key, and the rule turns red) and the game speed (blue below 1x, parchment at 1x, gold
-  above, orange from 2x; it glows when it changes); then **Damage / sec**: what your build deals per second with holy
-  and with your gun in an average fight at your stage (the advisor's model, updated as soon as your build or the stage
-  changes, not a measurement) in the **Build** column, and beside it **Now**: the damage you actually dealt per second
-  over the last 5 seconds, holy and the rest, updated each second (blank outside level fights). Now sorts each hit by
-  the game's own damage type: Bash, Collapse, Cleanse, Laser and the mirror's copies are holy; everything else
-  (bullets, the Holy Bullet too, fire, plague, scar, echo, lightning) counts as Gun. Shown in the corridor (Epiphany
+  above, orange from 2x; it glows when it changes); then **Live DPS** for Holy and Other: the damage you actually dealt per
+  second over the last one and a half holy cooldowns (8 to 20 seconds, so a holy burst does not make it jump),
+  updated each second, to three figures, blank outside level fights. Under them a thin bar splits it into holy (blue)
+  and other (orange) with their shares, so you see when Holy takes over. It sorts each hit by the game's own damage type: Bash, Collapse, Cleanse, Laser and the mirror's
+  copies are holy; everything else (bullets, the Holy Bullet too, fire, plague, scar, echo, lightning) counts as Other. Shown in the corridor (Epiphany
   included) and at the permanent rune pick; never in a catacomb room (the room's plaque says what matters there).
   With Holy Bullet or Holy Fervor as your permanent rune the heading names it.
-* **One look:** every plaque, banner, chip and mark is the info panel's blackened iron, with a thin line in its
-  colour (green good, red bad, gold).
+* **One look:** the title screen's Holy Diver lettering everywhere: every plaque, banner and chip is outlined
+  text straight on the game, in its colour (green good, red bad, gold), with gold rules and diamonds; no plates.
 * **Advice plaques:** in a catacomb room one compact plaque on the far left, under the gold and dice counters, says
   what to do there (the shop, the rune wall, which gems to give: "Gems: give 3 Regen, 1 Fire Rate, 1 Damage", the Turks deal, "Treasure"). The middle of the screen stays clear, since treasure can be anywhere. After a boss the permanent rune to take gets a gold ring with a few words of why ("Starts Holy") below it, clear of the rune's name.
 * **Enemies:** the only marks are warnings: small red triangles on enemies that can kill you in one hit, orange
   ones on enemies whose hit costs 75% of your HP or more (once you are below 60% HP); only the 3 nearest. Priests
   and imps get no mark: the game shows them.
 * **Hazards:** fire on the floor, arrows.
-* **Player ring:** below 60% HP, a ring under the hero whose colour and arc show your HP.
+* **Player ring:** below 60% HP, a ring under the hero whose colour and arc show your HP. Below 30% it pulses, says
+  "LOW HP", and the game's HP orb (bottom left) beats like a heart: a red ring around it, a ripple on every beat.
 * **During the Epiphany** only the info panel stays; every marker on the game world (warnings,
   hazards, the HP ring, gate marks) is hidden.
-* **Gates:** a check mark over the gate to take, with what it adds in a few words ("+40% holy", "Starts Holy")
-  beside it; when neither is better, a small "Either" plaque. The full reason is in the log. On a rune gate where
+* **Gates:** a small gold cross over the gate to take, with what it adds in a few words in green lettering
+  ("+40% holy", "Starts Holy") beside it; a gold diamond and gold words when the pick comes from the simple rules
+  instead of Holy; when neither is better, "Either" between two gold diamonds. The full reason is in the log. On a rune gate where
   neither rune helps Holy and you have reroll dice, a "Reroll" plaque says why.
 * **Permanent rune:** after a boss, a check mark on the rune to take and the reason.
 * **Rune wall:** every page gets a small chip, green "✔ Favor", red "✖ Ban" or dim "Leave", with a few words of
   why just above it ("+75% holy"). The plan is made once when you arrive and does not change as you act on it.
 * **Shop:** each item to buy gets a gold ring on the shelf ("Buy 1", "Buy 2"); the room plaque on the left adds only
   what the rings cannot say: "Buy, then reroll", "Shelf: reroll" (Holy gear is still in that shop), "Shelf: nothing
-  for Holy" or "Shelf: done" (an item without a ring is named: "Shelf: buy Red Mare ↘"). The page seller: "Pages ✔
+  for Holy" or "Shelf: done" (an item without a ring is named: "Shelf: buy Red Mare ↘"); when gold spent
+  elsewhere (favoring pages) leaves too little for a planned buy, its ring goes and the plaque says "Shelf: not
+  enough gold". The shop never counts on selling your teeth or gems. The page seller: "Pages ✔
   Collapse, Bash" (✔ favor, ✖ ban, as on the wall's chips; small for "skip"). And
   "Treasure" while the room holds some. The reasons are in the log.
   Also: which cup hides the gem that helps Holy most, whether the Turks deal is worth it, and which gems to keep

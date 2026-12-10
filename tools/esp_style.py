@@ -61,6 +61,16 @@ def scaled(lines, k):
     return [(t, c, max(8, int(s * k)), True) for t, c, s in lines]
 
 
+def cross(cx, cy, size, color, k):
+    """A small Latin cross outlined in ink (the Holy Diver banner's cross), `size` px tall, centred on (cx, cy)."""
+    t, arm = size * 0.26, size * 0.72
+    top, bar = cy - size / 2, cy - size / 2 + size * 0.3
+    pts = [cx - t / 2, top, cx + t / 2, top, cx + t / 2, bar, cx + arm / 2, bar, cx + arm / 2, bar + t,
+           cx + t / 2, bar + t, cx + t / 2, cy + size / 2, cx - t / 2, cy + size / 2, cx - t / 2, bar + t,
+           cx - arm / 2, bar + t, cx - arm / 2, bar, cx - t / 2, bar]
+    return [('poly', pts, color, O.INK, max(1, round(1.5 * k)), '')]
+
+
 def sigil_ring(p, why, k, radius, why_dy=None):
     """The gold sigil ring (bronze and gold rings, four diamond studs) around a point: the recommended permanent rune,
     a shelf item to buy, a treasure. Its few words of why ('Starts Holy') go on one label `why_dy` px (at 1080p)

@@ -516,6 +516,7 @@ class Shop:
                 todo.append((i, d[0]))
         if bought and self.shop_only_one(cur):              # one item per visit, and it is bought: nothing left to do
             todo = []
+        todo, short = self.affordable(cur, todo, rr, ctx)
         # each item to buy gets the rune pick's ring where the item stands (shelf_spot, lifted SHELF_LIFT: the spot
         # is the foot of the item's table); without a spot, a word on the plaque says where it is among the shelf's
         # displays (the display itself does not sit on its item). With rings, a plaque under the tables names each
@@ -534,9 +535,33 @@ class Shop:
             out.append(self.shelf_buy_plaque(ringed, w, h))
         todo = [(i, '' if p else self.shelf_hint(items, d, w, h), bool(p)) for (i, d), (p, _) in zip(todo, spots)]
         if items or bought:
-            out += self.shop_advice_line(rr, todo, w, h, planned=bool(buys))
+            out += self.shop_advice_line(rr, todo, w, h, planned=bool(buys), short=short)
             enc.say(cur, (rr, todo, bool(buys)))
         return out
+
+    def affordable(self, cur, todo, rr, ctx):
+        """(todo, short): the planned buys the purse still pays for, in the plan's order, and the ones it no longer
+        does. The plan is made once, with the purse of that moment; gold spent elsewhere since (favoring pages at the
+        rune wall, another shelf) is the player acting, so a buy it no longer covers is dropped, never swapped for
+        another (logged once per shelf). A buy without a price (tests) always stays."""
+        price = {r['id']: (r['price'], r.get('currency') or 'gold') for r in (rr or {}).get('buys') or ()
+                 if r.get('price') is not None}
+        purse = dict(gold=(ctx or {}).get('gold') or 0, marks=(ctx or {}).get('marks') or 0)
+        keep, short = [], []
+        for i, d in todo:
+            cost, money = price.get(i, (None, None))
+            if cost is None or cost <= purse.get(money, 0):
+                if cost is not None:
+                    purse[money] -= cost
+                keep.append((i, d))
+            else:
+                short.append(i)
+        key = (cur, tuple(short))
+        if short and getattr(self, '_short_logged', None) != key:
+            self._short_logged = key
+            log.debug('shop: the purse (%s gold, %s marks) no longer pays for %s: dropped from the plan',
+                      (ctx or {}).get('gold'), (ctx or {}).get('marks'), ', '.join(short))
+        return keep, short
 
     def shelf_buy_plaque(self, ringed, w, h):
         """The plaque under the shop's tables (SHELF_BOTTOM) naming the ringed buys by their ring's number:
@@ -630,13 +655,14 @@ class Shop:
             return ''
         return '  ' + word.split()[0] if word else ''         # the arrow alone: '↘'
 
-    def shop_advice_line(self, rr, todo, w, h, planned=False):
+    def shop_advice_line(self, rr, todo, w, h, planned=False, short=()):
         """The shop's one plaque (moved to the far left with the room's other lines: esp.room_plaque). Every line
         names what it is about: the shelf ('Shelf: buy Red Mare ↘' + 'then reroll', 'Shelf: reroll', 'Shelf: buy Red Mare ↘', 'Shelf: nothing for Holy', 'Shelf: done' once the planned
         buys are made), then the room's notes (note_lines: 'Pages: favor Focus', 'Treasure'). The plan's why
         ('Looking for Holy gear: ...') goes to the log only.
         todo: [(item id, where, ringed)] still to buy from the shelf's plan: a ringed item ('Buy 1' on the shelf) is
-        not named again, only one without a ring; planned: the plan had buys at all. Nothing to say: no plaque."""
+        not named again, only one without a ring; planned: the plan had buys at all; short: planned buys the purse no
+        longer pays for (affordable): 'Shelf: not enough gold' when nothing else is left. Nothing to say: no plaque."""
         k = scale(h)
         named = [(i, where) for i, where, ringed in todo if not ringed]
         name = ', '.join(C.title(self.core.cat.name(i)) + (where or '') for i, where in named)
@@ -651,6 +677,8 @@ class Shop:
             lines.append(('Shelf: buy %s' % name, P_GREEN, 24))
         elif todo:
             pass                                    # every item to buy has its ring: nothing to add
+        elif short:
+            lines.append(('Shelf: not enough gold', P_PARCH, 20))
         elif planned:
             lines.append(('Shelf: done', P_GREEN, 20))
         else:

@@ -71,6 +71,9 @@ BONUS_TYPES = ('holyCooldown', 'holyFervorDuration', 'holyDamage', 'goldToHolyDa
 PARTS = ('bash', 'bullet', 'collapse', 'hammer', 'laser', 'fervor', 'fire', 'plague', 'scar')
 PART_WORDS = {'bash': 'Bash', 'bullet': 'Bullet', 'collapse': 'Collapse', 'hammer': 'Cleanse', 'laser': 'Laser',
               'fervor': 'Fervor', 'fire': 'Fire', 'plague': 'Plague', 'scar': 'Scar'}
+# the parts that are a holy source of their own (fire, plague and scar ride on their hits): the heading names the
+# biggest ('Holy Laser')
+SOURCE_PARTS = ('bash', 'bullet', 'collapse', 'hammer', 'laser', 'fervor')
 HELPS = 1e-9                           # an option helps when it adds more than this (holy damage per second)
 
 # Level combat per stage (0..5), measured by the crowd sampler (`run_report --crowd`), the mean of two full runs
@@ -604,7 +607,12 @@ def gain(cat, ids, ctx, option):
 
 
 def describe(cat, ids, ctx):
-    """The info panel's heading: dict(state 'holy' | 'none', name 'Holy' | 'No Holy', words, total)."""
+    """The info panel's heading: dict(state 'holy' | 'none', name, words, total). name: 'Holy ' and the biggest holy
+    source part (SOURCE_PARTS: 'Holy Laser', 'Holy Collapse'), 'Holy' when only stacks deal holy damage, 'No Holy'."""
     d = holy_dps(cat, ids, ctx)
     words = held(cat, ids, ctx, d)
-    return dict(state='holy' if words else 'none', name='Holy' if words else 'No Holy', words=words, total=d['total'])
+    name = 'No Holy'
+    if words:
+        top = max(SOURCE_PARTS, key=lambda k: d['parts'][k])
+        name = 'Holy ' + PART_WORDS[top] if d['parts'][top] > HELPS else 'Holy'
+    return dict(state='holy' if words else 'none', name=name, words=words, total=d['total'])

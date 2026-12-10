@@ -4,14 +4,15 @@ Usage from other modules:
     ov = Overlay(root); ov.follow_game(); ov.draw(shapes)
 shapes: list of ('path', [x, y, ...], color, width) (a polyline, far cheaper than many lines) | ('rect', x0, y0, x1, y1, color, width) | ('line', x0, y0, x1, y1, color, width)
         | ('text', x, y, str, color, size) | ('circle', x, y, r, color, width)
-        | ('plaque', cx, y_top, [(str, color, size, serif), ...][, 'left']): several centred lines on one iron
-          plate; with 'left', cx is the plaque's left edge instead of its centre
+        | ('plaque', cx, y_top, [(str, color, size, serif), ...][, 'left']): several centred lines of outlined
+          lettering (the Holy Diver banner's look, no plate), a gold rule under a kicker or the headline; with 'left',
+          cx is the plaque's left edge instead of its centre
         | ('image', x, y, name, height, anchor): procedural / replaceable art (panel_art.Images)
         | ('plate', x0, y0, x1, y1, k, (sx0, sy0, sx1, sy1)): the info panel's iron plaque with its speed slot
         | ('texto', x, y, str, color, size, style, anchor[, stroke, stroke_color]): outlined text, the Holy Diver
           banner's look (the info panel)
-        | ('chip', cx, cy, str, color, size, above, above_color, above_size): a small flat iron plate with a hairline in
-          `color`, its text centred; `above` (may be '') in small shadowed serif just over it (rune wall)
+        | ('chip', cx, cy, str, color, size, above, above_color, above_size): a compact outlined word in `color`
+          over a short hairline of it; `above` (may be '') in small outlined serif just over it (rune wall)
 """
 import ctypes
 import ctypes.wintypes as wt
@@ -28,12 +29,13 @@ GWL_EXSTYLE = -20
 WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE = 0x80000, 0x20, 0x80, 0x08000000
 
 
-# --- house style: the info panel's blackened iron. Every plate the overlay draws is that iron: the big ones the panel's
-# own 9-sliced frame (frame()), the small ones the same cut-corner plate in flat shapes (iron()). A thin hairline in
-# the meaning's colour (green good, red bad, gold) sits inside the band; gold and parchment lettering, Pirata One
-# headlines and Cinzel numbers, as on the panel.
+# --- house style: the title screen's Holy Diver banner. Lettering straight on the game, outlined in ink (outlined()),
+# no plate: plaques, labels and chips are words in the meaning's colour (green good, red bad, gold), with gold rules
+# and diamonds as the banner's dividers; Pirata One headlines and Cinzel numbers, as on the panel. The iron (frame(),
+# iron()) is left for the small badges and as the fallback of the panel's old plate.
 P_EMBER, P_EMBER_DIM = '#ff5a24', '#b8341a'      # the panel's ember hairline, and its dim echo (plaque kicker rule)
 P_GOLD, P_AMBER, P_PARCH, P_LABEL, P_DIM = '#ffc95a', '#ff9a3a', '#f3e4c8', '#d0905e', '#9a8478'
+P_BRASS = '#9a7a3c'                                 # the banner's rules (esp_style.P_BRASS)
 P_GREEN, P_RED, P_CYAN = '#93e06c', '#ff4a3a', '#72d2ea'
 INK = '#0b0304'
 # the panel's iron (panel_art.draw_frame): the face, and the bevelled band lit from the top left
@@ -50,7 +52,7 @@ SERIF_FAMILIES = ('Palatino Linotype', 'Book Antiqua', 'Constantia', 'Georgia')
 # (build name, plaque headlines)
 # 'numeral': Cinzel (variable font, bold instance) for the panel's numbers: classical lining figures that read at a glance
 FONT_FILES = {'display': ('PirataOne-Regular.ttf', 'Pirata One'), 'numeral': ('Cinzel-VariableFont.ttf', 'Cinzel')}
-PLATE_MIN_SIZE = 14           # smaller text stays plain (it sits on top of other marks)
+PLATE_MIN_SIZE = 14           # smaller text stays plain (it sits on top of other marks); bigger gets the diamonds
 _fonts = {}
 
 
@@ -189,8 +191,21 @@ class Overlay:
 
     @staticmethod
     def label_pad(size):
-        """Room left and right of a plated label's text (the iron's band and a little air)."""
+        """Room left and right of a big label's text: a gold diamond each side and a little air."""
         return 12 + size * 0.4
+
+    @staticmethod
+    def stroke_for(size):
+        """The ink outline of lettering `size` points tall (thicker for big words, as on the banner)."""
+        return max(2, round(size / 10))
+
+    def gold_rule(self, cx, y, half):
+        """The banner's divider: two brass lines and a gold diamond between them, inked."""
+        c = self.canvas
+        for xa, xb in ((cx - half, cx - 9), (cx + 9, cx + half)):
+            c.create_line(xa, y, xb, y, fill=INK, width=4)
+            c.create_line(xa, y, xb, y, fill=P_BRASS, width=2)
+        c.create_polygon(diamond(cx, y, 5), fill=P_GOLD, outline=INK, width=1)
 
     def iron(self, x0, y0, x1, y1, accent, cut=None):
         """A small iron plate drawn with flat shapes (too small for the panel's texture to show): a hard shadow, a
@@ -219,8 +234,8 @@ class Overlay:
         return x0, y - th / 2 - 5, x0 + tw + 2 * pad, y + th / 2 + 5, True
 
     def label(self, x, y, text, col, size, left):
-        """Text: big labels sit on a framed plaque in serif (the theme's tone of `col`), small ones get a hard
-        shadow only (they sit on top of other marks)."""
+        """Text: big labels are outlined serif lettering in the theme's tone of `col` between two small gold
+        diamonds (the banner's lines), small ones get a hard shadow only (they sit on top of other marks)."""
         c, col = self.canvas, TONE.get(col, col)
         f = self.font(size, True)
         x0, y0, x1, y1, plated = self.label_box(x, y, text, size, left)
@@ -229,16 +244,16 @@ class Overlay:
             c.create_text(x + 1, y + 1, text=text, fill=INK, font=f, anchor=anchor)
             c.create_text(x, y, text=text, fill=col, font=f, anchor=anchor)
             return
-        pad = self.label_pad(size)
-        self.frame(x0, y0, x1, y1, col)
-        c.create_text(x0 + pad + 1, y + 1, text=text, fill=INK, font=f, anchor='w')
-        c.create_text(x0 + pad, y, text=text, fill=col, font=f, anchor='w')
+        pad, r = self.label_pad(size), max(3, size * 0.22)
+        for dx in (x0 + pad / 2, x1 - pad / 2):
+            c.create_polygon(diamond(dx, y, r), fill=P_GOLD, outline=INK, width=1)
+        self.outlined(x0 + pad, y, text, col, size, 'serif', 'w', self.stroke_for(size))
 
     def plaque(self, cx, y, lines, anchor='center'):
-        """Several centred lines on one plaque (a kicker, a headline, a reason): [(text, colour, size, serif)].
-        A bronze rule with a stud separates the first line when it is a small kicker. anchor 'left': cx is the left
-        edge (the catacomb room plaque on the far left)."""
-        c = self.canvas
+        """Several centred lines (a kicker, a headline, a reason): [(text, colour, size, serif)], outlined lettering
+        straight on the game as on the title banner. A gold rule with a diamond follows the first line (a small
+        kicker or the headline) when more lines follow. anchor 'left': cx is the left edge (the catacomb room plaque on the far
+        left). The box (and so the layout) is the same as the old iron plaque's."""
         lines = [(t, TONE.get(col, col), size, serif) for t, col, size, serif in lines if t]
         if not lines:
             return
@@ -248,40 +263,34 @@ class Overlay:
         hs = [self.font(size, serif).metrics('linespace') for _, _, size, serif in lines]
         gap = 8
         tw = max(self.measure(t, size, serif) for t, _, size, serif in lines)
-        y0 = y
-        y1 = y0 + 12 + sum(hs) + gap * (len(lines) - 1) + 12
-        pad = 22 + max(size for _, _, size, _ in lines) * 0.4
         if anchor == 'left':
-            cx = cx + pad + tw / 2
-        x0, x1 = cx - tw / 2 - pad, cx + tw / 2 + pad
-        self.frame(x0, y0, x1, y1, max(lines, key=lambda l: l[2])[1])     # studs in the headline's colour
-        yy = y0 + 12
+            cx = cx + 22 + max(size for _, _, size, _ in lines) * 0.4 + tw / 2
+        yy = y + 12
         for n, ((t, col, size, serif), lh) in enumerate(zip(lines, hs)):
-            c.create_text(cx + 1, yy + lh / 2 + 1, text=t, fill=INK, font=self.font(size, serif))
-            c.create_text(cx, yy + lh / 2, text=t, fill=col, font=self.font(size, serif))
+            style = serif if isinstance(serif, str) else ('serif' if serif else None)
+            self.outlined(cx, yy + lh / 2, t, col, size, style, 'center', self.stroke_for(size))
             yy += lh + gap
-            if n == 0 and len(lines) > 1 and size < 14:          # kicker: rule  ◆  rule
-                ry, half = yy - gap / 2 - 1, min(tw / 2, 120)
-                c.create_line(cx - half, ry, cx - 9, ry, fill=P_EMBER_DIM, width=1)
-                c.create_line(cx + 9, ry, cx + half, ry, fill=P_EMBER_DIM, width=1)
-                c.create_polygon(diamond(cx, ry, 4), fill=P_EMBER, outline='')
+            if n == 0 and len(lines) > 1:                         # rule  ◆  rule, with room around it
+                self.gold_rule(cx, yy - gap / 2 + 2, max(30, min(tw / 2, 120)))
+                yy += 6
 
     def chip(self, cx, cy, text, col, size, above='', above_col=P_PARCH, above_size=10):
-        """A compact chip: a small iron plate (iron()) with its hairline in the theme's tone of `col`, its text
-        centred in that colour; `above` sits just over it. For many marks side by side (the rune wall)."""
+        """A compact mark: outlined serif lettering in the theme's tone of `col` over a short hairline of that colour
+        (the banner's look, no plate); `above` sits just over it. For many marks side by side (the rune wall)."""
         c, col = self.canvas, TONE.get(col, col)
         f = self.font(size, True)
         tw, th = self.measure(text, size), f.metrics('linespace')
-        px, py = size * 0.5 + 4, size * 0.12 + 3                  # clear of the band
-        x0, y0, x1, y1 = cx - tw / 2 - px, cy - th / 2 - py, cx + tw / 2 + px, cy + th / 2 + py
-        self.iron(x0, y0, x1, y1, col)
-        c.create_text(cx + 1, cy + 1, text=text, fill=INK, font=f)
-        c.create_text(cx, cy, text=text, fill=col, font=f)
+        py = size * 0.12 + 3
+        y0, y1 = cy - th / 2 - py, cy + th / 2 + py
+        self.outlined(cx, cy, text, col, size, 'serif', 'center', self.stroke_for(size))
+        ly, half = y1 - 2, tw / 2
+        c.create_line(cx - half, ly, cx + half, ly, fill=INK, width=4)
+        c.create_line(cx - half, ly, cx + half, ly, fill=col, width=2)
         if above:
             fa = self.font(above_size, True)
             ay = y0 - 3 - fa.metrics('linespace') / 2
-            c.create_text(cx + 1, ay + 1, text=above, fill=INK, font=fa)
-            c.create_text(cx, ay, text=above, fill=TONE.get(above_col, above_col), font=fa)
+            self.outlined(cx, ay, above, TONE.get(above_col, above_col), above_size, 'serif', 'center',
+                          self.stroke_for(above_size))
 
     def badge(self, x, y, r, col, symbol):
         """A mark on a small square iron plate (iron()): a rim and the mark in the theme's tone of `col`."""

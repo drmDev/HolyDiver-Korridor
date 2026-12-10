@@ -12,7 +12,9 @@ import catalog as C  # noqa: E402
 import overlay as O  # noqa: E402
 import unitynative as U  # noqa: E402
 from esp_log import log, log_once  # noqa: E402
-from esp_style import GREEN, PLAQUE_TOP, P_DIM, P_GOLD, P_PARCH, RED, hp_color, scale, scaled  # noqa: E402
+from esp_style import (  # noqa: E402
+    PLAQUE_TOP, P_DIM, P_GOLD, P_GREEN, P_PARCH, RED, blend, cross, hp_color, scale, scaled
+)
 
 # --- tuning (distances in metres ahead of the player, sizes in screen pixels) ---------------------------------------
 PLAYER_HALF = 0.4                   # the player's half width on the floor, metres (the HP ring's radius)
@@ -31,10 +33,14 @@ GATE_RANGE = 28.0                   # the gate check mark appears when the gate 
 GATE_HEIGHT = 1.5                   # height of the gate check mark above the floor, metres (tune in game)
 GATE_TEXT_LIFT = 40                 # the gate mark and its word float this many px above the gate point, clear of the
                                     # game's own labels on the gate
-GATE_WORD_SIZE = 12                 # the gate's word: plain text (under overlay.PLATE_MIN_SIZE: no plaque)
+GATE_WORD_SIZE = 16                 # the gate's words: outlined serif lettering at 1080p (the title banner's look)
 RING_DELAY = 10.0                   # seconds into a level before the player ring appears (the camera settles)
 RING_LIFT = 0.28                    # the player ring floats this high (25% of the ~1.1 m body)
-LOW_HP_SHARE = 0.3                  # below this share of max HP the player marker pulses and the screen edge warns
+LOW_HP_SHARE = 0.3                  # below this share of max HP the player marker pulses and the HP orb beats
+# the game's HP orb in a level (bottom left; px at 1080p, scaled with the height, measured on screenshots at 1920x1080)
+ORB_X, ORB_FROM_BOTTOM, ORB_R = 210, 164, 128
+HEARTBEAT = 0.9                     # seconds per beat of the low-HP orb warning (two pulses, lub-dub)
+ORB_RIPPLE = 46                     # px at 1080p a beat's ripple travels out from the orb
 
 
 class OneEuro:
@@ -309,7 +315,7 @@ class Level:
     def player_shapes(self, fr, hp_now, hp_max, w, h, now=None):
         """The player's hitbox on the floor: a ring (PLAYER_HALF wide) that is also a health gauge - the coloured arc
         is the share of HP left, green to red. Below LOW_HP_SHARE it pulses larger, gets a second ring and an HP
-        label, and the screen edge flashes, so a nearly dead player cannot miss it."""
+        label, and the game's HP orb beats like a heart (orb_warning), so a nearly dead player cannot miss it."""
         if not hp_max or hp_now is None:
             return []
         frac = min(1.0, max(0.0, hp_now / hp_max))
@@ -332,56 +338,72 @@ class Level:
             out += arc(r * 1.45, 1.0, col, 2 + int(2 * beat))
             if c:
                 out.append(('text', c[0], c[1] + 34, 'LOW HP' + ' %d%%' % round(frac * 100), col, 16))
-            out += self.edge_warning(w, h, col, beat)
+            out += self.orb_warning(w, h, now)
         elif frac < 0.6 and c:
             out.append(('text', c[0], c[1] + 26, '%d%%' % round(frac * 100), col, 10))
         return out
 
     @staticmethod
-    def edge_warning(w, h, col, beat):
-        """Corner brackets at the screen edge, thicker on the beat."""
-        t, m, n = 3 + int(4 * beat), 14, min(w, h) * 0.12
-        out = []
-        for x, y, dx, dy in ((m, m, 1, 1), (w - m, m, -1, 1), (m, h - m, 1, -1), (w - m, h - m, -1, -1)):
-            out += [('line', x, y, x + dx * n, y, col, t), ('line', x, y, x, y + dy * n, col, t)]
+    def orb_warning(w, h, now):
+        """Low HP: the game's own HP orb beats like a heart. A blood-red ring hugs the orb, thicker on each of the two
+        pulses of a beat (lub-dub, HEARTBEAT s), and every beat sends a ripple out from it that darkens as it
+        travels (the overlay has no transparency: fading is a blend towards ink). Where you already look for HP;
+        corner brackets at the screen edge read as a screen recorder."""
+        k = scale(h)
+        cx, cy, r = ORB_X * k, h - ORB_FROM_BOTTOM * k, ORB_R * k
+        p = (now % HEARTBEAT) / HEARTBEAT
+        pulse = max(math.exp(-((p - 0.0) / 0.06) ** 2), math.exp(-((p - 1.0) / 0.06) ** 2),
+                    0.7 * math.exp(-((p - 0.22) / 0.06) ** 2))
+        out = [('circle', cx, cy, r, O.INK, int((6 + 6 * pulse) * k) + 2),
+               ('circle', cx, cy, r, blend('#7a0c10', RED, pulse), max(2, int((3 + 5 * pulse) * k)))]
+        rr = r + ORB_RIPPLE * k * p
+        out += [('circle', cx, cy, rr, O.INK, max(2, int(5 * (1 - p) * k)) + 2),
+                ('circle', cx, cy, rr, blend(RED, O.INK, p), max(1, int(3 * (1 - p) * k)))]
         return out
 
     def gate_shapes(self, fr, gate, rows, w, h):
-        """Once the gate is within GATE_RANGE it always says something: a green check mark above the recommended
-        half (nothing on the other half), or, with no pick (advice.gate_choice 'either'), one line at its centre that
-        it is a free choice and, with dice, that no reroll is needed. A reroll worth making has its own plaque
-        (reroll_shapes), which then speaks alone."""
+        """Once the gate is within GATE_RANGE it always says something, in the title banner's look (no plate): over
+        the recommended half a small gold cross and its few words in green outlined lettering (nothing on the other
+        half); a fallback pick (nothing for Holy) gets a gold diamond and gold words instead, so it never reads as
+        Holy advice; with no pick (advice.gate_choice 'either'), 'Either' between two gold diamonds at the gate's
+        centre. A reroll worth making has its own plaque (reroll_shapes), which then speaks alone."""
         if not gate or not rows or gate['left'] == gate['right']:
             return []
         if gate['pos'][2] - fr['player'][2] > GATE_RANGE:      # only when you are close to it
             return []
         P = self.projector(fr, w, h)
-        pick, col, mark = rows[0], GREEN, '✔'
+        pick, holy_pick = rows[0], True
         if not rows[0].get('pick', rows[0].get('value') is not None):
             fb = rows[0].get('fallback')
             if not fb or fb['id'] not in (C.norm_id(gate['left']), C.norm_id(gate['right'])):
                 return self.either_shapes(fr, gate, rows[0], P)
             # nothing for Holy: the fallback's half in gold, so it never reads as Holy advice
-            pick, col, mark = dict(id=fb['id'], short=fb['why']), P_GOLD, '•'
+            pick, holy_pick = dict(id=fb['id'], short=fb['why']), False
         spot = self.gate_spot(P, gate, -1.75 if pick['id'] == C.norm_id(gate['left']) else 1.75)
         if not spot:
             return []
         px_, py_ = spot
-        out = [('badge', px_, py_, 11, col, mark)]
+        k = scale(h)
+        if holy_pick:                                    # the cross: Holy advice, as on the panel's heading
+            out = cross(px_, py_, 20 * k, P_GOLD, k)
+        else:
+            out = [('poly', O.diamond(px_, py_, 8 * k), P_GOLD, O.INK, max(1, round(k)), '')]
         label = pick.get('short') or ''                  # a few words ('+40% holy', 'More shot damage'); why goes to the log
         if label and not self.reroll_on(fr, gate):       # the reroll plaque says it when it shows
-            out.append(('textl', px_ + 16, py_, label[:1].upper() + label[1:], col, GATE_WORD_SIZE))
+            out.append(('texto', px_ + 13 * k, py_, label[:1].upper() + label[1:], P_GREEN if holy_pick else P_GOLD,
+                        int(GATE_WORD_SIZE * k), 'serif', 'w', O.Overlay.stroke_for(GATE_WORD_SIZE * k)))
         return out
 
     def either_shapes(self, fr, gate, row, P):
-        """A free choice at the gate: 'Either' on a small plaque (the panel's plate, ember rim, serif); the reason (row['either']) goes to the log.
-        Nothing while the reroll plaque says to reroll (it is the only reroll hint)."""
+        """A free choice at the gate: 'Either' in outlined parchment lettering between two small gold diamonds (overlay
+        label, the banner's look); the reason (row['either']) goes to the log. Nothing while the reroll plaque says to
+        reroll (it is the only reroll hint)."""
         if self.reroll_on(fr, gate):
             return []
         spot = self.gate_spot(P, gate, 0.0)
         if not spot:
             return []
-        return [('plaque', spot[0], spot[1] - 20, [('Either', P_PARCH, GATE_WORD_SIZE, True)])]   # a small house-style tag
+        return [('text', spot[0], spot[1], 'Either', P_PARCH, GATE_WORD_SIZE)]
 
     def gate_spot(self, P, gate, x):
         """Screen point for a gate mark at world x (a half's centre, or 0 for the middle): GATE_HEIGHT above the
