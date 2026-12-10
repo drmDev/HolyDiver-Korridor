@@ -126,7 +126,7 @@ Rosaries are the only thing a difficulty changes.
   why just above it ("+75% holy"). The plan is made once when you arrive and does not change as you act on it.
 * **Shop:** each item to buy gets a gold ring on the shelf, and a line under the tables names them ("Buy Ale · Mutton"); the room plaque on the left adds only
   what the rings cannot say: "Buy, then reroll", "Shelf: reroll" (with a die, whenever that shop's stock still holds
-  something that helps Holy and that you can pay for; never in the imp shop) or "Shelf: done" (an item without a ring is named: "Shelf: buy Red Mare ↘"); when gold spent
+  something worth buying that you can pay for; never in the imp shop) or "Shelf: done" (an item without a ring is named: "Shelf: buy Red Mare ↘"); when gold spent
   elsewhere (favoring pages) leaves too little for a planned buy, its ring goes and the plaque says "Shelf: not
   enough gold". The shop never counts on selling your teeth or gems. The page seller: "Pages ✔
   Collapse, Bash" (✔ favor, ✖ ban, as on the wall's chips; small for "skip"). And
@@ -165,9 +165,14 @@ your gun.
   Holy Laser or Holy Fervor). Favor the ones that add +10% or more to your holy damage (a second holy rune counts:
   all holy runes fire together). Leave the rest; a rune left for a holy rune you do not have yet says which ("For
   Collapse").
-* **Shop:** buy what helps Holy, best first, while you can pay (when the gold cannot cover it all, most gain per
-  gold first, so gold is left for what a reroll finds); with dice, reroll while the shop still holds Holy
-  gear.
+* **Shop:** three tiers, bought in order while you can pay. Holy gear first (green; it must add at least 1%; when the gold
+  cannot cover it all, most gain per gold first). Then lifesavers: Rosary (an extra life), Bust of Saint Francis (no hazard damage),
+  Bust of Saint Louis (no stun or slow). Then good gear: a trinket or gem with more shot damage, armor, regen, max
+  HP or speed and no downside (no lower stat, no max HP cost, no weight, no holy loss). Lifesavers and good gear are named in gold.
+  With dice, reroll while the shop still holds anything of the three you can pay for; before the last stage, with
+  no holy effect yet, the last die stays for a rune gate. With 5 or more dice it hunts the heavy hitters first
+  (Holy gear worth +5% or more, lifesavers): okay buys wait while the shop's stock still holds a heavy one. And
+  when the buys would spend the gold a reroll needs, the worst buy waits while the stock holds something better.
 * **Gems:** the cup with the gem that helps most; when a merchant wants gems, which to give: the ones Holy misses least, one at a time and at most 3 of one kind (regen adds no holy damage but keeps you alive, so the cost is spread), ticked off as you give; take the Turks deal when
   its item adds more than the gems it costs.
 * **Max HP costs:** Passion, Hystery and the nails cost max HP. One is recommended only when it adds at least as

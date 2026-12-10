@@ -31,7 +31,7 @@ All fire from one shared cooldown (`HolyCooldown()`), every cast fires every hol
 | Rune | Stats | Behavior | Status |
 |---|---|---|---|
 | Holy Bash | holyBashAmount 1, armor +30, armorMultiplier +30% | Per cast: `HolyBashAmount()` hits in a lane ahead (15 long, 1.2 wide), each `Armor() x 3`. Not x DamageMultiplier: armor is its damage. Copies add hits and armor (faster than linear). Gem: wider lane. | Code |
-| Holy Bullet | holyBulletDamage 800, holyBulletPierce 2 | Per cast: flags the next shot; every bullet of it (burst repeats, side cannons, portal repeats, shadow) adds `round(HolyDamage() + 800 x DamageMultiplier())`. Pierce = Pierce() + 3 + 2. Gem: +2 pierce. | Code |
+| Holy Bullet | holyBulletDamage 800, holyBulletPierce 2 | Per cast: flags the next shot; every bullet of it (burst repeats, side cannons, portal repeats, shadow) adds `round(HolyDamage() + 800 x DamageMultiplier())`. Hits Pierce() + 3 + 2 imps (a larger enemy costs 2; see Bullets below). Gem: +2. | Code |
 | Holy Collapse | holyCollapseDamageMultiplier 4, maxHPPerLevel +200 | Per cast: hits the 6 lanes from the walls in, 0.1 s apart, `4% x MaxHP() x DamageMultiplier()` per lane, x1 at the walls, x0.5, x0.25 in the middle. Gem: x1, x0.75, x0.5. | Code |
 | Holy Cleanse (code: holy hammer) | holyHammer 800, holyHammerSize +1 | While fervor: about once a second hits every enemy within `HolyHammerSize()` = 3.2 x (0.5 + 0.5 x copies) (3.2, 4.8 with two) for `(800 + 4000 x epiphany level) x DamageMultiplier()`. Gem (Cleanse Gem, holyHammerSizeIsBloodlustSize): the bloodlust range (3.2) becomes `HolyHammerSize()`; it helps only with two or more Cleanse and a blood effect, and shrinks the range with none. | Code |
 | Holy Laser | holyLaser 1 | While fervor: lasers replace bullets (see the gun). +1 damage per strike over the bullet; its worth is hitting the whole line. Gem: +1 holy side-cannon pair. | Code |
@@ -84,6 +84,95 @@ the holy hits (16 points) and the fervor's extra bullets or laser strikes (4, si
 soft HP cap as every hit; the scar on your ordinary bullets goes into the shots per second. Lightning, fire, plague,
 echo and shadow points (1-2 each) are left out. Formulas in `docs/FORMULAS.md` (Scar).
 
+## Bloodbat (Code)
+
+Bloodbat sends a bat to bite an enemy each time bloodlust triggers. The bats drain the enemy, and when bloodlust ends
+they fly back and heal you for everything they drained. Read from the game's code 2026-12-10 (`Player.TryStartBloodlust`,
+`OpponentsManager.BestBatOpponent`, `Bloodbat.SetOpponent` / `BiteUpdate` / `ComeBack`, `PlayerEffects.BloodbatUpdate`
+and `BloodBatsComeBackCoroutine`).
+
+- **When:** every bloodlust trigger, that is, every enemy death within 3.2 of you (any kill counts, holy kills too),
+  plus picking up a blood item and a Revive. Bloodbat is a blood effect, so it starts bloodlust by itself. Each
+  trigger sends `round(T(bloodbat))` bats: 1 with the rune (no item adds more).
+- **Which enemy:** among the enemies the bullets can reach (`validOpponentsForBullets`) that have no bat yet, from
+  world z 3 to `PlayerSettings.bloodBatRange` 30 (about 0 to 27 ahead of you): a **Priest** first, else the one with
+  the **highest max HP**. In the boss fight (`MainManager.bossT` > 0) the boss is taken at once, and its bat lands a
+  random -2..2 to the side. One bat per enemy (`OpponentBehavior.hasBloodBat`).
+- **The bite:** the bat flies in for 0.33 s, then bites every 0.33 s (3 bites a second) for
+  `BloodbatDamage() x (currentStage + 1) x DamageMultiplier()`: BloodbatDamage = round(T(bloodbatDamage)) = 10, so
+  10 / 20 / ... / 60 x DamageMultiplier() per bite in stages 1 to 6. The stage factor is unusual: bat damage keeps up
+  with the stage on its own, as enemy HP does. A bite is damage type bloodbat (16) through `HandleNonBulletDamage`:
+  1 scar point, a 1-strength fire and plague stack with Fire / Plague, no lightning chain, not holy (the panel's Live
+  DPS counts it as Other).
+- **When it stops:** the bat leaves its enemy when the enemy dies, or once it has drained more than 10 bites' worth
+  (about 11 bites, 4 s after it was sent). All bats are recalled the moment bloodlust ends (`BloodlustOn()`: no stack left).
+- **The heal:** the recalled bats add up everything they drained; 0.33 s later `Player.GainHP` heals you for that
+  total, all at once.
+
+Bloodlust is short, so bloodlust's length sets the damage. A stack lasts `1.2 x (1 + T(bloodlustDuration) / 100)` s:
+1.2 s with the rune, 1.8 s with its upgrade (+50%). A lone close kill gives a bat about 2 bites (4 with the upgrade)
+before it is recalled. Every new close kill adds a stack and sends another bat, and while any stack lives, the bats
+already out keep biting. So bats pay off when enemies keep dying near you.
+
+| Stage | One bite (x DamageMultiplier()) | A lone close kill: 2 bites | Most one bat can drain (11 bites) |
+|---|---|---|---|
+| 1 | 10 | 20 | 110 |
+| 3 | 30 | 60 | 330 |
+| 6 | 60 | 120 | 660 |
+
+**With Holy: no direct interaction.** Holy does not spread to the bats, and no holy bonus makes a bat stronger. The
+links are indirect:
+- Holy kills near you (Bash, Cleanse, Collapse in your lane) trigger bloodlust like any other kill, and so send bats.
+- The Hammer Gem (holyHammerSizeIsBloodlustSize) makes the bloodlust range your Holy Cleanse size: with a big Cleanse,
+  more kills count as close, so more bats.
+- A bite adds 1 scar point (a holy hit adds 16) and a 1-strength fire / plague stack (a holy hit adds 6): small.
+
+The Holy calculator does not count bat damage or the heal; it reads `bloodbat` only to know you have a blood effect
+(`holy.BLOOD_EFFECTS`). For the advice Bloodbat is worth about nothing to Holy, but its heal is real survival.
+
+## Fire and Plague (Code)
+
+Every holy Bash, Cleanse or Collapse hit and every laser strike leaves a 6-tick stack (3 from a side cannon); every
+gun bullet a 6-tick stack; lightning and revenge hits 3; echo, shadow, focus, bile and bloodbat hits 1. Stacks never
+cap. Read 2026-12-08 and 2026-12-10; formulas in `docs/FORMULAS.md` (Fire and Plague).
+
+| | Fire (fire 4) | Plague (plague 3) |
+|---|---|---|
+| Tick | every 0.4375 s | every 0.875 s |
+| Per stack per tick | `T(fire) x DamageMultiplier()` | `T(plague) x DamageMultiplier()` |
+| One 6-tick stack | 24 x DamageMultiplier() over 2.6 s | 18 x DamageMultiplier() over 5.25 s |
+| Faster | twice as fast while Epiphany is on or in the boss fight | the same |
+| Extra damage | only a Brabançon Imp's short fire boost (its power adds to T(fire)) | none |
+| Gem | **Fire Gem (fireCombusts):** when all the fire still pending on an enemy (ticks left x damage) reaches its HP, it is dealt at once: the enemy dies right away instead of burning out | **Plague Gem (plagueHeals):** every plague tick heals you half its damage; plague floor zones heal instead of hurt |
+
+Plague does **not** spread between enemies: the game's PlagueRange (2.5) is used only by an exploding troll. The
+"modifiers not identified" of the old notes are now known: none apply in a normal fight, so the calculator's fire and
+plague parts already use the right per-tick numbers; it does not count the faster boss ticks (the boss fight is not
+modeled), the Fire Gem's early kill or the Plague Gem's heal.
+
+## Bullets: pierce, size and overkill (Code)
+
+How a bullet decides whom it hits, read 2026-12-10 (`docs/FORMULAS.md`, Bullet hits). This is what the Pierce and
+Destroyer runes (and the Holy Bullet's pierce) change.
+
+- **Lives:** a bullet starts with `Pierce() + 1` lives; the Holy Bullet adds 2 + its holyBulletPierce (2 from the rune,
+  2 more from its gem), so it hits **Pierce() + 3 + holyBulletPierce** imps: 5 with the rune alone, 7 with the gem.
+- **A row costs one life:** each hit takes the nearest enemy in the bullet's path and every enemy within 0.15 behind
+  it, all at once. Enemies side by side at the same depth cost the bullet one life between them.
+- **Larger enemies cost two:** a hit that includes anything but a plain imp (grunt, priest, troll, golden / mark /
+  boss imp) costs one more life ("larger opponents resist 1 pierce"). Against a line of grunts, Pierce 2 goes through
+  one and a half of them, not three.
+- **What stops it:** 0 lives, the boss, and enemies that block or absorb bullets (pierce never goes past the boss).
+  Damage does not drop as it pierces.
+- **Width:** the bullet's half-width is `0.13 x size` on top of each enemy's own hit width. Size = 0.48 + bulletSize +
+  a little per point of damage (0.013 up to 50 damage, a fifteenth of that above), capped at 4 (Holy Bullet: +0.7,
+  cap 6). A starting bullet is 0.56 (0.07 half-width).
+
+| Rune | What it really does to your bullets |
+|---|---|
+| Pierce (pierce 2, baseDamage +6, weight 80) | 3 lives: three imps in a line, or one larger enemy and one imp. Gem: +1 life. Adds 2 to the Holy Bullet's reach too. Weight 80 cuts the fire rate to 1/1.8. |
+| Destroyer (baseDamage +50, damageMultiplier +20%, weight 160, bulletSize 0.5) | Huge hits from a bullet about 3x as wide (size ~1.6, half-width 0.21) at 1/2.6 the fire rate; with 1 life it stops at the first enemy, so most of that damage is overkill on imps. **Gem (bulletOverkill):** when the bullet would stop and its damage is more than the enemy's remaining HP, it goes on with the leftover damage and one more life, again and again until the damage runs out: a Destroyer bullet then cuts through a lane of weak enemies. |
+
 ## The other runes
 
 Stats only: their mechanic was not read. The bonuses in bold have a known formula.
@@ -91,9 +180,7 @@ Stats only: their mechanic was not read. The bonuses in bold have a known formul
 | Rune | Stats | Gem |
 |---|---|---|
 | Strength | **baseDamage +16**, **weight 20** | **fireRateMultiplier +30%** |
-| Destroyer | **baseDamage +50**, **damageMultiplier +20%**, **weight 160**, bulletSize 0.5 | bulletOverkill |
 | Reload | **fireRate +70**, moveSpeed +5 | **damageMultiplier +15%** |
-| Pierce | pierce 2, **baseDamage +6**, **weight 80** | pierce +1 |
 | Side Cannons (Spread) | **sideCannonsPairAmount 1**, **weight 25** (a pair at +-16.5 deg; in a laser fervor two more full-damage beams) | **sideCannonsSpread -25** (narrower: the side beams stay on the track longer) |
 | Giant | bodySize 10, **maxHPPerLevel +600**, moveSpeed +15 | **hpPerMark +10** |
 | Radius | gunSpread 50 (`GunRadius()`: a bigger bullet, bullets only), **fireRate +75** | bulletNoise -1 |
@@ -102,10 +189,8 @@ Stats only: their mechanic was not read. The bonuses in bold have a known formul
 | Silver Bullet | silverBullet 40, silverBulletPierce 2, **weight 40** | megaSilverBullet, **weight 20** |
 | Revenge | revenge 40, revengeRange 8, **regenMultiplier +30%** | revengeRange +3 |
 | Avenge | revenge 40, avengeRange 16, **regenMultiplier +40%** | avengeRange +15 |
-| Bloodbat | bloodbat 1, bloodbatDamage 10 | **bloodlustDuration +50%** |
+| Bloodbat | bloodbat 1, bloodbatDamage 10 (one bat per bloodlust trigger; see Bloodbat above) | **bloodlustDuration +50%** |
 | Bloodbile | bloodbileSlow 15, bloodbileDuration 3, bloodbileDamage 10 | **bloodlustRegenMultiplier +200%**, **healthMultiplier -20%** |
-| Plague | plague 3 (every holy hit, laser strike and bullet adds a 6-tick stack; 3 x DamageMultiplier() every 0.875 s per stack) | plagueHeals |
-| Fire | fire 4 (every holy hit, laser strike and bullet adds a 6-tick stack; 4 x DamageMultiplier() every 0.4375 s per stack) | fireCombusts (pending fire >= HP: dealt at once) |
 
 Bloodbat and Bloodbile are blood effects: holding one starts bloodlust stacks on close deaths (`HasBloodEffect()`), so
 with the Bloodlust or Bloodshots runes they share the stacks.

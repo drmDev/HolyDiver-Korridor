@@ -6,7 +6,7 @@ formulas (docs/FORMULAS.md, Holy section, read from GameAssembly.dll) and the cr
 Crowd model (the default; ctx 'single' gives the old single-target number, logged beside it for comparison):
   each hit lands on the enemies it reaches at the stage (CROWD), capped softly at their HP (no credit for overkill;
   HP spread around the stage's mean, see _crowd_parts.land); Bash: the enemies within 15 in the lanes its width reaches (BASH_LANES, all 6 nearly with the Bash Gem);
-  Bullet: 1 + its pierce in your lane up to the bullet bound (47 ahead, bound_reach); Collapse: every enemy in each
+  Bullet: its lives (Pierce() + 3 + HolyBulletPierce()) in your lane up to the bullet bound (47 ahead, bound_reach); Collapse: every enemy in each
   lane up to that bound (OpponentsManager.HolyCollapseDamage hits validOpponentsForBullets, no other range check), x
   the lane's falloff; Cleanse: the enemies within HolyHammerSize(); Laser: your lane within 30; the gun in fervor:
   1 + pierce in your lane up to the bullet bound. Lightning chains every non-shadow hit to
@@ -111,10 +111,11 @@ CROWD = (
 # RefreshLists fills with the active enemies at world z 2.1 .. PlayerSettings.bulletBound 50; the player stands at
 # z 2.85 (read live 2026-12-10), so -0.75 .. 47.15 from you. The crowd counts ahead30 and past30 (further than 30
 # ahead, to the spawn edge near 57): PAST30 = past30 / ahead30 by stage, pooled over the five runs that reached stage 6
-# (2026-12-08..09); BOUND_SHARE = the share of past30 inside 47 (two live looks: all of it, and a frame with enemies
-# out to 56.8). A crowd row's past30 = ahead30 x PAST30; bound_reach scales a 30-unit count to the bullet bound.
+# (2026-12-08..09); BOUND_SHARE = the share of past30 inside 47, measured by the crowd sampler (bound / past30) in
+# two runs, eight stages, all 0.54 .. 0.65 (runs 13 and 15, 2026-12-10; two live looks had guessed 0.9). A crowd
+# row's past30 = ahead30 x PAST30; bound_reach scales a 30-unit count to the bullet bound.
 PAST30 = (1.36, 1.43, 2.36, 2.8, 3.25, 3.8)
-BOUND_SHARE = 0.9
+BOUND_SHARE = 0.62
 for _row, _r in zip(CROWD, PAST30):
     _row['past30'] = round(_row['ahead30'] * _r, 2)
 STAGES = len(CROWD)                    # LevelSettings.levels: 6 stages in a run
@@ -124,7 +125,8 @@ LANES = 6
 # 16 lanes over the 6 places you can stand; wider: 3 each side, 30 over 6. As a share of the enemies ahead.
 BASH_LANES = 16.0 / 36.0
 BASH_LANES_WIDE = 30.0 / 36.0
-HOLY_BULLET_PIERCE = 3                 # Holy Bullet pierce = Pierce() + 3 + HolyBulletPierce()
+HOLY_BULLET_LIVES = 3                  # BulletBehavior.Setup: a bullet has Pierce() + 1 lives, the Holy Bullet 2 more
+                                       # + HolyBulletPierce(): it hits Pierce() + 3 + HolyBulletPierce() imps
 # Player.HolyHammerSize() = 3.2 x (0.5 + 0.5 x T(holyHammerSize)): 3.2 with one Cleanse, 4.8 with two (a flag and
 # a x3 on another manager are assumed off). PlayerEffects.HolyHammerUpdate hits an enemy within that distance of you
 # (OpponentBehavior.InHolyHammerRange) and less than HolyHammerSize() + 3 ahead.
@@ -133,8 +135,9 @@ BLOODLUST_DURATION = 1.2               # Player.BloodlustDuration base
 BLOODLUST_RANGE = 3.2                  # Player.BloodlustRange: baseBloodlustRange; HolyHammerSize() with Cleanse Gem
 # OpponentBehavior.TryAddFire / TryAddPlague(n): a stack of n ticks, only while FireDamage() / PlagueDamage() > 0.
 # n = 6 for holyBash (Bash, Collapse), holyHammer (Cleanse) and main-cannon laser hits (3 from side cannons).
-# OpponentHealth.FireUpdate: every 0.4375 s each stack deals FireDamage() = T(fire) (+ modifiers not identified,
-# taken as none) x DamageMultiplier(); PlagueUpdate: every 0.875 s, PlagueDamage() = T(plague) x DamageMultiplier().
+# OpponentHealth.FireUpdate: every 0.4375 s each stack deals FireDamage() = T(fire) (+ a Brabançon Imp's short boost,
+# none in a normal fight) x DamageMultiplier(); PlagueUpdate: every 0.875 s, PlagueDamage() = T(plague) x
+# DamageMultiplier(). Both tick twice as fast with Epiphany on or in the boss fight (not counted).
 DOT_TICKS = 6
 SIDE_TICKS = 3                         # a side cannon's bullet or laser strike: a stack of 3 ticks
 # Side cannons (PlayerWeapon.RefreshSideCannons): SideCannonsPairAmount() pairs = round(T(sideCannonsPairAmount)) +
@@ -407,9 +410,9 @@ def _holy_dps(cat, ids, ctx):
 
     lanes = COLLAPSE_LANES_LESS if T['holyCollapseLessReduction'] > 0 else COLLAPSE_LANES
     # Holy Bullet's numbers for the panel's evaluator view: what each bullet of the flagged shot adds, how many
-    # enemies one bullet reaches (Pierce() + 3 + HolyBulletPierce())
+    # enemies one bullet reaches (its lives: Pierce() + 3 + HolyBulletPierce())
     bullet = dict(hit=round(holy_dmg + T['holyBulletDamage'] * dm) if T['holyBulletDamage'] > 0 else 0,
-                  reach=1 + max(0.0, T['pierce']) + HOLY_BULLET_PIERCE + T['holyBulletPierce'])
+                  reach=max(0.0, T['pierce']) + HOLY_BULLET_LIVES + T['holyBulletPierce'])
     parts = _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, uptime, echo, shadow,
                          burst, focus, damage, shots, lanes, scar_point)
     raw, potential = parts, sum(parts.values())
@@ -515,7 +518,7 @@ def _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, u
         add = round(holy_dmg + T['holyBulletDamage'] * dm)
         # every bullet of the flagged shot (the shot and each Burst repeat) carries it, each its own hit: a repeat
         # reaches the enemies behind those the earlier bullets killed (volley_hits), not the dead again
-        reach = 1 + pierce + HOLY_BULLET_PIERCE + T['holyBulletPierce']
+        reach = pierce + HOLY_BULLET_LIVES + T['holyBulletPierce']
         hits = volley_hits(add * own * (1 + echo), hp, reach, 1 + burst, bullet_lane)
         source('bullet', [Hit(add, n, casts, own, ticks=0, points=0) for n in hits])
     collapse = round(T['holyCollapseDamageMultiplier'] / 100.0 * vit['hp'] * dm)

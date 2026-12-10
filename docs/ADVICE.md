@@ -94,11 +94,30 @@ It recommends the rune with the biggest gain over the stages ahead, counting onl
 
 ### Shops
 
-- **It buys every item that helps, best first, while you can pay.** If you can't afford all of them, it ranks by
-  gain per coin, so the gold left over can buy what a reroll finds. In a shop that sells one item per visit, it
-  recommends the best one only.
-- **It rerolls the shelf** when you have dice and the shop could still offer something that helps and that you
-  could pay for. The imp shop is the one exception: a reroll there only shows more imps, so it says "Shelf: done".
+The game is hard, and leaving a shop with thousands of gold and dice wastes them, so a shop buys in three tiers, in
+this order, while you can pay:
+
+1. **Holy gear:** every item that adds at least 1% to Holy, best first. Below 1% it is judged as good gear, which
+   takes nothing with a downside (Lute: a hair of holy for less shot damage is skipped). If you can't afford all of them, it ranks by gain per
+   coin, so the gold left over can buy what a reroll finds. Named in green.
+2. **Lifesavers:** Rosary (an extra life), then Bust of Saint Francis (no damage from hazard zones), then Bust of
+   Saint Louis (no stun or slow). A bust you already hold is skipped; a second Rosary is still a life. Gold.
+3. **Good gear:** a trinket or gem that adds shot damage, armor, regen, max HP or speed (in that order of
+   preference) with no downside: no max HP cost, no weight, nothing it makes worse, no holy loss. Gold.
+
+In a shop that sells one item per visit, it recommends the best one only.
+
+- **It rerolls the shelf** when you have dice and the shop could still offer an item of any tier that you could
+  pay for. The gold is the brake: once nothing left is affordable, it stops.
+- **With 5 or more dice it hunts the heavy hitters first.** A heavy hitter is Holy gear that adds 5% or more (or
+  starts Holy) or a lifesaver. While the shop's stock still holds one you could pay for, it buys only heavy items
+  and rerolls for heavy ones, so okay buys don't eat the gold; once none is left, it buys the rest as usual.
+- **With 5 or more dice it also rerolls for better.** When the buys would leave too little gold for a reroll, the
+  worst buy waits while the shop's stock holds something that ranks above it (a higher tier, or more holy damage)
+  that the gold could pay for instead: 2695 gold buys one item, so good gear waits while +2% Holy gear can still show.
+- **Before the last stage, with no holy effect yet, it keeps one die** for a rune gate, since a gate reroll is how
+  Holy starts.
+- **The imp shop is the one exception:** a reroll there only shows more imps, so it says "Shelf: done".
 - **An Eye of Saint X** is priced as the gems its priests will drop over the rest of the run.
 
 ### Gem handover
@@ -126,7 +145,7 @@ first rule that tells the options apart:
 5. More regen.
 
 It never picks Aura or Portals, or anything that costs max HP. Its advice is shown in **gold**, never in the
-**green** of Holy advice. Shops and wall bans never use it.
+**green** of Holy advice. Wall bans never use it; shops have their own lifesaver and good-gear tiers (see Shops).
 
 ## Max HP has a price
 

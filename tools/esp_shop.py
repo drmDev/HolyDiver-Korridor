@@ -343,7 +343,7 @@ class Shop:
         return name if name and set(items) & set(shops[name]) else None
 
     def shop_plan(self, cur, ids, ctx, shelf, seen=()):
-        """advice.shop_plan for the shelf in front of you (what to buy, and whether to reroll for Holy gear), with
+        """advice.shop_plan for the shelf in front of you (what to buy, and whether to reroll for more gear), with
         the shop's pool and name when you have dice. Each new plan is logged ('shop: ...')."""
         dice = self.core.state.get('rerolls') or 0
         try:
@@ -355,8 +355,8 @@ class Shop:
             log_once('shop plan')                    # no advice for this shelf; cups, gems and the panel still show
             return dict(buys=[], reroll=False, hope=[], dice=int(dice), why='')
         log.debug('shop: %s%s (%d dice, shop %s, pool of %d); %s',
-                 'buy ' + ', '.join(r['id'] for r in info['buys']) if info['buys'] else 'buy nothing',
-                 ', then reroll' if info['reroll'] else '', dice, shop, len(pool), info['why'])
+                 'buy ' + ', '.join('%s (%s)' % (r['id'], r.get('tier')) for r in info['buys']) if info['buys']
+                 else 'buy nothing', ', then reroll' if info['reroll'] else '', dice, shop, len(pool), info['why'])
         return info
 
     def shop_object_shapes(self, cur, ids, ctx, w, h):
@@ -539,7 +539,7 @@ class Shop:
                 ringed.append(i)
         self.log_shelf_spots(cur, todo, spots)
         if ringed:
-            out.append(self.shelf_buy_plaque(ringed, w, h))
+            out.append(self.shelf_buy_plaque(ringed, w, h, rr))
         todo = [(i, '' if p else self.shelf_hint(items, d, w, h), bool(p)) for (i, d), (p, _) in zip(todo, spots)]
         if items or bought:
             out += self.shop_advice_line(rr, todo, w, h, planned=bool(buys), short=short)
@@ -570,11 +570,18 @@ class Shop:
                       (ctx or {}).get('gold'), (ctx or {}).get('marks'), ', '.join(short))
         return keep, short
 
-    def shelf_buy_plaque(self, ringed, w, h):
+    @staticmethod
+    def buy_colour(rr, iid):
+        """Green for a Holy buy, gold for a lifesaver or good gear (advice.shop_tier): not Holy advice."""
+        tier = next((r.get('tier') for r in (rr or {}).get('buys') or () if r.get('id') == iid), 'holy')
+        return P_GREEN if tier in (None, 'holy') else P_GOLD
+
+    def shelf_buy_plaque(self, ringed, w, h, rr=None):
         """The plaque under the shop's tables (SHELF_BOTTOM) naming the ringed buys in order: 'Buy Ale · Ale ·
-        Mutton', or 'Buy Ale' for one. ringed: [item id]."""
+        Mutton', or 'Buy Ale' for one; green while every buy is Holy gear, gold once one is not. ringed: [item id]."""
         words = ' · '.join(C.title(self.core.cat.name(i)) for i in ringed)
-        return ('plaque', w / 2, h * SHELF_BOTTOM, scaled([('Buy ' + words, P_GREEN, 22)], scale(h)))
+        colour = P_GREEN if all(self.buy_colour(rr, i) == P_GREEN for i in ringed) else P_GOLD
+        return ('plaque', w / 2, h * SHELF_BOTTOM, scaled([('Buy ' + words, colour, 22)], scale(h)))
 
     def shelf_spot(self, d, w, h):
         """((x, y) or None, source): where a shelf display's item is on screen, from the first of SHELF_SPOTS that
@@ -640,6 +647,7 @@ class Shop:
                  ', then reroll' if rr and rr['reroll'] else '',
                  '; runes: ' + ', '.join(v[0] for v in runes.values()) if runes else '')
         buy_ids = [i for i, _ in buys]
+        tiers = {r['id']: r.get('tier') for r in rr['buys']}
         try:
             rows = AD.offer_rows(self.core.cat, ids, ctx, list(seen))
         except Exception:
@@ -648,7 +656,8 @@ class Shop:
         self.core.log_decision('shop', (cur, tuple(seen), rr.get('dice')), buys=buy_ids, reroll=bool(rr.get('reroll')),
                           dice=rr.get('dice'), hope=rr.get('hope'), why=rr.get('why'),
                           options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'), before=r.get('before'), after=r.get('after'), single=r.get('single'),
-                                        price=r.get('price'), currency=r.get('currency'), buy=r['id'] in buy_ids)
+                                        price=r.get('price'), currency=r.get('currency'), buy=r['id'] in buy_ids,
+                                        tier=tiers.get(r['id']))
                                    for r in rows])
         return rr, buys, runes
 
@@ -666,22 +675,23 @@ class Shop:
         """The shop's one plaque (moved to the far left with the room's other lines: esp.room_plaque). Every line
         names what it is about: the shelf ('Shelf: buy Red Mare ↘' + 'then reroll', 'Shelf: reroll', 'Shelf: buy Red Mare ↘', 'Shelf: done' once the planned
         buys are made, or in parchment when nothing here helps and a reroll is not worth a die), then the room's notes (note_lines: 'Pages: favor Focus', 'Treasure'). The plan's why
-        ('Looking for Holy gear: ...') goes to the log only.
+        ('Looking for: ...') goes to the log only. A buy line is green for Holy gear, gold for other gear.
         todo: [(item id, where, ringed)] still to buy from the shelf's plan: a ringed item ('Buy 1' on the shelf) is
         not named again, only one without a ring; planned: the plan had buys at all; short: planned buys the purse no
         longer pays for (affordable): 'Shelf: not enough gold' when nothing else is left. Nothing to say: no plaque."""
         k = scale(h)
         named = [(i, where) for i, where, ringed in todo if not ringed]
         name = ', '.join(C.title(self.core.cat.name(i)) + (where or '') for i, where in named)
+        colour = P_GREEN if all(self.buy_colour(rr, i) == P_GREEN for i, _ in named) else P_GOLD
         lines = []
         if rr and rr['reroll'] and named:           # two short lines: the room plaque on the left is narrow
-            lines += [('Shelf: buy %s' % name, P_GREEN, 24), ('then reroll', P_GOLD, 15)]
+            lines += [('Shelf: buy %s' % name, colour, 24), ('then reroll', P_GOLD, 15)]
         elif rr and rr['reroll'] and todo:          # the rings say what to buy first
             lines.append(('Buy, then reroll', P_GOLD, 20))
         elif rr and rr['reroll']:
             lines.append(('Shelf: reroll', P_GOLD, 24))
         elif named:
-            lines.append(('Shelf: buy %s' % name, P_GREEN, 24))
+            lines.append(('Shelf: buy %s' % name, colour, 24))
         elif todo:
             pass                                    # every item to buy has its ring: nothing to add
         elif short:

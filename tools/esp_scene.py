@@ -7,7 +7,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog as C  # noqa: E402
 import unitynative as U  # noqa: E402
-from esp_log import log_once  # noqa: E402
+from esp_log import guarded, log_once  # noqa: E402
 
 CAM_FOV_OFF = 0x170                 # native Camera fieldOfView (Unity 6000.2, checked against screenshots)
 
@@ -35,7 +35,7 @@ class Scene:
         self.g = live.g
         self.nat = U.Native(self.g)
         self.names = {}             # config ptr -> name
-        self.extra = {}             # config ptr -> (gold, size)
+        self.extra = {}             # config ptr -> (gold, size, OpponentConfig.type)
         self.cls = {}               # enemy ptr -> class name
         self.blocks = {}            # (class, fields) -> block layout
         self.pool_cfg = {}          # OpponentPool ptr -> OpponentConfig ptr
@@ -119,9 +119,12 @@ class Scene:
                 if cfg and 'OpponentConfig' not in g.klasses:
                     g.learn(cfg)
                 self.names[cfg] = g.mstr(g.ptr(cfg, 'OpponentConfig', 'opponentName')) if cfg else '?'
-                # gold per kill and width (OpponentConfig.moneyGiven / size)
+                # gold per kill, width and kind (OpponentConfig.moneyGiven / size / type: OpponentType, imp 0,
+                # boss 7; a bullet spends a second pierce life on anything but an imp, docs/FORMULAS.md)
                 self.extra[cfg] = (g.num(cfg, 'OpponentConfig', 'moneyGiven', 'f') or 0.0,
-                                   g.num(cfg, 'OpponentConfig', 'size') or 1) if cfg else (0.0, 1)
+                                   g.num(cfg, 'OpponentConfig', 'size') or 1,
+                                   guarded('enemy kind', lambda: g.num(cfg, 'OpponentConfig', 'type'), None)
+                                   ) if cfg else (0.0, 1, None)
             # hp, max HP and the fire / plague stack lists (crowd.py counts them) in one read; hp alone until the
             # stack fields are known
             lay = (self.block_layout('OpponentHealth', dict(hp='f', maxHp='f', fireStacks='Q', plagueStacks='Q'))
@@ -139,7 +142,7 @@ class Scene:
             vz = (pos[2] - prev[1]) / (now - prev[0]) if prev and now - prev[0] > 1e-3 else None
             self.hist[p] = (now, pos[2])
             name = self.names.get(cfg) or '?'
-            money, size = self.extra.get(cfg, (0.0, 1))
+            money, size, kind = self.extra.get(cfg, (0.0, 1, None))
             cls = self.cls.get(p) or g.learn(p) or ''
             self.cls[p] = cls
             item = None
@@ -151,6 +154,7 @@ class Scene:
                                 slot=v['slotID'], vz=vz, boss=name in self.boss_names,
                                 cls=cls, money=money if 0 <= money < 1e4 else 0.0,
                                 size=size if 0 < size < 6 else 1, item=item, troll=name.startswith('Troll'),
+                                kind=kind if kind is not None and 0 <= kind < 16 else None,
                                 dots=(hv.get('fireStacks') or 0, hv.get('plagueStacks') or 0), hit=hit))
         if len(self.hist) > 400:
             alive = {e['ptr'] for e in enemies}

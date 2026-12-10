@@ -549,39 +549,149 @@ def offer_rows(cat, ids, ctx, shelf):
 # shows more imps, so the shelf says 'done' once its buys are made (2026-12-10).
 NO_REROLL_SHOPS = ('mercs',)
 
+# The shop's three tiers, bought in this order while the purse pays (2026-12-10: the game is hard, and leaving a shop
+# with thousands of gold and dice wastes them). 'holy': adds holy damage (green). 'life': a lifesaver, by bonus type
+# in this order: an extra life (Rosary), no damage from hazard zones (Bust of Saint Francis), no stun or slow (Bust of
+# Saint Louis). 'good': a trinket or gem that makes you shoot harder or last longer (more gun damage per second,
+# armor, regen, max HP or move speed), with no max HP cost, no weight and no holy loss. Life and good are gold.
+LIFESAVERS = (('revive', 'Extra life'), ('cantTakeDamageZone', 'No hazard damage'),
+              ('cantBeStunnedOrSlowed', 'No stun or slow'))
+STACKS = ('revive',)                   # a lifesaver that is worth a second copy (the others do nothing twice)
+GOOD_WORDS = ('More shot damage', 'More armor', 'More regen', 'More max HP', 'Faster')
+GOOD_KINDS = ('trinket', 'gem')
+TIERS = ('holy', 'life', 'good')
+SHOP_HOLY_MIN = 0.01                   # Holy gear adds at least this share of your holy damage; less is judged as good gear
+SHOP_DICE_KEEP = 1                     # before the last stage, with no holy effect yet, the shelf leaves this many dice
+                                       # for a rune gate (a gate reroll is how Holy starts)
+
+
+def _good_key(cat, ids, ctx, iid):
+    """What a 'good' item adds, in GOOD_WORDS order: gun damage per second, armor, regen, max HP, move speed."""
+    after = list(ids) + [iid]
+    base_v, new_v = holy.vitals(cat, ids, ctx), holy.vitals(cat, after, ctx)
+    gun = holy.holy_dps(cat, after, ctx)['gun'] - holy.holy_dps(cat, ids, ctx)['gun']
+    return (round(gun, 6), round(new_v['armor'] - base_v['armor'], 6), round(new_v['regen'] - base_v['regen'], 6),
+            round(new_v['hp'] - base_v['hp'], 6), round(C.totals(cat, [iid])['moveSpeed'], 6))
+
+
+def shop_tier(cat, ids, ctx, row):
+    """The shop row with its tier: 'holy' (it helps Holy), 'life' or 'good' (see TIERS) with a rank (lower first) and
+    few words of why ('Extra life', 'More shot damage'), else tier None. Holy gear must add SHOP_HOLY_MIN of your holy
+    damage (or start Holy): below that it is judged as good gear, which takes nothing with a downside (Lute, +<1% holy
+    for its -8 damage, was bought as Holy gear on 2026-12-10)."""
+    if helps(row) and (row.get('pct') is None or row['pct'] >= SHOP_HOLY_MIN):
+        return dict(row, tier='holy', rank=(0,))
+    iid = row['id']
+    it = cat.items.get(iid) or {}
+    if not it or row['value'] < -holy.HELPS:                       # unknown, or it costs holy damage
+        return dict(row, tier=None)
+    mine, held = C.totals(cat, [iid]), C.totals(cat, ids)
+    for n, (bonus, words) in enumerate(LIFESAVERS):
+        if mine[bonus] > 0 and (bonus in STACKS or held[bonus] <= 0):
+            return dict(row, tier='life', rank=(n,), why=words, short=words)
+    if (it.get('typeName') not in GOOD_KINDS or mine['weight'] > 0 or any(mine[t] > 0 for t in NEVER)
+            or any(b['amount'] < 0 and b['type'] != 'weight' for b in it.get('bonuses') or ())):   # a downside
+        return dict(row, tier=None)
+    key = _good_key(cat, ids, ctx, iid)
+    if not any(v > 0 for v in key) or any(v < 0 for v in key):
+        return dict(row, tier=None)
+    words = GOOD_WORDS[next(i for i, v in enumerate(key) if v > 0)]
+    return dict(row, tier='good', rank=tuple(-v for v in key), why=words, short=words)
+
+
+SHOP_DICE_PLENTY = 5                   # with this many dice or more a shelf hunts the heavy hitters first: it buys and
+                                       # rerolls for heavy items only (heavy) while the pool still holds one
+HEAVY_SHARE = 0.05                     # a heavy hitter: Holy gear adding this share of your holy damage or more (or
+                                       # starting Holy), or a lifesaver
+
+
+def heavy(row):
+    """A shop row worth spending gold on before an okay buy while dice are plenty (SHOP_DICE_PLENTY): a lifesaver, or
+    Holy gear that starts Holy or adds HEAVY_SHARE or more."""
+    return row.get('tier') == 'life' or (row.get('tier') == 'holy'
+                                         and (row.get('pct') is None or row['pct'] >= HEAVY_SHARE))
+
 
 def shop_plan(cat, ids, ctx, shelf, pool, dice, only_one=False, shop=None):
-    """dict(buys, reroll, dice, hope, why) for one shop shelf: buy every item that helps, best first, while the purse
-    pays (only_one: the shop sells one item per visit, the best buy only). When the purse cannot pay for every item
-    that helps, best means most gain per coin: the gold left over buys what a reroll finds (stage 6: a Collapse Gem
-    at 2500 for +6% beat a Bust at 3000 for +7%, and both did not fit). With dice, reroll when the shop's pool (not
-    owned, not on the shelf, not bought) holds items that still help after the buys and the purse can pay for, and a
-    shop: the shop's name (catalog 'shops'); one of NO_REROLL_SHOPS never rerolls."""
+    """dict(buys, reroll, dice, hope, why) for one shop shelf, in tiers (TIERS): Holy gear first, then the
+    lifesavers, then good gear, each while the purse pays (only_one: the shop sells one item per visit, the best buy
+    only). Each buy row carries its tier. When the purse cannot pay for every Holy item, best means most gain per coin:
+    the gold left over buys what a reroll finds (stage 6: a Collapse Gem at 2500 for +6% beat a Bust at 3000 for +7%,
+    and both did not fit). With dice, reroll when the shop's pool (not owned, not on the shelf, not bought) holds an
+    item of any tier that the purse can still pay for after the buys; before the last stage with no holy effect yet,
+    SHOP_DICE_KEEP dice stay for a rune gate. shop: the shop's name (catalog 'shops'); one of NO_REROLL_SHOPS never
+    rerolls. With SHOP_DICE_PLENTY dice or more, the heavy hitters come first: while the pool still holds a heavy item
+    (heavy) the purse can pay for, the shelf buys only heavy items and rerolls for heavy ones, keeping the gold from
+    okay buys; once the pool holds none, the usual plan buys the rest. When that plan leaves no gold for a reroll, the
+    upgrade hunt (also SHOP_DICE_PLENTY): the worst buys wait while the pool holds an item that ranks above them
+    (better_than) and the purse without them can pay for it (stage 6, 2695 gold: Drums +2% before Orange Horse)."""
+    rows = [shop_tier(cat, ids, ctx, r) for r in offer_rows(cat, ids, ctx, shelf)]
+    if dice and dice >= SHOP_DICE_PLENTY and shop not in NO_REROLL_SHOPS:
+        hunt = _shelf(cat, ids, ctx, shelf, pool, dice, only_one, shop, [r for r in rows if heavy(r)], heavy)
+        if hunt['reroll']:
+            skipped = [r['name'] for r in rows if r['tier'] and not heavy(r)]
+            hunt['why'] = 'Plenty of dice (%d): heavy hitters first%s; %s' % (
+                dice, ' (skipped %s)' % ', '.join(skipped) if skipped else '', hunt['why'])
+            return hunt
+    plan = _shelf(cat, ids, ctx, shelf, pool, dice, only_one, shop, rows, None)
+    if dice and dice >= SHOP_DICE_PLENTY and shop not in NO_REROLL_SHOPS and not plan['reroll']:
+        buys = plan['buys']
+        for k in range(len(buys) - 1, -1, -1):          # drop the worst buys first, as few as finds a target
+            dropped = buys[k]
+            up = _shelf(cat, ids, ctx, shelf, pool, dice, only_one, shop, buys[:k],
+                        lambda r, d=dropped: better_than(r, d))
+            if up['reroll']:
+                up['why'] = 'Plenty of dice (%d): rerolling for better (skipped %s); %s' % (
+                    dice, ', '.join(r['name'] for r in buys[k:]), up['why'])
+                return up
+    return plan
+
+
+def shop_rank(row):
+    """Sort key of a tiered shop row, best first: tier (TIERS), then holy gain within Holy gear, then the tier's rank."""
+    return (TIERS.index(row['tier']), -row['value'] if row['tier'] == 'holy' else 0, row['rank'])
+
+
+def better_than(row, other):
+    """True when the tiered shop row ranks above `other` (shop_rank)."""
+    return shop_rank(row) < shop_rank(other)
+
+
+def _shelf(cat, ids, ctx, shelf, pool, dice, only_one, shop, rows, want):
+    """shop_plan for the shelf rows given (tiered); want(row) narrows the reroll targets (None: every tier)."""
     purse = dict(gold=ctx.get('gold', 0) or 0, marks=ctx.get('marks', 0) or 0)
-    rows = [r for r in offer_rows(cat, ids, ctx, shelf) if helps(r)]
+    holy_rows = [r for r in rows if r['tier'] == 'holy']
     need = {}
-    for r in rows:
+    for r in holy_rows:
         need[r['currency']] = need.get(r['currency'], 0) + r['price']
     tight = not only_one and any(n > purse.get(c, 0) for c, n in need.items())
+    order = sorted(holy_rows, key=(lambda r: -r['value'] / max(1, r['price'])) if tight else (lambda r: -r['value']))
+    order += sorted((r for r in rows if r['tier'] in ('life', 'good')), key=lambda r: (TIERS.index(r['tier']), r['rank']))
     buys = []
-    for r in sorted(rows, key=(lambda r: -r['value'] / max(1, r['price'])) if tight else (lambda r: -r['value'])):
+    for r in order:
         if r['price'] <= purse[r['currency']]:
             purse[r['currency']] -= r['price']
             buys.append(r)
             if only_one:
                 break
-    out = dict(buys=buys, reroll=False, dice=int(dice or 0), hope=[],
-               why='Holy gear here' if buys else 'No Holy gear here')
+    why = 'Holy gear here' if holy_rows and any(r['tier'] == 'holy' for r in buys) else (
+        'Good gear here' if buys else 'Nothing to buy here')
+    out = dict(buys=buys, reroll=False, dice=int(dice or 0), hope=[], why=why)
     if not dice or dice <= 0 or shop in NO_REROLL_SHOPS:
         return out
-    owned = set(ids) | set(shelf) | {r['id'] for r in buys}
     after = list(ids) + [r['id'] for r in buys]
+    last = int(ctx.get('stage') or 0) >= holy.STAGES - 1
+    if not last and not holy.held(cat, after, ctx) and dice <= SHOP_DICE_KEEP:
+        out['why'] = why + '; keeping %d die for a rune gate' % SHOP_DICE_KEEP
+        return out
+    owned = set(ids) | set(shelf) | {r['id'] for r in buys}
     left = [i for i in dict.fromkeys(pool or ()) if i in cat.items and i not in owned]
-    gear = sorted((r for r in (_offer(cat, after, ctx, i) for i in left)
-                   if helps(r) and r['price'] <= purse[r['currency']]), key=lambda r: -r['value'])
+    gear = [r for r in (shop_tier(cat, after, ctx, _offer(cat, after, ctx, i)) for i in left)
+            if r['tier'] and r['price'] <= purse[r['currency']] and (want is None or want(r))]
+    gear.sort(key=shop_rank)
     if gear:
         out.update(reroll=True, hope=[r['name'] for r in gear[:2]],
-                   why='Looking for Holy gear: ' + ', '.join(r['name'] for r in gear[:2]))
+                   why='Looking for: ' + ', '.join(r['name'] for r in gear[:2]))
     return out
 
 

@@ -23,6 +23,33 @@ PierceDamage() = 1                          (pierce does not reduce damage)
 Burst() = round(T(burst))                   (extra bullets per burst)
 ```
 
+Bullet hits: pierce, size and overkill (BulletBehavior.Setup / HitUpdate, Player.Pierce / BulletSize /
+BulletOverkill, OpponentsManager.NewOpponentGroup, read 2026-12-10):
+```
+lives        a bullet starts with Pierce() + 1 lives. Pierce() = basePierce 0 + round(T(pierce)) + 1 per active
+             fireAndCombust mercenary effect (Brabançon Imp) + round(T(holyPierce)) while a holy fervor is on (no
+             item gives holyPierce). The Holy Bullet adds 2 + HolyBulletPierce() (= round(T(holyBulletPierce))): it
+             hits Pierce() + 3 + HolyBulletPierce() imps. Side cannons use SideCannonPierce(), the Silver Bullet its own.
+a hit        each frame the bullet takes the enemies of its trajectory group (below) still alive and not yet hit,
+             finds the nearest one ahead, and hits every one within 0.15 behind it at once: a row of enemies at the
+             same depth across the bullet's width costs the bullet lives only once.
+lives spent  after a hit: -1, and -1 more if any enemy hit was not a plain imp (OpponentConfig.type != imp:
+             grunts, priests, trolls, golden / mark / boss imps): "larger opponents resist 1 pierce". At 0 lives
+             the bullet is pooled. The boss, an enemy that blocksBullets or absorbsBullet stops it whatever its
+             lives; an enemy that blocksDamage stops it and takes nothing. Damage never drops with pierce.
+overkill     BulletOverkill() = T(bulletOverkill) > 0 (trinket_extensiondestroyer, the Destroyer Gem): when the
+             bullet runs out of lives and its damage is above the HP the last enemy had, it carries on with 1 life
+             and damage - that HP (scaled down to match), and again at its next stop, until the damage is spent.
+size         BulletSize() = baseBulletSize 0.48 + T(bulletSize) + random(-r, r) (r = T(randomBulletSize)); Setup
+             adds Damage() x 0.013 up to 50 damage, 0.65 + (Damage() - 50) x 0.013/15 above, and caps the total
+             at 4 (a Holy Bullet: +0.7, cap 6; Aura multiplies it). A 6-damage bullet is 0.56.
+width        NewOpponentGroup: an enemy is in the bullet's group when |its x - the trajectory's x| < size x 0.13 +
+             the enemy's own bulletRange_width (and along z within bulletRange_length). So the bullet's own half
+             width is 0.13 x size: 0.07 for a starting bullet, 0.21 with Destroyer (size 1.6), 0.52 at the cap.
+```
+Destroyer (baseDamage +50, damageMultiplier +20%, bulletSize +0.5, weight 160): a ~3x wider, very heavy bullet
+whose damage mostly overkills imps; its gem turns that overkill into more hits along the lane.
+
 ## Holy
 ```
 HolyDamage()        = T(holyDamage) + gold/1000 * T(goldToHolyDamage)
@@ -79,7 +106,8 @@ Holy Bullet   per activation: SpendHolyBullet flags the next shot (PlayerWeapon 
               round(HolyDamage() + T(holyBulletDamage) * DamageMultiplier()) to its own damage (BulletBehavior.Setup):
               the main cannon, each burst repeat, portal repeats, side cannons (SideCannonHolyBulletDamage) and the
               shadow's copies (x ShadowDamageMultiplier). During a laser fervor each laser strike of that shot adds it
-              instead (PlayerLaser.Strike). Rune: 800 damage, pierce 2; pierce = Pierce() + 3 + HolyBulletPierce().
+              instead (PlayerLaser.Strike). Rune: 800 damage, pierce 2; it has Pierce() + 3 + HolyBulletPierce() lives (Bullet hits, above): that many imps,
+              a larger enemy costs 2.
               Copies: linear. The calculator counts the main cannon x (1 + Burst()) x (1 + shadow); in a crowd each
               bullet of the shot is its own hit down your lane (holy.volley_hits): a Burst repeat, 0.066 /
               ReloadSpeed() s later, hits the first Pierce() + 3 + HolyBulletPierce() enemies still alive, so where
@@ -211,7 +239,8 @@ Noise        BulletNoise(): a random angle per bullet from T(bulletNoise) and Re
 ```
 
 Fire and Plague (OpponentBehavior.HandleNonBulletDamage, HandleBulletDamage, TryAddFire / TryAddPlague,
-OpponentHealth.FireUpdate / PlagueUpdate, read 2026-12-08; in the calculator's crowd model as parts fire / plague):
+OpponentHealth.FireUpdate / PlagueUpdate, read 2026-12-08; Player.FireDamage / FireCombusts / PlagueHeals /
+PlagueRange and Player.DamageZoneUpdate read 2026-12-10; in the calculator's crowd model as parts fire / plague):
 ```
 who applies  HandleNonBulletDamage(type, damage, fromSide) switches on the DamageType:
                laser (5)                 TryScar, TryAddFire(n), TryAddPlague(n); n = 6, or 3 when fromSide
@@ -225,15 +254,24 @@ who applies  HandleNonBulletDamage(type, damage, fromSide) switches on the Damag
              PlagueDamage() > 0, so lasers add stacks only over the bullets they replace (whole lane vs 1 + pierce).
 stacks       TryAddFire(n) does nothing unless FireDamage() > 0; else it appends n (ticks left) to the enemy's fire
              list (OpponentHealth +0x58). No cap seen: every hit adds a stack. Plague alike (list +0x68).
-fire tick    every 0.4375 s (0.21875 under a condition not yet read): each stack deals FireDamage() and loses a
-             tick; the sum x DamageMultiplier() is dealt as DamageType fire. FireDamage() = T(fire) (rune_fire 4)
-             + the value of every entry of type 4 in a static modifier list (not identified; taken as none). So one
+fire tick    every 0.4375 s, twice as fast (0.21875 s) while Epiphany is on (Player.epiphanyT > 0) or in the
+             boss fight (MainManager.bossT > 0): each stack deals FireDamage() and loses a tick; the sum x
+             DamageMultiplier() is dealt as DamageType fire. FireDamage() = T(fire) (rune_fire 4) + the power of
+             every active fireAndCombust mercenary effect (Player.mercenaryEffects, FX_MercenaryEffect.effect 4:
+             killing a Brabançon Imp, "strong fire damage for a short while"); none in a normal fight. So one
              laser strike = 6 ticks x 4 = 24 x DamageMultiplier() over 2.6 s. Echo repeats fire ticks (type 3).
-fire gem     FireCombusts() (trinket_extensionfire): when the sum of all pending fire (stacks x FireDamage() x
-             DamageMultiplier()) reaches the enemy's HP, it is dealt at once (the enemy dies without waiting).
-plague tick  every 0.875 s (0.4375 under a condition): each stack deals PlagueDamage() = T(plague) (rune_plague 3);
-             x DamageMultiplier(); one laser strike = 6 x 3 = 18 x DamageMultiplier() over 5.25 s.
-             PlagueRange() = 2.5 (spread to neighbours, not yet read, not counted).
+fire gem     FireCombusts() = T(fireCombusts) > 0 (trinket_extensionfire) or a fireAndCombust mercenary effect.
+             Then, before each tick: pending = sum over stacks of round(ticks left x FireDamage() x
+             DamageMultiplier()); when pending >= the enemy's HP it is dealt at once as fire (the enemy dies
+             without waiting for the ticks).
+plague tick  every 0.875 s, twice as fast (0.4375 s) under the same Epiphany / boss condition: each stack deals
+             PlagueDamage() = T(plague) (rune_plague 3, nothing else adds) x DamageMultiplier(); one laser strike =
+             6 x 3 = 18 x DamageMultiplier() over 5.25 s.
+plague gem   PlagueHeals() = T(plagueHeals) > 0 (trinket_extensionplague): every plague tick on an enemy heals you
+             half its damage (HandleNonBulletDamage, type 10: GainHP(0.5 x damage)); a plague damage zone (type 10)
+             heals you its damage every 0.25 s instead of hurting you (Player.DamageZoneUpdate).
+no spread    Plague does not spread between enemies: PlagueRange() = 2.5 is read only by TrollExplosion (an
+             exploding troll's area), never by the stacks.
 ```
 
 Scar (OpponentBehavior.TryScar, HandleNonBulletDamage, HandleBulletDamage, Player.ScarDamage /
@@ -313,8 +351,8 @@ Weight barely slows movement (factor 0.085) but cuts fire rate hard.
 
 ## Not read from the code
 * The special mechanics of the runes listed as Stats or Text in `docs/RUNES.md` (Damocles, Silver Bullet, Onde,
-  Revenge, Avenge, Plague, Fire, Bloodbat, Bloodbile, Destroyer's bullet size, Radius and Noise). Scar was read
-  2026-12-09 (above, after Fire and Plague).
+  Revenge, Avenge, Bloodbile, Radius and Noise). Scar was read 2026-12-09 (above, after Fire and Plague);
+  Bloodbat, the rest of Fire and Plague, and bullet pierce, size and overkill (Destroyer, Pierce) 2026-12-10.
 * Regen()'s level multiplier: advice.fallback's pickup heal leaves it out (x1).
 
 ## Healing on pickup (Player.GetItem / GainMark)

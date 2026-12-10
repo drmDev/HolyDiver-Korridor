@@ -18,6 +18,13 @@ What a sample counts (world units; z grows ahead of the player, x across the lan
                       compares with these (the laser's reach, LASER_LENGTH in holy.py, is assumed 30)
   bound / lanebound   enemies inside the bullet bound (dz -0.75 .. 47.15: what Holy Collapse and bullets can hit,
                       validOpponentsForBullets), every lane / your lane: replaces holy.PAST30 x BOUND_SHARE
+  lane_big / lane_rows / lane_cost / lane_kind  what a bullet down your lane pays to reach the lanebound enemies
+                      (BulletBehavior.HitUpdate, docs/FORMULAS.md Bullet hits): lane_big = those that are not a
+                      plain imp (OpponentConfig.type != 0: each costs a second pierce life), lane_rows = the hits
+                      needed (enemies within ROW_DEPTH 0.15 behind the nearest are hit together, for one life),
+                      lane_cost = the lives those rows cost (1 per row, +1 when a row holds a larger enemy),
+                      lane_kind = those whose type was read (an unread type counts as an imp). lanebound /
+                      lane_cost = enemies one pierce life reaches: what holy.py's 1 + pierce assumes is 1.
   near3 / near4 / near5 / near6  enemies within 3.2 / 4 / 5 / 6 of the player (x, z): Cleanse's radius is
                       HolyHammerSize() (3.2 with one Cleanse, 4.8 with two)
   hp / maxhp          mean current and max HP of the enemies ahead within 30 (for an overkill cap later)
@@ -68,10 +75,12 @@ NOW_WINDOW, NOW_WINDOW_MAX = 8.0, 20.0
 LANE_HALF = 0.6                 # half of Holy Bash's lane (holyBashWidth 1.2)
 RADII = (3.2, 4, 5, 6)                     # near3 = within 3.2: one Cleanse's radius
 COUNTS = (('ahead15', 'ahead30', 'lane15', 'lane30', 'bash15', 'wide15') + tuple('near%d' % r for r in RADII)
-          + ('behind', 'past30', 'bound', 'lanebound'))
+          + ('behind', 'past30', 'bound', 'lanebound', 'lane_big', 'lane_rows', 'lane_cost', 'lane_kind'))
 BOUND = (-0.75, 47.15)          # dz of the bullet bound: OpponentsManager.validOpponentsForBullets holds world z 2.1 ..
                                 # bulletBound 50, the player at z 2.85 (Holy Collapse and bullets reach this far)
 BASH_WIDTH = 1.2                # PlayerSettings.holyBashWidth; x3 with WiderHolyBash
+ROW_DEPTH = 0.15                # BulletBehavior.HitUpdate: a hit takes every enemy this close behind the nearest one
+IMP = 0                         # OpponentType.imp: the only kind a bullet passes for one pierce life
 SLOT = 1.25                     # R.SpawnSlotSize: track width 7.5 / 6 lanes (the measured lanes are 1.25 apart)
 DEATH_RADII = (3.2, 4, 5)       # 3.2: Player.BloodlustRange (baseBloodlustRange)
 DOT_TICK = dict(fire=0.4375, plague=0.875)   # OpponentHealth.FireUpdate / PlagueUpdate: seconds per tick
@@ -120,6 +129,7 @@ def count(fr):
     px, pz = p[0], p[2]
     out = dict.fromkeys(COUNTS, 0)
     hps, maxhps, xs = [], [], []
+    lane = []                   # (dz, larger) of the enemies in your lane inside the bullet bound
     for e in fr.get('enemies') or ():
         if e.get('boss') or not e.get('pos'):
             continue
@@ -130,7 +140,11 @@ def count(fr):
                 out['near%d' % r] += 1
         if BOUND[0] <= dz <= BOUND[1]:
             out['bound'] += 1
-            out['lanebound'] += abs(dx) <= LANE_HALF
+            if abs(dx) <= LANE_HALF:
+                out['lanebound'] += 1
+                kind = e.get('kind')
+                out['lane_kind'] += kind is not None
+                lane.append((dz, kind is not None and kind != IMP))
         if dz <= 0:
             out['behind'] += 1
         elif dz > 30:
@@ -151,6 +165,17 @@ def count(fr):
                     out['wide15'] += 1
                 if abs(dx) <= LANE_HALF:
                     out['lane15'] += 1
+    row_z, row_big = None, False
+    for dz, big in sorted(lane):
+        out['lane_big'] += big
+        if row_z is None or dz > row_z + ROW_DEPTH:
+            if row_z is not None:
+                out['lane_cost'] += 1 + row_big
+            row_z, row_big = dz, False
+            out['lane_rows'] += 1
+        row_big = row_big or big
+    if row_z is not None:
+        out['lane_cost'] += 1 + row_big
     out['hp'] = sum(hps) / len(hps) if hps else None
     out['maxhp'] = sum(maxhps) / len(maxhps) if maxhps else None
     out['xs'] = xs
