@@ -1,6 +1,10 @@
 # Changes
 
-Versions from 0.9000 on count up by 0.0001 (0.9000, 0.9001, 0.9002...).
+Versions from 0.9000 on count up by 
+0.0001 (0.9000, 0.9001, 0.9002...).
+
+## 0.9067
+- **Test Release.** Test.
 
 ## 0.9066
 - **Renamed to Holy Diver.** The exe is `HolyDiver.exe` (no spaces), the release zips are `HolyDiver-<version>-win64.zip` and `HolyDiver-<version>.zip`, the launcher is `holydiver.bat`, and the environment variables are `HD_DEBUG` and `HD_CHILD`. The original KORRIDOR Helper is still credited in the README.
