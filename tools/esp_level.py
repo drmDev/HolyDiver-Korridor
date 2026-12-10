@@ -96,9 +96,14 @@ class Level:
             self._altars = [g.i32(data + 4 * k) for k in range(n)]
         return self._altars
 
-    def corridor_panel_wanted(self):
-        """The info panel in the corridor: always (Info panel setting), Epiphany included."""
-        return bool(self.core.opt('panel'))
+    def corridor_panel_wanted(self, run=None):
+        """The info panel in the corridor (Info panel setting), Epiphany included; not in the boss fight (run state
+        'boss'): the Live DPS figures only flicker there, so that corner stays clear. Logged on change."""
+        boss = bool(run and run.get('state') == 'boss')
+        if boss != getattr(self, '_panel_boss', False):
+            self._panel_boss = boss
+            log.info('info panel: %s', 'hidden for the boss fight' if boss else 'shown again')
+        return bool(self.core.opt('panel')) and not boss
 
     @staticmethod
     def markers_wanted(epi_left):

@@ -215,66 +215,6 @@ def draw_look(kind, size=24):
     return p.done(size, size)
 
 
-# The holy cue's hammers (esp_holy): a war hammer in the holy runes' grey, lit toward the Holy Gem's pale gold as
-# the cast nears, then holy blue with a lightning bolt when the cast is ready. tone -> (steel, light, shade)
-HAMMER_TONES = {
-    'dim': ((92, 92, 86), (124, 122, 104), (58, 58, 54)),
-    'mid': ((146, 144, 132), (196, 190, 146), (96, 94, 86)),
-    'lit': ((192, 188, 166), (240, 232, 172), (128, 124, 108)),
-    'ready': ((120, 160, 220), (190, 225, 255), (70, 96, 150)),
-    'hot': ((246, 246, 236), (255, 255, 255), (196, 196, 184)),
-}
-# The overlay window has a colour key, not real alpha: a see-through tone drops a screen-door share of its pixels
-# (an ordered 2x2 dither), which over the game reads as translucent. tone -> share of pixels kept
-HAMMER_OPACITY = {'dim': 0.5, 'mid': 0.75}
-BOLT_TONES = ('ready', 'hot')       # the tones with a lightning bolt on the head instead of the cross
-BOLT = (255, 236, 120)              # the bolt's fill
-HAMMER_LEAN = 14                    # degrees each hammer leans outward (the left one to the left)
-
-
-def screen_door(img, keep):
-    """img with only `keep` (0..1) of its pixels left, in an ordered 2x2 pattern: see-through on a colour-key window."""
-    import numpy as np
-    a = np.array(img)
-    yy, xx = np.indices(a.shape[:2])
-    rank = np.array([[0, 2], [3, 1]])[yy % 2, xx % 2]
-    a[..., 3][(rank + 0.5) / 4.0 > keep] = 0
-    return Image.fromarray(a)
-
-
-def draw_hammer(tone='mid', size=24, side='l'):
-    """A holy war hammer, head up: a broad block head with beveled corners and ridged faces, a cross on its face (a
-    lightning bolt when ready), a short wrapped haft and a round pommel. It leans outward (side 'l': to the left; 'r'
-    to the right). The early tones are see-through (HAMMER_OPACITY)."""
-    steel, light, shade = (c + (255,) for c in HAMMER_TONES.get(tone, HAMMER_TONES['mid']))
-    a = math.radians(-HAMMER_LEAN if side == 'l' else HAMMER_LEAN)
-    ca, sa = math.cos(a), math.sin(a)
-
-    def R(pts):                                         # lean about the grip, so the head swings outward
-        return [(12 + (x - 12) * ca - (y - 15) * sa, 15 + (x - 12) * sa + (y - 15) * ca) for x, y in pts]
-
-    p = Pen(24, 24, size / 24.0)
-    p.poly(R([(10.7, 10), (13.3, 10), (13.3, 20.5), (10.7, 20.5)]), shade, outline=1.1)            # the haft
-    for y in (12.6, 14.8, 17.0, 19.2):                                                            # its wrap
-        p.line(R([(10.7, y + 0.9), (13.3, y - 0.5)]), 0.8, INK)
-    pc = R([(12, 21.6)])[0]
-    p.ellipse(pc[0], pc[1], 1.8, 1.8, steel, outline=1.0)                                         # the pommel
-    p.poly(R([(6.5, 1.5), (17.5, 1.5), (19.5, 3.5), (19.5, 8.5), (17.5, 10.5),
-              (6.5, 10.5), (4.5, 8.5), (4.5, 3.5)]), steel, outline=1.3)                          # the head
-    for x in (7.2, 16.8):                                                                         # the ridges
-        p.line(R([(x, 2.4), (x, 9.6)]), 0.9, INK)
-    p.poly(R([(4.5, 3.5), (6.5, 1.5), (17.5, 1.5), (19.5, 3.5)]), light, outline=0.9)            # the lit top
-    if tone in BOLT_TONES:                                                                        # the bolt
-        p.poly(R([(13.6, 2.6), (9.4, 6.9), (11.8, 6.9), (10.2, 10.4), (14.8, 5.6), (12.3, 5.6), (13.9, 2.6)]),
-               BOLT + (255,), outline=0.9)
-    else:                                                                                         # the cross
-        p.line(R([(12, 4.6), (12, 9.4)]), 1.5, light[:3])
-        p.line(R([(9.9, 6.3), (14.1, 6.3)]), 1.5, light[:3])
-    img = p.done(size, size)
-    keep = HAMMER_OPACITY.get(tone)
-    return screen_door(img, keep) if keep is not None else img
-
-
 # The two frames of the info panel. cut/band/inner are design units x k; rivets: a stud in each corner; hair: the thin
 # line inside the band (ember on the plate, bronze on the speed bay); lo/hi: the face's dark and light end; seed: its pitting.
 FRAME_STYLES = {
@@ -390,9 +330,6 @@ for _k in ICONS:
 LOOKS = ('armor', 'hp', 'lightning', 'echo', 'shadow', 'burst', 'scar', 'fire', 'plague', 'destroyer', 'pierce')
 for _k in LOOKS:                                         # the build icons (advice.LOOKS_FOR): icon_look_<key>
     GENERATORS['icon_look_' + _k] = (lambda kind: lambda h: draw_look(kind, h))(_k)
-for _t in HAMMER_TONES:                                  # the holy cue's hammers (esp_holy): hammer_<tone>_<l|r>
-    for _s in ('l', 'r'):
-        GENERATORS['hammer_%s_%s' % (_t, _s)] = (lambda t, sd: lambda h: draw_hammer(t, h, sd))(_t, _s)
 
 
 SHIPPED = ('icon_rosary', 'icon_speed', 'icon_weight') + tuple('icon_look_' + k for k in LOOKS)   # the overlay draws

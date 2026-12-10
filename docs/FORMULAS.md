@@ -39,7 +39,7 @@ MaxHolyCharges()    = round(T(holyCharges)) + 1        (no item in the current c
 Names: **Hammer is Holy Cleanse.** The game's code calls the rune holy hammer (`rune_holyhammer`, bonus
 `holyHammer`, `HolyHammerDamage()`); in game it is shown as Holy Cleanse, and the overlay says Cleanse.
 `HolyCooldownUpdate` counts one shared cooldown down (static `Player.holyCooldownT -= Time.deltaTime`, game
-seconds left; the overlay reads it, esp_scene.read_holy); at 0 it adds a charge (`holyCharges`, static +0xc) and,
+seconds left); at 0 it adds a charge (`holyCharges`, static +0xc) and,
 once the charges reach 1 + holyCharges bonus, holds the timer at 0. `StartHoly` (from `HolyUpdate` on the
 holy key / auto-holy, and from Revive) spends a charge, restarts the cooldown and fires everything at once:
 ```

@@ -174,27 +174,7 @@ class Scene:
         bl = g.q(g.static('Player', 'activeBloodlusts'))
         bl_stacks = g.i32(bl + 0x18) if bl else 0
         return dict(t=now, cam=cw, fov=fov, player=ppos, enemies=enemies, dead_hits=dead_hits, gates=gates,
-                    hazards=hazards, bl_stacks=bl_stacks if 0 <= bl_stacks < 50 else 0, holy=self.read_holy())
-
-    def read_holy(self):
-        """The shared holy cooldown (Player statics, Player.HolyCooldownUpdate): dict(t = game seconds left,
-        charges, auto = auto-holy on), or None when unreadable. holyCooldownT counts down by deltaTime; at 0 it adds a
-        charge and starts again, or stays at 0 once the charges are full (1 + holyCharges bonus); StartHoly spends a
-        charge and restarts it."""
-        g = self.g
-        try:
-            a_t, a_n, a_auto = (g.static('Player', f) for f in ('holyCooldownT', 'holyCharges', 'autoHoly'))
-            if not (a_t and a_n):
-                log_once('holy cooldown: Player statics not found')
-                return None
-            t, n = g.f32(a_t), g.i32(a_n)
-            if t is None or n is None or not (-1 <= t < 600 and 0 <= n < 20):
-                log_once('holy cooldown: implausible read')
-                return None
-            return dict(t=max(0.0, t), charges=n, auto=bool(a_auto and g.u8(a_auto)))
-        except Exception:
-            log_once('holy cooldown read')
-            return None
+                    hazards=hazards, bl_stacks=bl_stacks if 0 <= bl_stacks < 50 else 0)
 
     def read_hazards(self, pz):
         """Fire on the floor (DamageZone), telegraphed arrows (FX_ArcherArrow) and instant attacks (FX_InstantAttack)
