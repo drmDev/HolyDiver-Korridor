@@ -71,8 +71,8 @@ All keys work only while the game has focus.
 ## Difficulty
 
 Pick it on the title screen with up / down (arrow keys or the D-pad): the Difficulty section under the Holy Diver
-banner in the top-right corner shows the difficulty of your next run and its Rosaries (Smite Me Plenty is the
-original game). During a run up / down change the game speed instead. The choice is saved in
+banner in the top-right corner (the logo, one random joke and the version) shows the difficulty of your next run and
+its Rosaries (Smite Me Plenty is the original game). During a run up / down change the game speed instead. The choice is saved in
 `config\difficulty.ini` (default **easy**), which you can also edit by hand (then press F5 in the game).
 
 | Setting | Name | Rosaries per run |

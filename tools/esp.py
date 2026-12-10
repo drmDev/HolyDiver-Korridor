@@ -245,9 +245,10 @@ class Esp:
         return bool(run.get('menu')) and not run.get('in_level') and not starting
 
     def title_shapes(self, w, h):
-        """The title banner tucked into the top-right corner, 15% of the window height: small, it is only a signature.
-        Under it the difficulty picker (up / down on the title screen, game_writer.GameWriter.set_difficulty)."""
-        height = max(90, int(h * 0.15))
+        """The title banner tucked into the top-right corner (its design scaled so 270 units are 15% of the window
+        height): small, it is only a signature. Under it, after a gap (DIFF_GAP), the difficulty picker (up / down on the title screen, game_writer.GameWriter.set_difficulty)."""
+        k = max(90, int(h * 0.15)) / TB.DESIGN_H                 # px per design unit
+        height = round(TB.BASE_H * k)
         shapes = [('image', w - 10, 10, TB.NAME, height, 'ne')]
         mod = self.mod()
         if mod and mod.get('difficulty_names'):
@@ -258,7 +259,7 @@ class Esp:
                 self.title_diff = (sel, -1e9)                   # first sight: no glow
             flash = now - self.title_diff[1] < TB.FLASH_S
             art = TB.difficulty_art(panel_art.RUNTIME, mod['difficulty_names'], mod['difficulty_effects'], sel, flash)
-            shapes.append(('image', w - 10, 10 + height + 8, art, round(height * TB.DIFF_H / TB.BASE_H), 'ne'))
+            shapes.append(('image', w - 10, 10 + height + round(TB.DIFF_GAP * k), art, round(TB.DIFF_H * k), 'ne'))
         return shapes
 
     def level_shapes(self, f, fr, w, h):

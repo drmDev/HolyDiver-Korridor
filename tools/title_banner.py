@@ -1,11 +1,12 @@
 """The Holy Diver title banner, drawn small in the title screen's top-right corner (the empty wall).
 
-Two lines are picked once per session (pick(), when the mod starts) and kept until it closes:
-  line 1, the connection confirmation: an official-sounding status line, only shown once the mod is operational;
-  line 2, the splash tagline: a playful line, like Minecraft's splash text.
+One logo, one joke, one difficulty picker. The splash tagline (SPLASH, like Minecraft's splash text) is picked once
+per session (Title, when the mod starts) and kept until it closes. A themed blessing (BLESSINGS) goes to the log
+only, as the mod's 'connected' line: the banner showing is itself the sign that the mod is operational.
 The art is rendered with Pillow in the prototype's antique gold, gothic style: the cross, the HOLY DIVER title, the
-two lines and the version, outlined text straight on the screen (no plate or frame: nothing on it is clickable). render() is registered as the 'title_banner'
-art (panel_art.GENERATORS), so the overlay's 'image' shape draws it like the other panel art.
+tagline and the version, outlined text straight on the screen (no plate or frame: nothing on it is clickable).
+render() is registered as the 'title_banner' art (panel_art.RUNTIME), so the overlay's 'image' shape draws it like
+the other panel art. Under it, a gap, then the difficulty picker as its own section (render_difficulty).
 
 Add messages to the pools freely: each pool is a plain list of strings.
 """
@@ -21,72 +22,71 @@ log = logging.getLogger('title')
 
 NAME = 'title_banner'                 # the art name the overlay's 'image' shape uses
 
-# line 1: the connection is confirmed (only once the mod is operational)
-CONNECTED = [
+# the log's 'connected' line, once per session (not drawn)
+BLESSINGS = [
     'Divine connection established.',
     'Communion successful.',
     'Your prayers have been answered.',
     'Divine intervention activated.',
-    'The Holy Spirit has entered the process.',
     'Sacred rites completed.',
-    'You have been blessed.',
     'Heavenly assistance is online.',
     'The connection has been sanctified.',
-    'Divine presence detected.',
-    'Salvation successfully injected.',
-    'Your soul has been synchronized.',
     'The sacraments are loaded.',
-    'Grace has been mounted.',
 ]
 
-# line 2: the splash tagline
+# the splash tagline: religious parody, gameplay humour, software humour
 SPLASH = [
+    'Making Hell more accessible.',
     'Death is now configurable.',
     'Jesus saves. We log.',
     'Blessed are the min-maxers.',
     'Thou shalt scale thy damage.',
     'Pray harder. Shoot faster.',
     'Now with evidence-based smiting.',
-    'Salvation is not guaranteed.',
     'Your sins have been logged.',
     'Not approved by the Vatican.',
-    'Making Hell more accessible.',
     'No refunds. Some resurrections.',
     'In RNG we trust.',
     'Eternal salvation is outside the scope of this mod.',
-    'Resurrection benefits may vary.',
     'Forgive me, Father, for I have min-maxed.',
     'Turning water into telemetry.',
     'Holy hit points, unholy spreadsheets.',
     'Amen. Please reboot.',
+    'Salvation successfully injected.',
+    'Grace has been mounted.',
+    'The Holy Spirit has entered the process.',
+    'Your soul has been synchronized.',
 ]
 
 FONT_DIR = os.path.join(paths.ROOT, 'assets', 'fonts')
 DISPLAY_FONT = os.path.join(FONT_DIR, 'PirataOne-Regular.ttf')    # the title, as on the panel
 SERIF_FONT = os.path.join(FONT_DIR, 'Cinzel-VariableFont.ttf')    # the lines and the version, as on the panel
 
+HINT_FONTS = (r'C:\Windows\Fonts\seguisb.ttf', r'C:\Windows\Fonts\segoeui.ttf')   # the control hint: a plain sans
+
 # the prototype's palette: antique gold on near-black
 GOLD_HI, GOLD, GOLD_LO = (255, 228, 150), (214, 160, 70), (120, 72, 28)
 PARCH = (243, 228, 200)
 INK = (10, 4, 4)
-BASE_W, BASE_H = 520, 270             # the design size; render() scales it to the height asked for
+BASE_W, BASE_H = 520, 236             # the design size; render() scales it to the height asked for
+DESIGN_H = 270                        # the design height the overlay's 15% of the window maps to (the scale)
 
 
 def pick(rng=random):
-    """(line 1, line 2) picked independently from their pools."""
-    return rng.choice(CONNECTED), rng.choice(SPLASH)
+    """(blessing for the log, tagline for the banner), each from its own pool."""
+    return rng.choice(BLESSINGS), rng.choice(SPLASH)
 
 
 class Title:
-    """The banner's two lines, picked once and kept for the whole session."""
+    """The banner's tagline, picked once and kept for the whole session; the blessing goes to the log."""
 
     def __init__(self, version, rng=random):
         self.version = version
-        self.line1, self.line2 = pick(rng)
-        log.info('title banner: %r / %r (v%s)', self.line1, self.line2, version)
+        self.blessing, self.tagline = pick(rng)
+        log.info('title banner: %s %r (v%s)', self.blessing, self.tagline, version)
 
     def render(self, height):
-        return render(self.line1, self.line2, self.version, height)
+        return render(self.tagline, self.version, height)
 
 
 def _font(path, size):
@@ -135,89 +135,99 @@ def _diamond(draw, x, y, r, fill):
     draw.polygon([(x, y - r), (x + r, y), (x, y + r), (x - r, y)], fill=fill, outline=INK + (255,), width=2)
 
 
-def render(line1, line2, version, height):
+def render(tagline, version, height):
     """The banner as an RGBA image `height` px tall (BASE_W x BASE_H design, scaled): only the cross, the title, the
-    two lines and the version, outlined text straight on the screen, no plate or frame (it is not a panel: nothing
-    on it is clickable). The overlay keys one colour out (overlay.KEY), so the alpha is made hard-edged at the end;
-    the dark outlines hide that edge."""
+    tagline and the version under it on the right, outlined text straight on the screen, no plate or frame (it is not
+    a panel: nothing on it is clickable). The overlay keys one colour out (overlay.KEY), so the alpha is made
+    hard-edged at the end; the dark outlines hide that edge."""
     img = Image.new('RGBA', (BASE_W, BASE_H), (0, 0, 0, 0))
     cx = BASE_W / 2
     d = ImageDraw.Draw(img)
     _cross(d, cx, 6, arm=58, thick=16)
     _centered(d, cx, 72, 'HOLY DIVER', _font(DISPLAY_FONT, 92), GOLD_HI + (255,))
-    max_w = BASE_W - 60
-    # line 1, the status: upright gold between two small diamonds
-    f1 = _fit(d, line1, SERIF_FONT, 28, max_w - 50)
-    _centered(d, cx, 182, line1, f1, GOLD_HI + (255,))
-    half = d.textlength(line1, font=f1) / 2
-    _diamond(d, cx - half - 18, 182 + f1.size * 0.62, 6, GOLD + (255,))
-    _diamond(d, cx + half + 18, 182 + f1.size * 0.62, 6, GOLD + (255,))
-    # line 2, the splash: a warmer, lighter gold
-    f2 = _fit(d, line2, SERIF_FONT, 25, max_w)
-    _centered(d, cx, 224, line2, f2, (232, 196, 120, 255))
+    tf = _fit(d, tagline, SERIF_FONT, 26, BASE_W - 60)
+    _centered(d, cx, 180, tagline, tf, (236, 204, 132, 255))
     vf = _font(SERIF_FONT, 16)
     vtxt = 'v%s' % version
     d.text((BASE_W - 8 - d.textlength(vtxt, font=vf), BASE_H - 24), vtxt, font=vf, fill=PARCH + (255,),
            stroke_width=2, stroke_fill=INK + (255,))
-    w = max(1, round(height * BASE_W / BASE_H))
+    return _finish(img, height)
+
+
+def _finish(img, height):
+    """Scale to `height` px and make the alpha hard-edged (see render)."""
+    w = max(1, round(height * img.width / img.height))
     img = img.resize((w, int(height)), Image.LANCZOS)
-    img.putalpha(img.getchannel('A').point(lambda v: 255 if v >= 128 else 0))   # hard edge (see the docstring)
+    img.putalpha(img.getchannel('A').point(lambda v: 255 if v >= 128 else 0))
     return img
 
 
-DIFF_W, DIFF_H = BASE_W, 178          # the difficulty picker's design size (same width as the banner, so they scale alike)
+DIFF_W, DIFF_H = BASE_W, 268          # the difficulty picker's design size (same width as the banner, so they scale alike)
+DIFF_GAP = 46                         # design units of empty wall between the banner and the picker: its own section
 # each difficulty's tint: pale gold, gold, ember (the original game), all in the banner's antique palette
 DIFF_TINTS = ((236, 218, 160), GOLD_HI, (244, 150, 96))
-DIFF_HINT = 'D-Pad or Arrow Up / Down to change'
+DIFF_HINT = 'D-Pad or Arrow Keys'
 FLASH_S = 0.45                        # how long the picker's name glows after a change
 
 
-def _arrow(draw, cx, y, up, fill):
-    """A small outlined triangle pointing up (tip at y) or down (tip at y)."""
-    h, half = 12, 11
+def _arrow(draw, cx, y, up, fill, h=18, half=17, width=3):
+    """An outlined triangle pointing up or down, its tip at y."""
     base = y + h if up else y - h
-    draw.polygon([(cx, y), (cx + half, base), (cx - half, base)], fill=fill, outline=INK + (255,), width=2)
+    draw.polygon([(cx, y), (cx + half, base), (cx - half, base)], fill=fill, outline=INK + (255,), width=width)
+
+
+def _hint_font(size):
+    for path in HINT_FONTS:
+        if os.path.exists(path):
+            return _font(path, size)
+    return _font(SERIF_FONT, size)
 
 
 def render_difficulty(names, effects, selected, height, flash=False):
     """The title screen's difficulty picker, `height` px tall, centred under the banner as its own section:
-        --- Difficulty ---
-                ^
-         Hey, Not Too Penitent
-               1 Rosary
-                v
-        D-Pad or Arrow Up / Down to change
-    Only the selected difficulty is shown, in its tint, with its effect; an arrow is dimmed at the end it cannot go
-    past. flash: the moment after a change, the name gets a wide amber halo (hard-edged, see render)."""
+        <>----- Difficulty -----<>
+                    ^
+            Hey, Not Too Penitent
+                  1 Rosary
+                    v
+          ^ v  D-Pad or Arrow Keys
+    Only the selected difficulty is shown, in its tint, with its Rosaries; an arrow is dimmed at the end it cannot go
+    past. The control hint is in a plain sans, secondary but readable. flash: the moment after a change, the name gets
+    a wide amber halo (hard-edged, see render)."""
     img = Image.new('RGBA', (DIFF_W, DIFF_H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     cx = DIFF_W / 2
-    # the section heading between two rules: separates the picker from the branding above
-    hf = _font(SERIF_FONT, 17)
+    # the section heading between two long rules ending in diamonds
+    hf = _font(DISPLAY_FONT, 34)
     head = 'Difficulty'
     hw = d.textlength(head, font=hf)
-    d.line([(cx - hw / 2 - 70, 16), (cx - hw / 2 - 12, 16)], fill=GOLD + (255,), width=2)
-    d.line([(cx + hw / 2 + 12, 16), (cx + hw / 2 + 70, 16)], fill=GOLD + (255,), width=2)
-    _centered(d, cx, 4, head, hf, (210, 170, 110, 255))
+    ry = 24
+    for sgn in (-1, 1):
+        a, b = cx + sgn * (hw / 2 + 14), cx + sgn * (hw / 2 + 120)
+        d.line([(a, ry), (b, ry)], fill=INK + (255,), width=6)
+        d.line([(a, ry), (b, ry)], fill=GOLD + (255,), width=3)
+        _diamond(d, b + sgn * 8, ry, 7, GOLD_HI + (255,))
+    _centered(d, cx, ry - 22, head, hf, GOLD_HI + (255,))
     dim = (110, 84, 56, 255)
-    _arrow(d, cx, 34, True, GOLD + (255,) if selected > 0 else dim)
+    _arrow(d, cx, 62, True, GOLD_HI + (255,) if selected > 0 else dim)
     tint = DIFF_TINTS[selected % len(DIFF_TINTS)] + (255,)
-    nf = _fit(d, names[selected], DISPLAY_FONT, 40, DIFF_W - 40)
-    name_y = 50
+    nf = _fit(d, names[selected], DISPLAY_FONT, 50, DIFF_W - 30)
+    name_y = 86
     if flash:
         w = d.textlength(names[selected], font=nf)
-        d.text((cx - w / 2, name_y), names[selected], font=nf, fill=tint, stroke_width=7,
+        d.text((cx - w / 2, name_y), names[selected], font=nf, fill=tint, stroke_width=8,
                stroke_fill=(150, 92, 24, 255))
     _centered(d, cx, name_y, names[selected], nf, tint)
-    ef = _font(SERIF_FONT, 20)
-    _centered(d, cx, 102, effects[selected], ef, (226, 196, 140, 255))
-    _arrow(d, cx, 146, False, GOLD + (255,) if selected < len(names) - 1 else dim)
-    tf = _font(SERIF_FONT, 15)
-    _centered(d, cx, 154, DIFF_HINT, tf, (170, 140, 104, 255))
-    w = max(1, round(height * DIFF_W / DIFF_H))
-    img = img.resize((w, int(height)), Image.LANCZOS)
-    img.putalpha(img.getchannel('A').point(lambda v: 255 if v >= 128 else 0))   # hard edge (see render)
-    return img
+    ef = _font(SERIF_FONT, 25)
+    _centered(d, cx, 150, effects[selected], ef, PARCH + (255,))
+    _arrow(d, cx, 210, False, GOLD_HI + (255,) if selected < len(names) - 1 else dim)
+    tf = _hint_font(22)
+    tw = d.textlength(DIFF_HINT, font=tf)
+    x0 = cx - (tw + 48) / 2                                  # two small arrows, then the words
+    _arrow(d, x0 + 9, 232, True, PARCH + (255,), h=14, half=9, width=2)
+    _arrow(d, x0 + 31, 246, False, PARCH + (255,), h=14, half=9, width=2)
+    d.text((x0 + 48, 226), DIFF_HINT, font=tf, fill=(232, 220, 196, 255), stroke_width=3, stroke_fill=INK + (255,))
+    return _finish(img, height)
 
 
 def difficulty_art(runtime, names, effects, selected, flash=False):
