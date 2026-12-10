@@ -1,4 +1,4 @@
-# KORRIDOR Helper
+# Holy Diver
 
 A Windows mod for KORRIDOR that draws an advisor overlay on
 top of the game and lets you set the difficulty and game speed.
@@ -30,20 +30,20 @@ for Holy says reroll while you have dice.
 
 You need Windows 10 or 11 (64-bit) and KORRIDOR on Steam.
 
-1. Download `KORRIDOR-Helper-<version>-win64.zip` from [Releases](https://github.com/drmDev/Huddidor/releases).
+1. Download `HolyDiver-<version>-win64.zip` from [Releases](https://github.com/drmDev/Huddidor/releases).
 2. Unpack it into any folder outside the game folder.
 
 The exe is not code-signed, and it reads and writes another program's memory, which some antivirus programs flag.
 If yours blocks it, add the helper's folder to its exceptions, or use the source build.
 
-**Source build:** download `KORRIDOR-Helper-<version>.zip` (without `-win64`), install Python 3.11+ from
+**Source build:** download `HolyDiver-<version>.zip` (without `-win64`), install Python 3.11+ from
 [python.org](https://www.python.org/downloads/) with "Add python.exe to PATH" ticked, run `install.bat` once, then
-start `kh.bat` instead of the exe.
+start `holydiver.bat` instead of the exe.
 
 ## Run
 
 1. Start the game in **windowed** or **borderless window** mode. Windows cannot draw over exclusive fullscreen.
-2. Run `KORRIDOR Helper.exe` (or `kh.bat`). A console window opens and logs what the mod does.
+2. Run `HolyDiver.exe` (or `holydiver.bat`). A console window opens and logs what the mod does.
 3. On the first start, and after every game update, the helper finds the game and extracts the item data it needs
    from the game files. This takes up to a minute.
 4. To stop, press **End** while the game has focus, press **Ctrl+C** in the console, or close the console. The
@@ -132,7 +132,7 @@ Every part is on by default. To turn one off, create `config\overlay.json` and p
 ```
 
 Keys: `panel`, `danger`, `hitbox`, `hazards`, `gates`, `runepick`, `runes`, `shop`,
-`secrets`, `treasure`, `update`, `plan`. `"overlay": false` turns the whole overlay off.
+`secrets`, `treasure`, `plan`. `"overlay": false` turns the whole overlay off.
 
 ## Holy advice
 
@@ -185,9 +185,6 @@ Settings are kept when you unpack a new version over the old folder.
 
 ## Updates
 
-* **The helper** checks GitHub for a newer version on start and writes "version X is available" to the console.
-  Nothing is downloaded and nothing about you is sent. Turn the check off with `"update": false` in
-  `config\overlay.json`.
 * **The game:** after a KORRIDOR update the helper re-extracts its data. If it renamed or dropped a bonus the Holy
   advice reads, the console warns you, with details in `logs\selfcheck.txt`.
 
@@ -200,7 +197,7 @@ Settings are kept when you unpack a new version over the old folder.
 * **A recommendation looks wrong:** the helper logs every gate, rune, favor/ban and shop recommendation with the
   situation it was made in. After the run, `python tools\run_report.py` (the source version; `--list` shows all
   runs) prints them as one timeline: send that. With the exe, send the `logs` folder instead.
-* **Something else:** run `KORRIDOR Helper.exe --selftest` (or `kh.bat --selftest`) and send `logs\selftest.txt`
+* **Something else:** run `HolyDiver.exe --selftest` (or `holydiver.bat --selftest`) and send `logs\selftest.txt`
   together with the `logs` folder.
 
 ## Credits

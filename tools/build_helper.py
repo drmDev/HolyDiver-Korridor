@@ -1,4 +1,4 @@
-"""KORRIDOR Helper: the mod's one script. No window: it runs the in-game overlay (build, shop and rune advice)
+"""Holy Diver: the mod's one script. No window: it runs the in-game overlay (build, shop and rune advice)
 and the mod itself, which WRITES game memory (tools/game_writer.py): the difficulty (config/difficulty.ini: Rosaries
 per run), the game speed (+ / - in the game, config/speed.ini, tools/gamespeed.py) and the F1 key (+3 Rosaries).
 The game speed is written back to stock on exit (End in the game, Ctrl+C or closing the console window).
@@ -7,7 +7,7 @@ F5 in the game reloads the mod from the files on disk (the started process super
 Everything useful for debugging goes to the log: the console window and logs/debug.txt (see AGENTS.md, Logging).
 Settings: config/overlay.json (overlay parts), config/difficulty.ini (difficulty), config/speed.ini (game speed).
 
-Run:  python tools/build_helper.py            (kh.bat does the same)
+Run:  python tools/build_helper.py            (holydiver.bat does the same)
       python tools/build_helper.py --selftest (checks the install, writes logs/selftest.txt)
 """
 import json
@@ -66,11 +66,11 @@ def _version():
 
 
 def debug_wanted(argv=None, env=None):
-    """Verbose logging is on with `--debug` on the command line (kh.bat --debug) or KH_DEBUG=1 in the environment.
+    """Verbose logging is on with `--debug` on the command line (holydiver.bat --debug) or HD_DEBUG=1 in the environment.
     Both survive an F5 reload (the supervisor hands its arguments and environment to the mod process)."""
     argv = sys.argv[1:] if argv is None else argv
     env = os.environ if env is None else env
-    return '--debug' in argv or str(env.get('KH_DEBUG', '')).strip().lower() in ('1', 'true', 'yes', 'on')
+    return '--debug' in argv or str(env.get('HD_DEBUG', '')).strip().lower() in ('1', 'true', 'yes', 'on')
 
 
 def setup_logging(level=None):
@@ -133,12 +133,11 @@ def load_overlay_cfg(path=None):
 VK_END = 0x23                      # quit the mod (only while KORRIDOR has focus, so typing elsewhere is safe)
 VK_F5 = 0x74                       # hot reload: restart the mod from the files on disk (also only while KORRIDOR has focus)
 RELOAD_EXIT = 3                    # exit code of a mod process that asks the supervisor for a fresh start
-CHILD_ENV = 'KH_CHILD'             # set in the mod process the supervisor starts
+CHILD_ENV = 'HD_CHILD'             # set in the mod process the supervisor starts
 
 
 class Mod:
-    """The whole mod without a window: the in-game overlay, the difficulty and the F1 key, run events in the log and
-    the update check."""
+    """The whole mod without a window: the in-game overlay, the difficulty and the F1 key, run events in the log."""
 
     def __init__(self, root):
         self.root = root
@@ -160,8 +159,6 @@ class Mod:
         if self.esp is not None:
             self.esp.mod_info = self.keys.overlay_info
         self.log_settings()
-        if self.opt('update'):
-            threading.Thread(target=self.check_update, daemon=True).start()
         self.tick()
 
     def opt(self, name):
@@ -175,25 +172,10 @@ class Mod:
             ver = '?'
         on = [k for k in E_DEFAULTS if self.opt(k)]
         off = [k for k in E_DEFAULTS if not self.opt(k)]
-        log.info('KORRIDOR Helper %s, overlay %s (V or F7 hides / shows it in game)', ver, 'on' if self.esp else 'off')
-        log.debug('log level: %s (--debug or KH_DEBUG=1 for verbose)', logging.getLevelName(logging.getLogger().level))
+        log.info('Holy Diver %s, overlay %s (V or F7 hides / shows it in game)', ver, 'on' if self.esp else 'off')
+        log.debug('log level: %s (--debug or HD_DEBUG=1 for verbose)', logging.getLevelName(logging.getLogger().level))
         log.debug('overlay parts on: %s', ', '.join(on) or '-')
         log.debug('overlay parts off: %s (config/overlay.json)', ', '.join(off) or '-')
-
-    def check_update(self):
-        try:
-            import updater
-            info = updater.check()
-        except Exception as ex:
-            if getattr(ex, 'code', None) == 404:
-                log.debug('update check skipped: no release found for the repo in config/update.json (404: no '
-                         'release published yet, or the repo is private)')
-            else:
-                log.debug('update check skipped: %s', ex, exc_info=log.isEnabledFor(logging.DEBUG))
-            return
-        if info:
-            log.warning('version %s is available: download it from the GitHub releases page (%s)', info['version'],
-                        info['url'])
 
     def tick(self):
         try:
@@ -262,7 +244,7 @@ class Mod:
 
 
 def selftest():
-    """`KORRIDOR Helper.exe --selftest`: check the parts an exe build can lose (numpy, capstone, pillow, fonts,
+    """`HolyDiver.exe --selftest`: check the parts an exe build can lose (numpy, capstone, pillow, fonts,
     game path) and write logs/selftest.txt. For diagnosing a player's machine."""
     import traceback
     out = []
@@ -357,7 +339,7 @@ class ExitWatcher:
         elif not os.environ.get(CHILD_ENV):
             if not self.warned:
                 self.warned = True
-                log.warning('F5 reload needs the supervisor: start the helper normally (kh.bat or build_helper.py)')
+                log.warning('F5 reload needs the supervisor: start the helper normally (holydiver.bat or build_helper.py)')
         else:
             log.info('F5 pressed in the game: restoring the game speed and reloading the mod from disk')
             self.reload = self.stop = True

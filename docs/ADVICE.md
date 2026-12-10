@@ -1,6 +1,6 @@
 # How the advice works
 
-This page explains, in plain words, how KORRIDOR Helper decides what to recommend: which rune to take at a gate,
+This page explains, in plain words, how Holy Diver decides what to recommend: which rune to take at a gate,
 which one to keep after a boss, what to favor or ban at the rune wall, what to buy in a shop and which gems to hand
 over.
 

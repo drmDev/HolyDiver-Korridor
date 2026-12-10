@@ -36,7 +36,7 @@ from esp_secrets import Secrets  # noqa: E402
 TICK_MS = 33                        # target time between overlay redraws: smooth markers
 # feature switches: name -> default (overridden by config/overlay.json, edited by hand)
 DEFAULT_OPTS = dict(panel=True, danger=True, hitbox=True, hazards=True,
-                    gates=True, runepick=True, runes=True, shop=True, secrets=True, treasure=True, update=True,
+                    gates=True, runepick=True, runes=True, shop=True, secrets=True, treasure=True,
                     plan=True)
 HOTKEY_VKS = (0x56, 0x76)           # V (visible) or F7: hide / show the overlay in game; the mod keeps running
 HIDE_HINT = '[V]: Hide'             # the last line of a catacomb room's plaque

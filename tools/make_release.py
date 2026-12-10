@@ -1,6 +1,6 @@
 """Build the release archives:
-  dist/KORRIDOR-Helper-<version>-win64.zip  - the exe build (PyInstaller): nothing to install, for most players
-  dist/KORRIDOR-Helper-<version>.zip        - the source build: needs Python, for those who prefer to read the code
+  dist/HolyDiver-<version>-win64.zip  - the exe build (PyInstaller): nothing to install, for most players
+  dist/HolyDiver-<version>.zip        - the source build: needs Python, for those who prefer to read the code
 
 Only what a player needs. No logs, personal settings or game data (catalog,
 texts and address cache are extracted from the player's own game on first run).
@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 from version import __version__  # noqa: E402
 
-TOOLS = ['build_helper', 'game_writer', 'catalog', 'holy', 'advice', 'gamespeed', 'panel_art', 'esp', 'esp_log', 'esp_style', 'plans', 'esp_save', 'esp_scene', 'esp_level', 'esp_panel', 'esp_shop', 'esp_secrets', 'live', 'memreader', 'unitynative', 'overlay', 'heapscan', 'update_data', 'gamepath', 'selfcheck', 'decisions', 'runlog', 'spikes', 'crowd', 'run_report', 'updater', 'il2cpp_code', 'dump_metadata',
+TOOLS = ['build_helper', 'game_writer', 'catalog', 'holy', 'advice', 'gamespeed', 'panel_art', 'esp', 'esp_log', 'esp_style', 'plans', 'esp_save', 'esp_scene', 'esp_level', 'esp_panel', 'esp_shop', 'esp_secrets', 'live', 'memreader', 'unitynative', 'overlay', 'heapscan', 'update_data', 'gamepath', 'selfcheck', 'decisions', 'runlog', 'spikes', 'crowd', 'run_report', 'il2cpp_code', 'dump_metadata',
          'extract_catalog', 'extract_text', 'player_settings', 'unity_assets', 'version', 'paths']
 DOCS = ['README.md', 'CHANGELOG.md']
 CONFIG = ['config/update.json', 'config/difficulty.ini', 'config/speed.ini']
@@ -24,17 +24,17 @@ ASSETS = ['assets/fonts/PirataOne-Regular.ttf', 'assets/fonts/OFL-PirataOne.txt'
           'assets/fonts/Cinzel-VariableFont.ttf', 'assets/fonts/OFL-Cinzel.txt']      # licence shipped alongside) and numerals
 ASSETS += ['assets/panel/%s.png' % n for n in ('icon_rosary', 'icon_speed', 'icon_weight', 'panel_frame', 'speed_frame')]   # the panel's icons
                                                                                     # (panel_art.SHIPPED)
-FILES = ['kh.bat', 'install.bat', 'requirements.txt'] + DOCS + CONFIG + ASSETS
+FILES = ['holydiver.bat', 'install.bat', 'requirements.txt'] + DOCS + CONFIG + ASSETS
 EMPTY_DIRS = ['logs', 'dump', 'data']
-EXE_NAME = 'KORRIDOR Helper'
+EXE_NAME = 'HolyDiver'
 # imported inside functions or by name: listed so PyInstaller packs them for sure
-HIDDEN = ['esp', 'gamespeed', 'panel_art', 'PIL', 'PIL.ImageTk', 'holy', 'advice', 'updater', 'selfcheck', 'update_data', 'dump_metadata', 'extract_catalog', 'player_settings',
+HIDDEN = ['esp', 'gamespeed', 'panel_art', 'PIL', 'PIL.ImageTk', 'holy', 'advice', 'selfcheck', 'update_data', 'dump_metadata', 'extract_catalog', 'player_settings',
           'extract_text', 'memreader', 'il2cpp_code', 'gamepath', 'heapscan', 'version', 'paths', 'live',
           'unitynative', 'overlay', 'unity_assets', 'numpy', 'pefile', 'capstone']
 
 
 def source_zip():
-    name = 'KORRIDOR-Helper-%s' % __version__
+    name = 'HolyDiver-%s' % __version__
     out = os.path.join(ROOT, 'dist', name + '.zip')
     missing = []
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
@@ -73,7 +73,7 @@ def exe_zip():
         shutil.copyfile(os.path.join(ROOT, rel), os.path.join(app, rel))
     with open(os.path.join(app, 'version.txt'), 'w', encoding='utf-8') as f:
         f.write(__version__ + '\n')
-    name = 'KORRIDOR_Helper-%s-win64' % __version__     # underscore: see updater.check()
+    name = 'HolyDiver-%s-win64' % __version__
     out = os.path.join(ROOT, 'dist', name + '.zip')
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         for dirpath, _, fns in os.walk(app):
@@ -119,7 +119,6 @@ def notes_for(version):
 
 def publish(zips):
     """GitHub release via the gh CLI: tag v<version>, the archives attached, notes from CHANGELOG.md.
-    Old (1.0.0-1.0.1) updaters only match 'korridor-helper': the exe archive's underscore keeps them on the source one.
     Needs `gh auth login` once and config/update.json -> {"repo": "owner/name"}."""
     import json
     repo = json.load(open(os.path.join(ROOT, 'config', 'update.json'), encoding='utf-8')).get('repo')
@@ -132,7 +131,7 @@ def publish(zips):
         sys.exit(1)
     gh = shutil.which('gh') or r'C:\Program Files\GitHub CLI\gh.exe'
     cmd = [gh, 'release', 'create', 'v' + __version__] + list(zips) + [
-        '--repo', repo, '--title', 'KORRIDOR Helper ' + __version__, '--notes', notes]
+        '--repo', repo, '--title', 'Holy Diver ' + __version__, '--notes', notes]
     print('gh release create v%s ...' % __version__)
     subprocess.run(cmd, check=True)
 

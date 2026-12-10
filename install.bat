@@ -1,5 +1,5 @@
 @echo off
-rem KORRIDOR Helper: install the Python libraries it needs (once).
+rem Holy Diver: install the Python libraries it needs (once).
 cd /d "%~dp0"
 where python >nul 2>nul
 if errorlevel 1 (
@@ -13,5 +13,5 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-echo Done. Start kh.bat next.
+echo Done. Start holydiver.bat next.
 pause
