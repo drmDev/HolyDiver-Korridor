@@ -8,6 +8,8 @@ shapes: list of ('path', [x, y, ...], color, width) (a polyline, far cheaper tha
           plate; with 'left', cx is the plaque's left edge instead of its centre
         | ('image', x, y, name, height, anchor): procedural / replaceable art (panel_art.Images)
         | ('plate', x0, y0, x1, y1, k, (sx0, sy0, sx1, sy1)): the info panel's iron plaque with its speed slot
+        | ('texto', x, y, str, color, size, style, anchor[, stroke, stroke_color]): outlined text, the Holy Diver
+          banner's look (the info panel)
         | ('chip', cx, cy, str, color, size, above, above_color, above_size): a small flat iron plate with a hairline in
           `color`, its text centred; `above` (may be '') in small shadowed serif just over it (rune wall)
 """
@@ -149,6 +151,16 @@ class Overlay:
                 fam, weight = (getattr(self, 'serif', self.family) if serif else self.family), 'bold'
             _fonts[key] = tkfont.Font(root=self.win, family=fam, size=size, weight=weight)
         return _fonts[key]
+
+    def outlined(self, x, y, text, color, size, style=None, anchor='w', stroke=2, stroke_color=INK):
+        """Text with a dark outline all round, as on the title screen's Holy Diver banner (title_banner.py): no plate
+        under it, the outline keeps it readable on the game. style: 'display', 'numeral', 'serif' or None (sans)."""
+        f = self.font(size, style if style in ('display', 'numeral') else style == 'serif')
+        c = self.canvas
+        r = max(1, int(stroke))
+        for dx, dy in ((-r, 0), (r, 0), (0, -r), (0, r), (-r, -r), (r, -r), (-r, r), (r, r)):
+            c.create_text(x + dx, y + dy, text=text, fill=stroke_color, font=f, anchor=anchor)
+        c.create_text(x, y, text=text, fill=color, font=f, anchor=anchor)
 
     def measure(self, text, size, serif=True):
         tw = self.widths.get((size, serif, text))
@@ -347,6 +359,8 @@ class Overlay:
                 anchor = s[7] if len(s) > 7 else 'w'
                 c.create_text(s[1] + 1, s[2] + 1, text=s[3], fill=INK, font=f, anchor=anchor)
                 c.create_text(s[1], s[2], text=s[3], fill=s[4], font=f, anchor=anchor)
+            elif kind == 'texto':                       # ('texto', x, y, str, color, size, style, anchor[, stroke, stroke colour])
+                self.outlined(*s[1:])
             elif kind in ('text', 'textl'):             # ('text'|'textl', x, y, str, color, size); textl is left-aligned
                 self.label(s[1], s[2], s[3], s[4], s[5], kind == 'textl')
             elif kind == 'plaque':                      # ('plaque', cx, y_top, [(str, color, size, serif), ...])

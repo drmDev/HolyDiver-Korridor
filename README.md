@@ -60,6 +60,8 @@ All keys work only while the game has focus.
 |---|---|
 | `+` (or `=`, numpad `+`) | One whole speed faster (1x, 2x, 3x...; hold to repeat) |
 | `-` (or numpad `-`) | One whole speed slower (never below 1x) |
+| D-pad up / down (Xbox-style pad) | Same as `+` / `-`, from the start of a stage on. The game gets the press too, so in menus it also moves the cursor. Before a stage the D-pad is not read |
+| Up / Down (arrows or D-pad) | Pick the difficulty (title screen only) |
 | F1 | +3 Rosaries on top of the difficulty's (during a run) |
 | F5 | Reload the mod and its settings from disk (the game speed is restored, then reapplied) |
 | V (or F7) | Hide or show the overlay; the mod keeps running (a room's plaque reminds you: "[V]: Hide") |
@@ -68,7 +70,10 @@ All keys work only while the game has focus.
 
 ## Difficulty
 
-Set in `config\difficulty.ini` (default **easy**); press F5 in the game after changing it.
+Pick it on the title screen with up / down (arrow keys or the D-pad): the Difficulty section under the Holy Diver
+banner in the top-right corner shows the difficulty of your next run and its Rosaries (Smite Me Plenty is the
+original game). During a run up / down change the game speed instead. The choice is saved in
+`config\difficulty.ini` (default **easy**), which you can also edit by hand (then press F5 in the game).
 
 | Setting | Name | Rosaries per run |
 |---|---|---|
@@ -81,16 +86,22 @@ Rosaries are the only thing a difficulty changes.
 ## Game speed
 
 * The speed applies while you play a level. Pauses, choices and menus run at the game's own speed.
-* The info panel shows the current speed; its speed box lights up for a moment when it changes.
+* The info panel shows the current speed; it glows for a moment when it changes.
 * **Boss auto-slow:** when a boss fight starts the speed drops to 1x, and your speed comes back when the boss is
   down. `+` / `-` still work during the fight.
 * Settings in `config\speed.ini`: starting speed, the maximum, and auto-slow on/off with its speed.
 
 ## The overlay
 
-* **Info panel** (top left), an iron plaque read at a glance: "Holy" once you have a holy effect ("No Holy" before) and your Rosary count (green, amber at the last one, red at none with the F1 key);
-  one row, no stat words. The game speed sits big in its own compartment on the right (blue below 1x, parchment at 1x, gold
-  above, orange from 2x; its edge lights up and fades when it changes). Shown in the corridor (Epiphany
+* **Info panel** (top left), in the title screen's Holy Diver look (outlined gold lettering, no plate): a small cross and
+  "Holy" once you have a holy effect ("No Holy" before); under a gold rule your Rosary count (green, amber at the last
+  one, red at none with the F1 key, and the rule turns red) and the game speed (blue below 1x, parchment at 1x, gold
+  above, orange from 2x; it glows when it changes); then **Damage / sec**: what your build deals per second with holy
+  and with your gun in an average fight at your stage (the advisor's model, updated as soon as your build or the stage
+  changes, not a measurement) in the **Build** column, and beside it **Now**: the damage you actually dealt per second
+  over the last 5 seconds, holy and the rest, updated each second (blank outside level fights). Now sorts each hit by
+  the game's own damage type: Bash, Collapse, Cleanse, Laser and the mirror's copies are holy; everything else
+  (bullets, the Holy Bullet too, fire, plague, scar, echo, lightning) counts as Gun. Shown in the corridor (Epiphany
   included) and at the permanent rune pick; never in a catacomb room (the room's plaque says what matters there).
   With Holy Bullet or Holy Fervor as your permanent rune the heading names it.
 * **One look:** every plaque, banner, chip and mark is the info panel's blackened iron, with a thin line in its

@@ -16,6 +16,7 @@ Interface (build_helper.Mod is the one user):
 import configparser
 import logging
 import os
+import re
 import struct
 import sys
 import threading
@@ -45,6 +46,12 @@ def difficulty_perks(key):
     """'3 Rosaries', '1 Rosary' or 'base game, no Rosaries'."""
     n = DIFF_PRESETS[key]['rosaries']
     return '%d Rosar%s' % (n, 'y' if n == 1 else 'ies') if n else 'base game, no Rosaries'
+
+
+def difficulty_effect(key):
+    """The picker's effect line: '3 Rosaries', '1 Rosary', or 'No Rosaries: the original game' for hard."""
+    n = DIFF_PRESETS[key]['rosaries']
+    return '%d Rosar%s' % (n, 'y' if n == 1 else 'ies') if n else 'No Rosaries: the original game'
 
 
 def describe_difficulty(key):
@@ -96,6 +103,22 @@ def load_difficulty(path=DIFFICULTY_CFG, log=lambda s: None):
     if key is None:
         log('difficulty.ini: unknown difficulty %r, using %s' % (raw, DIFF_DEFAULT))
     return key or DIFF_DEFAULT
+
+
+def save_difficulty(key, path=DIFFICULTY_CFG):
+    """Write `level = key` into the ini, keeping its comments (the template with that level when the file is missing
+    or has no level line). The title screen's up / down picker calls it."""
+    text = None
+    if os.path.exists(path):
+        with open(path, encoding='utf-8', newline='') as f:
+            text = f.read()
+    pat = re.compile(r'^level[ \t]*=.*$', re.M)
+    if text is None or not pat.search(text):
+        text = DIFF_TEMPLATE
+    text = pat.sub('level = %s' % key, text, count=1)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8', newline='') as f:
+        f.write(text)
 
 
 ROSARY_ITEM = 'trinket_revive'
@@ -271,6 +294,7 @@ VK_F1 = 0x70                       # +3 Rosaries
 VK_MENU = 0x12                     # Alt: Alt+F4 closes the game, it must not add Rosaries
 VK_FASTER = (0xBB, 0x6B)           # + : the =/+ key (with or without Shift) and numpad +
 VK_SLOWER = (0xBD, 0x6D)           # - : the -/_ key and numpad -
+VK_UP, VK_DOWN = 0x26, 0x28        # the title screen's difficulty picker: the arrow keys and the D-pad
 SPEED_CFG = os.path.join(ROOT, 'config', 'speed.ini')
 TS_RETRY = 5.0                     # seconds between attempts to locate Time.timeScale
 TICK_MS = 100                      # the writer's tick on the Tk loop
@@ -288,24 +312,38 @@ class GameWriter:
         self.rosary_event = (0, '', '')   # (counter, big word, small word): the overlay shows a plaque when it changes
         self.msg = 'waiting for the game…'
         self.speed_keys = self.f1_key = None   # key threads, made by start()
+        self.diff_up = self.diff_down = None   # the difficulty picker's key threads (title screen only)
+        self.diff_steps = 0               # picker steps the key threads saw (-1 up, +1 down), taken by the tick
+        self.on_title = False             # the title screen is up (MenuManager read, no level, start not clicked)
         key = load_difficulty(log=self.log)
+        self.difficulty = key
         self.rosary = Rosary(lambda: self.g, self.log, total=DIFF_PRESETS[key]['rosaries'], report=self.tell)
         self.log('difficulty: %s (config/difficulty.ini)' % describe_difficulty(key))
         self.speed = GS.SpeedControl(GS.load_speed(SPEED_CFG))
         self.ts, self.ts_at, self.ts_err, self.ts_written = None, 0.0, None, False
         c = self.speed.cfg
-        self.log('speed: x%g at start, + / - by 1 (x1..x%g), boss auto-slow %s (config/speed.ini)' % (
-            c['default'], c['max'], ('to x%g' % c['slow']) if c['auto_slow'] else 'off'))
+        self.log('speed: x%g at start, + / - (and the D-pad up / down during a stage) by 1 (x1..x%g), boss auto-slow %s '
+                 '(config/speed.ini)' % (c['default'], c['max'], ('to x%g' % c['slow']) if c['auto_slow'] else 'off'))
         self.speed_live = False          # a level is being played: + / - may write Time.timeScale at once
+        self.stage_on = False            # a stage has begun (in a level, run started): the D-pad steps the speed
 
     def start(self):
         """Start the key threads (+ / -, F1, only while KORRIDOR has focus) and the tick on the Tk loop."""
         import overlay as O
         self.speed_keys = GS.SpeedKeys(self.speed, VK_FASTER, VK_SLOWER, O.game_is_foreground, self.write_speed_now,
-                                       self.speed_changed)
+                                       self.speed_changed, pad_enabled=self.pad_speed_ok)
         self.speed_keys.start()
         self.f1_key = GS.TapKey(VK_F1, O.game_is_foreground, self.f1_pressed, blocked=(VK_MENU,), name='f1-key')
         self.f1_key.start()
+        # the difficulty picker: up / down (arrows or D-pad) on the title screen only; the pad is read only there
+        on_title = lambda: O.game_is_foreground() and self.on_title
+        held = lambda vk, bit: self.on_title and (GS._key_down(vk) or GS._pad_down(bit))
+        self.diff_up = GS.TapKey('up', on_title, lambda: self.diff_pressed(-1),
+                                 keystate=lambda _: held(VK_UP, GS.PAD_FASTER), name='difficulty-up')
+        self.diff_down = GS.TapKey('down', on_title, lambda: self.diff_pressed(1),
+                                   keystate=lambda _: held(VK_DOWN, GS.PAD_SLOWER), name='difficulty-down')
+        self.diff_up.start()
+        self.diff_down.start()
         self.tick()
 
     # ------------------------------------------------------------------ game access
@@ -320,6 +358,11 @@ class GameWriter:
         log.info(text)
 
     # ------------------------------------------------------------------ game speed
+    def pad_speed_ok(self):
+        """Key thread: the D-pad steps the speed from the start of a stage on (stage_on, set by the tick). The pad is
+        still passed to the game, so in menus it moves the cursor as well. Before a stage it is not read at all."""
+        return self.stage_on
+
     def speed_changed(self, old, new, sign):
         """Key thread: log a + / - press."""
         self.log('speed: x%g -> x%g (%s pressed)%s' % (old, new, '+' if sign > 0 else '-',
@@ -349,7 +392,8 @@ class GameWriter:
         elif ev == 'off':
             self.log('speed: boss fight over, back to x%g' % self.speed.speed)
             runlog.write('speed', speed=self.speed.speed, why='boss over')
-        self.speed_live = bool(st.get('in_level') and st.get('started') and state in GS.ACTIVE_STATES)
+        self.stage_on = bool(st.get('in_level') and st.get('started'))
+        self.speed_live = self.stage_on and state in GS.ACTIVE_STATES
         if not self.speed_live:
             self.restore_stock(st)
             return                                       # pause, choices, menus: the game sets timeScale itself
@@ -396,6 +440,25 @@ class GameWriter:
         self.f1_hits += 1
         log.info('F1 pressed (Rosary item %s)', 'known' if self.rosary.ptr else 'not located yet')
 
+    def diff_pressed(self, step):
+        """Key thread: up (-1, easier) or down (+1, harder) on the title screen; the tick applies it."""
+        self.diff_steps += step
+
+    def set_difficulty(self, step):
+        """Move the difficulty `step` places in DIFF_ORDER (no wrap), apply it to the Rosaries of the next run and save
+        it to config/difficulty.ini."""
+        i = DIFF_ORDER.index(self.difficulty)
+        key = DIFF_ORDER[max(0, min(len(DIFF_ORDER) - 1, i + step))]
+        if key == self.difficulty:
+            return
+        self.difficulty = key
+        self.rosary.total = DIFF_PRESETS[key]['rosaries']
+        self.log('difficulty: %s, picked on the title screen' % describe_difficulty(key))
+        try:
+            save_difficulty(key)
+        except OSError as ex:
+            self.log('difficulty.ini not saved: %s' % ex)
+
     def tell(self, big, small):
         """A line for the overlay's Rosary plaque (esp.rosary_popup)."""
         self.rosary_event = (self.rosary_event[0] + 1, big, small)
@@ -417,14 +480,18 @@ class GameWriter:
         pending = bool(r.total > 0 and not r.granted)
         sp = self.speed
         return dict(rosary_pending=pending, speed=sp.speed, speed_auto_slow=sp.auto_slow, speed_after=sp.saved,
-                    speed_error=self.ts_err, rosary_event=self.rosary_event)
+                    speed_error=self.ts_err, rosary_event=self.rosary_event,
+                    difficulty=DIFF_ORDER.index(self.difficulty),
+                    difficulty_names=tuple(DIFF_PRESETS[k]['name'] for k in DIFF_ORDER),
+                    difficulty_effects=tuple(difficulty_effect(k) for k in DIFF_ORDER))
 
     def shutdown(self):
         """Game speed back to stock (on exit). Runs once; safe before start()."""
         if getattr(self, 'done', False):
             return
         self.done = True
-        for keys in (getattr(self, 'speed_keys', None), getattr(self, 'f1_key', None)):
+        for keys in (getattr(self, 'speed_keys', None), getattr(self, 'f1_key', None),
+                     getattr(self, 'diff_up', None), getattr(self, 'diff_down', None)):
             if keys is not None:
                 keys.stop()
         self.speed_live = False
@@ -441,7 +508,7 @@ class GameWriter:
         try:
             self.step()
         except Exception as ex:          # game closed / restarting
-            self.speed_live = False
+            self.speed_live = self.stage_on = False
             if not self.lv.alive():
                 self.lv.reset('mod tick failed and the game is not running')
                 self.ts, self.ts_err = None, None        # a new game process: find Time.timeScale again
@@ -453,6 +520,10 @@ class GameWriter:
 
     def step(self):
         st = self.read()
+        self.on_title = bool(st.get('menu')) and not st.get('in_level') and not st.get('menu_starting')
+        steps, self.diff_steps = self.diff_steps, 0
+        if steps and self.on_title:
+            self.set_difficulty(steps)
         while self.f1_hits > 0:                           # presses the key thread saw since the last tick
             self.f1_hits -= 1
             self.add_rosaries()

@@ -254,6 +254,7 @@ def draw_plate(w, h, k=1.0, socket=None, art_dir=None):
 
 
 GENERATORS = {}
+RUNTIME = {}                 # art made at run time by a feature (title_banner): name -> generator(height), like GENERATORS
 ICONS = ('pivot', 'seek', 'risk', 'commit', 'stats', 'speed', 'then', 'rosary', 'weight')
 for _k in ICONS:
     GENERATORS['icon_' + _k] = (lambda kind: lambda h: draw_icon(kind, h))(_k)
@@ -299,7 +300,7 @@ def load(name, height, art_dir=ART_DIR):
             return img
         except Exception:
             log.warning('art: %s unreadable, using the generated one', path, exc_info=True)
-    gen = GENERATORS.get(name)
+    gen = GENERATORS.get(name) or RUNTIME.get(name)
     if gen is None:
         raise KeyError('no art named %r' % name)
     img = gen(height)

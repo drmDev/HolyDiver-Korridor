@@ -92,13 +92,20 @@ class Scene:
             return None
         ppos = nat.position(pm)
         now = time.time()
-        enemies = []
+        enemies, dead_hits = [], {}       # dead_hits: enemy ptr -> its last hit's DamageType (crowd.py: the kill's type)
         for p in ops:
             if 'OpponentBehavior' not in g.klasses:
                 g.learn(p)
-            ob = self.block_layout('OpponentBehavior', dict(dead='B', health='Q', pool='Q', slotID='i'))
+            ob = (self.block_layout('OpponentBehavior', dict(dead='B', health='Q', pool='Q', slotID='i',
+                                                             lastDamageType='i'))
+                  or self.block_layout('OpponentBehavior', dict(dead='B', health='Q', pool='Q', slotID='i')))
             v = self.read_block(p, ob)
-            if v is None or v['dead']:
+            if v is None:
+                continue
+            hit = v.get('lastDamageType')
+            if v['dead']:
+                if hit is not None:
+                    dead_hits[p] = hit
                 continue
             h, pool = v['health'], v['pool']
             if h and 'OpponentHealth' not in g.klasses:
@@ -122,6 +129,8 @@ class Scene:
             hv = self.read_block(h, lay) if h else None
             hp = hv['hp'] if hv else 0
             if hp is None or not hp > 0:
+                if hv and hit is not None:
+                    dead_hits[p] = hit
                 continue
             pos = nat.position(p)
             if not pos:
@@ -142,7 +151,7 @@ class Scene:
                                 slot=v['slotID'], vz=vz, boss=name in self.boss_names,
                                 cls=cls, money=money if 0 <= money < 1e4 else 0.0,
                                 size=size if 0 < size < 6 else 1, item=item, troll=name.startswith('Troll'),
-                                dots=(hv.get('fireStacks') or 0, hv.get('plagueStacks') or 0)))
+                                dots=(hv.get('fireStacks') or 0, hv.get('plagueStacks') or 0), hit=hit))
         if len(self.hist) > 400:
             alive = {e['ptr'] for e in enemies}
             self.hist = {k: v for k, v in self.hist.items() if k in alive}
@@ -164,8 +173,8 @@ class Scene:
         hazards = self.read_hazards(pz=ppos[2] if ppos else 0)
         bl = g.q(g.static('Player', 'activeBloodlusts'))
         bl_stacks = g.i32(bl + 0x18) if bl else 0
-        return dict(t=now, cam=cw, fov=fov, player=ppos, enemies=enemies, gates=gates, hazards=hazards,
-                    bl_stacks=bl_stacks if 0 <= bl_stacks < 50 else 0)
+        return dict(t=now, cam=cw, fov=fov, player=ppos, enemies=enemies, dead_hits=dead_hits, gates=gates,
+                    hazards=hazards, bl_stacks=bl_stacks if 0 <= bl_stacks < 50 else 0)
 
     def read_hazards(self, pz):
         """Fire on the floor (DamageZone), telegraphed arrows (FX_ArcherArrow) and instant attacks (FX_InstantAttack)

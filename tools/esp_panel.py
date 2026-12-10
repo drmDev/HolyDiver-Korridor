@@ -1,4 +1,5 @@
-"""The info panel and its popups: the Holy heading, Rosaries, game speed (a plaque of single words)."""
+"""The info panel and its popups: the Holy heading, Rosaries, game speed and damage per second, in the title screen's
+Holy Diver look (outlined gold lettering, no plate)."""
 import math
 import os
 import sys
@@ -17,13 +18,14 @@ from esp_style import (  # noqa: E402
 
 # Info panel left of the track: the build, Rosaries and game speed as single words and numbers (info_panel_shapes).
 PANEL_LEFT = 0.045                 # panel's left edge, share of the width (the game's thin bar is left of it)
-MIN_PANEL_H = 72                   # px at 1080p: the least the plate is tall (the speed compartment needs it)
+PANEL_W = 250                      # px at 1080p: the panel's width (the heading's name may be long: Holy Fervor)
 PANEL_TOP = 0.27                   # panel's top edge, share of the height: under the gold counter, so the middle of the
                                    # left wall stays free
 PANEL_MAX_RIGHT = 0.26             # the panel never reaches past this share of the width (the track is beyond)
 SPEED_BANNER = 3.5                 # seconds the boss auto-slow announcement stays up
 ROSARY_POPUP = 2.5                 # seconds the 'ROSARIES +3' plaque stays after F1
 SPEED_POPUP = 1.4                  # seconds the panel's speed compartment stays lit after + / - changed the speed
+NOW_REFRESH = 1.0                  # seconds between updates of the 'Now' column (measured damage per second)
 
 
 def star(cx, cy, r, ri):
@@ -36,6 +38,40 @@ def star(cx, cy, r, ri):
     return pts
 
 
+def cross(cx, cy, size, color, k):
+    """A small Latin cross outlined in ink (the Holy Diver banner's cross), `size` px tall, centred on (cx, cy)."""
+    t, arm = size * 0.26, size * 0.72
+    top, bar = cy - size / 2, cy - size / 2 + size * 0.3
+    pts = [cx - t / 2, top, cx + t / 2, top, cx + t / 2, bar, cx + arm / 2, bar, cx + arm / 2, bar + t,
+           cx + t / 2, bar + t, cx + t / 2, cy + size / 2, cx - t / 2, cy + size / 2, cx - t / 2, bar + t,
+           cx - arm / 2, bar + t, cx - arm / 2, bar, cx - t / 2, bar]
+    return [('poly', pts, color, O.INK, max(1, round(1.5 * k)), '')]
+
+
+def rule(x0, x1, y, color, k):
+    """A thin rule with a diamond in its middle (the banner's divider)."""
+    cx, d = (x0 + x1) / 2, 5 * k
+    return [('line', x0, y, cx - d - 3 * k, y, color, max(1, round(1.5 * k))),
+            ('line', cx + d + 3 * k, y, x1, y, color, max(1, round(1.5 * k))),
+            ('poly', [cx, y - d, cx + d, y, cx, y + d, cx - d, y], P_GOLD, O.INK, max(1, round(k)), '')]
+
+
+def caption(text, cx, y, size, k, tw):
+    """A small section heading between two short rules ('---- Damage / sec ----'), like the title screen's
+    'Difficulty'."""
+    half = tw(text, size, 'serif') / 2
+    return [('line', cx - half - 44 * k, y, cx - half - 8 * k, y, P_BRASS, max(1, round(k))),
+            ('line', cx + half + 8 * k, y, cx + half + 44 * k, y, P_BRASS, max(1, round(k))),
+            ('texto', cx, y, text, P_LABEL, size, 'serif', 'center', 1)]
+
+
+def per_second(v):
+    """A damage per second as the panel shows it: '1,234', '56', '7.5'; '–' when unknown."""
+    if v is None:
+        return '–'
+    return '{:,.0f}'.format(v) if v >= 10 else '%.1f' % v
+
+
 class Panel:
     """The info panel and its popups: the Holy heading, Rosaries, game speed (a plaque of single words). Owns the
     popups' state and the evaluator view; reaches the game, the mod and the treasure count through `core`."""
@@ -46,6 +82,7 @@ class Panel:
         self._rosary_seen = self._rosary_pop = None     # F1: last Rosary event seen, and the popup shown
         self._speed_seen = self._speed_pop = None       # + / -: last speed seen, and the flash shown
         self._eval_sig = None                           # what the run file last got as 'eval'
+        self._now_dps = None                            # (wall time, value) the 'Now' column shows until NOW_REFRESH
 
     def speed_shapes(self, w, h):
         """The speed and Rosary plaques (speed_plaques), an error logged once and the frame goes on."""
@@ -157,22 +194,29 @@ class Panel:
         return None
 
     def info_panel_shapes(self, fr, ids, ctx, w, h, now=None):
-        """The info panel, left of the track under the gold counter (Info panel setting). Fixed screen position, so
-        the game's screen shake does not move it; sizes are points at 1080p, scaled with the window height.
+        """The info panel, left of the track under the gold counter (Info panel setting), in the title screen's Holy
+        Diver look: outlined gold lettering straight on the game, no plate (title_banner.py). Fixed screen position,
+        so the game's screen shake does not move it; sizes are points at 1080p, scaled with the window height.
 
-        An iron plaque read at a glance, one row: the heading ('Holy' in gold, 'No Holy' in parchment), a gold star
-        in a catacomb room that still holds treasure ('x2' beside it for two or more), the Rosary count with its
-        icon and the F1 hint, and the game speed big in its own compartment. No sentences, no rune names, no numbers
-        of the advisor (those are in the log and the run file). The plate
-        is as wide as its widest content ('No Holy', or 'Holy' with the star and its count) and keeps that one width
-        in every state."""
+             + Holy Bullet                 *x2      the heading (a small cross; the plan's title, 'Holy', 'No Holy'),
+            ----------<>----------                  a gold star in a catacomb room that still holds treasure
+            3 (rosary) F1          >> 2x  + -       Rosaries with the F1 key, the game speed with its keys
+            ---- Damage / sec ----
+                           Build      Now       Build: what the build deals per second (holy.holy_dps, the model of
+            Holy           1,234      980       an average level fight at your stage); Now: what you dealt per game
+            Gun              567      610       second over the last few seconds, split by hit type
+                                                (crowd.recent_rate), updated each NOW_REFRESH
+
+        0 Rosaries: dying ends the run, the count, the key and the rule go red and the icon is struck through. A
+        speed change lights the speed (its outline glows in the speed colour and fades)."""
         k = scale(h)
         now = time.time() if now is None else now
         x0 = round(w * PANEL_LEFT)
-        right = w * PANEL_MAX_RIGHT
-        if right - x0 < 170 * k:
+        width = min(PANEL_W * k, w * PANEL_MAX_RIGHT - x0)
+        if width < 170 * k:
             log_once('info panel: window too narrow (%dx%d, x0=%.0f)' % (w, h, x0))
             return []
+        x1 = x0 + width
         m = self.panel_model(ids, ctx)
         treasure = None                                     # catacomb rooms only (no frame): treasure still to take here
         if fr is None and self.core.opt('treasure'):
@@ -181,61 +225,89 @@ class Panel:
             except Exception:
                 log_once('treasure count (panel)')
         tw = self.panel_text_w
-
-        # ---- sizes (1080p points x k)
-        pad, gap, rpad = 12 * k, 10 * k, 8 * k              # rpad: the speed compartment's inset from the plate's edge
-        slot_w = 78 * k
-        hs, num, ricon, ts = int(26 * k), int(22 * k), int(24 * k), int(14 * k)   # heading, count, icon, star count
-        hint_size = max(9, int(11 * k))                     # the key hints (9 pt at least: smaller are specks at 720p)
-        r = 9 * k                                           # the treasure star
-        rosary_w = tw('00', num, 'numeral') + 3 * k + ricon + 4 * k + tw('F1', hint_size, False)
-        star_w = 2 * r + 4 * k + tw('x9', ts, True)
         plan = self.evaluation(ids, ctx) if self.core.opt('plan') else None
-        heading = (plan or {}).get('title') or 'Holy'       # the build's direction ('Holy Bullet') once there is one
-        left = max(tw('No Holy', hs, 'display'), tw(heading, hs, 'display') + gap + star_w) + gap + rosary_w
-        left = min(left, right - x0 - pad - gap - slot_w - rpad)
-        x1 = round(x0 + pad + left + gap + slot_w + rpad)
-        y0 = round(h * PANEL_TOP)
-        row = round(y0 + max(hs * 1.3 + 18 * k, MIN_PANEL_H * k))   # the top row: tall enough for the speed slot
-        y1 = row
-        slot = (x1 - rpad - slot_w, y0 + rpad, x1 - rpad, row - rpad)
-        out = [('plate', x0, y0, x1, y1, round(k, 3), slot)]
-        cy = (y0 + row) / 2                                 # the top row, centred in its band
+        stroke = max(2, round(2 * k))
+        hs, num, ricon, hint = int(28 * k), int(22 * k), int(22 * k), max(9, int(11 * k))
+        out = []
 
+        # ---- the heading: a small gold cross and the build's name
         b = m['build']
-        name_end = x0 + pad
-        if b:
-            name = heading if b['state'] == 'holy' else b['name']
-            out.append(('textp', x0 + pad, cy, name, P_GOLD if b['state'] == 'holy' else P_PARCH, hs, 'display'))
-            name_end += tw(name, hs, 'display')
-        rx = slot[0] - gap - rosary_w                       # the Rosaries start at one spot: a new digit moves nothing
-        if m['rosaries'] is not None:
-            n = m['rosaries']
-            col = P_GREEN if n > 1 else P_AMBER if n == 1 else P_RED
-            out.append(('textp', rx, cy, str(n), col, num, 'numeral'))
-            ix = rx + tw(str(n), num, 'numeral') + 3 * k
-            out.append(('image', ix, cy, 'icon_rosary', ricon, 'w'))    # gold: the game's brown one vanishes on iron
-            if m['keys']:                                   # F1 adds 3: small and dim, red with none left
-                out.append(('textp', ix + ricon + 4 * k, cy, 'F1', P_RED if n == 0 else P_LABEL, hint_size))
-            if n == 0:                                      # dying ends the run: the plate's rim and the icon in red
-                i = 3 * k
-                out.append(('poly', O.octagon(x0 + i, y0 + i, x1 - i, y1 - i, 9 * k), '', P_RED, max(2, round(2 * k)),
-                            ''))
-                out.append(('line', ix + 2 * k, cy + ricon * 0.4, ix + ricon - 2 * k, cy - ricon * 0.4, P_RED,
-                            max(2, round(3 * k))))
+        holy = bool(b and b['state'] == 'holy')
+        name = ((plan or {}).get('title') or 'Holy') if holy else (b['name'] if b else 'No Holy')
+        col = P_GOLD if holy else P_PARCH
+        cy = round(h * PANEL_TOP) + hs * 0.55
+        out += cross(x0 + 7 * k, cy, 18 * k, col, k)
+        out.append(('texto', x0 + 20 * k, cy, name, col, hs, 'display', 'w', stroke))
         if treasure:                                        # the player does the finding: just say there is some
-            label = 'x%d' % treasure if treasure > 1 else ''
-            edge = rx - gap
-            sx = edge - (tw(label, ts, True) + 4 * k if label else 0) - r
-            if sx - r < name_end + gap and label:           # no room beside 'No Holy': the star alone
-                label, sx = '', edge - r
-            if sx - r >= name_end:
+            r, label, ts = 9 * k, ('x%d' % treasure if treasure > 1 else ''), int(14 * k)
+            sx = x1 - (tw(label, ts, True) + 4 * k if label else 0) - r
+            if sx - r > x0 + 20 * k + tw(name, hs, 'display'):
                 out.append(('poly', star(sx, cy, r, r * 0.45), P_GOLD, O.INK, max(1, round(k)), ''))
                 if label:
-                    out.append(('textp', sx + r + 4 * k, cy, label, P_GOLD, ts, 'serif'))
+                    out.append(('texto', sx + r + 4 * k, cy, label, P_GOLD, ts, 'serif', 'w', stroke))
+
+        # ---- a gold rule, red with no Rosary left
+        n = m['rosaries']
+        y = cy + hs * 0.62 + 4 * k
+        out += rule(x0, x1, y, P_RED if n == 0 else P_BRASS, k)
+
+        # ---- Rosaries (left) and the game speed (right)
+        cy = y + 20 * k
+        if n is not None:
+            rc = P_GREEN if n > 1 else P_AMBER if n == 1 else P_RED
+            out.append(('texto', x0, cy, str(n), rc, num, 'numeral', 'w', stroke))
+            ix = x0 + tw(str(n), num, 'numeral') + 4 * k
+            out.append(('image', ix, cy, 'icon_rosary', ricon, 'w'))
+            if m['keys']:                                   # F1 adds 3: small and dim, red with none left
+                out.append(('texto', ix + ricon + 5 * k, cy, 'F1', P_RED if n == 0 else P_LABEL, hint, None, 'w',
+                            1))
+            if n == 0:
+                out.append(('line', ix + 2 * k, cy + ricon * 0.4, ix + ricon - 2 * k, cy - ricon * 0.4, P_RED,
+                            max(2, round(3 * k))))
         if m['speed']:
-            out += self.speed_slot_shapes(m['speed'], slot, k, hint_size, now)
+            out += self.speed_row(m['speed'], x1, cy, k, num, hint, stroke, now)
+
+        # ---- what the build deals per second, holy and the gun
+        y = cy + 22 * k
+        cap = max(9, int(12 * k))
+        out += caption('Damage / sec', (x0 + x1) / 2, y, cap, k, tw)
+        dps = self.damage(ids, ctx)
+        live = self.live_damage(now)
+        build_x = x1 - 82 * k                               # right edge of the Build column; Now ends at x1
+        ry = y + 16 * k
+        for label, cx in (('Build', build_x), ('Now', x1)):
+            out.append(('texto', cx, ry, label, P_LABEL, cap, 'serif', 'e', 1))
+        for i, (word, key, live_key, c) in enumerate((('Holy', 'total', 'holy', P_HOLY), ('Gun', 'gun', 'gun', P_GUN))):
+            ry = y + (38 + 24 * i) * k
+            out.append(('texto', x0, ry, word, c, int(20 * k), 'display', 'w', stroke))
+            out.append(('texto', build_x, ry, per_second(dps.get(key) if dps else None), c, int(20 * k), 'numeral',
+                        'e', stroke))
+            out.append(('texto', x1, ry, per_second(live.get(live_key) if live else None), c, int(20 * k),
+                        'numeral', 'e', stroke))
         return out
+
+    def live_damage(self, now):
+        """The 'Now' column: the crowd sampler's damage dealt per game second over its last few seconds, holy and gun
+        by hit type (crowd.recent_rate: measured, not the model), read once per NOW_REFRESH so the numbers can be
+        read; None out of level combat."""
+        if self._now_dps is None or not 0 <= now - self._now_dps[0] < NOW_REFRESH:
+            try:
+                value = self.core.crowd.recent_rate()
+            except Exception:
+                log_once('info panel: damage now')
+                value = None
+            self._now_dps = (now, value)
+        return self._now_dps[1]
+
+    def damage(self, ids, ctx):
+        """holy.holy_dps of the build (its 'total' holy and its 'gun' per second), made once per build and stage
+        (plans.build_key); None on an error (logged once)."""
+        try:
+            return self.core.plans.memo('panel_dps', self.core.plans.build_key(ids, ctx or {}),
+                                        lambda: H.holy_dps(self.core.cat, ids, ctx or H.context()))
+        except Exception:
+            log_once('info panel: damage per second')
+            return None
 
     def evaluation(self, ids, ctx):
         """advice.evaluate (the evaluator view: holy and shots, the holy split, held runes, what it wants), made once
@@ -290,24 +362,21 @@ class Panel:
                 log_once('info panel: text measure')
         return len(text) * size * {'display': 0.5, 'numeral': 0.78, True: 0.68}.get(style, 0.6)   # Pirata One is condensed
 
-    def speed_slot_shapes(self, speed, slot, k, hint_size, now):
-        """The speed compartment: the number big in its speed colour (numeral face), the chevrons at its top right, the
-        keys under it ('+  −', small, label colour) unless the boss auto-slow shows the speed that comes back there.
-        While a change is announced the compartment's edge takes the speed colour and fades back to bronze."""
-        out = []
+    def speed_row(self, speed, right, cy, k, num, hint, stroke, now):
+        """The game speed, right-aligned on the Rosary row: the speed icon, the number in its speed colour (numeral
+        face) and the keys ('+ −', small) after it, or the speed that comes back during the boss auto-slow. While a
+        change is announced (speed_flash) the number's outline glows in the speed colour and fades back to ink."""
+        tw = self.panel_text_w
         value, scol = speed
         cur, after = (value.split(' → ') + [''])[:2]
-        sx = (slot[0] + slot[2]) / 2
-        out.append(('image', slot[2] - 12 * k, slot[1] + 11 * k, 'icon_speed', int(13 * k), 'center'))
-        big = int((30 if len(cur) <= 3 else 26 if len(cur) <= 4 else 20) * k)
-        mid = (slot[1] + slot[3]) / 2 + 1 * k
-        out.append(('textp', sx, mid, cur, scol, big, 'numeral', 'center'))
-        if after:                                           # the boss auto-slow: the speed that comes back
-            out.append(('textp', sx, slot[3] - 8 * k, '→' + after, P_PARCH, int(11 * k), None, 'center'))
-        else:
-            out.append(('textp', sx, slot[3] - 7 * k, '+  −', P_LABEL, hint_size, None, 'center'))
+        tail = ('→' + after) if after else '+ −'
+        tail_col = P_PARCH if after else P_LABEL
+        out = [('texto', right, cy, tail, tail_col, hint, None, 'e', 1)]
+        vx = right - tw(tail, hint, False) - 6 * k
         fade = self.speed_flash(now)
-        if fade is not None:
-            out.append(('poly', [slot[0], slot[1], slot[2], slot[1], slot[2], slot[3], slot[0], slot[3]], '',
-                        blend(scol, P_BRASS, fade), max(1, int(2 * k)), ''))
+        if fade is not None:                                # a halo in the speed colour round the ink outline, fading
+            halo = blend(scol, O.INK, 0.35 + 0.65 * fade)
+            out.append(('texto', vx, cy, cur, halo, num, 'numeral', 'e', stroke + max(2, round(3 * k)), halo))
+        out.append(('texto', vx, cy, cur, scol, num, 'numeral', 'e', stroke))
+        out.append(('image', vx - tw(cur, num, 'numeral') - 4 * k, cy, 'icon_speed', int(15 * k), 'e'))
         return out

@@ -32,6 +32,9 @@ from esp_level import Level  # noqa: E402
 from esp_panel import Panel  # noqa: E402
 from esp_shop import Shop  # noqa: E402
 from esp_secrets import Secrets  # noqa: E402
+import panel_art  # noqa: E402
+import title_banner as TB  # noqa: E402
+from version import __version__ as MOD_VERSION  # noqa: E402
 
 TICK_MS = 33                        # target time between overlay redraws: smooth markers
 # feature switches: name -> default (overridden by config/overlay.json, edited by hand)
@@ -82,6 +85,9 @@ class Esp:
         self.panel = Panel(self)
         self.secrets = Secrets(self)
         self.shop = Shop(self)
+        self.title_diff = None                # (difficulty shown, when it last changed): the picker's glow
+        self.title_starting = False           # MenuManager.starting last seen (title_wanted logs a change)
+        self.title = TB.install(panel_art.RUNTIME, TB.Title(MOD_VERSION))   # the title banner's two lines, this session
         if root is not None:
             self.tick()
 
@@ -202,6 +208,8 @@ class Esp:
             self.level.leave()
             shapes = self.catacombs_shapes(f.ids, f.ctx, w, h)
             shapes += self.panel.speed_shapes(w, h)       # 'Speed back to x2' after the boss (win screen, rune pick)
+            if self.title_wanted(f):
+                shapes += self.title_shapes(w, h)
             self.ov.show(bool(shapes))
             if shapes:
                 self.ov.draw(shapes)
@@ -212,6 +220,35 @@ class Esp:
             return
         self.ov.show(True)
         self.ov.draw(self.level_shapes(f, fr, w, h))
+
+    def title_wanted(self, f):
+        """The title banner: the title screen's MenuManager was read from the game (so the mod is operational) and no
+        level is loaded. Read on the title screen: MenuManager present, MainManager and CatacombsManager absent. Hidden
+        from the click on start (MenuManager.starting) through the transition to the stage."""
+        run = f.run or {}
+        starting = bool(run.get('menu_starting'))
+        if run.get('menu') and starting != self.title_starting:
+            log.info('title banner: %s (MenuManager.starting = %s)', 'hidden, start clicked' if starting else 'shown',
+                     starting)
+            self.title_starting = starting
+        return bool(run.get('menu')) and not run.get('in_level') and not starting
+
+    def title_shapes(self, w, h):
+        """The title banner tucked into the top-right corner, 15% of the window height: small, it is only a signature.
+        Under it the difficulty picker (up / down on the title screen, game_writer.GameWriter.set_difficulty)."""
+        height = max(90, int(h * 0.15))
+        shapes = [('image', w - 10, 10, TB.NAME, height, 'ne')]
+        mod = self.mod()
+        if mod and mod.get('difficulty_names'):
+            sel, now = mod['difficulty'], time.monotonic()
+            if self.title_diff is not None and sel != self.title_diff[0]:
+                self.title_diff = (sel, now)                    # changed: glow for TB.FLASH_S
+            elif self.title_diff is None:
+                self.title_diff = (sel, -1e9)                   # first sight: no glow
+            flash = now - self.title_diff[1] < TB.FLASH_S
+            art = TB.difficulty_art(panel_art.RUNTIME, mod['difficulty_names'], mod['difficulty_effects'], sel, flash)
+            shapes.append(('image', w - 10, 10 + height + 8, art, round(height * TB.DIFF_H / TB.BASE_H), 'ne'))
+        return shapes
 
     def level_shapes(self, f, fr, w, h):
         """A level being played: the markers on the game world (danger, hazards, HP ring, gate marks and the reroll
@@ -279,6 +316,7 @@ class Esp:
 
     def crowd_flush(self):
         guarded('crowd sampler (flush)', self.crowd.flush)
+        self.crowd.clear_recent()
 
     # ---- off the corridor
     def catacombs_shapes(self, ids, ctx, w, h):

@@ -105,6 +105,10 @@ class Live:
             gsv = g.num(mm, 'MainManager', 'gameState')
             st['state'] = GAME_STATES.get(gsv, gsv)
             st['segment'] = g.num(mm, 'MainManager', 'currentSegment')
+        menu = self.singleton('MenuManager')                # the title screen's menu (settings / credits / quit)
+        st['menu'] = bool(menu)
+        if menu:                                            # start clicked: the transition to the stage has begun
+            st['menu_starting'] = bool(g.num(menu, 'MenuManager', 'starting', 'b'))
         rc = self.singleton('PermanentRuneChoiceManager')
         if rc:
             st['rune_choice'] = dict(items=g.list_str(g.ptr(rc, 'PermanentRuneChoiceManager', 'itemIDs')),

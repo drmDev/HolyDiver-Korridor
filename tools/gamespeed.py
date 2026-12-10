@@ -131,6 +131,65 @@ def _key_down(vk):
     return bool(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000)
 
 
+# D-pad up / down on an XInput (Xbox-style) pad: + / -, only while a stage is being played (SpeedKeys.pad_enabled).
+# The pad is only read, never blocked: outside a stage the D-pad keeps its normal menu job.
+PAD_FASTER = 0x0001               # XINPUT_GAMEPAD_DPAD_UP
+PAD_SLOWER = 0x0002               # XINPUT_GAMEPAD_DPAD_DOWN
+PAD_HORIZONTAL = 0x0004 | 0x0008  # DPAD_LEFT | DPAD_RIGHT: dodging; a thumb slipping onto up / down must not count
+PAD_HORIZONTAL_GRACE = 0.15       # seconds after left / right during which up / down is still ignored (sliding off a
+                                  # diagonal back to plain up would otherwise count)
+_xinput = None                    # the XInput DLL, loaded on the first read (False when none is installed)
+_pad_state = {'h': -1e9}          # when left / right was last seen held
+
+
+def vertical_alone(buttons, bit, now, state):
+    """True when D-pad `bit` (up or down) is held on its own: not with left / right (a diagonal) and not within
+    PAD_HORIZONTAL_GRACE of left / right. `state['h']` keeps when left / right was last held."""
+    if buttons & PAD_HORIZONTAL:
+        state['h'] = now
+        return False
+    if now - state['h'] < PAD_HORIZONTAL_GRACE:
+        return False
+    return bool(buttons & bit)
+
+
+def _pad_buttons():
+    """The D-pad / face button bits of every connected XInput pad (indices 0-3), OR-ed; 0 without XInput."""
+    global _xinput
+    import ctypes
+    if _xinput is None:
+        _xinput = False
+        for name in ('xinput1_4', 'xinput1_3', 'xinput9_1_0'):
+            try:
+                _xinput = ctypes.WinDLL(name + '.dll')
+                break
+            except OSError:
+                continue
+        if not _xinput:
+            log.warning('speed: no XInput DLL, the D-pad cannot change the speed')
+    if not _xinput:
+        return 0
+
+    class Gamepad(ctypes.Structure):
+        _fields_ = [('wButtons', ctypes.c_ushort), ('bLeftTrigger', ctypes.c_ubyte),
+                    ('bRightTrigger', ctypes.c_ubyte), ('sThumbLX', ctypes.c_short), ('sThumbLY', ctypes.c_short),
+                    ('sThumbRX', ctypes.c_short), ('sThumbRY', ctypes.c_short)]
+
+    class State(ctypes.Structure):
+        _fields_ = [('dwPacketNumber', ctypes.c_ulong), ('Gamepad', Gamepad)]
+
+    st, buttons = State(), 0
+    for index in range(4):
+        if _xinput.XInputGetState(index, ctypes.byref(st)) == 0:          # 0 = ERROR_SUCCESS
+            buttons |= st.Gamepad.wButtons
+    return buttons
+
+
+def _pad_down(bit):
+    """True while D-pad up / down (`bit`) is held alone on any connected XInput pad (vertical_alone)."""
+    return vertical_alone(_pad_buttons(), bit, time.monotonic(), _pad_state)
+
+
 class _PollThread(threading.Thread):
     """A daemon thread that calls poll() every KEY_POLL seconds until stop(); a failing poll is logged and backs off a
     second. Subclasses set `note` (what the start line adds) and write poll()."""
@@ -163,21 +222,26 @@ class SpeedKeys(_PollThread):
 
     faster / slower: tuples of virtual keys. focused(): whether the game window has focus (checked on a press only).
     apply(speed): writes the new speed to the game right away (it decides itself whether that is allowed now).
-    changed(old, new, sign): for the log. keystate(vk) and step(now) are separate for tests."""
+    changed(old, new, sign): for the log. keystate(vk) and step(now) are separate for tests.
+    pad_enabled(): when True the D-pad up / down (PAD_FASTER / PAD_SLOWER, read with padstate(bit)) also step the
+    speed; when False the pad is not read at all, so it keeps its menu function."""
 
-    def __init__(self, control, faster, slower, focused, apply, changed=None, keystate=_key_down):
+    def __init__(self, control, faster, slower, focused, apply, changed=None, keystate=_key_down,
+                 pad_enabled=lambda: False, padstate=_pad_down):
         super().__init__('speed-keys')
         self.note = ', repeat after %d ms' % (KEY_REPEAT_DELAY * 1000)
         self.control, self.faster, self.slower = control, faster, slower
         self.focused, self.apply, self.changed, self.keystate = focused, apply, changed, keystate
+        self.pad_enabled, self.padstate = pad_enabled, padstate
         self.held = 0                 # +1 / -1 while a key is held, 0 when none
         self.ignored = False          # pressed in another window: ignored until all the keys are released
         self.next_at = 0.0            # when a held key steps again
 
     def step(self, now):
         """Poll the keys once. Returns the steps taken (+1, -1 or 0)."""
-        up = any(self.keystate(vk) for vk in self.faster)
-        down = any(self.keystate(vk) for vk in self.slower)
+        pad = self.pad_enabled()
+        up = any(self.keystate(vk) for vk in self.faster) or (pad and self.padstate(PAD_FASTER))
+        down = any(self.keystate(vk) for vk in self.slower) or (pad and self.padstate(PAD_SLOWER))
         sign = (1 if up else 0) - (1 if down else 0)
         if sign == 0:
             self.held, self.ignored = 0, False

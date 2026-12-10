@@ -32,3 +32,4 @@ docs/PLANS.md
 AGENTS.md
 CLAUDE.md
 tests/
+.claude/hooks/
