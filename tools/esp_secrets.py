@@ -17,6 +17,8 @@ SECRET_LABEL_RANGE = 14.0           # a secret object's text appears when it is 
 SECRET_CLASSES = {'CatacombsSecretTrivia': ('trivia', '#ff9cf0'), 'CatacombsUniqueObject': ('item', '#ffd84a'),
                   'CatacombsPathUnlocker': ('lever', '#2fd8ff'),
                   'CatacombsDoor': ('door', '#ff7a00')}
+ROOM_SCAN_WAIT = 4.0               # seconds after entering a room that an unknown treasure count reads 'Scanning…' (the
+                                   # heap scan takes about 2 s); past it the room plaque says Done, never stuck
 TREASURE_CLASS = 'CatacombsTreasureSpot'    # scanned with the secrets: counted on the plaque, ringed only while X is on
 TREASURE_HOLY = 5                           # a holy treasure: TryObtain calls Player.HasHoly, nothing to take without one
 TREASURE_RING_M = 0.7               # metres: the ring's radius around a treasure spot, so it surrounds the item, not on it
@@ -41,6 +43,7 @@ class Secrets:
         self.scene_key = None          # the CatacombsManager the scan was made for
         self.show_treasure = False     # X: rings around the treasure of the current catacomb room (off in every new room)
         self._treasure_room = None
+        self._room_at = 0.0            # when the current room was entered (room_scanning)
         self._secret_rooms = {}        # (obj, room transform) -> inside that room
         self._rings_logged = None
 
@@ -58,6 +61,13 @@ class Secrets:
             if self.show_treasure:
                 log.debug('treasure rings off: new room')
             self._treasure_room, self.show_treasure = cur, False
+            self._room_at = time.time()
+
+    def room_scanning(self):
+        """True while the current room's treasure count is still unknown (the heap scan or the room read not done)
+        and the room was entered under ROOM_SCAN_WAIT seconds ago: the room plaque says 'Scanning…', not Done
+        (2026-12-11: Done, then 'Treasure' half a second later)."""
+        return self.treasure_count() is None and time.time() - self._room_at < ROOM_SCAN_WAIT
 
     def start_secret_scan(self):
         """One background heap scan per visit (per CatacombsManager), never two at once."""
@@ -187,7 +197,8 @@ class Secrets:
         scan is still running, or the room cannot be read). Only a count for the panel: the player looks for them. Re-read
         each second and at once on a pickup (pickup_sig)."""
         self.start_secret_scan()
-        key = (int(time.time()), self.core.save.pickup_sig(), self.scene_key)
+        key = (int(time.time()), self.core.save.pickup_sig(), self.scene_key, self._treasure_room)   # per room: the
+        # last room's count, memoised in the same second, was this room's first (Done, then Treasure)
         return self.core.plans.memo('treasure_count', key, self.count_treasures)
 
     def count_treasures(self):

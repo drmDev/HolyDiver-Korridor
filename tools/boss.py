@@ -50,8 +50,14 @@ show what each kind of damage did to the boss:
                 then [name, HP, max HP, how far ahead] (from 0.9137: RollingJoan rolling at you)
   rosaries, deaths   the Rosaries held at the start, and the game seconds at which one was used (a death and
                 revive): the saved HP never shows it
-  outcome       'win' (the boss died or left at low HP while the fight was on), 'defeat' (state defeat, or the run
-                ended), else 'unknown'; end_state is the state that ended the fight
+  outcome       'win' (the game's state 'win', from 0.9153: run 21's Hugh, 43% of a phase left; the boss died or left
+                at low HP while the fight was on; or the run's last boss, ENDLESS_BOSSES, fought to a state other than
+                defeat), 'defeat' (state defeat, or the run ended), else 'unknown'; end_state is the state that ended
+                the fight
+
+The run's last boss (ENDLESS_BOSSES: the stage-6 Sloth) ends the run as the game counts it: damaging it sends you on
+into an endless mode ('you cannot leave'), the state back to 'play'. Its fight's close also writes an 'endless' record
+(stage, boss names), so run_report keeps what follows out of the stage tables, the spikes and the pool.
 
 A boss frame's HP loss goes to the type of the boss's last hit that frame: several hits in one frame all count as the
 last one's type (the crowd's split has the same limit).
@@ -92,6 +98,7 @@ DEATH_WINDOW = 3.0                      # game seconds of HP drops before a Rosa
 REUSE_SHARE = 0.5                       # a pooled pointer back with HP up by this share of max HP: a new enemy
 ROSARY_BURST = 3.0                      # game seconds after a Rosary whose damage counts as the revive's (its holy
                                         # blast: one Cleanse hit of 88,954 on RollingJoan, stage 5, 2026-12-10)
+ENDLESS_BOSSES = ('Sloth',)              # the run's last boss: what follows its fight is the endless mode
 DEATH_BIG = 3                           # the biggest enemies still alive written with each Rosary used
 
 
@@ -384,6 +391,10 @@ class BossFight:
         f, self.fight = self.fight, None
         rec = self.record(f, st)
         runlog.write('boss', rec)
+        if self.ends_the_run(rec):
+            runlog.write('endless', stage=rec['stage'], bosses=[b['name'] for b in rec['bosses']])
+            log.info('boss fight: %s fought, the run is won; what follows is the endless mode',
+                     ', '.join(b['name'] for b in rec['bosses']))
         for o in rec['others']['big']:
             log.info('boss fight: other %s, %.0f HP, came at %.0f s %s ahead, %s after %.1f s, needed %s/s, '
                      'your build dealt %s/s (%.0f before a Rosary, %.0f by the revive)', o['name'], o['maxhp'],
@@ -401,11 +412,19 @@ class BossFight:
                  rec['player_hp_start'], rec['player_hp_min'])
         return rec
 
+    @staticmethod
+    def ends_the_run(rec):
+        """True for the fight of the run's last boss (ENDLESS_BOSSES) that did not end in a defeat."""
+        return rec['outcome'] == 'win' and any(b['name'] in ENDLESS_BOSSES for b in rec['bosses'])
+
     def record(self, f, st):
         state = st.get('state') if st.get('in_level') else 'left the level'
         low = self.share(f) <= WIN_SHARE
         gone = bool(f['bosses']) and all(b['gone'] for b in f['bosses'].values())
-        if f['bosses'] and (low or gone) and state != 'defeat':
+        last = any(b['name'] in ENDLESS_BOSSES for b in f['bosses'].values())
+        if state == 'win' or (last and st.get('started') and state not in ('defeat', 'left the level')):
+            outcome = 'win'
+        elif f['bosses'] and (low or gone) and state != 'defeat':
             outcome = 'win'
         elif state == 'defeat' or not st.get('started'):
             outcome = 'defeat'

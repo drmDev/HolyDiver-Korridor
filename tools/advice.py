@@ -702,8 +702,12 @@ def shop_tier(cat, ids, ctx, row):
     return dict(row, tier='good', rank=tuple(-v for v in key), why=words, short=words)
 
 
-SHOP_DICE_PLENTY = 5                   # with this many dice or more a shelf hunts the heavy hitters first: it buys and
-                                       # rerolls for heavy items only (heavy) while the pool still holds one
+SHOP_DICE_PLENTY = 2                   # with this many dice or more a shelf hunts the heavy hitters first: it buys and
+                                       # rerolls for heavy items only (heavy) while the pool still holds one; the last
+                                       # die's shelf buys the rest. Was 5: 2026-12-11, stage 5 with 4 dice and 10,124
+                                       # gold, the advice bought +3-4% items and zero-holy gear (Eye of Saint Eloi 3,200,
+                                       # Loaded Die, Ribcage) with the gold the rerolls then needed for Eucharist +21%,
+                                       # Candelabra +9%, Foot +9%, Lightning Gem +9%
 HEAVY_SHARE = 0.05                     # a heavy hitter: Holy gear adding this share of your holy damage or more (or
                                        # starting Holy), or a lifesaver
 

@@ -58,9 +58,12 @@ def caption(text, cx, y, size, k, tw):
 
 
 def per_second(v):
-    """A damage per second as the panel shows it: '1,234', '56', '7.5'; '–' when unknown."""
+    """A damage per second as the panel shows it: '1,234', '56', '7.5', '0' for nothing (not '0.0' under rows of
+    three figures); '–' when unknown."""
     if v is None:
         return '–'
+    if v < 0.05:
+        return '0'
     return '{:,.0f}'.format(v) if v >= 10 else '%.1f' % v
 
 
@@ -72,10 +75,14 @@ def steady(v):
     return float(round(v, 2 - int(math.floor(math.log10(v)))))
 
 
+SHARE_LABEL = 0.15                 # a middle part of the share bar this big gets its share in figures (no room under it)
+
+
 def share_bar(x0, x1, y, parts, k):
     """The Live column's groups as one thin bar: parts = [(damage per second, colour)] in the panel's order (holy from
-    the left, the gun to the right), inked, with the first and the last part's shares in small figures at its ends.
-    Nothing when nothing was dealt."""
+    the left, the gun to the right), inked, with the shares in small figures in each part's colour: the first and the
+    last at the bar's ends (not when 0%), a middle part of SHARE_LABEL or more under its own segment (lightning's 57%
+    had no figure when only the ends were labelled, 2026-12-11). Nothing when nothing was dealt."""
     total = sum(v or 0 for v, _ in parts)
     if total <= 0:
         return []
@@ -83,16 +90,39 @@ def share_bar(x0, x1, y, parts, k):
     out = [('poly', [x0 - 1, y - bh / 2 - 1, x1 + 1, y - bh / 2 - 1, x1 + 1, y + bh / 2 + 1, x0 - 1, y + bh / 2 + 1],
             O.INK, O.INK, max(1, round(k)), '')]
     a = x0
-    for v, c in parts:
+    size, ty = max(8, int(11 * k)), y + 11 * k
+    for n, (v, c) in enumerate(parts):
         b = a + (x1 - x0) * (v or 0) / total
         if b - a >= 1:
             out.append(('poly', [a, y - bh / 2, b, y - bh / 2, b, y + bh / 2, a, y + bh / 2], c, '', 0, ''))
+        share = (v or 0) / total
+        end = n in (0, len(parts) - 1)
+        if (end and round(100 * share) >= 1) or (not end and share >= SHARE_LABEL):
+            x, anchor = (x0, 'w') if n == 0 else (x1, 'e') if n == len(parts) - 1 else ((a + b) / 2, 'center')
+            out.append(('texto', x, ty, '%d%%' % round(100 * share), c, size, 'numeral', anchor, 1))
         a = b
-    size, ty = max(8, int(11 * k)), y + 11 * k
-    (first, c0), (last, c1) = parts[0], parts[-1]
-    out.append(('texto', x0, ty, '%d%%' % round(100 * (first or 0) / total), c0, size, 'numeral', 'w', 1))
-    out.append(('texto', x1, ty, '%d%%' % round(100 * (last or 0) / total), c1, size, 'numeral', 'e', 1))
     return out
+
+
+# The boss model's parts (holy.holy_dps parts) whose hits the game types as holy (crowd.HOLY_TYPES: Bash and Collapse
+# holyBash, Cleanse holyHammer, the laser strikes laser), the Live Holy row's like for like. The Holy Bullet and the
+# fervor's extra shots are typed bullet (the gun group) unless Holy Laser turns every shot into a laser.
+BOSS_HOLY_PARTS = ('bash', 'collapse', 'hammer', 'laser')
+BOSS_SHOT_PARTS = ('bullet', 'fervor')
+
+
+def boss_model_holy(model):
+    """(damage per second, with shots) the boss model gives the Live Holy group: its holy-typed parts; with Holy Laser
+    (a laser part) also the shots, typed laser then: the Holy Bullet, fervor and gun parts (2026-12-11: 'Now 58,600 x5.3'
+    set every laser-typed gun shot against the holy parts only)."""
+    parts = model.get('boss_parts') or {}
+    shots = (parts.get('laser') or 0) > 0
+    v = sum(parts.get(p) or 0 for p in BOSS_HOLY_PARTS)
+    if shots:
+        v += sum(parts.get(p) or 0 for p in BOSS_SHOT_PARTS) + (model.get('boss_gun') or 0)
+    if not parts:                                   # a model without parts: its holy total, as before
+        v = model.get('boss') or 0
+    return float(v), shots
 
 
 LIVE_ROWS = (('Holy', 'holy'), ('Lightning', 'lightning'), ('Fire', 'fire'), ('Plague', 'plague'), ('Other', 'gun'))
@@ -342,22 +372,24 @@ class Panel:
         return out
 
     def boss_rows(self, live, x0, x1, y, k, size, stroke, tw):
-        """In the boss fight, two rows under the Live bar: the boss model's holy damage per second (boss.py's
-        'boss' model: one target, the boss fight's bonuses, at the fight's start) and the holy damage dealt now (the
-        boss recorder's Holy group), with the ratio. Nothing outside a fight or without its model."""
+        """In the boss fight, two rows under the Live bar: what the boss model says the Holy group should deal per
+        second (boss_model_holy: boss.py's 'boss' model, one target with the boss fight's bonuses, at the fight's
+        start) and what the boss recorder's Holy group deals now, with the ratio. With Holy Laser the gun's shots
+        are typed laser, so they count as holy now and the model counts the gun too: the caption says 'Boss: holy +
+        shots'. Nothing outside a fight or without its model."""
         fight = getattr(self.core, 'boss', None)
         model = (getattr(fight, 'fight', None) or {}).get('model') or {}
         if not model or model.get('boss') is None:
             return []
         now = (live or {}).get('holy')
-        model_v = float(model['boss'])
+        model_v, shots = boss_model_holy(model)
         ratio = '' if now is None or model_v <= 0 else '  x%.1f' % (now / model_v)
-        out = caption('Boss', (x0 + x1) / 2, y, size, k, tw)
+        out = caption('Boss: holy + shots' if shots else 'Boss: holy', (x0 + x1) / 2, y, size, k, tw)
         y1, y2 = y + 22 * k, y + 44 * k
         out.append(('texto', x0, y1, 'Model', P_HOLY, size, 'display', 'w', stroke))
-        out.append(('texto', x1, y1, per_second(steady(model_v)) + ' holy/s', P_HOLY, size, 'numeral', 'e', stroke))
+        out.append(('texto', x1, y1, per_second(steady(model_v)) + '/s', P_HOLY, size, 'numeral', 'e', stroke))
         out.append(('texto', x0, y2, 'Now', P_HOLY, size, 'display', 'w', stroke))
-        out.append(('texto', x1, y2, per_second(steady(now)) + ' holy/s' + ratio, P_HOLY, size, 'numeral', 'e', stroke))
+        out.append(('texto', x1, y2, per_second(steady(now)) + '/s' + ratio, P_HOLY, size, 'numeral', 'e', stroke))
         return out
 
     def looks(self, build, plan, ids):

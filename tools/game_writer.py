@@ -321,6 +321,7 @@ class GameWriter:
         self.log('difficulty: %s (config/difficulty.ini)' % describe_difficulty(key))
         self.speed = GS.SpeedControl(GS.load_speed(SPEED_CFG))
         self.ts, self.ts_at, self.ts_err, self.ts_written = None, 0.0, None, False
+        self.ts_value = None                             # the speed the mod last wrote to Time.timeScale
         c = self.speed.cfg
         self.log('speed: x%g at start, + / - (and the D-pad up / down during a stage) by 1 (x1..x%g), boss auto-slow %s '
                  '(config/speed.ini)' % (c['default'], c['max'], ('to x%g' % c['slow']) if c['auto_slow'] else 'off'))
@@ -378,7 +379,7 @@ class GameWriter:
         ts = self.ts
         if self.speed_live and ts is not None and ts.addr:
             ts.set(speed)
-            self.ts_written = True
+            self.ts_written, self.ts_value = True, speed
 
     def step_speed(self, st):
         """The target speed (changed by + / - on the key thread, SpeedKeys) is written to Time.timeScale only while a
@@ -413,13 +414,15 @@ class GameWriter:
         cur = self.ts.get()
         if cur is not None and abs(cur - self.speed.speed) > GS.TOLERANCE:
             self.ts.set(self.speed.speed)
-            self.ts_written = True
+            self.ts_written, self.ts_value = True, self.speed.speed
 
     def restore_stock(self, st):
         """The level is over (death, win, the menu, the catacombs): the game does not reset Time.timeScale itself, so a
         speed the mod set would leave the menus in fast motion. Written back to stock (1.0) once, and only while it
         still holds the speed the mod wrote (a value the game set itself is left alone, as is the pause menu, which
-        holds timeScale at 0)."""
+        holds timeScale at 0). 'The speed the mod wrote' is ts_value, the last value written, not today's target: when
+        a boss fight ends the target drops to `default` at once, while timeScale still holds the speed set in the fight
+        (2026-12-11: x9 kept running through the kill transition while the run file said x1)."""
         ts = self.ts
         if not self.ts_written or ts is None or not ts.addr or ts.g is not self.g:
             return
@@ -428,10 +431,12 @@ class GameWriter:
         cur = ts.get()
         if cur is None:
             return
-        if abs(cur - self.speed.speed) <= GS.TOLERANCE and abs(cur - 1.0) > GS.TOLERANCE:
+        mine = getattr(self, 'ts_value', None)
+        mine = self.speed.speed if mine is None else mine
+        if abs(cur - mine) <= GS.TOLERANCE and abs(cur - 1.0) > GS.TOLERANCE:
             ts.set(1.0)
             self.log('speed: level over (%s), game speed back to x1 (was x%g)' % (st.get('state') or 'menu', cur))
-        if abs(cur - 1.0) <= GS.TOLERANCE or abs(cur - self.speed.speed) <= GS.TOLERANCE:
+        if abs(cur - 1.0) <= GS.TOLERANCE or abs(cur - mine) <= GS.TOLERANCE:
             self.ts_written = False                      # stock again: the next level writes the speed afresh
 
     # ------------------------------------------------------------------ actions

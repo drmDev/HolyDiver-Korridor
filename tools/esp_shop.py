@@ -888,14 +888,19 @@ class Shop:
     def banwall_marks(self, found, verdict, can_ban, w, h):
         """Every uncovered page gets one compact chip above it (green '✔ Favor', red '✖ Ban', dim 'Leave':
         RUNE_ACTION) with its few words of why just above the chip, clear of the page's printed name, WALL_CHIP_DY
-        above the page. No summary line (it repeated the chips and ran into them); '✔ Done' when nothing is left to
-        act on. found: [(page object, rune id)]; verdict: {rune id: (action, rune name, why)} from banwall_verdict."""
+        above the page. The room plaque on the far left (esp.room_plaque) holds the to-do: 'Rune wall', then
+        '✔ Favor 3' / '✖ Ban 1', the pages still to act on, counting down as you act (raised 2026-12-11: with no plaque
+        of its own the room plaque said '✔ Done' on entering a wall full of chips); '✔ Done' when nothing is left.
+        found: [(page object, rune id)]; verdict: {rune id: (action, rune name, why)} from banwall_verdict."""
         k = scale(h)
         acts = [v[0] for v in verdict.values()]
         size = max(8, int(WALL_LINE_SIZE * k))
         if 'favor' not in acts and 'ban' not in acts:
             return [('plaque', w / 2, h * PLAQUE_TOP, [('✔ Done', P_GREEN, size, True)])]
-        out = []
+        todo = [('Rune wall', P_GOLD, size, True)]
+        todo += [('%s %d' % (RUNE_ACTION[a][0], acts.count(a)), P_GREEN if a == 'favor' else P_RED, size, True)
+                 for a in ('favor', 'ban') if a in acts]
+        out = [('plaque', w / 2, h * PLAQUE_TOP, todo)]
         for p, iid in found:                             # one chip above each page in the world, its why on top
             if iid in verdict:
                 text, col, csize = RUNE_ACTION[verdict[iid][0]]

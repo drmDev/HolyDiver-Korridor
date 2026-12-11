@@ -46,6 +46,7 @@ DEFAULT_OPTS = dict(panel=True, danger=True, hitbox=True, hazards=True,
                     plan=True)
 HOTKEY_VKS = (0x56, 0x76)           # V (visible) or F7: hide / show the overlay in game; the mod keeps running
 HIDE_HINT = '[V]: Hide'             # the last line of a catacomb room's plaque
+ROOM_SCANNING = 'Scanning...'         # a catacomb room whose treasure count is not known yet (esp_secrets.room_scanning)
 ROOM_DONE = '✔ Done'                # a catacomb room with nothing left to advise (the plaque never goes blank)
 TREASURE_VKS = (0x58,)              # X: show / hide rings around the room's treasure (off at start: finding it is the
 TREASURE_HINT = '[X]: Treasure'     # player's job, the rings are for when it cannot be spotted); joins HIDE_HINT
@@ -384,23 +385,28 @@ class Esp:
         notes = self.shop.treasure_note()
         if not shop:                                 # the shop adds its own notes
             out = self.shop.room_notes(out, notes, w, h)
-        return self.declutter(self.room_plaque(out, w, h, treasure=bool(notes), done=self.opt('panel'))), False
+        scanning = self.opt('treasure') and not notes and guarded('room scanning', self.secrets.room_scanning, False)
+        return self.declutter(self.room_plaque(out, w, h, treasure=bool(notes), done=self.opt('panel'),
+                                               scanning=scanning)), False
 
     @staticmethod
-    def room_plaque(out, w, h, treasure=False, done=True):
+    def room_plaque(out, w, h, treasure=False, done=True, scanning=False):
         """A catacomb room's plaques (the top one: shelf, wall, notes; the second: gems, Turks) as ONE compact plaque
         on the far left (ROOM_LEFT, ROOM_TOP), lines in order, set small (ROOM_BIG for what to do, ROOM_SMALL for
         the rest), with the hide key's hint last ('[V]: Hide'; with treasure in the room also the key that rings it,
         '[V]: Hide  [X]: Treasure'), then the mod's version (to see that an F5 reload took): a top-centre plaque hid
         treasure. With nothing left to say the plaque reads ROOM_DONE ('✔ Done'), so no catacomb screen is blank
-        (done False: the panel is turned off, nothing then). Other shapes stay where they are."""
+        (done False: the panel is turned off, nothing then), or ROOM_SCANNING while the room's treasure is still being
+        looked for (scanning). Other shapes stay where they are."""
         slots = (h * PLAQUE_TOP, h * PLAQUE_SECOND)
         plaques = sorted((s for s in out if s[0] == 'plaque' and s[2] in slots), key=lambda s: slots.index(s[2]))
         k = scale(h)
         if not plaques and not done:      # the panel turned off (config/overlay.json): nothing of the mod's own
             return out
         if not plaques:                   # nothing left to do here: still say so, never an empty screen
-            plaques = [('plaque', w / 2, slots[0], [(ROOM_DONE, P_GREEN, max(8, int(ROOM_BIG * k)), True)])]
+            plaques = [('plaque', w / 2, slots[0], [(ROOM_SCANNING, P_DIM, max(8, int(ROOM_BIG * k)), True)
+                                                    if scanning else
+                                                    (ROOM_DONE, P_GREEN, max(8, int(ROOM_BIG * k)), True)])]
         big = max(8, int(ROOM_BIG * k))
         lines = []
         for s in plaques:

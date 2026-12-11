@@ -392,6 +392,46 @@ def load_run_file(path, n):
             records.append(dict(r, _model=model, _t=t))
         else:
             events.append(dict(r, t=t, type=typ))
+    return cut_endless(run, records, events)
+
+
+def endless_start(events):
+    """The time the endless mode began: the run file's 'endless' record (boss.py, from 0.9153), else the end of the
+    first fight with the run's last boss (boss.ENDLESS_BOSSES, as a boss or, before 0.9145, among the other enemies);
+    None when the run never got there."""
+    for e in events:
+        if e.get('type') == 'endless':
+            return e.get('t')
+    for e in events:
+        if e.get('type') != 'boss':
+            continue
+        names = {b.get('name') for b in e.get('bosses') or ()} | set(((e.get('others') or {}).get('by_name') or {}))
+        if names & set(B.ENDLESS_BOSSES) and e.get('outcome') != 'defeat':
+            return e.get('t')
+    return None
+
+
+def cut_endless(run, records, events):
+    """(run, records, events) without what came after the run's last boss: the stage-6 Sloth ends the run as the game
+    counts it and sends you on into an endless mode (user, 2026-12-11), which is not stage 6: its crowd segments,
+    decisions and records stay out of every table, the spikes and the pool. run.endless says what was left out
+    (None when nothing was)."""
+    run.endless = None
+    t0 = endless_start(events)
+    if t0 is None:
+        return run, records, events
+    keep = lambda t: t is None or t <= t0                        # noqa: E731
+    late_r = [r for r in records if not keep(r.get('_t'))]
+    late_d = [d for d in run.decisions if not keep(d.get('_full'))]
+    late_e = [e for e in events if not keep(e.get('t')) and e.get('type') not in ('endless', 'end')]
+    if late_r or late_d or late_e:
+        sloth = [e.get('outcome') for e in events if e.get('type') == 'boss'
+                 and {b.get('name') for b in e.get('bosses') or ()} & set(B.ENDLESS_BOSSES)]
+        run.endless = dict(at=t0, records=len(late_r), decisions=len(late_d), events=len(late_e),
+                           outcome=sloth[0] if sloth else None)
+        run.decisions = [d for d in run.decisions if keep(d.get('_full'))]
+        records = [r for r in records if keep(r.get('_t'))]
+        events = [e for e in events if keep(e.get('t')) or e.get('type') in ('endless', 'end')]
     return run, records, events
 
 
@@ -508,6 +548,13 @@ def run_check(name, arg, run, rows):
         if name == 'absent':
             return ('pass', '') if not hits else ('FAIL', '%d times' % hits)
         return ('pass', '%d times' % hits) if hits else ('FAIL', 'never shown')
+    if name == 'endless':
+        endless = getattr(run, 'endless', None)
+        if not endless:
+            return 'n/a', 'the run never reached the Sloth'
+        if endless.get('outcome') != 'win':
+            return 'FAIL', 'endless mode cut, but the Sloth fight reads %s' % endless.get('outcome')
+        return 'pass', 'Sloth won, %d crowd segments left out' % endless['records']
     if name == 'model_below_supply':
         known = [(st, r) for st, r in sorted(rows.items()) if r['model'] and r['supply']]
         if not known:
@@ -537,6 +584,11 @@ def render_summary(run, records, events, watch=None):
         out.append('Mode: %s (first level recorded: %s%s)' % (
             'Descend' if desc else 'Play', C.level_name(first['level']),
             ' at stage %s' % first['stage'] if first.get('stage') and first['stage'] > 1 else ''))
+    endless = getattr(run, 'endless', None)
+    if endless:
+        out.append('Endless mode from %s (after the run\'s last boss, the Sloth): left out %d crowd segments, %d '
+                   'decisions, %d other records' % ((endless['at'] or '')[11:], endless['records'],
+                                                     endless['decisions'], endless['events']))
     speeds = [e for e in events if e.get('type') == 'speed']
     if speeds:
         out.append('Speed changes: %d (last x%g)' % (len(speeds), speeds[-1].get('speed') or 1))
