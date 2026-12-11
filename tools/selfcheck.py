@@ -6,7 +6,12 @@ Automatic, no game files leave the machine:
   3. what changed against the previous catalog (items added / removed / repriced / rebalanced);
   4. what the Holy calculator cannot see: bonus types it reads (holy.BONUS_TYPES) that the game's BonusType
      enum no longer has;
-  5. (optional) the running game: memory reading works (state, save, a level when you are in one).
+  5. (optional) the running game: memory reading works (state, save, a level when you are in one);
+  6. the enums the code reads by number (live.GAME_STATES, crowd.GAME_DAMAGE_TYPES) against the game's, and the Unity
+     version against the one the native offsets were checked on (gamebuild.UNITY_CHECKED);
+  7. safe mode: `off`, the memory writers (WRITERS) whose fields, enum or engine the checks above found changed:
+     build_helper hands it to game_writer.GameWriter, which leaves them alone until a check passes again (or the
+     mod runs with --trust-update).
 Result: logs/selfcheck.txt + a short summary for the helper's status line. `python tools/selfcheck.py [--live]`
 """
 import glob
@@ -22,7 +27,16 @@ sys.path.insert(0, TOOLS)
 
 FIELD_RE = [re.compile(r"\b(?:num|ptr|off|static|fields)\(\s*[^,()]*,?\s*'(\w+)',\s*'(\w+)'"),
             re.compile(r"\b(?:off|static)\(\s*'(\w+)',\s*'(\w+)'")]
+LAYOUT_RE = re.compile(r"block_layout\(\s*'(\w+)',\s*dict\(([^)]*)\)")     # esp_scene's packed reads: fields as keys
+LAYOUT_KEY = re.compile(r"(\w+)\s*=")
 SKIP_CLASSES = {'ItemConfig'}            # read through learned subclasses as well; checked via the catalog
+# the memory writers and what they rely on: fields (all must exist), enums read by number, the Unity engine version
+WRITERS = {
+    'rosary': dict(name='Rosaries (difficulty, F1)', enums=('GameState',),
+                   fields=(('Data', 'saveFile'), ('SaveFile', 'currentGameSave'), ('GameSave', 'itemIDs'),
+                           ('GameSave', 'started'), ('ItemConfig', 'ItemId'), ('MainManager', 'gameState'))),
+    'speed': dict(name='game speed', enums=('GameState',), unity=True, fields=(('MainManager', 'gameState'),)),
+}
 
 
 def _index():
@@ -51,7 +65,51 @@ def used_fields(force_source=False):
             for cls, field in rx.findall(src):
                 if cls[0].isupper() and cls not in SKIP_CLASSES:
                     pairs.add((cls, field))
+        for cls, body in LAYOUT_RE.findall(src):
+            pairs.update((cls, field) for field in LAYOUT_KEY.findall(body))
     return pairs
+
+
+def enum_changes(types, name, ours):
+    """(errors, warns) of the game's enum `name` against ours ({value: member}): a member that moved or vanished is an
+    error (every read of it is wrong), one the game added is a warning."""
+    t = types.get(name)
+    if t is None:
+        return ['enum %s no longer in the game' % name], []
+    game = t.get('consts') or {}
+    errors = ['%s.%s is %s in the game, %d here' % (name, m, game[m] if m in game else 'gone', v)
+              for v, m in sorted(ours.items()) if game.get(m) != v]
+    new = sorted(m for m in game if m not in ours.values())
+    return errors, ['%s has new members: %s' % (name, ', '.join(new))] if new else []
+
+
+def unity_change(unity):
+    """A warning when the game's Unity branch is not the one the native offsets were checked on, else None."""
+    import gamebuild
+    branch = gamebuild.unity_branch(unity)
+    if branch and branch != gamebuild.UNITY_CHECKED:
+        return ('Unity %s, the native offsets (unitynative, heapscan, esp_scene) and the speed finder were checked on '
+                '%s' % (unity, gamebuild.UNITY_CHECKED))
+    return None
+
+
+def _enum_of(error):
+    """The enum an enum_changes error is about: 'GameState' of 'GameState.pause is 3 ...' and of 'enum GameState ...'."""
+    return error.split(' ')[1] if error.startswith('enum ') else error.split('.')[0]
+
+
+def writers_off(types, unity, enum_errors):
+    """{writer: reason} for every memory writer (WRITERS) that must stay off: a field it writes or reads gone, an
+    enum it reads by number changed, or (speed) another Unity branch."""
+    off = {}
+    for key, w in WRITERS.items():
+        why = ['%s.%s gone' % p for p in w['fields'] if p[0] not in types or not has_field(types, *p)]
+        why += [e for e in enum_errors if _enum_of(e) in w['enums']]
+        if w.get('unity') and unity_change(unity):
+            why.append('Unity %s' % unity)
+        if why:
+            off[key] = '; '.join(why)
+    return off
 
 
 def metadata_fields():
@@ -84,15 +142,30 @@ def holy_gaps(cat):
 
 
 def run(live=False):
-    errors, warns, notes = [], [], []
+    errors, warns, notes, off = [], [], [], {}
     import catalog as C
     try:
         cat = C.Catalog()
     except Exception as ex:
-        return dict(errors=['cannot read the catalog: %s' % ex], warns=[], notes=[])
-    # 1. fields
+        return dict(errors=['cannot read the catalog: %s' % ex], warns=[], notes=[], off={})
+    # 1. fields; 6. enums and the engine; 7. the writers they leave off
     try:
         types = metadata_fields()
+        import crowd
+        import gamebuild
+        import live as L
+        enum_errors = []
+        for name, ours in (('GameState', L.GAME_STATES), ('DamageType', dict(enumerate(crowd.GAME_DAMAGE_TYPES)))):
+            e, w = enum_changes(types, name, ours)
+            enum_errors += e
+            warns += w
+        errors += enum_errors
+        unity = (gamebuild.current() or {}).get('unity')
+        if unity_change(unity):
+            warns.append(unity_change(unity))
+        off = writers_off(types, unity, enum_errors)
+        for key, why in sorted(off.items()):
+            errors.append('%s off until a check passes: %s' % (WRITERS[key]['name'], why))
         missing = sorted('%s.%s' % p for p in used_fields() if p[0] in types and not has_field(types, *p))
         gone = sorted({p[0] for p in used_fields() if p[0] not in types and not p[0].startswith(('List', 'System'))})
         if missing:
@@ -101,6 +174,7 @@ def run(live=False):
             warns.append('classes not found in the metadata (may be Unity / not Assembly-CSharp): ' + ', '.join(gone))
     except FileNotFoundError:
         warns.append('no dump/types.json: field check skipped (run update_data.py --force)')
+        off = {k: 'no dump/types.json to check against' for k in WRITERS}
     # 2. catalog sanity
     if len(cat.items) < 100:
         errors.append('too few items in the catalog: %d' % len(cat.items))
@@ -151,7 +225,7 @@ def run(live=False):
                 errors.append('a level is running, but MainManager cannot be read')
         except Exception as ex:
             notes.append('the game is not running: live check skipped (%s)' % str(ex)[:60])
-    return dict(errors=errors, warns=warns, notes=notes)
+    return dict(errors=errors, warns=warns, notes=notes, off=off)
 
 
 def report(res):
@@ -164,6 +238,9 @@ def report(res):
 
 
 def summary(res):
+    if res.get('off'):
+        return ('game update: %s off until it is checked (logs\\selfcheck.txt)'
+                % ', '.join(WRITERS[k]['name'] for k in sorted(res['off'])), 'bad')
     if res['errors']:
         return 'game update broke something: details in logs\\selfcheck.txt', 'bad'
     if res['warns']:

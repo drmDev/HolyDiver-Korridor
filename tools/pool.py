@@ -3,7 +3,8 @@
 One run is noisy: a thin stage, a lucky shelf, a pick made at x8 speed. A model change should rest on what the runs
 say together, so this module pools every run file that reached the last stage (FULL_STAGE) and prints:
 
-  1. coverage: each run's versions and which measures its file holds (the holy / gun split and the enemy life came
+  1. coverage: each run's versions, its game build (gamebuild.of_run: a balance patch changes what the runs measure,
+     so `build` pools one build's runs alone) and which measures its file holds (the holy / gun split and the enemy life came
      later than the arrivals, the burn and the level, so older runs pool only the measures they have);
   2. the supply: arrived HP per game second by stage and by part of the stage (segments 0-9, 10-19, 20+), enemies per
      second and HP per enemy, and the same by level, against the model's tables (holy.CROWD, LEVEL_RATE, ARRIVE_HP);
@@ -12,27 +13,38 @@ say together, so this module pools every run file that reached the last stage (F
      from 0.9081 on) and priced by holy.holy_dps at the segment's stage and level, so runs played under older models
      compare like for like. The replay is checked against each decision's logged runes and trinkets (`owned`);
   4. every rune / trinket gain pooled by name: the measured change in damage dealt per second (spikes.power_changes:
-     single-name gains with no other gain in their window) against today's model of the same gain (holy_dps with the
-     item over without it, at that moment), with a verdict once enough gains are readable (MIN_READABLE).
+     single-name gains with no other gain in their window) against today's model of the same gain (holy + gun damage
+     per second, _power, with the item over without it, at that moment), with a verdict once enough gains are
+     readable (MIN_READABLE).
 
-Reuse: pooled(files, cat) gives the numbers, render(pooled) the text; run_report --pool prints it."""
+Reuse: pooled(files, cat[, build]) gives the numbers, render(pooled) the text; run_report --pool prints it."""
 import collections
 import datetime as _dt
 import statistics
 
 import catalog as C
+import gamebuild as GB
 import holy as H
 import spikes as SPK
 
 FULL_STAGE = 6                   # a run pools when its decisions reached this stage (from 1)
-BURN_PARTS = ('fire', 'plague', 'scar', 'bash')     # the stage burn rows (run_report --pool, '## Burn')
+BURN_PARTS = ('fire', 'plague', 'scar', 'bash', 'lightning')     # the stage burn rows (run_report --pool, '## Burn')
 DOT_BURN = ('fire', 'plague')                          # measured from the DoT ticks; the others from `types`
-BURN_TYPES = {'scar': 'scar', 'bash': 'Bash/Collapse'}  # crowd.DAMAGE_TYPES names of the typed HP
-def _burn_model(parts, part):
-    """The model's per-second part for a burn row (bash includes Collapse: both are holyBash hits)."""
+BURN_TYPES = {'scar': 'scar', 'bash': 'Bash/Collapse', 'lightning': 'lightning'}  # crowd.DAMAGE_TYPES names
+
+
+def _burn_model(dps, part):
+    """The model's per-second part for a burn row, as the game types it: bash = Bash + Collapse (both holyBash hits)
+    without their lightning bounces, which the game types lightning; lightning = the bounces of every holy part
+    (holy_dps 'bolts'; the gun's bounces outside fervor are not in the holy model)."""
+    parts, bolts = dps['parts'], dps.get('bolts') or {}
     if part == 'bash':
-        return parts.get('bash', 0) + parts.get('collapse', 0)
+        return sum(parts.get(k, 0) - bolts.get(k, 0) for k in ('bash', 'collapse'))
+    if part == 'lightning':
+        return sum(bolts.values())
     return parts.get(part, 0)
+
+
 PARTS = ((0, 10, 'early'), (10, 20, 'mid'), (20, None, 'late'))   # parts of a stage, by segment number
 MIN_SECS = 20.0                  # game seconds a cell needs before its rate is shown
 MIN_READABLE = 3                 # readable gains a rune needs for a verdict
@@ -91,6 +103,13 @@ def _at(series, t):
             break
         v = x
     return v
+
+
+def _power(dps):
+    """What a gain's measured change (all damage dealt) is set against: holy damage per second plus the gun's outside
+    fervor (holy_dps 'gun'), as the spikes table's model (the evaluator's holy + shots). Holy alone left out what
+    Lightning's bounces add to the gun (x2 with one bounce): the pool read Lightning 'model low', +32% vs +12%."""
+    return dps['total'] + dps['gun']
 
 
 def _ids(counter):
@@ -156,17 +175,27 @@ def _rate(segs, key='arrived_hp'):
     return sum(r['flow'].get(key) or 0 for r in segs) / secs if secs >= MIN_SECS else None
 
 
-def pooled(files, cat):
-    """Everything render() prints, as numbers (see the module doc). files: run_report.load_runs output."""
+def pooled(files, cat, build=None):
+    """Everything render() prints, as numbers (see the module doc). files: run_report.load_runs output. build: only
+    the runs of this game build ('current': the installed one, gamebuild.current)."""
     runs = full_runs(files)
-    out = dict(runs=[], supply={}, levels={}, model={}, burn={}, gains={})
+    labels = {run.n: GB.of_run(run) for run, _, _ in runs}
+    if build == 'current':
+        fp = GB.current()
+        build = fp['id'] if fp else 'unknown'
+    out = dict(runs=[], supply={}, levels={}, stage_levels={}, model={}, burn={}, gains={}, build=build,
+               builds=dict(collections.Counter(labels.values())))
+    if build:
+        runs = [f for f in runs if labels[f[0].n] == build]
     reps = []
     for run, records, events in runs:
         rep = Replay(cat, run, records, events)
         same, n = rep.check(run)
         segs = _segs(records)
         flows = [r['flow'] for r in segs]
-        out['runs'].append(dict(n=run.n, versions=sorted({v for _, _, v in run.versions if v}),
+        mode = next((('Descend' if e.get('descending') else 'Play') for e in events
+                     if e.get('type') == 'run' and e.get('level') is not None), None)
+        out['runs'].append(dict(n=run.n, mode=mode, versions=sorted({v for _, _, v in run.versions if v}), build=labels[run.n],
                                 split=any('holy_dealt' in f for f in flows), life=any('lived' in f for f in flows),
                                 level=sum(1 for r in segs if r.get('level') is not None) / max(len(segs), 1),
                                 replay=(same, n), unknown=dict(rep.unknown)))
@@ -190,6 +219,18 @@ def pooled(files, cat):
                                          for _, _, name in PARTS},
                                   whole=_rate(cell, 'arrived'), secs=sum(r['secs'] for r in cell),
                                   table=H.LEVEL_RATE.get(lvl))
+    # the same by stage and level: the level sets the arrival rate and the enemy mix (so the HP each), the stage the
+    # HP scale; the model's supply for a known level is holy.level_supply (LEVEL_RATE x ARRIVE_HP x LEVEL_HP)
+    for st, lvl in sorted({(r['stage'], r.get('level')) for _, r in all_segs if r.get('level') is not None}):
+        cell = [(i, r) for i, r in all_segs if r['stage'] == st and r.get('level') == lvl]
+        segs = [r for _, r in cell]
+        arrived = sum(r['flow']['arrived'] for r in segs)
+        out['stage_levels'][(st, lvl)] = dict(
+            hp=_rate(segs), rate=_rate(segs, 'arrived'), secs=sum(r['secs'] for r in segs),
+            hp_each=sum(r['flow']['arrived_hp'] or 0 for r in segs) / arrived if arrived else None,
+            model=H.level_supply(st, lvl), hp_model=H.ARRIVE_HP[st] * H.LEVEL_HP.get(lvl, 1.0)
+            if 0 <= st < H.STAGES else None,
+            runs=sorted({reps[i][0].n for i, _ in cell}))
     # 3. today's model over every segment, against the supply and the burn
     for run, records, events, rep, segs in reps:
         for r in segs:
@@ -216,7 +257,7 @@ def pooled(files, cat):
             # fire / plague: the DoT ticks' measured rate; scar and bash: HP lost to the typed hits (types, from 0.9134:
             # Bash/Collapse is holyBash, the model's bash + collapse; typed by the last hit, see crowd.py 'obs')
             pick = [(k, r) for k, (*_, segs) in enumerate(reps) for r in segs
-                    if r['stage'] == st and '_now' in r and _burn_model(r['_now']['parts'], part)
+                    if r['stage'] == st and '_now' in r and _burn_model(r['_now'], part)
                     and (part in DOT_BURN or r.get('types') is not None)]
             cell = [r for _, r in pick]
             secs = sum(r['secs'] for r in cell)
@@ -225,7 +266,7 @@ def pooled(files, cat):
                     meas = sum((r.get('dots') or {}).get(part + '_dps', 0) * r['secs'] for r in cell) / secs
                 else:
                     meas = sum((r.get('types') or {}).get(BURN_TYPES[part], 0) for r in cell) / secs
-                mod = sum(_burn_model(r['_now']['parts'], part) * r['secs'] for r in cell) / secs
+                mod = sum(_burn_model(r['_now'], part) * r['secs'] for r in cell) / secs
                 out['burn'][(part, st)] = dict(measured=meas, model=mod, segs=len(cell),
                                                runs=len({k for k, _ in pick}))
     # 4. gains by name: measured against today's model of the same gain
@@ -244,7 +285,7 @@ def pooled(files, cat):
                 before[iid] -= 1
                 st, lvl = c['stage'] - 1, next((r.get('level') for r in records if r.get('stage') == c['stage'] - 1
                                                 and r.get('level') is not None), None)
-                b, a = rep.dps(+before, t, st, lvl)['total'], rep.dps(after, t, st, lvl)['total']
+                b, a = _power(rep.dps(+before, t, st, lvl)), _power(rep.dps(after, t, st, lvl))
                 model = a / b if b > 0 else None
             gains[c['names'][0]].append(dict(c, now_model=model, run=run.n))
     for name, cs in gains.items():
@@ -274,19 +315,32 @@ def _num(x, fmt='%.0f'):
     return 'n/a' if x is None else fmt % x
 
 
+def _builds(counts):
+    """'earlier x13, c8ad38b273 x1'"""
+    return ', '.join('%s x%d' % (b, n) for b, n in sorted(counts.items(), key=lambda kv: -kv[1])) or 'none'
+
+
 def render(p):
     """The pooled tables as markdown-ish text (lines)."""
+    builds = p.get('builds') or {}
     if not p['runs']:
-        return ['No run reached stage %d yet: nothing to pool.' % FULL_STAGE]
+        return ['No run of game build %s reached stage %d yet: nothing to pool (builds: %s).' % (
+            p['build'], FULL_STAGE, _builds(builds)) if p.get('build') else
+            'No run reached stage %d yet: nothing to pool.' % FULL_STAGE]
     ns = [r['n'] for r in p['runs']]
-    out = ['# Pooled: %d runs that reached stage %d (runs %s)' % (len(ns), FULL_STAGE, ', '.join(map(str, ns))), '',
-           '## Coverage (what each run file holds)',
-           '| run | versions | level | holy / gun split | enemy life | build replay (decisions matching) |',
-           '|---|---|---|---|---|---|']
+    out = ['# Pooled: %d runs that reached stage %d (runs %s)%s' % (
+        len(ns), FULL_STAGE, ', '.join(map(str, ns)), ', game build %s only' % p['build'] if p.get('build') else '')]
+    if len(builds) > 1 and not p.get('build'):
+        out.append('Game builds mixed: %s. A balance patch changes what the runs measure: --build current pools '
+                   "the installed build's runs alone." % _builds(builds))
+    out += ['', '## Coverage (what each run file holds)',
+            '| run | mode | versions | game build | level | holy / gun split | enemy life | build replay (decisions '
+            'matching) |', '|---|---|---|---|---|---|---|---|']
     for r in p['runs']:
         same, n = r['replay']
-        out.append('| %d | %s | %.0f%% | %s | %s | %s%s |' % (
-            r['n'], '%s-%s' % (r['versions'][0], r['versions'][-1]) if r['versions'] else 'n/a', 100 * r['level'],
+        out.append('| %d | %s | %s | %s | %.0f%% | %s | %s | %s%s |' % (
+            r['n'], r.get('mode') or '?', '%s-%s' % (r['versions'][0], r['versions'][-1]) if r['versions'] else 'n/a', r.get('build', '?'),
+            100 * r['level'],
             'yes' if r['split'] else 'no', 'yes' if r['life'] else 'no',
             '%d / %d' % (same, n) if n else 'n/a',
             '; unknown names: ' + ', '.join(sorted(r['unknown'])) if r['unknown'] else ''))
@@ -306,6 +360,19 @@ def render(p):
             out.append('| %s | %.0f | %s |' % (
                 ' | '.join([C.level_name(lvl) or str(lvl)] + [_num(row['parts'][n], '%.2f') for _, _, n in PARTS]
                            + [_num(row['whole'], '%.2f')]), row['secs'], _num(row['table'], '%.2f')))
+    if p.get('stage_levels'):
+        out += ['', '## Supply by stage and level (like for like: the level sets the arrivals and the enemy mix)',
+                'model = LEVEL_RATE x ARRIVE_HP[stage] x LEVEL_HP (holy.level_supply), what the advice uses when it '
+                'knows the level; - = under '
+                '%.0f s.' % MIN_SECS,
+                '| stage | level | arrived HP/s | model | measured / model | enemies/s | HP each (model) | game s '
+                '| runs |', '|---|---|---|---|---|---|---|---|---|']
+        for (st, lvl), row in sorted(p['stage_levels'].items()):
+            out.append('| %d | %s | %s | %s | %s | %s | %s (%.0f) | %.0f | %s |' % (
+                st + 1, C.level_name(lvl), _num(row['hp']), _num(row['model']),
+                '%.0f%%' % (100 * row['hp'] / row['model']) if row['hp'] and row['model'] else 'n/a',
+                _num(row['rate'], '%.2f'), _num(row['hp_each']), row['hp_model'] or 0,
+                row['secs'], ' '.join(map(str, row['runs']))))
     out += ['', "## Today's model (re-priced over every run) / measured supply, by stage",
             '| stage | ' + ' | '.join('run %d' % n for n in ns) + ' | over 100% | logged model then (pooled) |',
             '|---|' + '---|' * (len(ns) + 2)]

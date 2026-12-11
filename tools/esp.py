@@ -203,7 +203,7 @@ class Esp:
             self.ov.show(False)
             return
         r = self.ov.follow_game()
-        if not r or not O.game_is_foreground():
+        if not r or not self.game_in_view():
             self.ov.show(False)
             return
         w, h = r[2], r[3]
@@ -241,6 +241,14 @@ class Esp:
         self.ov.show(True)
         self.ov.draw(with_version(self.level_shapes(f, fr, w, h), w, h))
 
+    def game_in_view(self):
+        """overlay.game_in_view, each change logged once (with the window that hides the game)."""
+        shown, cover = O.game_in_view()
+        if shown != getattr(self, 'in_view', None):
+            self.in_view = shown
+            log.info('overlay: %s', 'the game is in view' if shown else 'the game is behind %r' % cover)
+        return shown
+
     def title_wanted(self, f):
         """The title banner: the title screen's MenuManager was read from the game (so the mod is operational) and no
         level is loaded. Read on the title screen: MenuManager present, MainManager and CatacombsManager absent. Hidden
@@ -269,7 +277,20 @@ class Esp:
             flash = now - self.title_diff[1] < TB.FLASH_S
             art = TB.difficulty_art(panel_art.RUNTIME, mod['difficulty_names'], mod['difficulty_effects'], sel, flash)
             shapes.append(('image', w - 10, 10 + height + round(TB.DIFF_GAP * k), art, round(TB.DIFF_H * k), 'ne'))
+        if mod and mod.get('safe_off'):
+            below = 10 + height + round((TB.DIFF_GAP + TB.DIFF_H) * k) + 8      # under the difficulty picker
+            shapes += self.safe_mode_shapes(mod['safe_off'], w, h, below)
         return shapes
+
+    @staticmethod
+    def safe_mode_shapes(off, w, h, y):
+        """Safe mode (game_writer.GameWriter.off) on the title screen, under the difficulty picker: which writers a
+        game update left off, and where the reason is."""
+        names = {'rosary': 'Rosaries', 'speed': 'game speed'}
+        size = round(18 * scale(h))
+        return [('texto', w - 14, y + size, 'Game updated: %s off' % ', '.join(names.get(k, k) for k in off), RED, size,
+                 'display', 'e'),
+                ('texto', w - 14, y + round(2.3 * size), 'logs\\selfcheck.txt', P_DIM, round(size * 0.8), None, 'e')]
 
     def level_shapes(self, f, fr, w, h):
         """A level being played: the markers on the game world (danger, hazards, HP ring, gate marks and the reroll

@@ -65,6 +65,17 @@ def _version():
         return '?'
 
 
+def _game_build():
+    """The installed game build's id for the run files (gamebuild.current), None when unknown."""
+    try:
+        import gamebuild
+        fp = gamebuild.current()
+        return fp['id'] if fp else None
+    except Exception:
+        logging.getLogger('helper').warning('game build unreadable', exc_info=True)
+        return None
+
+
 def debug_wanted(argv=None, env=None):
     """Verbose logging is on with `--debug` on the command line (holydiver.bat --debug) or HD_DEBUG=1 in the environment.
     Both survive an F5 reload (the supervisor hands its arguments and environment to the mod process)."""
@@ -139,12 +150,14 @@ CHILD_ENV = 'HD_CHILD'             # set in the mod process the supervisor start
 class Mod:
     """The whole mod without a window: the in-game overlay, the difficulty and the F1 key, run events in the log."""
 
-    def __init__(self, root):
+    def __init__(self, root, off=None):
         self.root = root
         self.cat = C.Catalog()
         self.cfg = load_overlay_cfg()
         self.lv = L.Live()               # the one game reader, shared with the overlay and the memory writers
         self.live_retry, self.attach_err = 0.0, None
+        self.data_checked = 1                   # Live.attaches whose game data was checked (main() checked the first)
+        self.reload_wanted = False              # the game was updated under the mod: ExitWatcher reloads it
         self.run_last, self.items_last = None, None
         self.esp = None
         if self.cfg.get('overlay', True):
@@ -154,7 +167,7 @@ class Mod:
                 self.esp.opts.update({k: v for k, v in self.cfg.items() if k in E.DEFAULT_OPTS})
             except Exception:
                 log.exception('in-game overlay disabled')
-        self.keys = GameWriter(root, self.lv)
+        self.keys = GameWriter(root, self.lv, off=off)     # off: the writers safe mode leaves alone
         self.keys.start()
         if self.esp is not None:
             self.esp.mod_info = self.keys.overlay_info
@@ -201,11 +214,32 @@ class Mod:
         try:
             st = self.lv.state(max_age=0.3)
         except Exception:
+            if self.lv.g is None:                    # attach() found the game closed and none to attach to yet
+                log.info('waiting for the game: it closed')
+                self.live_retry = now
+                return
             log.warning('reading the game failed', exc_info=True)
             if not self.lv.alive():
                 self.lv.reset('the game is not running')
             return
+        self.check_new_game()
         self.log_run_events(st)
+
+    def check_new_game(self):
+        """A game started again under the running mod may be an updated one: its data (offsets, catalog) is rebuilt
+        only at start, so an outdated one asks for a reload (ExitWatcher; the new process rebuilds it)."""
+        if self.lv.attaches <= self.data_checked:
+            return
+        self.data_checked = self.lv.attaches
+        try:
+            import update_data
+            if update_data.outdated():
+                import gamebuild
+                log.info('the game was updated while the mod ran (%s): reloading to extract its data',
+                         gamebuild.describe(gamebuild.current()))
+                self.reload_wanted = True
+        except Exception:
+            log.warning('game data check after the game restarted failed', exc_info=True)
 
     def log_run_events(self, st):
         if getattr(self, 'esp', None) is not None:     # a boss fight that just ended, written before the file closes
@@ -221,7 +255,7 @@ class Mod:
                 # attaching (or reloading with F5) in the middle of a run: it goes on, it is not a new one
                 midrun = self.run_last is None and ((st.get('gold') or 0) > 0 or (st.get('stage') or 0) > 0)
                 log.debug('decision log: run %d %s', decisions.start_run(), 'resumed' if midrun else 'started')
-                runlog.start(midrun, _version())
+                runlog.start(midrun, _version(), game=_game_build())
             elif was_running and not run[1]:
                 decisions.end_run()
                 runlog.end()
@@ -286,7 +320,9 @@ def selftest():
 
 
 def log_selfcheck():
-    """Run the game-data selfcheck after a rebuild and log its summary (errors as errors, warnings as warnings)."""
+    """Run the game-data selfcheck (every start: it is cheap) and log its summary (errors as errors, warnings as
+    warnings). Returns the writers it found unsafe ({writer: reason}, selfcheck.writers_off); a selfcheck that fails
+    itself leaves them all off."""
     try:
         import selfcheck
         res = selfcheck.run()
@@ -296,8 +332,17 @@ def log_selfcheck():
             (log.error if kind == 'bad' else log.warning)('selfcheck: %s', text)
         else:
             log.info('selfcheck: all fine')
+        return res.get('off') or {}
     except Exception:
         log.exception('selfcheck failed')
+        import selfcheck
+        return {k: 'the selfcheck failed (log)' for k in selfcheck.WRITERS}
+
+
+def trust_update(argv=None):
+    """`--trust-update` on the command line: the memory writers run even when the selfcheck would leave them off
+    (survives an F5 reload: the supervisor hands its arguments on)."""
+    return '--trust-update' in (sys.argv[1:] if argv is None else argv)
 
 
 class ExitWatcher:
@@ -305,8 +350,9 @@ class ExitWatcher:
     starts a fresh mod process, see supervise). Polled every 200 ms on the Tk loop, which does not see Ctrl+C unless
     Python runs now and then. Every F5 press is logged once, accepted or not (and why not)."""
 
-    def __init__(self, root):
+    def __init__(self, root, mod=None):
         self.root = root
+        self.mod = mod                   # Mod.reload_wanted: the game was updated under the mod
         self.stop = self.reload = False
         self.f5_armed = False            # F5 seen released: a fresh process ignores one still held from the last
         self.f5_seen = False             # this press was already logged
@@ -332,6 +378,12 @@ class ExitWatcher:
             self.on_f5(O)
         elif not f5_down and not f5_tapped:
             self.f5_seen = False
+        if not self.stop and getattr(self.mod, 'reload_wanted', False):
+            self.mod.reload_wanted = False
+            if os.environ.get(CHILD_ENV):
+                self.reload = self.stop = True
+            else:
+                log.warning('the game data is outdated: start the mod again (no supervisor to reload it)')
         if self.stop:
             self.root.quit()
         else:
@@ -375,9 +427,19 @@ def main():
             log.info('the game was updated: extracting data from its files (about a minute)')
             update_data.rebuild()
             log.info('game data rebuilt')
-            log_selfcheck()
     except Exception:
         log.exception('game data check failed')
+    off = log_selfcheck()
+    if off and trust_update():
+        log.warning('safe mode overridden (--trust-update): %s written anyway', ', '.join(sorted(off)))
+        off = {}
+    try:
+        import gamebuild
+        fp = gamebuild.current()
+        gamebuild.remember(fp)
+        log.info('game: %s', gamebuild.describe(fp))
+    except Exception:
+        log.warning('game build check failed', exc_info=True)
     if not os.path.exists(os.path.join(C.ROOT, 'data', 'catalog.json')):
         log.error('KORRIDOR not found and no game data: start the game and run again, or put the game folder (the '
                   'one with GameAssembly.dll) into config\\game_path.txt')
@@ -385,11 +447,11 @@ def main():
     root = tk.Tk()
     root.withdraw()                                  # no window: the root only hosts the overlay and the timers
     try:
-        mod = Mod(root)
+        mod = Mod(root, off=off)
     except Exception:
         log.exception('could not start')
         return 1
-    watcher = ExitWatcher(root)
+    watcher = ExitWatcher(root, mod)
     signal.signal(signal.SIGINT, lambda *a: watcher.request_stop())
     watcher.watch()
 

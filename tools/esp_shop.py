@@ -43,6 +43,7 @@ SHELF_DX = -0.008                  # share of the width: - moves the shelf ring 
 SHELF_TUNE = {
     'rome': (0.0, 0.01),              # 2026-12-10: both rings sat low
     ('rome', 1): (0.004, 0.006),      # the middle display: a little more up and right
+    'lisbon': (0.008, 0.05),          # 2026-12-11: the Bash gem's and the bust's rings sat ~55 px low, a bit left
 }
 SHELF_CAPTION = 74                   # px at 1080p: a buy's caption on its display, this far above the ring's centre
 SHELF_SPOTS = ('itemDisplay', 'placeholderParent')   # ShopOfferingDisplay parts tried, in order, for where the item is
@@ -90,6 +91,7 @@ class Shop:
         self._rune_pick_why = 0                  # 0: nothing logged yet (None means 'showing')
         self._rune_pick_since = None
         self._rune_pick_seen = 0
+        self._rune_pick_could = False            # canChoose was seen on in this choice (its going off = a click)
         self._rune_pick_logged = self._shelf_spots_logged = self._treasure_logged = None
         self._shop_dbg_t, self._shop_dbg = 0, None
         self._dice_seen = None                   # (room, dice last seen, dice spent there): shelf_rerolls
@@ -151,8 +153,9 @@ class Shop:
         why = ('turned off (runepick in config/overlay.json)' if not self.core.opt('runepick') else
                'PermanentRuneChoiceManager not found' if not rc else
                'no runes offered yet' if not rc.get('items') else
-               'a rune was already picked' if rc.get('picked') else
-               'waiting for the runes to appear' if not self.rune_picker_ready(rc) else None)
+               'a rune was already picked' if rc.get('picked') or any(
+                   str(i).endswith('-permanent') for i in rc.get('items') or ()) else
+               'waiting for the runes to appear, or one was clicked' if not self.rune_picker_ready(rc) else None)
         self.rune_pick_status(why, rc)
         if why:
             return []
@@ -171,13 +174,19 @@ class Shop:
     def rune_picker_ready(self, rc):
         """True once the runes have finished appearing after the boss: the game sets PermanentRuneChoiceManager.canChoose
         when they can be picked. If that flag never comes (unverified), the mark shows RUNE_PICK_FALLBACK seconds
-        after the choice opened anyway."""
+        after the choice opened anyway. Once canChoose was on, its going off means a rune was clicked: False from
+        then on (2026-12-11: the ring followed the picked rune's display as it flew up-left to the HUD, until the
+        game's `picked` flag came seconds later)."""
         now = time.time()
         since = self._rune_pick_since
         if since is None or now - self._rune_pick_seen > 2:     # a new choice: start the clock
             since = self._rune_pick_since = now
+            self._rune_pick_could = False
         self._rune_pick_seen = now
-        return bool(rc.get('can_choose')) or now - since >= RUNE_PICK_FALLBACK
+        if rc.get('can_choose'):
+            self._rune_pick_could = True
+            return True
+        return not self._rune_pick_could and now - since >= RUNE_PICK_FALLBACK
 
     def rune_picker_labels(self, rows, w, h):
         """The permanent rune choice after a boss: where each offered rune is on screen (PermanentRuneChoiceManager
@@ -551,6 +560,9 @@ class Shop:
         if bought and self.shop_only_one(cur):              # one item per visit, and it is bought: nothing left to do
             todo = []
         todo, short = self.affordable(cur, todo, rr, ctx)
+        price = {r['id']: r['price'] for r in (rr or {}).get('buys') or () if r.get('currency', 'gold') == 'gold'
+                 and r.get('price') is not None}
+        sell = AD.sell_teeth(ctx, sum(price.get(i, 0) for i, _ in todo))    # last stage: the teeth pay the rest
         # each item to buy gets the rune pick's ring where the item stands (shelf_spot, lifted SHELF_LIFT: the spot
         # is the foot of the item's table); without a spot, a word on the plaque says where it is among the shelf's
         # displays (the display itself does not sit on its item). The rings carry no words: a plaque under the tables
@@ -572,7 +584,7 @@ class Shop:
         self.log_shelf_spots(cur, todo, spots, shop, slots)
         todo = [(i, '' if p else self.shelf_hint(items, d, w, h), bool(p)) for (i, d), (p, _) in zip(todo, spots)]
         if items or bought:
-            out += self.shop_advice_line(rr, todo, w, h, planned=bool(buys), short=short)
+            out += self.shop_advice_line(rr, todo, w, h, planned=bool(buys), short=short, sell=sell)
             enc.say(cur, (rr, todo, bool(buys)))
         else:                                                # the shelf is empty mid-refill: the last advice stays
             held = enc.held(cur, None)
@@ -592,7 +604,7 @@ class Shop:
         another (logged once per shelf). A buy without a price (tests) always stays."""
         price = {r['id']: (r['price'], r.get('currency') or 'gold') for r in (rr or {}).get('buys') or ()
                  if r.get('price') is not None}
-        purse = dict(gold=(ctx or {}).get('gold') or 0, marks=(ctx or {}).get('marks') or 0)
+        purse = dict(gold=AD.spendable(ctx), marks=(ctx or {}).get('marks') or 0)     # last stage: teeth too
         keep, short = [], []
         for i, d in todo:
             cost, money = price.get(i, (None, None))
@@ -721,14 +733,15 @@ class Shop:
             return ''
         return '  ' + word.split()[0] if word else ''         # the arrow alone: '↘'
 
-    def shop_advice_line(self, rr, todo, w, h, planned=False, short=()):
+    def shop_advice_line(self, rr, todo, w, h, planned=False, short=(), sell=False):
         """The shop's one plaque (moved to the far left with the room's other lines: esp.room_plaque). Every line
         names what it is about: the shelf ('Shelf: buy Red Mare ↘' + 'then reroll', 'Shelf: reroll', 'Shelf: buy Red Mare ↘', 'Shelf: done' once the planned
         buys are made, or in parchment when nothing here helps and a reroll is not worth a die), then the room's notes (note_lines: 'Pages: favor Focus', 'Treasure'). The plan's why
         ('Looking for: ...') goes to the log only. A buy line is green for Holy gear, gold for other gear.
         todo: [(item id, where, ringed)] still to buy from the shelf's plan: a ringed item ('Buy 1' on the shelf) is
         not named again, only one without a ring; planned: the plan had buys at all; short: planned buys the purse no
-        longer pays for (affordable): 'Shelf: not enough gold' when nothing else is left. Nothing to say: no plaque."""
+        longer pays for (affordable): 'Shelf: not enough gold' when nothing else is left; sell: teeth to sell first
+        for the buys left (last stage, advice.spendable): 'Sell the teeth first'. Nothing to say: no plaque."""
         k = scale(h)
         named = [(i, where) for i, where, ringed in todo if not ringed]
         name = ', '.join(C.title(self.core.cat.name(i)) + (where or '') for i, where in named)
@@ -750,6 +763,8 @@ class Shop:
             lines.append(('Shelf: done', P_GREEN, 20))
         else:                                       # nothing to buy and no reroll worth a die: move on
             lines.append(('Shelf: done', P_PARCH, 20))
+        if sell and todo:
+            lines.append(('Sell the teeth first', P_GOLD, 15))
         lines += self.note_lines(self._shop_notes)
         self._shop_line = True
         return [('plaque', w / 2, h * PLAQUE_TOP, scaled(lines, k))] if lines else []
@@ -808,7 +823,16 @@ class Shop:
         g = self.core.lv.g
         dm = g.ptr(deal, kind, 'dealMaker')
         dmc = (g.learn(dm) or 'CatacombsDealMaker') if dm else None
-        need = (g.num(dm, dmc, 'offerAmount') or 1) if dm else 1
+        # what one deal costs: CatacombsDealMaker.price, the gem count when `gem` is set (SetPrice writes price = 3
+        # in gem mode; MakeDeal checks AskedGemCount() >= price). offerAmount is not the cost: it reads 1 while each
+        # deal took 3 (2026-12-11: 12 -> 9 -> 6 -> 3 Fire Rate gems, the advice still asking at 1 held). The Turks
+        # give their own offerAmount (3) of offerGemID per deal.
+        gem_mode = bool(g.num(dm, dmc, 'gem', 'b')) if dm else False
+        price = g.num(dm, dmc, 'price') if dm else None
+        need = int(price) if gem_mode and price else ((g.num(dm, dmc, 'offerAmount') or 1) if dm else 1)
+        receive = int(g.num(deal, kind, 'offerAmount') or AD.TURKS_GEMS)
+        if dm and not gem_mode:
+            log_once('turks: the deal maker is not in gem mode (price %s): its cost is read as %d gems' % (price, need))
         gem_idx = g.num(dm, dmc, 'gemID') if dm else None
         gem = GEM_BY_INDEX[gem_idx] if gem_idx is not None and 0 <= gem_idx < len(GEM_BY_INDEX) else None
         offers, displays = [], {}
@@ -830,7 +854,7 @@ class Shop:
         if gem in received:
             log.debug('turks: %s was received in this shop visit; not offered back', gem)
             return None
-        found = AD.turks_deal(self.core.cat, ids, ctx, offers, gem, need)
+        found = AD.turks_deal(self.core.cat, ids, ctx, offers, gem, need, receive)
         self.log_turks(gem, need, gem_idx, offers, ids, found)
         if not found:
             return None
@@ -838,7 +862,7 @@ class Shop:
 
     def turks_line(self, best, w, h):
         """The Turks line: the best offer you can take (green) or 'Turks: skip' (red), at a fixed spot."""
-        found, need, gem = best['deal'], best['need'], best['gem']
+        found = best['deal']
         iid = found['pick']['id']
         k = scale(h)
         rings = []
@@ -853,8 +877,7 @@ class Shop:
         if found['ok']:
             return rings + [('plaque', w / 2, h * PLAQUE_SECOND,
                      [('Turks: take %s' % C.title(self.core.cat.name(iid)), P_GREEN, int(20 * k), True),
-                      ('for %d× %s · %s' % (need, C.title(self.core.cat.name(gem)), found['pick'].get('short') or ''),
-                       P_PARCH, int(13 * k), True)])]
+                      (found['pick'].get('short') or '', P_PARCH, int(13 * k), True)])]
         return [('plaque', w / 2, h * PLAQUE_SECOND, [('Turks: skip', P_RED, int(15 * k), True)])]
 
     def banwall_shapes(self, cur, ids, ctx, w, h):

@@ -111,8 +111,7 @@ def sigil_ring(p, why, k, radius, why_dy=None):
     them. No name: the game shows it."""
     r = radius * k
     out = [('circle', p[0], p[1], r, O.INK, int(10 * k)), ('circle', p[0], p[1], r, O.IRON_HI, int(6 * k)),
-           ('circle', p[0], p[1], r, P_GOLD, max(2, int(2 * k))),
-           ('circle', p[0], p[1], r - 9 * k, O.IRON_LO, 1)]
+           ('circle', p[0], p[1], r, P_GOLD, max(2, int(2 * k)))]          # one ring, no inner line (user, 2026-12-11)
     for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):            # studs: a sigil, not a target reticle
         sx, sy = p[0] + dx * r, p[1] + dy * r
         out += [('poly', O.diamond(sx, sy, 11 * k), O.INK, '', 0, ''),

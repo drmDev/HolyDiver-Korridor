@@ -8,7 +8,7 @@
     t['segments'].groupby(['run', 'stage_no'])['flow.holy_dealt'].sum()
 
 Tables (one row each, keys in brackets):
-    runs       [run]                  file, start, end, versions, decisions, boss fights, deepest stage
+    runs       [run]                  file, start, end, versions, game build, decisions, boss fights, deepest stage
     segments   [run, stage_no, segment]  every crowd segment: scalars, and the nested dicts flattened with dots
                (mean.*, peak.*, flow.*, dots.*, deaths.*, types.*, type_kills.*), `model` = the holy dps the
                advisor had (`model_parts.*` = its parts); `t` the time it was logged
@@ -105,7 +105,7 @@ def load(runs_dir=None):
         boss_events = [e for e in events if e.get('type') == 'boss']
         stages = [e['stage'] for e in events if e.get('type') == 'run' and isinstance(e.get('stage'), int)]
         runs_rows.append(dict(run=n, file=os.path.basename(path), start=run.start_ts, end=run.end_ts,
-                              versions=', '.join(str(v) for _, _, v in run.versions),
+                              versions=', '.join(str(v) for _, _, v in run.versions), game_build=RR.run_build(run),
                               decisions=len(run.decisions), boss_fights=len(boss_events),
                               deepest_stage=max(stages) if stages else None))
         seg.extend(_segment_row(n, r) for r in records)

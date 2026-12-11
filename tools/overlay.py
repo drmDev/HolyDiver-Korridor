@@ -27,6 +27,13 @@ KEY = '#010101'          # transparent color key
 user32 = ctypes.windll.user32
 GWL_EXSTYLE = -20
 WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE = 0x80000, 0x20, 0x80, 0x08000000
+TINY = 16                                         # px: a window this narrow hides nothing (1x1 helper windows)
+GW_HWNDPREV = 3                                   # GetWindow: the window above in the z-order
+DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_CLOAKED = 9, 14
+try:
+    dwmapi = ctypes.windll.dwmapi
+except OSError:                                   # no DWM: window rects with their invisible borders
+    dwmapi = None
 
 
 # --- house style: the title screen's Holy Diver banner. Lettering straight on the game, outlined in ink (outlined()),
@@ -106,11 +113,69 @@ def game_is_foreground(title='KORRIDOR'):
     return user32.GetForegroundWindow() == user32.FindWindowW(None, title)
 
 
+def window_title(hwnd):
+    buf = ctypes.create_unicode_buffer(256)
+    user32.GetWindowTextW(hwnd, buf, 256)
+    return buf.value
+
+
 def foreground_title():
     """Title of the active window (for logs: why a key pressed elsewhere was ignored)."""
-    buf = ctypes.create_unicode_buffer(256)
-    user32.GetWindowTextW(user32.GetForegroundWindow(), buf, 256)
-    return buf.value
+    return window_title(user32.GetForegroundWindow())
+
+
+def _dwm(hwnd, attr, out):
+    return dwmapi is not None and dwmapi.DwmGetWindowAttribute(hwnd, attr, ctypes.byref(out), ctypes.sizeof(out)) == 0
+
+
+def _bounds(hwnd):
+    """The window's visible rect (DWM's frame bounds: GetWindowRect adds the invisible resize borders)."""
+    r = wt.RECT()
+    if not _dwm(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, r):
+        user32.GetWindowRect(hwnd, ctypes.byref(r))
+    return r.left, r.top, r.right, r.bottom
+
+
+def overlaps(a, b):
+    """Two (left, top, right, bottom) rects share some area."""
+    return a[0] < b[2] and a[2] > b[0] and a[1] < b[3] and a[3] > b[1]
+
+
+def covering_window(title='KORRIDOR'):
+    """The title of the first window above the game in the z-order that hides part of it, '' for an untitled one,
+    None when nothing does (the game is in full view, e.g. the console on another monitor or beside it). Hidden,
+    minimised, tiny (TINY) and cloaked windows (other virtual desktops, suspended apps) and click-through overlays (this one,
+    Steam's, Discord's) hide nothing."""
+    hwnd = user32.FindWindowW(None, title)
+    rect = game_rect(title)
+    if not hwnd or not rect:
+        return ''
+    x, y, w, h = rect
+    game = (x, y, x + w, y + h)
+    above = user32.GetWindow(hwnd, GW_HWNDPREV)
+    for _ in range(2000):                         # the z-order can change under the walk: never loop forever
+        if not above:
+            return None
+        cloaked = ctypes.c_int(0)
+        if user32.IsWindowVisible(above) and not user32.IsIconic(above) and not (
+                _dwm(above, DWMWA_CLOAKED, cloaked) and cloaked.value):
+            ex = user32.GetWindowLongW(above, GWL_EXSTYLE)
+            r = _bounds(above)
+            if (not (ex & WS_EX_LAYERED and ex & WS_EX_TRANSPARENT) and min(r[2] - r[0], r[3] - r[1]) >= TINY
+                    and overlaps(r, game)):
+                return window_title(above)
+        above = user32.GetWindow(above, GW_HWNDPREV)
+    return ''
+
+
+def game_in_view(title='KORRIDOR'):
+    """(shown, cover): the overlay is drawn while the game is the active window, or while no window hides any of
+    it (it was started from a console beside the game: no click into the game needed). cover: the covering window's
+    title when hidden."""
+    if game_is_foreground(title):
+        return True, None
+    cover = covering_window(title)
+    return cover is None, cover
 
 
 class Overlay:

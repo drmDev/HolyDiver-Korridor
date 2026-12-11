@@ -338,6 +338,7 @@ Regen() = max(0, 12 + T(regen) + gold/1000 * T(goldToRegen)) * level multiplier
           * (1 + T(bloodlustRegenMultiplier)/100 * stacks + T(holyRegen)/100 * holy)
           * (1 + T(regenMultiplier)/100) / (1 + T(regenSlow)/100)
 ```
+Selling teeth (CatacombsInteractionManager_Shop.TryOfferTeeth, from HealthUI.ClickTeeth in a shop): every tooth at once, GainGold(teeth x 10), and the teeth x 10 max HP go with them (TakeDamage teeth x 10 when HP is above it); the 'sell for 300g' at 30 teeth. advice.TOOTH_GOLD / spendable.
 Taking damage (`TakeDamage`, `OpponentBehavior.HandlePlayerCollision`):
 an enemy that reaches the player deals **its remaining HP − Armor()**.
 If armor ≥ the hit, the hit is fully absorbed. If the hit ≥ HP + armor, the player dies (or a revive triggers).

@@ -1,7 +1,7 @@
 """Rebuild everything derived from the game files when the game was updated (read-only on the game).
 
-Checks GameAssembly.dll size against data/klass_slots.json; on mismatch re-dumps metadata, catalog,
-PlayerSettings and the class-slot cache. Usage: python tools/update_data.py [--force]
+Checks the installed game's fingerprint (gamebuild.py: GameAssembly.dll's SHA-1) against data/game_build.json, the build
+the data was made from; on mismatch re-dumps metadata, catalog, PlayerSettings and the class-slot cache. Usage: python tools/update_data.py [--force]
 """
 import json
 import os
@@ -10,6 +10,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import ROOT  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gamebuild  # noqa: E402
 import gamepath  # noqa: E402
 GAME = gamepath.find() or ''
 DATA = os.path.join(GAME, 'KORRIDOR_Data')
@@ -21,11 +22,20 @@ def outdated():
     for need in ('catalog.json', 'player_settings.json', 'text_KORRIDOR_Textual_Content.csv'):
         if not os.path.exists(os.path.join(ROOT, 'data', need)):
             return True               # first run of a fresh install: the data is made from the player's own game
-    try:
-        cached = json.load(open(os.path.join(ROOT, 'data', 'klass_slots.json')))['dll_size']
-    except Exception:
-        return True
-    return cached != os.path.getsize(os.path.join(GAME, 'GameAssembly.dll'))
+    fp = gamebuild.current(fresh=True)
+    if fp is None:
+        return False
+    made = gamebuild.data_build()
+    if made is None:                  # data from before 0.9159: made for this build when the DLL's size matches
+        try:
+            cached = json.load(open(os.path.join(ROOT, 'data', 'klass_slots.json')))['dll_size']
+        except Exception:
+            return True
+        if cached != fp['dll_size']:
+            return True
+        gamebuild.save_data_build(fp)
+        return False
+    return made.get('dll_sha1') != fp['dll_sha1']
 
 
 def rebuild():
@@ -73,6 +83,9 @@ def rebuild():
                 step()
         except BaseException as ex:                                   # SystemExit included
             raise RuntimeError('%s failed: %s' % (name, ''.join(traceback.format_exception_only(type(ex), ex)).strip()))
+    fp = gamebuild.current(fresh=True)
+    if fp is not None:
+        gamebuild.save_data_build(fp)                                 # outdated() is False until the next update
 
 if __name__ == '__main__':
     if '--force' in sys.argv or outdated():

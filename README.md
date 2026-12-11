@@ -211,14 +211,20 @@ Settings are kept when you unpack a new version over the old folder.
 
 ## Updates
 
-* **The game:** after a KORRIDOR update the helper re-extracts its data. If it renamed or dropped a bonus the Holy
-  advice reads, the console warns you, with details in `logs\selfcheck.txt`.
+* **The game:** after a KORRIDOR update the helper re-extracts its data (also when the game updates while the helper
+  runs: it reloads itself). If it renamed or dropped a bonus the Holy advice reads, the console warns you, with
+  details in `logs\selfcheck.txt`.
+* **Safe mode:** if an update changed something the memory writers rely on (the save's item list, the game states,
+  the Unity engine version), the helper leaves them alone: no Rosaries added (difficulty, F1) and/or no game speed,
+  while the overlay and the advice keep working. The title screen says 'Game updated: ... off' and
+  `logs\selfcheck.txt` says why. They come back on by themselves once a helper update fixes it; to force them on
+  anyway, start with `holydiver.bat --trust-update` (at your own risk).
 
 ## Troubleshooting
 
 * **Nothing seems to happen:** read the console or `logs\debug.txt`. It says whether the game was found, what was
   loaded and what went wrong.
-* **No overlay:** the game must be windowed and in focus; V (or F7) toggles the overlay.
+* **No overlay:** the game must be windowed, and either in focus or in full view (no other window over any of it, such as the console on another monitor); V (or F7) toggles the overlay. Closing and starting the game again while the mod runs is fine: it attaches to the new game by itself.
 * **The game was not found:** put the path to its folder in `config\game_path.txt`.
 * **A recommendation looks wrong:** the helper logs every gate, rune, favor/ban and shop recommendation with the
   situation it was made in. After the run, `python tools\run_report.py` (the source version; `--list` shows all

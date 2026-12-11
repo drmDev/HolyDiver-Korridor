@@ -4,12 +4,15 @@ Read-only: parses the game's .assets files and the metadata dump (enum names).
 Usage: python -I extract_catalog.py <KORRIDOR_Data dir> <dump/types.json> <out.json>
 """
 import json
+import logging
 import struct
 import sys
 
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import unity_assets as U  # noqa: E402
+
+log = logging.getLogger('data')
 
 
 def enums(types_json):
@@ -21,7 +24,31 @@ def enums(types_json):
     return out
 
 
-def read_item(r, end):
+# ItemConfig's fields from `price` to the end, as the game declares them (dump/types.json): every one is 4 bytes in
+# the asset (ints, and bools aligned to 4). Read from the END, so fields added in the middle do not break the parse.
+# 2026-12-11 game update: `cannotSell` came in before `hash`; the fixed 5-field tail read sellPrice as the price and
+# offeringAmount as the currency (every trinket 'half price, in marks': the shop said done with 6,573 gold).
+ITEM_TAIL = ('price', 'sellPrice', 'currency', 'offeringAmount', 'hash')     # without types.json (before the update)
+
+
+def item_tail(types_json):
+    """ItemConfig's serialized fields from `price` on, from the dump's type list (ITEM_TAIL when it is not there)."""
+    js = json.load(open(types_json, encoding='utf-8'))
+    fields = next((t['fields'] for t in js if t['image'] == 'Assembly-CSharp.dll' and t['type'] == 'ItemConfig'), None)
+    return tuple(fields[fields.index('price'):]) if fields and 'price' in fields else ITEM_TAIL
+
+
+def read_tail(b, end, tail=ITEM_TAIL):
+    """The `tail` fields (4 bytes each) that end at `end` in `b`, by name; ITEM_TAIL's missing ones are 0."""
+    it = dict(zip(tail, struct.unpack_from('<%di' % len(tail), b, end - 4 * len(tail))))
+    for k in ITEM_TAIL:
+        it.setdefault(k, 0)
+    if 'cannotSell' in it:
+        it['cannotSell'] = bool(it['cannotSell'])
+    return it
+
+
+def read_item(r, end, tail=ITEM_TAIL):
     it = {}
     it['itemName'] = r.string()
     it['bonuses'] = [(r.u('i'), r.u('f')) for _ in range(r.u('i'))]
@@ -37,14 +64,14 @@ def read_item(r, end):
     it['soundName'] = r.string()
     r.string()                     # putDownSoundName
     it['requiredTrivia'] = r.string()
-    # tail: associatedLevel, [new in 1.0.13+: gemID, holy, blood], price, sellPrice, currency, offeringAmount, hash.
-    # Read the last five from the END so fields added in the middle by a game update do not break the parse.
+    # tail: associatedLevel, [new in 1.0.13+: gemID, holy, blood], then `tail` (price .. hash, item_tail), read from
+    # the END so fields added in the middle by a game update do not break the parse.
+    n = 4 * len(tail)
     rest = end - r.p
-    assert rest >= 24 and rest % 4 == 0, (it['id'], rest)
+    assert rest >= n + 4 and rest % 4 == 0, (it['id'], rest)
     it['associatedLevel'] = struct.unpack_from('<i', r.b, r.p)[0]
-    it['price'], it['sellPrice'], it['currency'], it['offeringAmount'], it['hash'] = \
-        struct.unpack_from('<5i', r.b, end - 20)
-    mid = r.b[r.p + 4:end - 20]
+    it.update(read_tail(r.b, end, tail))
+    mid = r.b[r.p + 4:end - n]
     if len(mid) >= 4:
         it['gemID'] = struct.unpack_from('<i', mid, 0)[0]
         it['extra'] = mid[4:].hex()            # holy / blood flags (layout not needed by the helper)
@@ -54,6 +81,8 @@ def read_item(r, end):
 
 def main(data_dir, types_json, out_path):
     E = enums(types_json)
+    tail = item_tail(types_json)
+    log.info('ItemConfig tail: %s', ', '.join(tail))
     files = U.load_dir(data_dir)
     scripts = U.script_names(files)
     items, by_pid, shops, pools, enemies = [], {}, [], [], {}
@@ -61,7 +90,7 @@ def main(data_dir, types_json, out_path):
     for f, o, cls, name, r in mbs:
         end = o['start'] + o['size']
         if cls == 'ItemConfig':
-            it = read_item(r, end)
+            it = read_item(r, end, tail)
             it['asset'] = name
             it['typeName'] = E['ItemType'].get(it['type'])
             it['requirementName'] = E['ItemRequirement'].get(it['requirement'])

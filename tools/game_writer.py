@@ -7,6 +7,10 @@
 The game speed is always written as stock x multiplier (never compounding), and GameWriter.shutdown() writes the stock
 speed back on exit. The save file is never written.
 
+Safe mode: `off` ({writer: reason}, selfcheck.writers_off: 'rosary', 'speed') names the writers a game update may have
+broken; they write nothing until a check passes (the overlay's title screen and panel say so). Before every Rosary write
+the item list is checked to still be a List<string> (string_list_problem).
+
 Interface (build_helper.Mod is the one user):
     w = GameWriter(root, live)   # reads the configs, starts nothing
     w.start()                    # key threads (+ / -, F1) and the 100 ms tick on root.after
@@ -161,6 +165,21 @@ def grow_list(g, list_obj, need):
     return True
 
 
+def string_list_problem(g, list_obj, ptr):
+    """None when list_obj is a List<string> (class List`1 over a String[] backing array) and ptr a string, else why
+    not: a game update that changed GameSave.itemIDs would turn append_ptr's writes into garbage."""
+    kind = g.learn(list_obj) if list_obj else None
+    if kind != 'List`1':
+        return 'GameSave.itemIDs is a %s, not a List' % kind
+    arr = g.q(list_obj + 0x10)
+    held = g.learn(arr) if arr else None
+    if held != 'String[]':
+        return 'GameSave.itemIDs holds %s, not strings' % held
+    if g.learn(ptr) != 'String':
+        return "the Rosary's id is a %s, not a string" % g.learn(ptr)
+    return None
+
+
 def append_ptr(g, list_obj, ptr, n=1):
     """Append the managed string `ptr` n times to a List<string>, growing it (grow_list) when it has no room: a new
     run's list is empty with capacity 0. Returns how many were added."""
@@ -201,6 +220,7 @@ class Rosary:
         self.extra = 0                                            # Rosaries asked for with the hotkey
         self.last_n = 0                                           # items held at the last step (a restart empties the list)
         self.scan_retry_at = 0.0
+        self.problem = None                                       # string_list_problem's last answer (logged on change)
 
     def find_string(self):
         import heapscan as HS
@@ -263,6 +283,15 @@ class Rosary:
         gs = g.ptr(sf, 'SaveFile', 'currentGameSave') if sf else 0
         lst = g.ptr(gs, 'GameSave', 'itemIDs') if gs else 0
         need = auto + self.extra
+        problem = string_list_problem(g, lst, self.ptr) if lst else None
+        if problem != self.problem:
+            self.problem = problem
+            if problem:
+                log.error('rosary: not written, %s (a game update changed it?)', problem)
+        if problem:
+            self.retry_at = time.time() + 30
+            self.note = 'Rosary: off, the item list changed (log)'
+            return self.note
         added = append_ptr(g, lst, self.ptr, need)
         self.log('rosary: needed %d (%d auto + %d hotkey), added %d' % (need, auto, self.extra, added))
         self.granted = self.granted or (auto > 0 and added >= auto)
@@ -305,9 +334,14 @@ class GameWriter:
     speed (+ / -, config/speed.ini). The constructor only reads the configs; start() starts the key threads and the
     tick, shutdown() stops them and writes the stock game speed back."""
 
-    def __init__(self, root, live):
+    off = {}                             # safe mode (see __init__); a class default for writers built without it
+
+    def __init__(self, root, live, off=None):
         self.root = root                 # the Tk root: the tick runs on root.after
         self.lv = live                   # the one game reader, shared with the overlay (Mod)
+        self.off = dict(off or {})       # safe mode: {writer: reason} of selfcheck.writers_off, nothing written for them
+        for key, why in sorted(self.off.items()):
+            log.warning('safe mode: %s off after the game update (%s); --trust-update forces it on', key, why)
         self.f1_hits = 0                  # F1 presses seen by the key thread, taken by the tick
         self.rosary_event = (0, '', '')   # (counter, big word, small word): the overlay shows a plaque when it changes
         self.msg = 'waiting for the game…'
@@ -365,7 +399,9 @@ class GameWriter:
         return self.stage_on
 
     def speed_changed(self, old, new, sign):
-        """Key thread: log a + / - press."""
+        """Key thread: log a + / - press (nothing in safe mode: the speed is not written)."""
+        if 'speed' in self.off:
+            return
         self.log('speed: x%g -> x%g (%s pressed)%s' % (old, new, '+' if sign > 0 else '-',
                  ' during boss auto-slow, x%g comes back after the fight' % self.speed.saved
                  if self.speed.auto_slow else ''))
@@ -384,7 +420,10 @@ class GameWriter:
     def step_speed(self, st):
         """The target speed (changed by + / - on the key thread, SpeedKeys) is written to Time.timeScale only while a
         level is played (play / boss). Auto-slow holds it at `slow` during a boss fight (a pause inside the fight
-        keeps it)."""
+        keeps it). Safe mode ('speed' off): nothing, the game keeps its own speed."""
+        if 'speed' in self.off:
+            self.speed_live = self.stage_on = False
+            return
         state = st.get('state')
         fight = state == 'boss' or (state == 'pause' and self.speed.auto_slow)
         ev = self.speed.update(bool(st.get('in_level') and st.get('started') and fight))
@@ -486,7 +525,8 @@ class GameWriter:
         pending = bool(r.total > 0 and not r.granted)
         sp = self.speed
         return dict(rosary_pending=pending, speed=sp.speed, speed_auto_slow=sp.auto_slow, speed_after=sp.saved,
-                    speed_error=self.ts_err, rosary_event=self.rosary_event,
+                    speed_error='off after the game update' if 'speed' in self.off else self.ts_err,
+                    rosary_event=self.rosary_event, safe_off=tuple(sorted(self.off)),
                     difficulty=DIFF_ORDER.index(self.difficulty),
                     difficulty_names=tuple(DIFF_PRESETS[k]['name'] for k in DIFF_ORDER),
                     difficulty_effects=tuple(difficulty_effect(k) for k in DIFF_ORDER))
@@ -532,11 +572,16 @@ class GameWriter:
             self.set_difficulty(steps)
         while self.f1_hits > 0:                           # presses the key thread saw since the last tick
             self.f1_hits -= 1
-            self.add_rosaries()
+            if 'rosary' in self.off:
+                self.tell('F1', 'off: game updated')
+            else:
+                self.add_rosaries()
         try:
             self.step_speed(st)
         except Exception:
             log.exception('speed step failed')
+        if 'rosary' in self.off:
+            return
         if self.rosary.total > 0 or self.rosary.extra:
             note = self.rosary.step(st)
             if note:

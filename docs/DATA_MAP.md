@@ -10,7 +10,7 @@ Everything is in `KORRIDOR_Data\sharedassets0.assets` as ScriptableObjects.
 
 | Class | Count | Contents |
 |---|---|---|
-| `ItemConfig` | 164 (5 gem, 35 rune, 124 trinket) | `id` (e.g. `rune_burst`, `trinket_armordamage`), `bonuses[]` = list of (BonusType, amount), `type`, `requirement` (none/holy/blood), `associatedRune`, `associatedLevel`, `price`, `sellPrice`, `currency` (gold/marks), `unlockable`, `rare` |
+| `ItemConfig` | 164 (5 gem, 35 rune, 124 trinket) | `id` (e.g. `rune_burst`, `trinket_armordamage`), `bonuses[]` = list of (BonusType, amount), `type`, `requirement` (none/holy/blood), `associatedRune`, `associatedLevel`, `price`, `sellPrice`, `currency` (gold/marks), `offeringAmount`, `cannotSell` (game update 2026-12-11), `unlockable`, `rare`; the fields from `price` on are read from the record's end by the game's own field list (`extract_catalog.item_tail`) |
 | `ShopConfig` | 7 (rome, lisbon, naples, lyon, constantinople, mercs, mephisto) | `offeredItems[]` (ItemConfig references), currency, how many to offer |
 | `ItemPool` | 2 (Gems, Runes) | the pool gate runes and gems are drawn from |
 | `BonusTypeConfig` | 117 | how each bonus is displayed (hide the value, sign, etc.) |

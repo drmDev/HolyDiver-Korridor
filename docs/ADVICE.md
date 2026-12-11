@@ -210,10 +210,12 @@ steps aside, and the room's advice goes on a small plaque on the far left.
   rated too high.
 - **The laser's reach** is assumed to be 30.
 - **Holy Bash:** all of one trigger's hits are assumed to land on the same enemies.
-- **Some fire and plague isn't counted:** the stacks from Lightning bounces, Echo and Shadow hits, plague spreading
-  between enemies, and the Fire Gem's early burst.
-- **The crowd and arrival figures** come from a handful of runs. Some levels (Marseille) have no arrival rate yet,
-  so they use the stage's average.
+- **Some fire and plague isn't counted:** the stacks from Echo and Shadow hits (1 tick each) and the Fire Gem's early
+  burst. The stacks Lightning bounces leave (3 ticks each) are counted, so Lightning is worth more with Fire or
+  Plague. Plague does not spread between enemies in the game, so there is nothing to count there.
+- **The crowd and arrival figures** come from the 13 runs that reached stage 6. Each level has its own arrival rate
+  and its own enemy toughness: Marseille sends many light enemies, Cluny fewer heavy ones. How crowded the screen
+  is (how many enemies each effect reaches) is still one figure per stage, not per level.
 
 ## For developers
 

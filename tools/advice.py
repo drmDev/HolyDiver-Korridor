@@ -702,6 +702,24 @@ def shop_tier(cat, ids, ctx, row):
     return dict(row, tier='good', rank=tuple(-v for v in key), why=words, short=words)
 
 
+TOOTH_GOLD = 10                        # gold per tooth: the shop's TryOfferTeeth sells every tooth at once for teeth x 10
+                                       # gold (GainGold) and takes teeth x 10 max HP (the 'sell for 300g' at 30 teeth)
+
+
+def spendable(ctx):
+    """The gold a shelf plan may spend: the purse, and on the last stage also the teeth (sold all at once, TOOTH_GOLD
+    each: they are only max HP, and past the last stage's shop no later shop needs the gold). 2026-12-11, stage 6: 4
+    dice, 2,107 gold and 30 teeth (300 gold), the shelf said done while the pool's items cost 2,250+."""
+    ctx = ctx or {}
+    gold = ctx.get('gold', 0) or 0
+    return gold + (ctx.get('teeth', 0) or 0) * TOOTH_GOLD if last_stage(ctx) else gold
+
+
+def sell_teeth(ctx, cost):
+    """True when `cost` gold needs the teeth sold first (the purse alone does not pay it)."""
+    return cost > ((ctx or {}).get('gold', 0) or 0) and bool((ctx or {}).get('teeth'))
+
+
 SHOP_DICE_PLENTY = 2                   # with this many dice or more a shelf hunts the heavy hitters first: it buys and
                                        # rerolls for heavy items only (heavy) while the pool still holds one; the last
                                        # die's shelf buys the rest. Was 5: 2026-12-11, stage 5 with 4 dice and 10,124
@@ -766,7 +784,7 @@ def better_than(row, other):
 
 def _shelf(cat, ids, ctx, shelf, pool, dice, only_one, shop, rows, want):
     """shop_plan for the shelf rows given (tiered); want(row) narrows the reroll targets (None: every tier)."""
-    purse = dict(gold=ctx.get('gold', 0) or 0, marks=ctx.get('marks', 0) or 0)
+    purse = dict(gold=spendable(ctx), marks=ctx.get('marks', 0) or 0)
     holy_rows = [r for r in rows if r['tier'] == 'holy']
     need = {}
     for r in holy_rows:
@@ -783,7 +801,10 @@ def _shelf(cat, ids, ctx, shelf, pool, dice, only_one, shop, rows, want):
                 break
     why = 'Holy gear here' if holy_rows and any(r['tier'] == 'holy' for r in buys) else (
         'Good gear here' if buys else 'Nothing to buy here')
-    out = dict(buys=buys, reroll=False, dice=int(dice or 0), hope=[], why=why)
+    sell = sell_teeth(ctx, sum(r['price'] for r in buys if r['currency'] == 'gold'))
+    if sell:
+        why += '; sell the teeth'
+    out = dict(buys=buys, reroll=False, dice=int(dice or 0), hope=[], why=why, sell_teeth=sell)
     if not dice or dice <= 0 or shop in NO_REROLL_SHOPS:
         return out
     after = list(ids) + [r['id'] for r in buys]
@@ -883,7 +904,7 @@ def gem_trade(cat, ids, ctx, offer, gem, need, receive=TURKS_GEMS):
     return run_total(cat, after, ctx) - run_total(cat, ids, ctx)
 
 
-def turks_deal(cat, ids, ctx, offers, gem, need):
+def turks_deal(cat, ids, ctx, offers, gem, need, receive=None):
     """The Turks deal (`need` gems of one kind for one offer): dict(pick=the best offer that helps, ok=it adds more
     than the gems cost), None when no offer helps or you hold too few of the gem. An offer that is gems is judged as
     the trade (gem_trade: the gems it gives, net of the gems you give); an item as what it adds, against the gems.
@@ -896,7 +917,7 @@ def turks_deal(cat, ids, ctx, offers, gem, need):
     base = run_total(cat, ids, ctx)
     for o in dict.fromkeys(offers):                    # each offer once: the same gem on three displays is one offer
         if C.item_kind(cat, o) == 'gem':
-            value = gem_trade(cat, ids, ctx, o, gem, need)
+            value = gem_trade(cat, ids, ctx, o, gem, need, receive or TURKS_GEMS)
             if value < TURKS_SHARE * base:              # too small to count: a trade needs a real share of holy
                 continue
             rows.append(dict(id=o, kind='gem', value=value, short='+%s holy/s net' % round(value, 1),

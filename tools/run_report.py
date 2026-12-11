@@ -9,6 +9,7 @@
     python tools/run_report.py --pool         every run that reached stage 6 together (pool.py): the supply by part of
                                               the stage and level, today's model re-priced over every run against the
                                               supply and the burn, and every rune / trinket gain pooled by name
+    python tools/run_report.py --pool --build current   only the runs of the installed game build (or a build id)
     python tools/run_report.py --boss         the run's boss fights: against the corridor, by damage type, the checks
     python tools/run_report.py --versus       every boss fight of every run file against its stage's corridor
     python tools/run_report.py --log PATH     read this log instead (repeatable; a log someone sent you)
@@ -220,9 +221,59 @@ def title(run):
     return 'run %d' % run.n
 
 
-def summary(run):
+def summary(run, records=None, events=None):
     span = '%s -> %s' % (run.first_ts or '?', (run.last_ts or '?')[11:] if run.last_ts else '?')
-    return '%s | %s | %d decisions | deepest stage %d' % (title(run), span, len(run.decisions), run.stage_max)
+    line = '%s | %s | %d decisions | deepest stage %d' % (title(run), span, len(run.decisions), run.stage_max)
+    if records is not None or events is not None:
+        line += ' | ' + route_text(route(records or (), events or ()))
+    return line
+
+
+def route(records, events):
+    """(mode, {stage from 1: level index}) of a run: 'Descend' or 'Play' from the run records (SaveFile.descending:
+    a Descend run starts in Toulouse, Play in Anagni; None before 0.9053) and each stage's level, the level most of
+    its crowd segments were in (the run record's level can be the last level's at a stage's first frame). The mode
+    sets only the first level; the catacomb doors pick the rest, so two runs compare stage by stage only where their
+    levels match: the level sets the enemies' arrival rate, their mix and the boss (catalog.LEVELS)."""
+    runs = [e for e in events if e.get('type') == 'run' and e.get('level') is not None]
+    mode = ('Descend' if any(e.get('descending') for e in runs) else 'Play') if runs else None
+    seen = {}
+    for r in records:
+        if 'segment' in r and r.get('level') is not None and isinstance(r.get('stage'), int):
+            seen.setdefault(r['stage'] + 1, {}).setdefault(r['level'], 0)
+            seen[r['stage'] + 1][r['level']] += 1
+    return mode, {st: max(c, key=c.get) for st, c in sorted(seen.items())}
+
+
+def route_text(rt):
+    """'Play: Anagni, Cluny, Inab, Anagni, Cluny, Sorbonne' ('?' for a stage with no level read)."""
+    mode, levels = rt
+    if not levels:
+        return '%s: route not recorded' % (mode or 'mode unknown')
+    top = max(levels)
+    return '%s: %s' % (mode or 'mode unknown', ', '.join(C.level_name(levels[st]) if st in levels else '?'
+                                                         for st in range(1, top + 1)))
+
+
+BOSS_OF_LEVEL = ('Philip the Fair', 'Hugh of Semur', 'Simon and Amaury', 'Philip and Joan', 'Bernard of Clairvaux',
+                 'Sloth')               # catalog.LEVELS order: the boss each level ends with (the boss records, 2026-12-11)
+
+
+def boss_name(b, level=None):
+    """The fight's boss: the biggest by max HP (a Bernard Cross or a shield is another enemy), else the level's
+    (BOSS_OF_LEVEL; records before 0.9145 did not read the stage-6 Sloth)."""
+    bosses = [x for x in bosses_of(b) if x.get('name')]
+    if bosses:
+        return max(bosses, key=lambda x: x.get('maxhp') or 0)['name']
+    level = b.get('level') if level is None else level
+    return BOSS_OF_LEVEL[level] if isinstance(level, int) and 0 <= level < len(BOSS_OF_LEVEL) else 'not read'
+
+
+def level_of_fight(b, records):
+    """The level of a boss fight: its record's level (boss.py), else the route's level for its stage."""
+    if b.get('level') is not None:
+        return b['level']
+    return route(records, ())[1].get(b.get('stage'))
 
 
 def render(run, raw=None, skipped=0):
@@ -362,7 +413,7 @@ def load_run_file(path, n):
     after an F5 reload: a resume line starts a new count); each crowd record gets '_model', the holy damage per second
     of the last decision before it (as crowd_for does for the log)."""
     run = Run(n, 'file', 0, None)
-    run.path, run.versions = path, []
+    run.path, run.versions, run.games = path, [], []
     records, events, by_seq, model = [], [], {}, None
     with open(path, encoding='utf-8', errors='replace') as f:
         lines = f.readlines()
@@ -377,6 +428,7 @@ def load_run_file(path, n):
         run.end_ts = t
         if typ in ('start', 'resume'):
             run.versions.append((t, typ, r.get('version')))
+            run.games.append(r.get('game'))
             by_seq.clear()
         if typ == 'decide':
             if 'outcome' in r:
@@ -548,6 +600,9 @@ def run_check(name, arg, run, rows):
         if name == 'absent':
             return ('pass', '') if not hits else ('FAIL', '%d times' % hits)
         return ('pass', '%d times' % hits) if hits else ('FAIL', 'never shown')
+    if name == 'game_build':                        # the run file recorded its game build (gamebuild.py, 0.9161)
+        games = [g for g in getattr(run, 'games', None) or [] if g]
+        return ('pass', games[-1]) if games else ('FAIL', 'no game build recorded')
     if name == 'endless':
         endless = getattr(run, 'endless', None)
         if not endless:
@@ -569,13 +624,20 @@ def run_check(name, arg, run, rows):
     return 'n/a', 'unknown check %r' % name
 
 
+def run_build(run):
+    """The game build a run was played on (gamebuild.label): the id its file recorded (from 0.9159), else the build
+    installed when it started, 'earlier' before the first remembered build."""
+    import gamebuild
+    return gamebuild.of_run(run)
+
+
 def render_summary(run, records, events, watch=None):
     """The review digest: a header, one table row per stage, decision counts, anomalies and the watch checks."""
     out = ['# Summary: ' + summary(run)]
     versions = getattr(run, 'versions', None) or []
     if versions:
         out.append('Versions: ' + ', '.join('%s at %s%s' % (v, (t or '')[11:], ' (F5)' if typ == 'resume' else '')
-                                             for t, typ, v in versions))
+                                             for t, typ, v in versions) + '; game build ' + run_build(run))
     runs = [e for e in events if e.get('type') == 'run' and e.get('level') is not None]
     if runs:
         desc = any(e.get('descending') for e in runs)
@@ -584,6 +646,8 @@ def render_summary(run, records, events, watch=None):
         out.append('Mode: %s (first level recorded: %s%s)' % (
             'Descend' if desc else 'Play', C.level_name(first['level']),
             ' at stage %s' % first['stage'] if first.get('stage') and first['stage'] > 1 else ''))
+    out.append('Route: %s (compare stages with other runs only where the level matches: --versus groups the boss '
+               'fights by boss, --pool the supply by stage and level)' % route_text(route(records, events)))
     endless = getattr(run, 'endless', None)
     if endless:
         out.append('Endless mode from %s (after the run\'s last boss, the Sloth): left out %d crowd segments, %d '
@@ -854,7 +918,9 @@ def boss_vs_corridor(records, events):
         tsecs = s.get('type_secs') or 0.0
         corr = vs_split(s.get('types') or {}) if tsecs else None
         fight = vs_split(names)
-        out.append(dict(stage=st, corridor=r.get('dealt'), supply=r.get('supply'), boss=boss / secs,
+        lvl = level_of_fight(b, records)
+        out.append(dict(stage=st, level=lvl, name=boss_name(b, lvl),
+                        corridor=r.get('dealt'), supply=r.get('supply'), boss=boss / secs,
                         fight=(boss + adds) / secs,
                         ratio=(boss + adds) / secs / r['dealt'] if r.get('dealt') else None,
                         groups={g: (corr[g] / tsecs if corr else None, fight[g] / secs) for g in fight},
@@ -867,16 +933,18 @@ def render_vs(rows, label=None):
     if not rows:
         return []
     groups = [g for g, _ in VS_GROUPS] + ['other']
-    head = ('| %sstage | corridor dealt/s | supply/s | boss fight dealt/s | on the boss/s | fight / corridor | %s '
-            '| outcome |' % ('run | ' if label else '', ' | '.join(groups)))
+    head = ('| %sstage | boss (level) | corridor dealt/s | supply/s | boss fight dealt/s | on the boss/s '
+            '| fight / corridor | %s | outcome |' % ('run | ' if label else '', ' | '.join(groups)))
     out = [head, '|' + '---|' * (head.count('|') - 1)]
     for r in rows:
         cells = []
         for g in groups:
             c, f = r['groups'][g]
             cells.append('-' if not f and not c else '%s -> %.0f' % (num(c, '%.0f'), f))
-        out.append('| %s%s | %s | %s | %.0f | %.0f | %s | %s | %s%s |' % (
-            (label + ' | ') if label else '', r['stage'], num(r['corridor'], '%.0f'), num(r['supply'], '%.0f'),
+        out.append('| %s%s | %s | %s | %s | %.0f | %.0f | %s | %s | %s%s |' % (
+            (label + ' | ') if label else '', r['stage'],
+            '%s (%s)' % (r.get('name') or '?', C.level_name(r.get('level')) or '?'),
+            num(r['corridor'], '%.0f'), num(r['supply'], '%.0f'),
             r['fight'], r['boss'], 'x%.2f' % r['ratio'] if r['ratio'] is not None else 'n/a', ' | '.join(cells),
             r['outcome'], ', %d Rosar%s' % (r['deaths'], 'y' if r['deaths'] == 1 else 'ies') if r['deaths'] else ''))
     return out
@@ -925,19 +993,29 @@ SOURCES_NOTE = ('Biggest damage sources by the game\'s damage type (HP lost to e
 
 
 def pooled_vs(files):
-    """--versus: the boss vs corridor rows of every run file, then the median ratio per stage."""
+    """--versus: the boss vs corridor rows of every run file, then the median ratio per boss and stage. The level
+    picks the boss (Anagni: Philip the Fair, Cluny: Hugh of Semur, ...) and the stage its HP, so a stage's fights
+    pooled over runs that took other doors mix bosses: the medians are per (stage, boss), with the stage-wide one
+    after them."""
     import statistics
-    out, by_stage = [], {}
+    out, by_boss, by_stage = [], {}, {}
     for run, records, events in files:
         rows = boss_vs_corridor(records, events)
-        table = render_vs(rows, label=str(run.n))
+        mode = route(records, events)[0]
+        table = render_vs(rows, label='%d%s' % (run.n, ' D' if mode == 'Descend' else ''))
         out += table if not out else table[2:]
         for r in rows:
             if r['ratio'] is not None:
+                by_boss.setdefault((r['stage'], r['name']), []).append(r['ratio'])
                 by_stage.setdefault(r['stage'], []).append(r['ratio'])
     if not out:
         return ['no boss fight with corridor flow in the run files']
-    out = [VS_NOTE, ''] + out + ['', 'Median fight / corridor by stage: ' + ', '.join(
+    out = [VS_NOTE, 'Run column: D = a Descend run.', ''] + out
+    out += ['', 'Median fight / corridor by stage and boss (like for like):',
+            '| stage | boss | median | fights |', '|---|---|---|---|']
+    out += ['| %s | %s | x%.2f | %d |' % (st, name, statistics.median(v), len(v))
+            for (st, name), v in sorted(by_boss.items(), key=lambda kv: (kv[0][0] or 0, kv[0][1]))]
+    out += ['', 'Median by stage, bosses mixed: ' + ', '.join(
         'stage %s x%.2f (%d fights)' % (st, statistics.median(v), len(v)) for st, v in sorted(by_stage.items()))]
     return out
 
@@ -1136,6 +1214,8 @@ def main(argv=None):
                     'the player HP, the model one-target numbers (run files from 0.9104)')
     ap.add_argument('--pool', action='store_true', help='every run that reached stage 6 together, re-priced with '
                     "today's model (run files only)")
+    ap.add_argument('--build', metavar='ID', help="with --pool: only the runs of this game build ('current': the "
+                    "installed one; the build ids are in the pool's Coverage table)")
     ap.add_argument('--checks', action='store_true', help='the damage checks of every boss fight in every run file '
                     '(big enemies that came at you: what they needed per second, what your build dealt)')
     ap.add_argument('--versus', action='store_true', help='every boss fight in every run file against its stage\'s '
@@ -1152,8 +1232,8 @@ def main(argv=None):
     files = [] if args.log else load_runs(args.runs or os.path.join(paths.ROOT, 'logs', 'runs'))
     if files:
         if args.list:
-            for run, _, _ in files:
-                print(summary(run))
+            for run, records, events in files:
+                print(summary(run, records, events))
             return 0
         if args.checks:
             rows = []
@@ -1166,7 +1246,7 @@ def main(argv=None):
             return 0
         if args.pool:
             import pool as POOL
-            sys.stdout.write('\n'.join(POOL.render(POOL.pooled(files, C.Catalog()))) + '\n')
+            sys.stdout.write('\n'.join(POOL.render(POOL.pooled(files, C.Catalog(), build=args.build))) + '\n')
             return 0
         picked = files[-1] if args.run is None else next((f for f in files if f[0].n == args.run), None)
         if picked is None:

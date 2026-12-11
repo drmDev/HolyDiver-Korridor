@@ -100,9 +100,11 @@ DAMAGE_GROUPS = (('holy', HOLY_TYPES), ('lightning', frozenset((4,))), ('fire', 
 GROUPS = tuple(g for g, _ in DAMAGE_GROUPS) + ('gun',)
 # DamageType (Assembly-CSharp, dump/types.txt) by value: every type's HP lost is written per segment (`types`, from
 # 0.9134), so the review sees what Damocles (12), echo, scar and the rest deal beside the groups above
-DAMAGE_TYPES = {0: 'bullet', 1: 'melee', 2: 'revenge', 3: 'fire', 4: 'lightning', 5: 'laser', 6: 'bile', 7: 'scar',
-                8: 'Cleanse', 9: 'Bash/Collapse', 10: 'plague', 11: 'focus', 12: 'damocles', 13: 'troll', 14: 'echo',
-                15: 'gold', 16: 'bloodbat', 17: 'shadow'}
+# GAME_DAMAGE_TYPES: the game's own member names by value (selfcheck compares them with the game's after an update: a
+# member inserted mid-list would shift every name after it); DAMAGE_TYPES: the names the reports use
+GAME_DAMAGE_TYPES = ('bullet', 'melee', 'revenge', 'fire', 'lightning', 'laser', 'bile', 'scar', 'holyHammer', 'holyBash',
+                     'plague', 'focus', 'damocles', 'troll', 'echo', 'gold', 'bloodbat', 'shadow')
+DAMAGE_TYPES = {i: {'holyHammer': 'Cleanse', 'holyBash': 'Bash/Collapse'}.get(n, n) for i, n in enumerate(GAME_DAMAGE_TYPES)}
 
 
 def type_name(hit):

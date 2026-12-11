@@ -63,9 +63,10 @@ def _write_pointer(now, runs_dir):
         json.dump(dict(path=os.path.basename(_path), updated=now), f)
 
 
-def start(resumed, version, now=None, runs_dir=None):
+def start(resumed, version, now=None, runs_dir=None, game=None):
     """A run started (resumed: attached or reloaded in the middle of one). A resumed run goes on in the file the
-    pointer names when its last line is recent; otherwise a new file. Writes a start / resume line."""
+    pointer names when its last line is recent; otherwise a new file. Writes a start / resume line, with `game`, the
+    game build's id (gamebuild.py), when known."""
     global _path
     now = time.time() if now is None else now
     runs_dir = runs_dir or RUNS_DIR
@@ -93,7 +94,7 @@ def start(resumed, version, now=None, runs_dir=None):
             _fail('start')
             _path = None
             return None
-    write('resume' if resumed else 'start', version=version, now=now)
+    write('resume' if resumed else 'start', version=version, now=now, **({'game': game} if game else {}))
     return _path
 
 

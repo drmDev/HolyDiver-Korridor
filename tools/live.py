@@ -20,23 +20,36 @@ GAME_STATES = {0: 'play', 1: 'boss', 2: 'pause', 3: 'defeat', 4: 'cinematic', 5:
 
 log = logging.getLogger('helper')
 STILL_ACTIVE = 259                  # GetExitCodeProcess: the process is running
+ALIVE_EVERY = 1.0                   # seconds between checks that the attached game still runs (attach())
 
 
 class Live:
     """The game process as seen by the whole mod: ONE per process (build_helper.Mod makes it and hands it to the
     overlay and the memory writers), so the game is attached, class-scanned and read once instead of three times.
     state() serves the run state read at most every `max_age` seconds; reset() drops the attachment when the game
-    is gone (alive() says so), and everyone reattaches on their next call."""
+    is gone (alive() says so), and everyone reattaches on their next call. attach() itself checks once a second
+    that the attached game still runs: a closed game's handle reads nothing without raising, so a game closed and
+    started again while the mod ran was read as an empty title screen (no overlay) until F5."""
 
     def __init__(self):
         self.g = None
         self.last_scan = 0
         self._st, self._st_t = None, 0.0
+        self._alive_t = 0.0
+        self.attaches = 0                   # game processes attached so far (2+: the game was restarted under the mod)
 
     def attach(self):
+        now = time.time()
+        if self.g is not None and now - self._alive_t >= ALIVE_EVERY:
+            self._alive_t = now
+            if not self.alive():
+                self.reset('the game closed')
         if self.g is None:
             self.g = M.Game()
-            log.info('game attached (pid %s, GameAssembly at 0x%x)', getattr(self.g.pm, 'process_id', '?'), self.g.base)
+            self._alive_t = now
+            self.attaches += 1
+            log.info('game attached (pid %s, GameAssembly at 0x%x)%s', getattr(self.g.pm, 'process_id', '?'),
+                     self.g.base, ', a new game process' if self.attaches > 1 else '')
         return self.g
 
     def alive(self):
