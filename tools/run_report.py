@@ -1053,14 +1053,15 @@ def render_boss(run, events, records=()):
             out += ['', 'Biggest other enemies (need = max HP / the seconds it took to reach you; HP at reach = what '
                     'you had to absorb):', '',
                     '| enemy | max HP | came at s | ahead | speed | reached you at s | HP at reach | end | at s | dealt '
-                    '| need/s | hit by |', '|---|---|---|---|---|---|---|---|---|---|---|---|']
+                    '| need/s | hit you (HP, from ahead) | hit by |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|']
             for o in others['big']:
-                out.append('| %s | %s | %s | %s | %s | %s | %s | %s | %s | %.0f | %s | %s |' % (
+                out.append('| %s | %s | %s | %s | %s | %s | %s | %s | %s | %.0f | %s | %s | %s |' % (
                     o['name'], o['maxhp'], o['born'], num(o.get('ahead'), '%.1f'), num(o.get('speed'), '%.2f'),
                     num(o.get('reached_at'), '%.1f'), num(o.get('hp_at_reach'), '%.0f'), o['end'],
                     num(o.get('ended_at'), '%.1f'), o['dealt'],
                     ('stationary, broken in %s s' % num(o.get('broke_in'), '%.1f')) if still(o)
                     else num(o.get('need'), '%.0f'),
+                    ('%.0f from %s' % (o['hit_you'], num(o.get('hit_from'), '%.1f'))) if o.get('hit_n') else '-',
                     ', '.join('%s %.0f' % (damage_type_name(k), v) for k, v in list(o['by_type'].items())[:3]) or '-'))
         if others.get('by_name'):
             out += ['', 'Other enemies by name: ' + '; '.join(

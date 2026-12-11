@@ -24,7 +24,8 @@ show what each kind of damage did to the boss:
                 crowd total, without the boss bonuses (fire rate x3.5, holy cooldown x0.5, faster fire / plague ticks)
   others        the other enemies of the fight, by name (count, killed, reached you, max HP, dealt, the damage types
                 that hit them), and the BIG_OTHERS biggest one by one: max HP, when it came, how far ahead and how fast,
-                how long it lived, killed or reached you, and `need` = its max HP over the seconds it took to reach you
+                how long it lived, killed or reached you, hit_you / hit_n / hit_from (HP it took from you, the hits, and
+                the distance ahead it first hit from: a lancer's reach, from 0.9168), and `need` = its max HP over the seconds it took to reach you
                 (reached_at, from first sight; else at the speed it came), hp_at_reach = its HP when it got within
                 REACHED of you (what you had to absorb), ended_at: the damage per second a check like Philip and
                 Joan's RollingJoan asks; an enemy that hardly moves (STILL_SPEED: the Cluny Walls) is `stationary`, with
@@ -226,7 +227,8 @@ class BossFight:
             o = f['others'][e['ptr']] = dict(name=e.get('name') or '?', maxhp=e.get('maxhp') or e['hp'], hp=e['hp'],
                                              born=f['secs'], last=f['secs'], ahead0=ahead, near=ahead, end=None,
                                              by_type={}, dealt=0.0, reached_at=None, hp_at_reach=None,
-                                             ended_at=None, ahead_now=ahead, own=0.0, rosary=0.0, own_until=None)
+                                             ended_at=None, ahead_now=ahead, own=0.0, rosary=0.0, own_until=None,
+                                             hit_you=0.0, hit_n=0, hit_from=None)
         lost = max(0.0, o['hp'] - e['hp'])
         o['hp'] = e['hp']
         o['last'] = f['secs']
@@ -265,10 +267,13 @@ class BossFight:
                     continue
                 dz, dx = abs(e['pos'][2] - player[2]), abs(e['pos'][0] - player[0])
                 if dz <= NEAR_Z and dx <= NEAR_X:
-                    near.append((dz + dx, e.get('name') or '?'))
+                    near.append((dz + dx, e.get('name') or '?', e.get('ptr'), e['pos'][2] - player[2]))
                 elif dz <= WIDE * NEAR_Z and dx <= WIDE * NEAR_X:
                     wide.append((dz + dx, e.get('name') or '?'))
-        names = [n for _, n in sorted(near)[:2]]
+        by_dist = sorted(near, key=lambda t: t[0])
+        names = [t[1] for t in by_dist[:2]]
+        if by_dist and by_dist[0][2] is not None:       # the nearest enemy in the box is the one that hit you
+            self.hit_by(f, by_dist[0][2], lost, by_dist[0][3])
         src = names[0] if names else 'nothing near'
         g = f['taken'].setdefault(src, dict(lost=0.0, hits=0, biggest=0.0, wide=0.0, wide_names=Counter()))
         g['lost'] += lost
@@ -278,6 +283,21 @@ class BossFight:
             g['wide'] += lost
             g['wide_names'][sorted(wide)[0][1]] += 1
         f['drops'].append([round(f['secs'], 1), round(lost), round(hp), lane, names])
+
+    @staticmethod
+    def hit_by(f, ptr, lost, ahead):
+        """An other enemy in the NEAR box took HP from you: its hit total, and the distance (ahead: z, + in front)
+        it hit you from. Logging only: a lancer hits from further than REACHED (1.0), so 'reached you' counts it by
+        this too. The first hit is logged, so the range is in the log."""
+        o = f.get('others', {}).get(ptr)
+        if o is None:
+            return
+        if o['hit_n'] == 0:
+            o['hit_from'] = ahead
+            log.info('boss fight: %s hit you (%.0f HP) from %.1f ahead at %.1f game s (reached = %.1f)', o['name'],
+                     lost, ahead, f['secs'], REACHED)
+        o['hit_you'] += lost
+        o['hit_n'] += 1
 
     def recent_rate(self, window=CR.NOW_WINDOW):
         """crowd.CrowdSampler.recent_rate for the open fight: damage per game second on the boss and the other
@@ -467,7 +487,7 @@ class BossFight:
             g = groups.setdefault(o['name'], dict(n=0, killed=0, reached=0, maxhp=0.0, dealt=0.0, by_type={}))
             g['n'] += 1
             g['killed'] += o['end'] == 'killed'
-            g['reached'] += o['end'] == 'reached you' or o.get('reached_at') is not None
+            g['reached'] += o['end'] == 'reached you' or o.get('reached_at') is not None or o.get('hit_n', 0) > 0
             g['maxhp'] = max(g['maxhp'], o['maxhp'])
             g['dealt'] += o['dealt']
             for k, v in o['by_type'].items():
@@ -500,6 +520,8 @@ class BossFight:
                             reached_at=round(o['reached_at'], 1) if o['reached_at'] is not None else None,
                             hp_at_reach=round(o['hp_at_reach']) if o['hp_at_reach'] is not None else None,
                             ended_at=round(o['ended_at'], 1) if o['ended_at'] is not None else None,
+                            hit_you=round(o.get('hit_you', 0.0)), hit_n=o.get('hit_n', 0),
+                            hit_from=round(o['hit_from'], 1) if o.get('hit_from') is not None else None,
                             stationary=still, own_dealt=round(o['own'], 1), rosary_dealt=round(o['rosary'], 1),
                             own_dps=round(own_dps) if own_dps is not None else None,
                             broke_in=round(o['ended_at'] - o['born'], 1) if still and o['end'] == 'killed'
