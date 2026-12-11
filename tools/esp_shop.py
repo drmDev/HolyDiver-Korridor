@@ -22,13 +22,13 @@ RUNE_ACTION = {'favor': ('✔ Favor', GREEN, 20), 'ban': ('✖ Ban', RED, 20), '
 WALL_LINE_SIZE = 16                # the rune wall's one-line summary at the top edge (pt at 1080p)
 GEMS_REQUIRED = 5                  # gems a vendor asks for (ShopConfig.requireGemsToMakeOffers is only a yes/no flag:
                                    # Rome, Lisbon, Naples yes; Lyon and the others want marks; Mephisto nothing)
-SHOP_HOLD = 6.0                    # seconds the last shop advice stays up while a rerolled shelf settles (then gone:
-                                   # a shelf that never holds still has no advice worth showing)
 SHOP_SETTLE = 1.2                  # seconds the shelf (items, dice) must stay unchanged before advice shows: a
                                    # reroll takes a die first, then refills the displays one by one
 RUNE_PICK_FALLBACK = 5.0           # seconds after the rune choice opens when canChoose is not seen
 RUNE_PICK_RING = 62                # px at 1080p: ring radius around the recommended rune
 RUNE_PICK_WHY_DY = 135             # px at 1080p: its why label below the ring centre, under the game's text box
+TURKS_RING_DY = 0.04                 # share of the height: + moves the Turks ring down, - up
+TURKS_RING_DX = 0.025             # share of the width: the Turks offer's ring sits this far right of the gem's point
 SHELF_RING = 52                    # px at 1080p: the same ring around a shelf item to buy
 SHELF_LIFT = 0.11                  # share of the height a shelf ring sits above its spot (the foot of the item's table)
 SHELF_BOTTOM = 0.86                # top edge of the plaque under the shop's tables naming the numbered buys
@@ -364,19 +364,29 @@ class Shop:
         treasure in the room are short notes on the shop's one top plaque (shop_notes), never a plaque of their own
         beside the game's UI."""
         g = self.core.lv.g
-        out, notes = [], []
+        out, notes, turks = [], [], []
         for deal in self.core.obj_array(g.ptr(cur, 'CatacombsInteractionManager_Shop', 'deals')):
+            if deal and not g.q(deal + 0x10):
+                kind_off = g.learn(deal) or ''
+                if kind_off == 'CatacombsDeal_Turks':
+                    log_once('turks: deal listed but not active (q 0x10 is 0)')
             if not deal or not g.q(deal + 0x10):
                 continue
             kind = g.learn(deal) or ''
             if kind == 'CatacombsDeal_Cups':
                 out += self.cups_shapes(deal, kind, ids, ctx, w, h)
             elif kind == 'CatacombsDeal_Turks':
-                out += self.turks_shapes(deal, kind, ids, ctx, w, h)
+                turks.append(self.turks_offer(deal, kind, ids, ctx, cur))
             elif kind == 'CatacombsDeal_BanPages' and self.core.opt('runes'):
                 note = self.ban_pages_note(deal, kind, ids, ctx)
                 if note:
                     notes.append(note)
+        # the Turks deals share one spot: the best offer of the shop is the one shown (the rest are logged)
+        best = max((t for t in turks if t), key=lambda t: t['deal']['pick']['value'], default=None)
+        if best:
+            out += self.turks_line(best, w, h)
+        elif turks:                                         # a Turks deal is here and nothing in it is worth the gems
+            out += [('plaque', w / 2, h * PLAQUE_SECOND, [('Turks: skip', P_RED, int(15 * scale(h)), True)])]
         self._shop_notes = self.treasure_note() + notes
         self._shop_line = False
         out = self.shelf_shapes(cur, ids, ctx, w, h) + out
@@ -492,7 +502,7 @@ class Shop:
         plan = enc.get((cur, self.shelf_slots(disp, seen), tuple(seen), self.shelf_rerolls(cur)),
                        lambda: self.shelf_plan(cur, ids, ctx, items, seen) + (Counter(ids),))
         if not enc.ready:
-            held = enc.held(cur, SHOP_HOLD)          # mid-reroll: the last advice stays until the new shelf is planned
+            held = enc.held(cur, None)               # mid-reroll: the last advice stays until the new shelf is planned
             return self.shop_advice_line(*held[:2], w, h, planned=held[2]) if held else []
         rr, buys, runes, base = plan
         owned = Counter(ids)
@@ -544,6 +554,15 @@ class Shop:
         if items or bought:
             out += self.shop_advice_line(rr, todo, w, h, planned=bool(buys), short=short)
             enc.say(cur, (rr, todo, bool(buys)))
+        else:                                                # the shelf is empty mid-refill: the last advice stays
+            held = enc.held(cur, None)
+            if held:
+                out += self.shop_advice_line(*held[:2], w, h, planned=held[2])
+            else:                                            # nothing held yet: one short line, the room's notes too
+                k = scale(h)
+                lines = [('Shelf: empty', P_PARCH, 20)] + self.note_lines(self._shop_notes)
+                self._shop_line = True
+                out.append(('plaque', w / 2, h * PLAQUE_TOP, scaled(lines, k)))
         return out
 
     def affordable(self, cur, todo, rr, ctx):
@@ -732,17 +751,36 @@ class Shop:
                 out += self.core.obj_label(cup, '★ ' + CUP_NAMES.get(gid, str(gid)), GREEN, 16, w, h, dy=0.6)
         return out
 
-    def turks_shapes(self, deal, kind, ids, ctx, w, h):
-        """Turks deal: one line at a fixed spot (the displays' own positions do not sit on the items) with the offer
-        that adds most to Holy, the gems it costs and its few words of why, or that the gems are worth more than it
-        (advice.turks_deal). Nothing when no offer helps Holy or you hold too few of the gem."""
+    def log_turks(self, gem, need, gem_idx, offers, ids, deal):
+        """Turks deal, logged once per distinct reading (debug): the gem it takes and how many, what you hold of it,
+        each offer read off the displays and what the advice made of the deal (pick, ok, or why none)."""
+        held = Counter(ids)[gem] if gem else None
+        names = [self.core.cat.name(i) for i in offers]
+        if deal:
+            verdict = 'pick %s, value %.1f, ok %s' % (deal['pick']['id'], deal['pick']['value'], deal['ok'])
+        elif not gem:
+            verdict = 'no gem read (gemID %s)' % gem_idx
+        elif held is not None and held < need:
+            verdict = 'too few gems (hold %d of %d)' % (held, need)
+        else:
+            verdict = 'no offer helps Holy'
+        key = (gem, need, tuple(offers), held, verdict)
+        seen = self.__dict__.setdefault('_turks_logged', set())     # one line per distinct reading, every deal
+        if key in seen:
+            return
+        seen.add(key)
+        log.debug('turks: takes %s x%s (gemID %s), you hold %s; offers read %d: %s; %s', gem, need, gem_idx, held,
+                  len(offers), ', '.join(names) or 'none', verdict)
+
+    def turks_offer(self, deal, kind, ids, ctx, cur):
+        """A Turks deal's advice (advice.turks_deal) as dict(deal=..., need=, gem=) or None; logged."""
         g = self.core.lv.g
         dm = g.ptr(deal, kind, 'dealMaker')
         dmc = (g.learn(dm) or 'CatacombsDealMaker') if dm else None
         need = (g.num(dm, dmc, 'offerAmount') or 1) if dm else 1
         gem_idx = g.num(dm, dmc, 'gemID') if dm else None
         gem = GEM_BY_INDEX[gem_idx] if gem_idx is not None and 0 <= gem_idx < len(GEM_BY_INDEX) else None
-        offers = []
+        offers, displays = [], {}
         for disp in self.core.obj_array(g.ptr(deal, kind, 'itemDisplays')):
             cfg = g.ptr(disp, g.learn(disp) or 'DiegeticItemDisplay', 'itemConfig') if disp else 0
             if not cfg:
@@ -750,15 +788,41 @@ class Shop:
             iid = item_id(g, cfg)
             if iid in self.core.cat.items:
                 offers.append(iid)
-        deal = AD.turks_deal(self.core.cat, ids, ctx, offers, gem, need)
-        if not deal:
-            return []
-        iid = deal['pick']['id']
+                displays.setdefault(iid, disp)           # where the offer stands: the ring goes on it
+        # no loop: a gem you received in this shop visit is never given back for a trade (the advice would take the
+        # same two gems back and forth). The baseline is the gems held when the visit began.
+        now = Counter(self.core.gem_ids(ids))
+        base = getattr(self, '_turks_base', None)
+        if base is None or base[0] != cur:
+            base = self._turks_base = (cur, now)
+        received = {gm for gm in now if now[gm] > base[1][gm]}
+        if gem in received:
+            log.debug('turks: %s was received in this shop visit; not offered back', gem)
+            return None
+        found = AD.turks_deal(self.core.cat, ids, ctx, offers, gem, need)
+        self.log_turks(gem, need, gem_idx, offers, ids, found)
+        if not found:
+            return None
+        return dict(deal=found, need=need, gem=gem, disp=displays.get(found['pick']['id']))
+
+    def turks_line(self, best, w, h):
+        """The Turks line: the best offer you can take (green) or 'Turks: skip' (red), at a fixed spot."""
+        found, need, gem = best['deal'], best['need'], best['gem']
+        iid = found['pick']['id']
         k = scale(h)
-        if deal['ok']:
-            return [('plaque', w / 2, h * PLAQUE_SECOND,
+        rings = []
+        if found['ok'] and best.get('disp'):                # a ring on the offer to take, where it stands on screen
+            try:
+                p = self.core.obj_screen(best['disp'], w, h)
+            except Exception:
+                log_once('turks: offer display')
+                p = None
+            if p:                                           # on the offer itself: the Turks counter sits lower than a shelf
+                rings = self.rune_pick_ring((p[0] + TURKS_RING_DX * w, p[1] + TURKS_RING_DY * h), '', k, SHELF_RING)
+        if found['ok']:
+            return rings + [('plaque', w / 2, h * PLAQUE_SECOND,
                      [('Turks: take %s' % C.title(self.core.cat.name(iid)), P_GREEN, int(20 * k), True),
-                      ('for %d× %s · %s' % (need, C.title(self.core.cat.name(gem)), deal['pick'].get('short') or ''),
+                      ('for %d× %s · %s' % (need, C.title(self.core.cat.name(gem)), found['pick'].get('short') or ''),
                        P_PARCH, int(13 * k), True)])]
         return [('plaque', w / 2, h * PLAQUE_SECOND, [('Turks: skip', P_RED, int(15 * k), True)])]
 

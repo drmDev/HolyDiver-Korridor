@@ -717,6 +717,8 @@ def pick_gem(cat, ids, ctx, gems):
 
 
 GEM_CAP = 3                             # the gem handover takes at most this many of one gem type
+REGEN_KEEP = 10                        # Regen adds no holy damage, but you take damage in corridors and boss fights: keep
+                                       # this many (a handover or a Turks trade never takes the last ones)
 
 
 def gems_to_give(cat, ids, ctx, count, cap=GEM_CAP):
@@ -732,6 +734,8 @@ def gems_to_give(cat, ids, ctx, count, cap=GEM_CAP):
     for _ in range(min(count, sum(have.values()))):
         left = [g for g in have if have[g] > taken[g]]
         under = [g for g in left if taken[g] < cap] or left
+        keep = [g for g in under if not (g == 'gem_regen' and have[g] - taken[g] <= REGEN_KEEP)]
+        under = keep or under
         g = min(under, key=lambda g: (round(gem_loss(cat, rest, ctx, g), 6),
                                       _fallback_key(cat, rest, ctx, g, False, False), -(have[g] - taken[g])))
         rest.remove(g)
@@ -740,12 +744,46 @@ def gems_to_give(cat, ids, ctx, count, cap=GEM_CAP):
     return [(g, taken[g]) for g in order]
 
 
+TURKS_GEMS = 3                         # a Turks offer that is gems gives this many of its kind (the shelf shows x3)
+TURKS_SHARE = 0.02                     # a gem-for-gems trade must add this share of your holy damage (run: +4.2 on ~8,000
+                                       # was 0.05%, inside the model's error; the item rules keep HELPS)
+
+
+def gem_trade(cat, ids, ctx, offer, gem, need, receive=TURKS_GEMS):
+    """Holy damage per second a gem-for-gems Turks offer adds: you give `need` gems of `gem` and get `receive` of
+    `offer` (both in one: the net change of holy_dps). 0 when the trade changes nothing."""
+    rest = list(ids)
+    for _ in range(need):
+        rest.remove(gem)
+    after = rest + [offer] * receive
+    return holy.holy_dps(cat, after, ctx)['total'] - holy.holy_dps(cat, ids, ctx)['total']
+
+
 def turks_deal(cat, ids, ctx, offers, gem, need):
-    """The Turks deal (an item for `need` gems of one kind): dict(pick=the best offer that helps, ok=it adds more
-    than the gems cost), None when no offer helps or you hold too few of the gem."""
+    """The Turks deal (`need` gems of one kind for one offer): dict(pick=the best offer that helps, ok=it adds more
+    than the gems cost), None when no offer helps or you hold too few of the gem. An offer that is gems is judged as
+    the trade (gem_trade: the gems it gives, net of the gems you give); an item as what it adds, against the gems."""
     if not gem or Counter(ids)[gem] < need:
         return None
-    rows = [r for r in _ranked(cat, ids, ctx, offers) if helps(r) and r['kind'] != 'gem']
-    if not rows:
+    if gem == 'gem_regen' and Counter(ids)[gem] - need < REGEN_KEEP:     # keep the Regen you need to take hits
         return None
-    return dict(pick=rows[0], ok=rows[0]['value'] > gem_loss(cat, ids, ctx, gem, need))
+    rows = []
+    base = holy.holy_dps(cat, ids, ctx)['total']
+    for o in dict.fromkeys(offers):                    # each offer once: the same gem on three displays is one offer
+        if C.item_kind(cat, o) == 'gem':
+            value = gem_trade(cat, ids, ctx, o, gem, need)
+            if value < TURKS_SHARE * base:              # too small to count: a trade needs a real share of holy
+                continue
+            rows.append(dict(id=o, kind='gem', value=value, short='+%s holy/s net' % round(value, 1),
+                             why='gems for gems', trade=True))
+        else:
+            r = judge(cat, ids, ctx, o)
+            if r['kind'] is not None and helps(r) and r['kind'] != 'gem':
+                rows.append(dict(r, trade=False))
+    rows.sort(key=lambda r: -r['value'])
+    if not rows or not helps(rows[0]):
+        return None
+    pick = rows[0]
+    if pick['trade']:
+        return dict(pick=pick, ok=True)
+    return dict(pick=pick, ok=pick['value'] > gem_loss(cat, ids, ctx, gem, need))

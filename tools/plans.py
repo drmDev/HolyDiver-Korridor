@@ -44,14 +44,15 @@ class Encounter:
 
     def held(self, scope, ttl, now=None):
         """While the plan is being remade (not ready): the payload last said() for this scope, word for word, for `ttl`
-        seconds counted from when the plan was lost (not from the latest change); else None. Never a blank or a
-        fallback in between: that read as 'nothing to do here'."""
+        seconds counted from when the plan was lost (not from the latest change); ttl None: no time limit, the advice
+        stays until a new plan or another scope. Else None. Never a blank or a fallback in between: that read as
+        'nothing to do here'."""
         now = time.time() if now is None else now
         if not self.said or self.said[0] != scope:
             return None
         if self.lost is None:
             self.lost = now
-        return self.said[1] if now - self.lost < ttl else None
+        return self.said[1] if ttl is None or now - self.lost < ttl else None
 
 
 class Planner:
