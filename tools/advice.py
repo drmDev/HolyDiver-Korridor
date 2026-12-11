@@ -9,6 +9,8 @@ costs max HP helps only when its holy gain beats the HP it takes (HP_PRICE); sho
                    more armor, more regen; never Aura or Portals
   rune gate reroll with dice, reroll when no offered rune helps; before Holy, a rune good for many holy builds
                    (keeper: +5% for 2+ of Bash, Bullet, Collapse, Cleanse, Fervor) is the pick and keeps the dice
+  Damocles steer   early, holding Damocles with no permanent holy rune: Holy Bash first at gates, the permanent
+                   pick, the rune wall and the panel's wants (steer)
   permanent pick   the biggest gain on what survives the boss
   rune wall        ban what does nothing for Holy, favor what adds +10% or more, leave the rest
   shop             three tiers bought in order while the purse pays (Holy gear, lifesavers, good gear); reroll while
@@ -66,8 +68,20 @@ def _price(cat, ids, ctx, row):
     return row
 
 
+PICK_SHARE = 0.01                      # a green Holy pick adds at least this share of your holy damage (or starts Holy):
+                                       # gates, rerolls, the permanent pick, cups, shop Holy gear, Turks, the panel's
+                                       # wants. Less is inside the model's error (2026-12-10: a Fire Rate Gem at +0.02%
+                                       # showed green); the fallback chooses instead
+
+
 def helps(row):
+    """It adds anything at all (the rune wall keeps such a rune: only one that adds nothing is banned)."""
     return row['value'] > holy.HELPS
+
+
+def worth(row):
+    """Worth a green Holy pick: it starts Holy, or adds PICK_SHARE (1%) or more of your holy damage."""
+    return helps(row) and (row.get('pct') is None or row['pct'] >= PICK_SHARE)
 
 
 def last_stage(ctx):
@@ -187,10 +201,13 @@ def gate_choice(cat, ids, ctx, options):
     rows = _ranked(cat, ids, ctx, options)
     if not rows:
         return rows
+    steered = _steer_rows(cat, ids, ctx, rows)
+    if steered:
+        return steered
     top = rows[0]
     clear = len(rows) == 1 or top['value'] > rows[1]['value'] + holy.HELPS
-    top['pick'] = helps(top) and clear
-    if not helps(top) and not holy.held(cat, ids, ctx):     # no Holy yet: a rune good for many holy builds
+    top['pick'] = worth(top) and clear
+    if not worth(top) and not holy.held(cat, ids, ctx):     # no Holy yet: a rune good for many holy builds
         keep = [(k, r) for r in rows if r['kind'] is not None for k in [keeper(cat, ids, ctx, r['id'])] if k]
         if keep:
             k, r = max(keep, key=lambda kr: (len(kr[0]['builds']), kr[0]['score']))
@@ -198,8 +215,10 @@ def gate_choice(cat, ids, ctx, options):
             rows.insert(0, dict(r, pick=True, keeper=k['builds'], short=k['short'], why=k['why']))
             return rows
     if not top['pick']:
-        top['either'] = 'No Holy option' if not helps(top) else 'Same for Holy'
-        tied = [r['id'] for r in rows if r['kind'] is not None and r['value'] >= top['value'] - holy.HELPS]
+        top['either'] = ('No Holy option' if not helps(top) else 'Under 1% for Holy' if not worth(top)
+                         else 'Same for Holy')
+        tied = [r['id'] for r in rows if r['kind'] is not None
+                and (not worth(top) or r['value'] >= top['value'] - holy.HELPS)]   # all under 1%: all alike
         top['fallback'] = fallback(cat, ids, ctx, tied)
     return rows
 
@@ -318,7 +337,7 @@ def gate_reroll(cat, ids, ctx, offered, dice):
     if not dice or dice <= 0 or len(offered) != 2 or any(C.item_kind(cat, C.norm_id(o)) != 'rune' for o in offered):
         return None
     best = gate_choice(cat, ids, ctx, offered)[0]
-    reroll = not helps(best) and not best.get('keeper')
+    reroll = not worth(best) and not best.get('keeper')
     expected, why = None, best['why']
     if reroll and holy.held(cat, ids, ctx) and not last_stage(ctx) and dice < REROLL_PLENTY:   # last: spend the die
         expected = reroll_worth(cat, ids, ctx)
@@ -329,8 +348,9 @@ def gate_reroll(cat, ids, ctx, offered, dice):
 
 def rank_runes(cat, ids, ctx, options):
     """The permanent pick after a boss: options best first, judged on what survives the boss over the stages it
-    serves (run_gain)."""
-    return _ranked(cat, ids, ctx, options, over_run=True)
+    serves (run_gain); Holy Bash first while steer says so."""
+    rows = _ranked(cat, ids, ctx, options, over_run=True)
+    return _steer_rows(cat, ids, ctx, rows) or rows
 
 
 def holy_kit(cat):
@@ -393,6 +413,40 @@ def keeper(cat, ids, ctx, option):
     return dict(builds=words, score=score, short=short, why='For %s (no Holy yet)' % ', '.join(words))
 
 
+STEER_STAGES = 2                       # 'early': the first two stages (and the permanent pick after their bosses)
+STEER = (('rune_damocles', 'rune_holybash', 'Damocles'),)   # (held rune, the holy rune it steers to, its word)
+
+
+def steer(cat, ids, ctx):
+    """The holy rune an early held rune steers toward, as (rune, word), else None. Damocles: its armor feeds Holy
+    Bash fully and its stored damage (40% of what armor mitigates, docs/RUNES.md) is not in the model, which on its
+    own preferred Collapse or Bullet at stages 1-3 (2026-12-10). Only while the build is not set: before stage
+    STEER_STAGES, with no permanent holy rune (a floor holy rune goes at the boss, so it does not set the build)."""
+    if int((ctx or {}).get('stage') or 0) >= STEER_STAGES:
+        return None
+    held = {C.norm_id(i) for i in ids or ()}
+    perm = {C.norm_id(i) for i in (ctx or {}).get('permanent') or ()}
+    if any(C.has_holy(C.totals(cat, [p])) for p in perm if p in cat.items):
+        return None
+    for have, rune, word in STEER:
+        if have in held and rune in cat.items:
+            return rune, word
+    return None
+
+
+def _steer_rows(cat, ids, ctx, rows):
+    """rows with the steered holy rune (steer) moved first as the pick when it is offered and helps, else None."""
+    s = steer(cat, ids, ctx)
+    row = next((r for r in rows if s and r['id'] == s[0] and helps(r)), None)
+    if row is None:
+        return None
+    rows = [r for r in rows if r is not row]
+    why = '%s: go %s' % (s[1], C.title(cat.name(s[0])))
+    if rows and rows[0]['kind'] is not None and rows[0]['value'] > row['value']:
+        why += ' (%s %.0f vs %.0f holy/s now)' % (rows[0]['name'], rows[0]['value'], row['value'])
+    return [dict(row, pick=True, steer=s[1], short='%s: %s' % (s[1], C.title(cat.name(s[0]))), why=why)] + rows
+
+
 # The build plan on the info panel, a view of what the evaluator sees (for tuning it while playing): once Holy Bullet
 # is the permanent pick, its numbers and the runes that grow it with their gain now and over the run. Every cast flags
 # one shot and every bullet of it carries the +800 (docs/FORMULAS.md, Holy Bullet), so the runes are more bullets in
@@ -432,7 +486,7 @@ def build_plan(cat, ids, ctx):
             continue
         now, run = gain(cat, ids, ctx, rid), run_gain(cat, ids, ctx, rid)
         levers.append(dict(id=rid, name=C.title(cat.name(rid)), now=now['pct'] or 0.0, run=run['pct'] or 0.0,
-                           helps=helps(now) or helps(run)))
+                           helps=worth(now) or worth(run)))
     levers.sort(key=lambda lv: -lv['run'])
     plan = dict(title=title, part=part, holy=dps['total'], gun=dps['gun'], interval=dps['cooldown'], levers=levers,
                 note=None)
@@ -511,10 +565,13 @@ def evaluate(cat, ids, ctx):
         rows = []
         for rid in all_runes(cat, exclude=mine):
             run = run_gain(cat, ids, ctx, rid)
-            if helps(run):
+            if worth(run):
                 rows.append(dict(id=rid, name=C.title(cat.name(rid)), now=gain(cat, ids, ctx, rid)['pct'] or 0.0,
                                  run=run['pct'] or 0.0, helps=True))
-        wants = sorted(rows, key=lambda w: -w['run'])[:WANTS]
+        wants = sorted(rows, key=lambda w: -w['run'])
+        s = steer(cat, ids, ctx)
+        first = [w for w in wants if s and w['id'] == s[0]]
+        wants = (first + [w for w in wants if w not in first])[:WANTS]
     parts = sorted(((holy.PART_WORDS[p], v) for p, v in dps['parts'].items() if v > holy.HELPS),
                    key=lambda pv: -pv[1])
     top = max(holy.SOURCE_PARTS, key=lambda k: dps['parts'][k])
@@ -536,10 +593,15 @@ def wall_marks(cat, ids, ctx, pool):
     compare with) and any rune the catalog does not know."""
     wide = None
     out = {}
+    s = steer(cat, ids, ctx)
     for i in pool:
         row = run_gain(cat, ids, ctx, i)
         if row['kind'] is None:
             mark = 'leave'
+        elif s and row['id'] == s[0] and helps(row):
+            mark = 'favor'                       # the early steer (Damocles: Holy Bash)
+            row = dict(row, steer=s[1], short='%s: %s' % (s[1], C.title(cat.name(s[0]))),
+                       why='%s: go %s (%s)' % (s[1], C.title(cat.name(s[0])), row['why']))
         elif helps(row):
             mark = 'favor' if row['pct'] is not None and row['pct'] >= FAVOR_SHARE else 'leave'
         elif (row.get('raw_value') or 0) > holy.HELPS:
@@ -588,7 +650,7 @@ STACKS = ('revive',)                   # a lifesaver that is worth a second copy
 GOOD_WORDS = ('More shot damage', 'More armor', 'More regen', 'More max HP', 'Faster')
 GOOD_KINDS = ('trinket', 'gem')
 TIERS = ('holy', 'life', 'good')
-SHOP_HOLY_MIN = 0.01                   # Holy gear adds at least this share of your holy damage; less is judged as good gear
+SHOP_HOLY_MIN = PICK_SHARE             # Holy gear adds at least this share of your holy damage; less is judged as good gear
 SHOP_DICE_KEEP = 1                     # before the last stage, with no holy effect yet, the shelf leaves this many dice
                                        # for a rune gate (a gate reroll is how Holy starts)
 
@@ -603,7 +665,7 @@ def shop_tier(cat, ids, ctx, row):
     few words of why ('Extra life', 'More shot damage'), else tier None. Holy gear must add SHOP_HOLY_MIN of your holy
     damage (or start Holy): below that it is judged as good gear, which takes nothing with a downside (Lute, +<1% holy
     for its -8 damage, was bought as Holy gear on 2026-12-10)."""
-    if helps(row) and (row.get('pct') is None or row['pct'] >= SHOP_HOLY_MIN):
+    if worth(row):
         return dict(row, tier='holy', rank=(0,))
     iid = row['id']
     it = cat.items.get(iid) or {}
@@ -726,11 +788,20 @@ def gem_loss(cat, ids, ctx, gem, n=1):
 def pick_gem(cat, ids, ctx, gems):
     """The cups game: the gem with the biggest gain; when none of them helps, the fallback's pick (None when it has
     none either)."""
-    rows = [r for r in _ranked(cat, ids, ctx, sorted(set(gems))) if helps(r)]
+    rows = [r for r in _ranked(cat, ids, ctx, sorted(set(gems))) if worth(r)]
     if rows:
         return rows[0]['id']
     fb = fallback(cat, ids, ctx, sorted(set(gems)))
     return fb['id'] if fb else None
+
+
+def aim_for(cat, ids, ctx):
+    """Before you hold a holy effect, the holy runes a gem's worth is judged with: the steered rune (steer: Damocles
+    -> Holy Bash), else every holy hit's rune (hit_kit, as the rune wall's bans). [] once you hold Holy."""
+    if holy.held(cat, ids, ctx):
+        return []
+    s = steer(cat, ids, ctx)
+    return [s[0]] if s else hit_kit(cat)
 
 
 GEM_CAP = 3                             # the gem handover takes at most this many of one gem type
@@ -742,18 +813,21 @@ def gems_to_give(cat, ids, ctx, count, cap=GEM_CAP):
     """The gems to hand a vendor that wants `count`: [(gem id, n)] in the order first picked, None when you hold no
     gems. One gem at a time, the one whose loss now costs the least holy damage (then the one the fallback values
     least: gun damage, armor, regen; then the bigger pile), at most `cap` of one type while another type is left:
-    regen adds no holy damage but keeps you alive, so the cost is spread ('3 Regen, 1 Fire Rate, 1 Damage')."""
+    regen adds no holy damage but keeps you alive, so the cost is spread ('3 Regen, 1 Fire Rate, 1 Damage').
+    Before you hold a holy effect every loss is 0, so the loss is judged with the build you are heading to (aim_for:
+    the steered rune, else the holy hits' runes), or the Holy and Armor gems go first."""
     rest = list(ids)
     have = Counter(i for i in rest if C.item_kind(cat, i) == 'gem')
     if not have:
         return None
+    aim = aim_for(cat, ids, ctx)
     taken = Counter()
     for _ in range(min(count, sum(have.values()))):
         left = [g for g in have if have[g] > taken[g]]
         under = [g for g in left if taken[g] < cap] or left
         keep = [g for g in under if not (g == 'gem_regen' and have[g] - taken[g] <= REGEN_KEEP)]
         under = keep or under
-        g = min(under, key=lambda g: (round(gem_loss(cat, rest, ctx, g), 6),
+        g = min(under, key=lambda g: (round(gem_loss(cat, rest + aim, ctx, g), 6),
                                       _fallback_key(cat, rest, ctx, g, False, False), -(have[g] - taken[g])))
         rest.remove(g)
         taken[g] += 1
@@ -762,8 +836,8 @@ def gems_to_give(cat, ids, ctx, count, cap=GEM_CAP):
 
 
 TURKS_GEMS = 3                         # a Turks offer that is gems gives this many of its kind (the shelf shows x3)
-TURKS_SHARE = 0.02                     # a gem-for-gems trade must add this share of your holy damage (run: +4.2 on ~8,000
-                                       # was 0.05%, inside the model's error; the item rules keep HELPS)
+TURKS_SHARE = PICK_SHARE               # a gem-for-gems trade must add this share of your holy damage (run: +4.2 on ~8,000
+                                       # was 0.05%, inside the model's error)
 
 
 def gem_trade(cat, ids, ctx, offer, gem, need, receive=TURKS_GEMS):
@@ -795,10 +869,10 @@ def turks_deal(cat, ids, ctx, offers, gem, need):
                              why='gems for gems', trade=True))
         else:
             r = judge(cat, ids, ctx, o)
-            if r['kind'] is not None and helps(r) and r['kind'] != 'gem':
+            if r['kind'] is not None and worth(r) and r['kind'] != 'gem':
                 rows.append(dict(r, trade=False))
     rows.sort(key=lambda r: -r['value'])
-    if not rows or not helps(rows[0]):
+    if not rows or not worth(rows[0]):
         return None
     pick = rows[0]
     if pick['trade']:

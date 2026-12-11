@@ -193,7 +193,7 @@ class Shop:
         gets a gold sigil ring (bronze and gold rings, four diamond studs) with its few words of why above (the game
         shows the name); the log names it. Nothing when no rune helps; nothing is drawn over the other runes. Each new
         recommendation is logged once."""
-        best = next((r for r in rows if AD.helps(dict(r, value=r.get('value') or 0))), None)
+        best = next((r for r in rows if AD.worth(dict(r, value=r.get('value') or 0))), None)
         if not best:
             return []
         k = scale(h)

@@ -13,6 +13,11 @@ The helper coaches one build: **Holy**. Every rune, gem, trinket or wall page it
 The bigger the answer, the better the option. Gates, shops, the rune wall and the gem handover all ask this one
 question, each in its own place.
 
+**1% or more, or it isn't a Holy pick.** An option has to add at least 1% to your holy damage (or start Holy) to be
+recommended in green, at a gate, a reroll, the permanent rune, the cups, the shop, the Turk or the panel's Wants.
+Less than that is within the helper's margin of error, so the fallback chooses instead (in gold). The rune wall
+still only bans a rune that adds nothing at all.
+
 ## How it works out your holy damage
 
 1. **It adds up everything you hold:** every rune, gem and trinket.
@@ -69,15 +74,21 @@ Floor runes vanish at the boss. The permanent rune and wall pages last the whole
   different Holy builds by +5% or more (Echo, Burst or Lightning, for example). The label says which builds it
   helps, like "For Bash, Collapse", and no die is spent. Holy Laser and Holy Fervor count as one build, "Fervor", and
   a rune only counts for it when it helps both.
-- **When neither option helps Holy, it rerolls**, with these limits once you hold Holy:
+- **When neither option adds 1% to Holy, it rerolls**, with these limits once you hold Holy:
   - With 3 or more dice, it always rerolls.
   - With 2 dice or fewer, it rerolls only when a fresh pair is expected to add at least 10% to your holy damage.
     Otherwise it says "keep the dice".
   - On the last stage it always rerolls, since a die has no later use.
+- **Damocles steers you to Holy Bash.** In the first two stages, if you hold Damocles and no permanent holy rune
+  yet, Holy Bash is the pick whenever it is offered ("Damocles: Holy Bash"), even when the numbers favor another
+  holy rune. Damocles' armor feeds Bash fully, and its stored damage isn't in the numbers. The same goes for the
+  permanent rune after the first two bosses, the rune wall (Holy Bash is favored) and the panel's Wants (Holy Bash
+  first).
 
 ### After a boss: the permanent rune
 
-It recommends the rune with the biggest gain over the stages ahead, counting only what you keep.
+It recommends the rune with the biggest gain over the stages ahead, counting only what you keep (Holy Bash first
+while Damocles steers, see Gates).
 
 ### Rune wall and page seller
 
@@ -128,13 +139,16 @@ It gives one gem at a time: always the one whose loss costs Holy the least.
 - It gives at most 3 of one kind while you still have another kind to give. Regen adds no holy damage but keeps you
   alive, so the cost is spread out: "Gems: give 3 Regen, 1 Fire Rate, 1 Damage".
 - It never gives away your last 10 Regen gems while another kind is left.
+- Before you have any holy effect, every gem would cost Holy nothing, so it judges them against the build you are
+  heading to: Holy Bash while Damocles steers, else every holy rune that hits. Holy gems (faster casts) and, for
+  Bash, Armor gems are kept; Fire Rate and Damage gems go first.
 
 ### Cups game and the Turk
 
 - **Cups:** the gem with the biggest gain. If none helps, the fallback chooses.
 - **The Turk:** the offer that helps most. An item is a good deal when it adds more than the gems it costs you. An
   offer of gems (3 Holy gems for 1 Regen gem) is judged as the trade itself: what you gain minus what the gems you give
-  were worth, and only when that adds at least 2% to your holy damage. Only the best offer is shown ("Turks: take
+  were worth, and only when that adds at least 1% to your holy damage. Only the best offer is shown ("Turks: take
   Holy gem for 1× Regen gem"), or "Turks: skip". It never asks for Regen gems that would leave you under 10, and never
   trades back a gem you got in the same shop visit.
 
