@@ -1,7 +1,9 @@
 """Rebuild everything derived from the game files when the game was updated (read-only on the game).
 
 Checks the installed game's fingerprint (gamebuild.py: GameAssembly.dll's SHA-1) against data/game_build.json, the build
-the data was made from; on mismatch re-dumps metadata, catalog, PlayerSettings and the class-slot cache. Usage: python tools/update_data.py [--force]
+the data was made from; on mismatch re-dumps metadata, catalog, PlayerSettings and the class-slot cache. The same when
+the mod's own extraction changed (DATA_SCHEMA, recorded beside the build): a mod update that reads new fields brings
+its data along. Usage: python tools/update_data.py [--force]
 """
 import json
 import os
@@ -14,6 +16,10 @@ import gamebuild  # noqa: E402
 import gamepath  # noqa: E402
 GAME = gamepath.find() or ''
 DATA = os.path.join(GAME, 'KORRIDOR_Data')
+# bump when the extraction (extract_catalog, player_settings, extract_text, memreader's slot cache) writes something new
+# that the code needs: every install rebuilds its data once on the update that brings it. Data made before the number
+# existed counts as 1.
+DATA_SCHEMA = 1
 
 
 def outdated():
@@ -35,7 +41,7 @@ def outdated():
             return True
         gamebuild.save_data_build(fp)
         return False
-    return made.get('dll_sha1') != fp['dll_sha1']
+    return made.get('dll_sha1') != fp['dll_sha1'] or made.get('data_schema', 1) != DATA_SCHEMA
 
 
 def rebuild():
@@ -85,7 +91,7 @@ def rebuild():
             raise RuntimeError('%s failed: %s' % (name, ''.join(traceback.format_exception_only(type(ex), ex)).strip()))
     fp = gamebuild.current(fresh=True)
     if fp is not None:
-        gamebuild.save_data_build(fp)                                 # outdated() is False until the next update
+        gamebuild.save_data_build(dict(fp, data_schema=DATA_SCHEMA))  # outdated() is False until the next update
 
 if __name__ == '__main__':
     if '--force' in sys.argv or outdated():

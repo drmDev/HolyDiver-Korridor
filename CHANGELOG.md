@@ -6,6 +6,10 @@ Versions from 0.9000 on count up by
 ## 0.9168
 - **Boss log: who hit you.** The boss record counts an enemy as having reached you when it hit you, not only when it walked within 1.0 of you. A lancer (Grunt_Lance) hits from further, so run 23's 5,076 + 4,005 HP from it were logged as 'reached you 0'. Each big other enemy now has `hit_you` (HP it took from you), `hit_n` and `hit_from` (the distance ahead it first hit from); the first hit is logged, and `--boss` shows a 'hit you (HP, from ahead)' column. The walking-in test (REACHED) and the damage checks are unchanged.
 
+## 0.9167
+- **The mod updates itself.** On start it checks the GitHub releases, downloads a newer version in the background and checks it (GitHub's checksum, the release's `SHA256SUMS.txt`, every file against the zip's manifest). The title screen then says "Update ... ready": F6 there restarts the mod with it, or the next start installs it. Your settings, logs, runs and game data are kept; a version that fails to start is rolled back and skipped. `"check": false` in `config/update.json` turns it off; a git checkout never updates itself.
+- **Game data follows the mod too.** The extracted data is rebuilt when a mod update changes what it extracts, not only after a game update.
+
 ## 0.9067
 - **Test Release.** Test.
 

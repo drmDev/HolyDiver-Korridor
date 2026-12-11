@@ -33,3 +33,7 @@ AGENTS.md
 CLAUDE.md
 tests/
 .claude/hooks/
+
+# the self-updater's downloads (tools/updater.py)
+update/
+*.hdold*

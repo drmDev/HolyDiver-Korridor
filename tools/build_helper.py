@@ -3,6 +3,8 @@ and the mod itself, which WRITES game memory (tools/game_writer.py): the difficu
 per run), the game speed (+ / - in the game, config/speed.ini, tools/gamespeed.py) and the F1 key (+3 Rosaries).
 The game speed is written back to stock on exit (End in the game, Ctrl+C or closing the console window).
 F5 in the game reloads the mod from the files on disk (the started process supervises the mod process).
+Updates (tools/updater.py): the mod process downloads and checks a newer GitHub release in the background; the title
+screen then offers F6, and the supervisor installs it before the next mod process (F6, or the next start).
 
 Everything useful for debugging goes to the log: the console window and logs/debug.txt (see AGENTS.md, Logging).
 Settings: config/overlay.json (overlay parts), config/difficulty.ini (difficulty), config/speed.ini (game speed).
@@ -144,6 +146,8 @@ def load_overlay_cfg(path=None):
 VK_END = 0x23                      # quit the mod (only while KORRIDOR has focus, so typing elsewhere is safe)
 VK_F5 = 0x74                       # hot reload: restart the mod from the files on disk (also only while KORRIDOR has focus)
 RELOAD_EXIT = 3                    # exit code of a mod process that asks the supervisor for a fresh start
+VK_F6 = 0x75                       # install a downloaded update (title screen only, KORRIDOR focused)
+UPDATE_EXIT = 4                    # exit code of a mod process that asks the supervisor to install the update
 CHILD_ENV = 'HD_CHILD'             # set in the mod process the supervisor starts
 
 
@@ -158,6 +162,7 @@ class Mod:
         self.live_retry, self.attach_err = 0.0, None
         self.data_checked = 1                   # Live.attaches whose game data was checked (main() checked the first)
         self.reload_wanted = False              # the game was updated under the mod: ExitWatcher reloads it
+        self.update_ready = None                # version of a downloaded, checked update (updater.stage_latest)
         self.run_last, self.items_last = None, None
         self.esp = None
         if self.cfg.get('overlay', True):
@@ -170,9 +175,28 @@ class Mod:
         self.keys = GameWriter(root, self.lv, off=off)     # off: the writers safe mode leaves alone
         self.keys.start()
         if self.esp is not None:
-            self.esp.mod_info = self.keys.overlay_info
+            self.esp.mod_info = self.overlay_info
         self.log_settings()
+        self.start_update_check()
         self.tick()
+
+    def overlay_info(self):
+        """GameWriter.overlay_info plus the update waiting for F6 ('update': its version, or None)."""
+        return dict(self.keys.overlay_info(), update=self.update_ready)
+
+    def start_update_check(self):
+        """Look for a newer release in the background (updater.stage_latest); the title screen offers it when
+        it is downloaded and checked. Only under the supervisor, which installs it."""
+        if not os.environ.get(CHILD_ENV):
+            return
+        import updater
+
+        def run():
+            try:
+                self.update_ready = updater.stage_latest(_version())
+            except Exception:
+                logging.getLogger('update').exception('update check failed')
+        threading.Thread(target=run, name='update-check', daemon=True).start()
 
     def opt(self, name):
         return self.cfg.get(name, E_DEFAULTS.get(name, True))
@@ -356,6 +380,8 @@ class ExitWatcher:
         self.stop = self.reload = False
         self.f5_armed = False            # F5 seen released: a fresh process ignores one still held from the last
         self.f5_seen = False             # this press was already logged
+        self.update = False              # F6: the supervisor installs the downloaded update
+        self.f6_was_down = True          # a press needs a release first (one held from the last process is none)
         self.warned = False
 
     def request_stop(self):
@@ -378,6 +404,10 @@ class ExitWatcher:
             self.on_f5(O)
         elif not f5_down and not f5_tapped:
             self.f5_seen = False
+        f6_down = bool(user32.GetAsyncKeyState(VK_F6) & 0x8000)
+        if f6_down and not self.f6_was_down:
+            self.on_f6(O)
+        self.f6_was_down = f6_down
         if not self.stop and getattr(self.mod, 'reload_wanted', False):
             self.mod.reload_wanted = False
             if os.environ.get(CHILD_ENV):
@@ -403,6 +433,23 @@ class ExitWatcher:
         else:
             log.info('F5 pressed in the game: restoring the game speed and reloading the mod from disk')
             self.reload = self.stop = True
+
+
+    def on_f6(self, O):
+        """F6 on the title screen with an update downloaded: quit so the supervisor installs it and starts again."""
+        version = getattr(self.mod, 'update_ready', None)
+        keys = getattr(self.mod, 'keys', None)
+        if self.stop or not version:
+            return                                   # nothing to install: F6 is the game's
+        if not O.game_is_foreground():
+            log.info('F6 pressed: ignored, KORRIDOR is not the active window')
+        elif not getattr(keys, 'on_title', False):
+            log.info('F6 pressed: ignored, the update installs from the title screen only')
+        elif not os.environ.get(CHILD_ENV):
+            log.warning('F6: the update needs the supervisor: start the helper normally')
+        else:
+            log.info('F6 pressed on the title screen: restoring the game speed and installing update %s', version)
+            self.update = self.stop = True
 
 
 def main():
@@ -451,6 +498,11 @@ def main():
     except Exception:
         log.exception('could not start')
         return 1
+    try:
+        import updater
+        updater.mark_healthy(_version())          # a freshly installed update started: the supervisor keeps it
+    except Exception:
+        logging.getLogger('update').warning('could not mark the update as started', exc_info=True)
     watcher = ExitWatcher(root, mod)
     signal.signal(signal.SIGINT, lambda *a: watcher.request_stop())
     watcher.watch()
@@ -469,8 +521,8 @@ def main():
         root.mainloop()
     finally:
         mod.keys.shutdown()                          # game speed back to stock
-        log.info('reloading' if watcher.reload else 'stopped')
-    return RELOAD_EXIT if watcher.reload else 0
+        log.info('installing the update' if watcher.update else 'reloading' if watcher.reload else 'stopped')
+    return UPDATE_EXIT if watcher.update else RELOAD_EXIT if watcher.reload else 0
 
 
 def child_command(argv=None, frozen=None, exe=None, script=None):
@@ -498,13 +550,64 @@ def supervise():
         slog.setLevel(logging.INFO)
     env = dict(os.environ, **{CHILD_ENV: '1'})
     n = 0
+    install = True                                   # at start: an update downloaded last time is installed now
     while True:
+        if install:
+            install = False
+            update_step(slog)
         code = subprocess.call(child_command(), env=env)
+        if settle_step(slog) == 'rolled back':
+            slog.info('starting the previous version again')
+            continue
+        if code == UPDATE_EXIT:
+            install = True
+            slog.info('F6: installing the update, then starting the mod again')
+            continue
         if code != RELOAD_EXIT:
             slog.info('mod process ended (exit code %s)', code)
             return code
         n += 1
         slog.info('F5 reload #%d: starting the mod again from the files on disk', n)
+
+
+def update_step(slog):
+    """The supervisor installs a downloaded update (updater.apply) before it starts the mod process. The version is
+    read from version.py on disk: after an install it is the new one."""
+    try:
+        import updater
+        n = updater.clean_old()
+        if n:
+            slog.info('removed %d file(s) an earlier update replaced', n)
+        version = updater.apply(_disk_version())
+        if version:
+            slog.info('update %s installed', version)
+    except Exception:
+        slog.exception('installing the update failed')
+
+
+def settle_step(slog):
+    """After a mod process: keep a fresh update that started, else roll it back (updater.settle)."""
+    try:
+        import updater
+        return updater.settle()
+    except Exception:
+        slog.exception('checking the installed update failed')
+        return None
+
+
+def _disk_version():
+    """The installed version: version.txt next to the exe (the frozen build carries version.py inside the exe, so
+    the file is what an update changed), else tools/version.py read from disk."""
+    import re
+    for path in (os.path.join(C.ROOT, 'version.txt'), os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                                     'version.py')):
+        try:
+            m = re.search(r'(\d+(?:\.\d+)+)', open(path, encoding='utf-8').read())
+            if m:
+                return m.group(1)
+        except OSError:
+            continue
+    return _version()
 
 
 if __name__ == '__main__':

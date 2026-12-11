@@ -4,20 +4,25 @@
 
 Only what a player needs. No logs, personal settings or game data (catalog,
 texts and address cache are extracted from the player's own game on first run).
+Each zip holds manifest.json (updater.py: every file's SHA-256; the config files are the player's, an update places
+them only when missing) and dist/SHA256SUMS.txt lists the zips' SHA-256; --publish attaches it, so the mod's updater
+checks a download against it and against GitHub's own digest.
 python tools/make_release.py [--no-exe] [--publish]
 """
 import os
 import shutil
 import subprocess
 import sys
+import json
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 from version import __version__  # noqa: E402
+import updater  # noqa: E402
 
 TOOLS = ['build_helper', 'game_writer', 'catalog', 'holy', 'advice', 'gamespeed', 'panel_art', 'esp', 'esp_log', 'esp_style', 'plans', 'esp_save', 'esp_scene', 'esp_level', 'esp_panel', 'esp_shop', 'esp_secrets', 'title_banner', 'live', 'memreader', 'unitynative', 'overlay', 'heapscan', 'update_data', 'gamebuild', 'gamepath', 'selfcheck', 'decisions', 'runlog', 'spikes', 'crowd', 'boss', 'run_report', 'pool', 'runframes', 'il2cpp_code', 'dump_metadata', 'cheat_sheet',
-         'extract_catalog', 'extract_text', 'player_settings', 'unity_assets', 'version', 'paths']
+         'extract_catalog', 'extract_text', 'player_settings', 'unity_assets', 'version', 'paths', 'updater']
 DOCS = ['README.md', 'CHANGELOG.md']
 # config/difficulty.ini is not shipped: the title screen's picker writes the player's choice into it, so the repo copy
 # holds the developer's last pick; the mod writes the default (easy) on first launch (game_writer.load_difficulty)
@@ -31,16 +36,32 @@ ASSETS += ['assets/panel/icon_look_%s.png' % n for n in ('armor', 'hp', 'lightni
 FILES = ['holydiver.bat', 'install.bat', 'requirements.txt'] + DOCS + CONFIG + ASSETS
 EMPTY_DIRS = ['logs', 'dump', 'data']
 EXE_NAME = 'HolyDiver'
+KEEP = set(CONFIG)                    # the player's settings: an update places them only when missing
+SUMS = 'SHA256SUMS.txt'
+
+
+def manifest(files, kind):
+    """manifest.json of one build: {rel: absolute path} -> each file's SHA-256 and size; KEEP files marked keep."""
+    out = {}
+    for rel, src in sorted(files.items()):
+        out[rel] = {'sha256': updater.sha256_file(src), 'size': os.path.getsize(src)}
+        if rel in KEEP:
+            out[rel]['keep'] = True
+    return {'format': updater.FORMAT, 'version': __version__, 'kind': kind, 'files': out}
+
+
+def write_manifest(z, top, files, kind):
+    z.writestr('%s/%s' % (top, updater.MANIFEST), json.dumps(manifest(files, kind), indent=1))
 # imported inside functions or by name: listed so PyInstaller packs them for sure
 HIDDEN = ['esp', 'gamespeed', 'panel_art', 'PIL', 'PIL.ImageTk', 'holy', 'advice', 'selfcheck', 'update_data', 'dump_metadata', 'extract_catalog', 'player_settings',
           'extract_text', 'memreader', 'il2cpp_code', 'gamepath', 'heapscan', 'version', 'paths', 'live',
-          'unitynative', 'overlay', 'unity_assets', 'numpy', 'pefile', 'capstone']
+          'unitynative', 'overlay', 'unity_assets', 'updater', 'gamebuild', 'numpy', 'pefile', 'capstone']
 
 
 def source_zip():
     name = 'HolyDiver-%s' % __version__
     out = os.path.join(ROOT, 'dist', name + '.zip')
-    missing = []
+    missing, files = [], {}
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         for rel in FILES + ['tools/%s.py' % t for t in TOOLS]:
             src = os.path.join(ROOT, rel)
@@ -48,6 +69,8 @@ def source_zip():
                 missing.append(rel)
                 continue
             z.write(src, '%s/%s' % (name, rel))
+            files[rel] = src
+        write_manifest(z, name, files, 'source')
         for d in EMPTY_DIRS:
             z.writestr('%s/%s/' % (name, d), '')
     if missing:
@@ -79,11 +102,15 @@ def exe_zip():
         f.write(__version__ + '\n')
     name = 'HolyDiver-%s-win64' % __version__
     out = os.path.join(ROOT, 'dist', name + '.zip')
+    files = {}
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         for dirpath, _, fns in os.walk(app):
             for fn in fns:
                 src = os.path.join(dirpath, fn)
-                z.write(src, '%s/%s' % (name, os.path.relpath(src, app).replace(os.sep, '/')))
+                rel = os.path.relpath(src, app).replace(os.sep, '/')
+                z.write(src, '%s/%s' % (name, rel))
+                files[rel] = src
+        write_manifest(z, name, files, 'exe')
         for d in EMPTY_DIRS:
             z.writestr('%s/%s/' % (name, d), '')
     return out
@@ -103,8 +130,27 @@ def main():
         outs.append(exe_zip())
     for o in outs:
         print(o, '%.1f MB' % (os.path.getsize(o) / 1e6))
+    sums = write_sums(outs)
     if '--publish' in sys.argv:
-        publish(outs)
+        publish(outs + [sums])
+
+
+def write_sums(zips):
+    """dist/SHA256SUMS.txt: '<sha256>  <zip name>' per zip (the format sha256sum writes)."""
+    path = os.path.join(ROOT, 'dist', SUMS)
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        for z in zips:
+            f.write('%s  %s\n' % (updater.sha256_file(z), os.path.basename(z)))
+    return path
+
+
+def git_dirty():
+    """Uncommitted changes (git status --porcelain), '' when clean or git is missing."""
+    try:
+        return subprocess.run(['git', 'status', '--porcelain'], cwd=ROOT, capture_output=True, text=True,
+                              check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ''
 
 
 def notes_for(version):
@@ -128,6 +174,10 @@ def publish(zips):
     repo = json.load(open(os.path.join(ROOT, 'config', 'update.json'), encoding='utf-8')).get('repo')
     if not repo:
         print('config/update.json: set "repo": "owner/name"')
+        sys.exit(1)
+    dirty = git_dirty()
+    if dirty:
+        print('Uncommitted changes: commit them first, a release must match a commit.\n' + dirty)
         sys.exit(1)
     notes = notes_for(__version__)
     if not notes:

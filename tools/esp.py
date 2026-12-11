@@ -25,7 +25,7 @@ import live as L  # noqa: E402
 import overlay as O  # noqa: E402
 import unitynative as U  # noqa: E402
 from esp_log import guarded, log, log_once  # noqa: E402
-from esp_style import (P_DIM, P_GREEN, P_PARCH, RED, PLAQUE_SECOND, PLAQUE_TOP, scale, version_line,  # noqa: E402
+from esp_style import (P_DIM, P_GOLD, P_GREEN, P_PARCH, RED, PLAQUE_SECOND, PLAQUE_TOP, scale, version_line,  # noqa: E402
                        with_version)
 from plans import Planner  # noqa: E402
 from esp_save import Save  # noqa: E402
@@ -277,10 +277,21 @@ class Esp:
             flash = now - self.title_diff[1] < TB.FLASH_S
             art = TB.difficulty_art(panel_art.RUNTIME, mod['difficulty_names'], mod['difficulty_effects'], sel, flash)
             shapes.append(('image', w - 10, 10 + height + round(TB.DIFF_GAP * k), art, round(TB.DIFF_H * k), 'ne'))
+        below = 10 + height + round((TB.DIFF_GAP + TB.DIFF_H) * k) + 8          # under the difficulty picker
         if mod and mod.get('safe_off'):
-            below = 10 + height + round((TB.DIFF_GAP + TB.DIFF_H) * k) + 8      # under the difficulty picker
             shapes += self.safe_mode_shapes(mod['safe_off'], w, h, below)
+            below += round(2.9 * 18 * scale(h))
+        if mod and mod.get('update'):
+            shapes += self.update_shapes(mod['update'], w, h, below)
         return shapes
+
+    @staticmethod
+    def update_shapes(version, w, h, y):
+        """A downloaded, checked update (updater.stage_latest) on the title screen: F6 installs it now (the mod
+        restarts), else the next start does (build_helper.ExitWatcher.on_f6, supervise)."""
+        size = round(18 * scale(h))
+        return [('texto', w - 14, y + size, 'Update %s ready' % version, P_GOLD, size, 'display', 'e'),
+                ('texto', w - 14, y + round(2.3 * size), 'F6: restart to apply', P_DIM, round(size * 0.8), None, 'e')]
 
     @staticmethod
     def safe_mode_shapes(off, w, h, y):

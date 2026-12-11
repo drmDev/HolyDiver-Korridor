@@ -66,6 +66,7 @@ All keys work only while the game has focus.
 | F5 | Reload the mod and its settings from disk (the game speed is restored, then reapplied) |
 | V (or F7) | Hide or show the overlay; the mod keeps running (a room's plaque reminds you: "[V]: Hide") |
 | X | In a catacomb room: show or hide a gold ring around each treasure you can still take (off in every new room, for that room only; the plaque says "[X]: Treasure" while the room holds some) |
+| F6 | Title screen only, when it says "Update ... ready": restart the mod and install the update |
 | End | Quit the mod (the game speed is restored first) |
 
 ## Difficulty
@@ -201,6 +202,7 @@ your gun.
 * `config\overlay.json`: which overlay parts are on.
 * `config\difficulty.ini`: the difficulty.
 * `config\speed.ini`: game speed settings.
+* `config\update.json`: `"check": false` turns the update check off.
 * `config\game_path.txt` (create it if needed): the game folder, the one with `GameAssembly.dll`. Only needed if
   the helper does not find the game itself.
 * `logs\debug.txt`: the same lines the console shows.
@@ -211,6 +213,12 @@ Settings are kept when you unpack a new version over the old folder.
 
 ## Updates
 
+* **The mod itself:** each time it starts, the helper looks for a newer version on its
+  [Releases](https://github.com/drmDev/HolyDiver-Korridor/releases) page and downloads it in the background. It is
+  installed only once its download has been checked (every file against the release's checksums), and only when you
+  say so: the title screen says "Update ... ready", and **F6** there restarts the mod with it; otherwise the next
+  start installs it. Your settings, logs, runs and game data are kept. If the new version fails to start, the old
+  one is put back and that version is skipped. `"check": false` in `config\update.json` turns this off.
 * **The game:** after a KORRIDOR update the helper re-extracts its data (also when the game updates while the helper
   runs: it reloads itself). If it renamed or dropped a bonus the Holy advice reads, the console warns you, with
   details in `logs\selfcheck.txt`.
