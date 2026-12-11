@@ -11,10 +11,13 @@ costs max HP helps only when its holy gain beats the HP it takes (HP_PRICE); sho
                    (keeper: +5% for 2+ of Bash, Bullet, Collapse, Cleanse, Fervor) is the pick and keeps the dice
   permanent pick   the biggest gain on what survives the boss
   rune wall        ban what does nothing for Holy, favor what adds +10% or more, leave the rest
-  shop             buy what helps, best first, while the purse pays; reroll for helping gear the pool still holds
+  shop             three tiers bought in order while the purse pays (Holy gear, lifesavers, good gear); reroll while
+                   the pool holds anything affordable; with plenty of dice, heavy hitters first, then the upgrade hunt
   cups             the gem with the biggest gain; none helps: the fallback's pick
-  gem handover     the gem whose loss costs the least holy damage, then the one the fallback values least
-  Turks deal       the best helping offer; ok when it adds more than the gems cost"""
+  gem handover     the gem whose loss costs the least holy damage, then the one the fallback values least; at most
+                   GEM_CAP of a type, never the last REGEN_KEEP Regen gems
+  Turks deal       the best helping offer: a gem offer judged as the trade (net holy change, TURKS_SHARE or more), an
+                   item ok when it adds more than the gems cost"""
 import os
 import sys
 from collections import Counter
@@ -54,10 +57,10 @@ def _price(cat, ids, ctx, row):
         return row
     row = dict(row, hp_cost=cost, raw_value=row['value'])
     lost = '-%d%% HP' % round(cost * 100)
-    if row['value'] > holy.HELPS and row['pct'] is not None and row['pct'] >= HP_PRICE * cost:
+    if row['pct'] is not None and row['pct'] >= HP_PRICE * cost:
         row.update(short='%s, %s' % (row['short'], lost), why='%s, %s' % (row['why'], lost))
     else:
-        worth = holy.pct_words(row['pct']) if row['pct'] is not None and row['value'] > holy.HELPS else ''
+        worth = holy.pct_words(row['pct']) if row['pct'] is not None else ''
         row.update(value=0.0, short='Not worth ' + lost,
                    why='Not worth %s%s' % (lost, ' (%s)' % worth if worth else ''))
     return row
@@ -65,6 +68,35 @@ def _price(cat, ids, ctx, row):
 
 def helps(row):
     return row['value'] > holy.HELPS
+
+
+def last_stage(ctx):
+    """True on the run's last stage: no later stage for a die, a floor rune or a permanent pick to serve."""
+    return int((ctx or {}).get('stage') or 0) >= holy.STAGES - 1
+
+
+def is_rune(cat, iid):
+    return C.item_kind(cat, C.norm_id(iid)) == 'rune'
+
+
+def all_runes(cat, exclude=()):
+    """Every rune id of the catalog, but those in `exclude`."""
+    return [i for i, it in cat.items.items() if it.get('typeName') == 'rune' and i not in exclude]
+
+
+def never(cat, iid):
+    """Aura or Portals (NEVER): never a fallback pick, a keeper or good gear."""
+    T = C.totals(cat, [C.norm_id(iid)])
+    return any(T[t] > 0 for t in NEVER)
+
+
+def _stat_deltas(cat, ids, ctx, iid):
+    """What taking `iid` adds to (gun damage per second, armor, regen, max HP), each rounded to 6 places."""
+    after = list(ids) + [iid]
+    base_v, new_v = holy.vitals(cat, ids, ctx), holy.vitals(cat, after, ctx)
+    gun = holy.holy_dps(cat, after, ctx)['gun'] - holy.holy_dps(cat, ids, ctx)['gun']
+    return (round(gun, 6), round(new_v['armor'] - base_v['armor'], 6), round(new_v['regen'] - base_v['regen'], 6),
+            round(new_v['hp'] - base_v['hp'], 6))
 
 
 def stages_ahead(ctx):
@@ -146,8 +178,7 @@ def _ranked(cat, ids, ctx, options, over_run=False):
 def persistent(cat, ids, ctx):
     """What survives the boss: everything but floor runes (permanent runes stay)."""
     perm = set(ctx.get('permanent') or ())
-    return [i for i in ids if (cat.items.get(C.norm_id(i)) or {}).get('typeName') != 'rune' or i in perm
-            or C.norm_id(i) in perm]
+    return [i for i in ids if not is_rune(cat, i) or i in perm or C.norm_id(i) in perm]
 
 
 def gate_choice(cat, ids, ctx, options):
@@ -202,12 +233,9 @@ def hurt(cat, ids, ctx):
 def _fallback_key(cat, ids, ctx, iid, hurt, chains):
     """What `iid` adds, rule by rule (FALLBACK_WORDS order): heal on pickup (only when hurt), Lightning (only with a
     holy effect), gun damage per second, armor, regen."""
-    after = list(ids) + [iid]
-    base_v, new_v = holy.vitals(cat, ids, ctx), holy.vitals(cat, after, ctx)
-    gun = holy.holy_dps(cat, after, ctx)['gun'] - holy.holy_dps(cat, ids, ctx)['gun']
     return (round(pickup_heal(cat, ids, ctx, iid), 6) if hurt else 0.0,
-            1.0 if chains and C.totals(cat, [C.norm_id(iid)])[CHAINS] > 0 else 0.0,
-            round(gun, 6), round(new_v['armor'] - base_v['armor'], 6), round(new_v['regen'] - base_v['regen'], 6))
+            1.0 if chains and C.totals(cat, [C.norm_id(iid)])[CHAINS] > 0 else 0.0) \
+        + _stat_deltas(cat, ids, ctx, iid)[:3]
 
 
 def fallback(cat, ids, ctx, options):
@@ -219,14 +247,13 @@ def fallback(cat, ids, ctx, options):
     ('Skip Portals'); unknown ids are left out."""
     ctx = ctx or {}
     known = [C.norm_id(o) for o in dict.fromkeys(options) if C.norm_id(o) in cat.items]
-    never = [o for o in known if any(C.totals(cat, [o])[t] > 0 for t in NEVER)
-             or C.totals(cat, [o])['healthMultiplier'] < 0]                    # nor a max HP cost
-    fine = [o for o in known if o not in never]
+    skip = [o for o in known if never(cat, o) or C.totals(cat, [o])['healthMultiplier'] < 0]   # nor a max HP cost
+    fine = [o for o in known if o not in skip]
     if not fine or len(set(known)) < 2:
         return None
     name = lambda i: C.title(cat.name(i))                                     # noqa: E731
     if len(fine) == 1:
-        return dict(id=fine[0], name=name(fine[0]), why='Skip ' + name(never[0]), rule='never')
+        return dict(id=fine[0], name=name(fine[0]), why='Skip ' + name(skip[0]), rule='never')
     low, chains = hurt(cat, ids, ctx), bool(holy.held(cat, ids, ctx))
     keyed = sorted(((_fallback_key(cat, ids, ctx, o, low, chains), o) for o in fine), reverse=True)
     (top, best), (second, _) = keyed[0], keyed[1]
@@ -261,14 +288,13 @@ def reroll_worth(cat, ids, ctx, pool=None):
     in full. The pair's worth is the mean of the better of two random runes of `pool` (default: every rune of the
     catalog you do not hold; the gate's real pool is not known)."""
     ctx = ctx or {}
-    last = int(ctx.get('stage') or 0) >= holy.STAGES - 1
+    last = last_stage(ctx)
     key = (tuple(sorted(ids)), tuple(sorted(ctx.get('permanent') or ())), ctx.get('stage'))
     if key not in _pair_cache:
         keep = persistent(cat, ids, ctx)
-        floor = [i for i in ids if i not in keep and (cat.items.get(C.norm_id(i)) or {}).get('typeName') == 'rune']
+        floor = [i for i in ids if i not in keep and is_rune(cat, i)]
         held_best = max([_row_share(run_gain(cat, ids, ctx, c)) for c in floor] or [0.0])
-        runes = pool if pool is not None else [i for i, it in cat.items.items()
-                                               if it.get('typeName') == 'rune' and i not in ids]
+        runes = pool if pool is not None else all_runes(cat, exclude=ids)
         values = []
         for r in runes:
             use = _row_share(gain(cat, ids, ctx, r))
@@ -294,8 +320,7 @@ def gate_reroll(cat, ids, ctx, offered, dice):
     best = gate_choice(cat, ids, ctx, offered)[0]
     reroll = not helps(best) and not best.get('keeper')
     expected, why = None, best['why']
-    last = int((ctx or {}).get('stage') or 0) >= holy.STAGES - 1      # no later use for a die: spend it
-    if reroll and holy.held(cat, ids, ctx) and not last and dice < REROLL_PLENTY:
+    if reroll and holy.held(cat, ids, ctx) and not last_stage(ctx) and dice < REROLL_PLENTY:   # last: spend the die
         expected = reroll_worth(cat, ids, ctx)
         if expected < REROLL_WORTH:
             reroll, why = False, '%s; a new pair adds ~%d%%, keep the dice' % (why, round(100 * expected))
@@ -310,7 +335,7 @@ def rank_runes(cat, ids, ctx, options):
 
 def holy_kit(cat):
     """Every rune in the catalog that starts a holy effect on its own (Player.HasHoly): the widest Holy build."""
-    return [i for i, it in cat.items.items() if it.get('typeName') == 'rune' and C.has_holy(C.totals(cat, [i]))]
+    return [i for i in all_runes(cat) if C.has_holy(C.totals(cat, [i]))]
 
 
 HOLY_HITS = ('bash', 'bullet', 'collapse', 'hammer')   # the holy hits; laser and fervor ride the gun
@@ -351,8 +376,7 @@ def keeper(cat, ids, ctx, option):
     Fervor's gun but its weight slows the laser). None for a holy rune, a non-rune, Aura or Portals (NEVER), or a rune
     for fewer builds (Giant: Collapse only)."""
     iid = C.norm_id(option)
-    if C.item_kind(cat, iid) != 'rune' or C.has_holy(C.totals(cat, [iid])) \
-            or any(C.totals(cat, [iid])[t] > 0 for t in NEVER):
+    if C.item_kind(cat, iid) != 'rune' or C.has_holy(C.totals(cat, [iid])) or never(cat, iid):
         return None
     builds = holy_builds(cat)
     passed, score = {}, {}
@@ -474,7 +498,7 @@ def evaluate(cat, ids, ctx):
     plan = build_plan(cat, ids, ctx)
     keep = persistent(cat, ids, ctx)
     held = []
-    for rid in dict.fromkeys(i for i in ids if (cat.items.get(i) or {}).get('typeName') == 'rune'):
+    for rid in dict.fromkeys(i for i in ids if C.item_kind(cat, i) == 'rune'):
         run = None
         if rid in keep:
             run = share_of(cat, keep, ctx, rid, stages_ahead(ctx)) or 0.0
@@ -485,9 +509,7 @@ def evaluate(cat, ids, ctx):
         wants = [lv for lv in plan['levers'] if lv['id'] not in mine and lv['helps']]
     else:
         rows = []
-        for rid, it in cat.items.items():
-            if it.get('typeName') != 'rune' or rid in mine:
-                continue
+        for rid in all_runes(cat, exclude=mine):
             run = run_gain(cat, ids, ctx, rid)
             if helps(run):
                 rows.append(dict(id=rid, name=C.title(cat.name(rid)), now=gain(cat, ids, ctx, rid)['pct'] or 0.0,
@@ -573,11 +595,7 @@ SHOP_DICE_KEEP = 1                     # before the last stage, with no holy eff
 
 def _good_key(cat, ids, ctx, iid):
     """What a 'good' item adds, in GOOD_WORDS order: gun damage per second, armor, regen, max HP, move speed."""
-    after = list(ids) + [iid]
-    base_v, new_v = holy.vitals(cat, ids, ctx), holy.vitals(cat, after, ctx)
-    gun = holy.holy_dps(cat, after, ctx)['gun'] - holy.holy_dps(cat, ids, ctx)['gun']
-    return (round(gun, 6), round(new_v['armor'] - base_v['armor'], 6), round(new_v['regen'] - base_v['regen'], 6),
-            round(new_v['hp'] - base_v['hp'], 6), round(C.totals(cat, [iid])['moveSpeed'], 6))
+    return _stat_deltas(cat, ids, ctx, iid) + (round(C.totals(cat, [iid])['moveSpeed'], 6),)
 
 
 def shop_tier(cat, ids, ctx, row):
@@ -595,7 +613,7 @@ def shop_tier(cat, ids, ctx, row):
     for n, (bonus, words) in enumerate(LIFESAVERS):
         if mine[bonus] > 0 and (bonus in STACKS or held[bonus] <= 0):
             return dict(row, tier='life', rank=(n,), why=words, short=words)
-    if (it.get('typeName') not in GOOD_KINDS or mine['weight'] > 0 or any(mine[t] > 0 for t in NEVER)
+    if (it.get('typeName') not in GOOD_KINDS or mine['weight'] > 0 or never(cat, iid)
             or any(b['amount'] < 0 and b['type'] != 'weight' for b in it.get('bonuses') or ())):   # a downside
         return dict(row, tier=None)
     key = _good_key(cat, ids, ctx, iid)
@@ -686,8 +704,7 @@ def _shelf(cat, ids, ctx, shelf, pool, dice, only_one, shop, rows, want):
     if not dice or dice <= 0 or shop in NO_REROLL_SHOPS:
         return out
     after = list(ids) + [r['id'] for r in buys]
-    last = int(ctx.get('stage') or 0) >= holy.STAGES - 1
-    if not last and not holy.held(cat, after, ctx) and dice <= SHOP_DICE_KEEP:
+    if not last_stage(ctx) and not holy.held(cat, after, ctx) and dice <= SHOP_DICE_KEEP:
         out['why'] = why + '; keeping %d die for a rune gate' % SHOP_DICE_KEEP
         return out
     owned = set(ids) | set(shelf) | {r['id'] for r in buys}

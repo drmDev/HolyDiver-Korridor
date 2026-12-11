@@ -127,11 +127,16 @@ It gives one gem at a time: always the one whose loss costs Holy the least.
 - On a tie, it gives the gem the fallback values least: gun damage, then armor, then regen.
 - It gives at most 3 of one kind while you still have another kind to give. Regen adds no holy damage but keeps you
   alive, so the cost is spread out: "Gems: give 3 Regen, 1 Fire Rate, 1 Damage".
+- It never gives away your last 10 Regen gems while another kind is left.
 
 ### Cups game and the Turk
 
 - **Cups:** the gem with the biggest gain. If none helps, the fallback chooses.
-- **The Turk:** the offer that helps most, marked as a good deal when it adds more than the gems it costs you.
+- **The Turk:** the offer that helps most. An item is a good deal when it adds more than the gems it costs you. An
+  offer of gems (3 Holy gems for 1 Regen gem) is judged as the trade itself: what you gain minus what the gems you give
+  were worth, and only when that adds at least 2% to your holy damage. Only the best offer is shown ("Turks: take
+  Holy gem for 1× Regen gem"), or "Turks: skip". It never asks for Regen gems that would leave you under 10, and never
+  trades back a gem you got in the same shop visit.
 
 ## When Holy has no answer: the fallback
 

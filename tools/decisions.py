@@ -12,11 +12,14 @@ import runlog
 
 log = logging.getLogger('decide')
 
+ENCOUNTER_KINDS = ('gate', 'rune_pick', 'shop')   # decisions an item gain can resolve
+
 _run = None            # current run id, None outside a run
 _runs = 0              # runs started so far
 _seq = 0               # records written so far (process-wide)
 _last_key = {}         # kind -> key of the last record of that kind
 _open = {}             # seq -> payload of records without an outcome
+_pool = None           # (banned, favored) as last seen
 
 
 def reset():
@@ -116,8 +119,11 @@ def note_gains(gained, name_of):
         outcome(seq, what)
 
 
-_pool = None           # (banned, favored) as last seen
-ENCOUNTER_KINDS = ('gate', 'rune_pick', 'shop')   # decisions an item gain can resolve
+def option(row, **extra):
+    """One offered option of a decision record, from an advice row: id, name, value, why, before, after, single,
+    plus `extra` (a shop row's price, currency, buy, tier)."""
+    out = {k: row.get(k) for k in ('name', 'value', 'why', 'before', 'after', 'single')}
+    return dict(id=row['id'], **out, **extra)
 
 
 def note_pool(banned, favored):

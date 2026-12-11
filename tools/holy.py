@@ -328,8 +328,8 @@ DPS_CACHE_MAX = 20000                   # holy_dps results kept per catalog (cle
 
 def holy_dps(cat, ids, ctx):
     """_holy_dps, cached per catalog on everything it reads: the items (sorted), the stage, the level, gold, marks,
-    teeth, epiphany, single and whether you are at full HP. The advice asks the same few builds hundreds of times per
-    decision (every option, every stage ahead). Each call gets its own copy of the top dict and the parts."""
+    teeth, epiphany, single, boss and whether you are at full HP. The advice asks the same few builds hundreds of
+    times per decision (every option, every stage ahead). Each call gets its own copy of the top dict and the parts."""
     ctx = ctx or {}
     known = _known(cat, ids)
     hp = ctx.get('hp')
@@ -354,9 +354,11 @@ def holy_dps(cat, ids, ctx):
 
 
 def _holy_dps(cat, ids, ctx):
-    """dict(total, parts={bash, bullet, collapse, hammer, laser, fervor}, cooldown, uptime, casts, echo, shadow, gun):
-    single-target holy damage per second of `ids`. Each part already carries its shadow and echo factors, so the
-    total is the sum of the parts. gun = the main gun's damage per second outside fervor (Damage() x shots per
+    """dict(total, potential, parts={PARTS}, raw_parts, cooldown, uptime, casts, echo, shadow, gun, crowd, stacks,
+    bullet, shots): holy damage per second of `ids` in ctx's fight (the crowd model, or one target with ctx single).
+    raw_parts / potential are before the supply cap; parts and total after it (every part scaled alike). Each part
+    already carries its shadow and echo factors, so the total is the sum of the parts. gun = the main gun's damage
+    per second outside fervor (Damage() x shots per
     second), for advice.fallback when nothing helps Holy. bullet = dict(hit, reach): what each bullet of a Holy
     Bullet shot adds and how many enemies it pierces to (the panel's evaluator view). shots = dict(on, off): the main
     gun's bullets per second in fervor and outside it."""
@@ -571,9 +573,11 @@ def _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, u
                 Hit(beam, beam_n(a), shots(1) * uptime, own, ticks=SIDE_TICKS, points=SCAR_SIDE) for a in on]
             # what fervor adds in all: the beams over the bullets outside fervor (a laser strike loses Focus, so with
             # Focus that can be nothing); the laser's share is the beams over the faster bullets, the rest is fervor's
-            total = max(0.0, dealt(beams) - dealt(bullets_off))
-            parts['laser'] += min(total, max(0.0, dealt(beams) - dealt(bullets_on)))
-            parts['fervor'] += total - min(total, max(0.0, dealt(beams) - dealt(bullets_on)))
+            beams_dealt = dealt(beams)
+            total = max(0.0, beams_dealt - dealt(bullets_off))
+            laser = min(total, max(0.0, beams_dealt - dealt(bullets_on)))
+            parts['laser'] += laser
+            parts['fervor'] += total - laser
             extras(beams, bullets_off)
         else:
             source('fervor', bullets_on, replaced=bullets_off)

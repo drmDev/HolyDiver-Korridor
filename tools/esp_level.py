@@ -9,6 +9,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import advice as AD  # noqa: E402
 import catalog as C  # noqa: E402
+import decisions as DEC  # noqa: E402
 import overlay as O  # noqa: E402
 import unitynative as U  # noqa: E402
 from esp_log import log, log_once  # noqa: E402
@@ -174,7 +175,7 @@ class Level:
         rr = self.gate_reroll
         self.core.log_decision(
             'gate', (gate['left'], gate['right'], ctx['stage']),
-            options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'), before=r.get('before'), after=r.get('after'), single=r.get('single')) for r in rows],
+            options=[DEC.option(r) for r in rows],
             either=rows[0].get('either') if rows else None,
             fallback=rows[0].get('fallback') if rows else None,
             reroll=dict(advised=rr['reroll'], dice=rr['dice'], best=rr['best']['name'], best_value=rr['best']['value'],

@@ -8,6 +8,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import advice as AD  # noqa: E402
 import catalog as C  # noqa: E402
+import decisions as DEC  # noqa: E402
 from esp_log import log, log_once  # noqa: E402
 from esp_style import (  # noqa: E402
     DIM, GREEN, PLAQUE_SECOND, PLAQUE_TOP, P_GOLD, P_GREEN, P_PARCH, P_RED, RED, scale, scaled, sigil_ring
@@ -192,7 +193,7 @@ class Shop:
         gets a gold sigil ring (bronze and gold rings, four diamond studs) with its few words of why above (the game
         shows the name); the log names it. Nothing when no rune helps; nothing is drawn over the other runes. Each new
         recommendation is logged once."""
-        best = next((r for r in rows if (r.get('value') or 0) > AD.holy.HELPS), None)
+        best = next((r for r in rows if AD.helps(dict(r, value=r.get('value') or 0))), None)
         if not best:
             return []
         k = scale(h)
@@ -206,9 +207,7 @@ class Shop:
             self._rune_pick_logged = key
             log.debug('rune pick: take %s (+%.2f holy/s, %s); offered %s; marked on screen: %s', best['name'],
                      best['value'], best.get('why'), ', '.join(r['name'] for r in rows), marked)
-            self.core.log_decision('rune_pick', key, advised=best['name'],
-                              options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'), before=r.get('before'), after=r.get('after'), single=r.get('single'))
-                                       for r in rows])
+            self.core.log_decision('rune_pick', key, advised=best['name'], options=[DEC.option(r) for r in rows])
         return out
 
     @staticmethod
@@ -311,10 +310,10 @@ class Shop:
             log_once('shop: pool for the reroll advice')
         src = 'live ShopConfig'
         if not val[0] and seen:
-            shops = getattr(self.core.cat, 'shops', None) or {}
-            name = max(shops, key=lambda n: len(set(seen) & set(shops[n])), default=None)
-            if name and set(seen) & set(shops[name]):
-                val = ([i for i in shops[name] if i in self.core.cat.items], self.core.cat.shop_slots.get(name, 3))
+            name = self.shop_name(seen)
+            if name:
+                val = ([i for i in self.core.cat.shops[name] if i in self.core.cat.items],
+                       self.core.cat.shop_slots.get(name, 3))
                 src = 'game files, shop %s (live read gave %s)' % (name, 'an error' if raw is None else
                                                                   '%d ids' % len(raw))
         if self._pool_logged != (cur, src):
@@ -674,9 +673,8 @@ class Shop:
             rows = [dict(id=i) for i in seen]
         self.core.log_decision('shop', (cur, tuple(seen), rr.get('dice')), buys=buy_ids, reroll=bool(rr.get('reroll')),
                           dice=rr.get('dice'), hope=rr.get('hope'), why=rr.get('why'),
-                          options=[dict(id=r['id'], name=r.get('name'), value=r.get('value'), why=r.get('why'), before=r.get('before'), after=r.get('after'), single=r.get('single'),
-                                        price=r.get('price'), currency=r.get('currency'), buy=r['id'] in buy_ids,
-                                        tier=tiers.get(r['id']))
+                          options=[DEC.option(r, price=r.get('price'), currency=r.get('currency'),
+                                              buy=r['id'] in buy_ids, tier=tiers.get(r['id']))
                                    for r in rows])
         return rr, buys, runes
 
