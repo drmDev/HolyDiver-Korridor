@@ -205,7 +205,7 @@ def run_context(run):
     and HP, the runes kept past the boss read from their '-permanent' suffix."""
     raw = [i for i in run.get('items') or [] if i]
     ctx = context(stage=run.get('stage'), gold=run.get('gold'), marks=run.get('marks'), teeth=run.get('teeth'),
-                  level=run.get('level'), hp=run.get('hp') or 0,
+                  level=run.get('level'), hp=run.get('hp') or None,      # 0 = not read: unknown, not 'dying'
                   permanent=(C.norm_id(i) for i in raw if i.endswith('-permanent')))
     return [C.norm_id(i) for i in raw], ctx
 
@@ -295,11 +295,14 @@ def bloodlust_stacks(T, crowd):
 
 def eye_gems(cat, iid, ctx):
     """The gems an Eye of Saint X adds over the rest of the run: [gem id] x priests of its type per stage x the
-    stages left (half the current one). [] for any other item."""
+    stages left (half the current one), counted from ctx 'eye_stage' when given (the stage you buy it on, while
+    advice.run_gain prices it at the stages ahead), else ctx's stage. [] for any other item."""
     T = C.totals(cat, [iid])
+    ctx = ctx or {}
     for bonus, gem in EYES.items():
         if T[bonus] > 0 and gem in cat.items:
-            left = max(0.0, STAGES - ((ctx or {}).get('stage') or 0) - 0.5)
+            st = ctx.get('eye_stage', ctx.get('stage')) or 0
+            left = max(0.0, STAGES - st - 0.5)
             return [gem] * int(round(PRIESTS_PER_STAGE.get(gem, 0) * left))
     return []
 
@@ -323,6 +326,19 @@ def vitals(cat, ids, ctx):
     return C.vitals(types.SimpleNamespace(items=cat.items, settings=_settings(cat)), _known(cat, ids), ctx or {})
 
 
+def ctx_key(ctx, gold_step=None):
+    """What holy_dps reads from ctx besides the items and full HP, as a hashable key: every cache of advice built on
+    it keys on this (holy_dps, advice's reroll pair cache, the overlay's memos), so none goes stale when one of them
+    changes. gold_step: gold rounded down to that step (the gold bonuses grow per 1000 gold), for a memo that would
+    otherwise re-plan at every coin."""
+    ctx = ctx or {}
+    gold = ctx.get('gold', 0) or 0
+    if gold_step:
+        gold = gold // gold_step * gold_step
+    return (ctx.get('stage') or 0, gold, ctx.get('marks', 0) or 0, ctx.get('teeth', 0) or 0,
+            ctx.get('epiphany', 0) or 0, bool(ctx.get('single')), bool(ctx.get('boss')), ctx.get('level'))
+
+
 DPS_CACHE_MAX = 20000                   # holy_dps results kept per catalog (cleared when full)
 
 
@@ -334,10 +350,7 @@ def holy_dps(cat, ids, ctx):
     known = _known(cat, ids)
     hp = ctx.get('hp')
     full = hp is not None and hp >= vitals(cat, known, ctx)['hp']
-    key = (tuple(sorted(known)), ctx.get('stage') or 0, ctx.get('gold', 0) or 0, ctx.get('marks', 0) or 0,
-           ctx.get('teeth', 0) or 0, ctx.get('epiphany', 0) or 0, bool(ctx.get('single')), bool(ctx.get('boss')),
-           full, ctx.get('level'),
-           id(cat.items), len(cat.items))
+    key = (tuple(sorted(known)), ctx_key(ctx), full, id(cat.items), len(cat.items))
     cache = getattr(cat, '_holy_dps_cache', None)
     if cache is None:
         cache = {}

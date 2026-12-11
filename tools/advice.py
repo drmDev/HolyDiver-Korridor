@@ -122,8 +122,10 @@ def stages_ahead(ctx):
 
 def at_stage(ctx, stage):
     """ctx at another stage; the level is known only for the stage you are on (the route picks the next ones)."""
+    now = (ctx or {}).get('stage') or 0
     c = dict(ctx or {}, stage=stage)
-    if stage != ((ctx or {}).get('stage') or 0):
+    c.setdefault('eye_stage', now)          # an Eye's gems are counted from the stage you are on (holy.eye_gems)
+    if stage != now:
         c.pop('level', None)
     return c
 
@@ -192,7 +194,7 @@ def _ranked(cat, ids, ctx, options, over_run=False):
 def persistent(cat, ids, ctx):
     """What survives the boss: everything but floor runes (permanent runes stay)."""
     perm = set(ctx.get('permanent') or ())
-    return [i for i in ids if not is_rune(cat, i) or i in perm or C.norm_id(i) in perm]
+    return [i for i in ids if not is_rune(cat, i) or i in perm]
 
 
 def gate_choice(cat, ids, ctx, options):
@@ -231,7 +233,7 @@ def pickup_heal(cat, ids, ctx, iid):
     if hp is None:
         return 0.0
     before, after = holy.vitals(cat, ids, ctx), holy.vitals(cat, list(ids) + [iid], ctx)
-    S, T = C.totals(cat, [C.norm_id(iid)]), C.totals(cat, [C.norm_id(i) for i in ids])
+    S, T = C.totals(cat, [C.norm_id(iid)]), C.totals(cat, ids)
     heal = 0.0
     if C.item_kind(cat, C.norm_id(iid)) == 'gem' and S['regen'] > 0:
         heal = REGEN_GEM_HEAL * after['regen'] * (2 if T['regenGemBuff'] > 0 else 1)
@@ -308,8 +310,12 @@ def reroll_worth(cat, ids, ctx, pool=None):
     catalog you do not hold; the gate's real pool is not known)."""
     ctx = ctx or {}
     last = last_stage(ctx)
-    key = (tuple(sorted(ids)), tuple(sorted(ctx.get('permanent') or ())), ctx.get('stage'))
+    key = (tuple(sorted(ids)), tuple(sorted(ctx.get('permanent') or ())), holy.ctx_key(ctx),
+           bool(ctx.get('hp') is not None and ctx['hp'] >= holy.vitals(cat, ids, ctx)['hp']),
+           id(cat.items), tuple(pool) if pool is not None else None)
     if key not in _pair_cache:
+        if len(_pair_cache) >= holy.DPS_CACHE_MAX:
+            _pair_cache.clear()
         keep = persistent(cat, ids, ctx)
         floor = [i for i in ids if i not in keep and is_rune(cat, i)]
         held_best = max([_row_share(run_gain(cat, ids, ctx, c)) for c in floor] or [0.0])
@@ -424,8 +430,8 @@ def steer(cat, ids, ctx):
     STEER_STAGES, with no permanent holy rune (a floor holy rune goes at the boss, so it does not set the build)."""
     if int((ctx or {}).get('stage') or 0) >= STEER_STAGES:
         return None
-    held = {C.norm_id(i) for i in ids or ()}
-    perm = {C.norm_id(i) for i in (ctx or {}).get('permanent') or ()}
+    held = set(ids or ())
+    perm = set((ctx or {}).get('permanent') or ())
     if any(C.has_holy(C.totals(cat, [p])) for p in perm if p in cat.items):
         return None
     for have, rune, word in STEER:
@@ -473,7 +479,7 @@ def build_plan(cat, ids, ctx):
     Bullet: hit = what each bullet of the flagged shot adds, hp = the stage's mean enemy HP, hits = enemies one bullet
     reaches in your lane. Holy Fervor: uptime = the share of the time fervor is on, shots_on / shots_off = the gun's
     bullets per second in fervor and outside it. None for any other build."""
-    perm = {C.norm_id(i) for i in (ctx or {}).get('permanent') or ()}
+    perm = set((ctx or {}).get('permanent') or ())
     mine = [p for p in PLANS if p[0] in perm]
     if not mine:
         return None
@@ -526,7 +532,7 @@ LOOKS_SHOWN = 3
 def looks_for(part, ids):
     """The info panel's icon keys for a build whose biggest holy part is `part` (LOOKS_FOR): its stat and runes in
     order, runes you already hold left out, LOOKS_SHOWN at most; [] for an unknown part."""
-    held = {C.norm_id(i) for i in ids or ()}
+    held = set(ids or ())
     keys = [k for k in LOOKS_FOR.get(part, ()) if k in LOOK_STATS or 'rune_' + k not in held]
     return keys[:LOOKS_SHOWN]
 
@@ -625,13 +631,15 @@ def wall_marks(cat, ids, ctx, pool):
 
 
 def _offer(cat, ids, ctx, iid):
+    """A shop row: run_gain (gear stays for the run: judged on what you keep over the stages ahead, as the rune
+    wall) plus price and currency."""
     it = cat.items.get(C.norm_id(iid)) or {}
-    return dict(gain(cat, ids, ctx, iid), price=it.get('price') or 0,
+    return dict(run_gain(cat, ids, ctx, iid), price=it.get('price') or 0,
                 currency='marks' if it.get('currencyName') == 'marks' else 'gold')
 
 
 def offer_rows(cat, ids, ctx, shelf):
-    """One row per shelf item (holy.gain plus price and currency), for the decision log."""
+    """One row per shelf item (run_gain plus price and currency), for the plan and the decision log."""
     return [_offer(cat, ids, ctx, i) for i in shelf]
 
 
@@ -840,26 +848,39 @@ TURKS_SHARE = PICK_SHARE               # a gem-for-gems trade must add this shar
                                        # was 0.05%, inside the model's error)
 
 
-def gem_trade(cat, ids, ctx, offer, gem, need, receive=TURKS_GEMS):
-    """Holy damage per second a gem-for-gems Turks offer adds: you give `need` gems of `gem` and get `receive` of
-    `offer` (both in one: the net change of holy_dps). 0 when the trade changes nothing."""
+def run_total(cat, ids, ctx):
+    """Holy damage per second of what you keep past the boss (persistent), averaged over the stages ahead: the
+    base run_gain judges against."""
+    keep = persistent(cat, ids, ctx)
+    vals = [holy.holy_dps(cat, keep, at_stage(ctx, s))['total'] for s in stages_ahead(ctx)]
+    return sum(vals) / len(vals)
+
+
+def _without(ids, gem, n):
     rest = list(ids)
-    for _ in range(need):
+    for _ in range(n):
         rest.remove(gem)
-    after = rest + [offer] * receive
-    return holy.holy_dps(cat, after, ctx)['total'] - holy.holy_dps(cat, ids, ctx)['total']
+    return rest
+
+
+def gem_trade(cat, ids, ctx, offer, gem, need, receive=TURKS_GEMS):
+    """Holy damage per second a gem-for-gems Turks offer adds over the run (run_total): you give `need` gems of `gem`
+    and get `receive` of `offer`, both in one. 0 when the trade changes nothing."""
+    after = _without(ids, gem, need) + [offer] * receive
+    return run_total(cat, after, ctx) - run_total(cat, ids, ctx)
 
 
 def turks_deal(cat, ids, ctx, offers, gem, need):
     """The Turks deal (`need` gems of one kind for one offer): dict(pick=the best offer that helps, ok=it adds more
     than the gems cost), None when no offer helps or you hold too few of the gem. An offer that is gems is judged as
-    the trade (gem_trade: the gems it gives, net of the gems you give); an item as what it adds, against the gems."""
+    the trade (gem_trade: the gems it gives, net of the gems you give); an item as what it adds, against the gems.
+    Both over the run (run_gain, run_total), as the shop: what you get stays for the run."""
     if not gem or Counter(ids)[gem] < need:
         return None
     if gem == 'gem_regen' and Counter(ids)[gem] - need < REGEN_KEEP:     # keep the Regen you need to take hits
         return None
     rows = []
-    base = holy.holy_dps(cat, ids, ctx)['total']
+    base = run_total(cat, ids, ctx)
     for o in dict.fromkeys(offers):                    # each offer once: the same gem on three displays is one offer
         if C.item_kind(cat, o) == 'gem':
             value = gem_trade(cat, ids, ctx, o, gem, need)
@@ -868,7 +889,7 @@ def turks_deal(cat, ids, ctx, offers, gem, need):
             rows.append(dict(id=o, kind='gem', value=value, short='+%s holy/s net' % round(value, 1),
                              why='gems for gems', trade=True))
         else:
-            r = judge(cat, ids, ctx, o)
+            r = judge(cat, ids, ctx, o, 'run')
             if r['kind'] is not None and worth(r) and r['kind'] != 'gem':
                 rows.append(dict(r, trade=False))
     rows.sort(key=lambda r: -r['value'])
@@ -877,4 +898,5 @@ def turks_deal(cat, ids, ctx, offers, gem, need):
     pick = rows[0]
     if pick['trade']:
         return dict(pick=pick, ok=True)
-    return dict(pick=pick, ok=pick['value'] > gem_loss(cat, ids, ctx, gem, need))
+    cost = run_total(cat, ids, ctx) - run_total(cat, _without(ids, gem, need), ctx)
+    return dict(pick=pick, ok=pick['value'] > cost)

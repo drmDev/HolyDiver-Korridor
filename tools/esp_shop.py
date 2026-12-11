@@ -250,7 +250,7 @@ class Shop:
         and its few words of why. Logged with the numbers."""
         name = C.title(self.core.cat.name(iid))
         try:
-            m = AD.wall_marks(self.core.cat, ids, ctx, [iid])[C.norm_id(iid)]
+            m = AD.wall_marks(self.core.cat, ids, ctx, [iid])[iid]
             act, row = m['mark'], m['row']
             log.debug('rune verdict: %s %s (+%.2f holy/s, %s)', act, name, row['value'], row.get('why'))
             if act != 'leave':
@@ -877,7 +877,6 @@ class Shop:
         if not pool:
             return {}
         marks = AD.wall_marks(self.core.cat, ids, ctx, pool)
-        marks = {i: marks.get(C.norm_id(i)) or marks[i] for i in pool}
         verdict = {i: (m['mark'], m['row']['name'], m['row'].get('short') or '') for i, m in marks.items()}
         log.debug('rune wall plan: %s', '; '.join('%s %s (+%.2f holy/s, %s)' % (
             m['mark'], m['row']['name'], m['row']['value'], m['row'].get('why', '')) for m in marks.values()))

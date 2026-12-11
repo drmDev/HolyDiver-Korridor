@@ -2,6 +2,7 @@
 and its one-slot caches). Every overlay feature plans through the Planner the overlay core owns (esp.Esp.plans)."""
 import time
 
+import holy as H
 from esp_log import log
 
 
@@ -77,5 +78,6 @@ class Planner:
 
     @staticmethod
     def build_key(ids, ctx):
-        """What a rating of the build depends on: the items, purse, marks, stage and the runes kept past the boss."""
-        return (tuple(ids), ctx.get('gold'), ctx.get('marks'), ctx.get('stage'), ctx.get('permanent'))
+        """What a rating of the build depends on: the items, the runes kept past the boss and everything holy_dps
+        reads from ctx (holy.ctx_key: purses, stage, level...)."""
+        return (tuple(ids), ctx.get('permanent'), H.ctx_key(ctx))

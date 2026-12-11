@@ -58,12 +58,12 @@ words, never the number:
 
 ## Now, or for the rest of the run?
 
-Floor runes vanish at the boss. The permanent rune and wall pages last the whole run. So:
+Floor runes vanish at the boss. The permanent rune, wall pages and shop gear last the whole run. So:
 
 - **At a gate**, an option is judged on what it adds right now, on this stage.
-- **For the permanent rune and the rune wall**, it is judged on what it adds to the things you keep past the boss,
-  averaged over the stages still to come. A rune that looks like overkill now can pay off on the tougher stages
-  ahead.
+- **For the permanent rune, the rune wall, the shop and the Turk**, it is judged on what it adds to the things you
+  keep past the boss, averaged over the stages still to come. A rune or trinket that looks like overkill now can pay
+  off on the tougher stages ahead. An Eye of Saint X still counts the gems from the stage you buy it on.
 
 ## Decision by decision
 

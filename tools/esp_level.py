@@ -158,7 +158,8 @@ class Level:
             return None, None
         ahead.sort(key=lambda x: x['pos'][2])
         gate = ahead[0]
-        key = (gate['left'], gate['right'], tuple(sorted(Counter(ids).items())), ctx['stage'], ctx.get('permanent'),
+        key = (gate['left'], gate['right'], tuple(sorted(Counter(ids).items())), ctx.get('permanent'),
+               AD.holy.ctx_key(ctx, gold_step=1000),             # stage, level, purses (gold per 1000: its bonuses)
                AD.hurt(self.core.cat, ids, ctx))                 # below 40% HP the fallback heals first
 
         def choose():
