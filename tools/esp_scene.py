@@ -40,6 +40,7 @@ class Scene:
         self.blocks = {}            # (class, fields) -> block layout
         self.pool_cfg = {}          # OpponentPool ptr -> OpponentConfig ptr
         self.hist = {}              # enemy ptr -> (t, z)
+        self.alive = set()          # enemy ptrs alive last frame: one gone from the list is read for its killing hit
         self.boss_names = boss_names
         self.fxcls = {}
         self.stage = 0
@@ -72,6 +73,18 @@ class Scene:
         if not b:
             return None
         return {f: struct.unpack_from(fmt, b, o)[0] for f, o, fmt in fields}
+
+    def vanished_hits(self, ptrs):
+        """{ptr: OpponentBehavior.lastDamageType} for enemies alive last frame that left activeOpponents: the game
+        takes a dead enemy off the list before the overlay sees its dead flag, but the object stays in its pool, so
+        its last hit (the killing one) can still be read (crowd.py types the kill by it)."""
+        lay = self.block_layout('OpponentBehavior', dict(lastDamageType='i'))
+        out = {}
+        for p in ptrs:
+            v = self.read_block(p, lay)
+            if v and 0 <= v['lastDamageType'] < 64:
+                out[p] = v['lastDamageType']
+        return out
 
     def read(self):
         g, lv, nat = self.g, self.lv, self.nat
@@ -156,8 +169,10 @@ class Scene:
                                 size=size if 0 < size < 6 else 1, item=item, troll=name.startswith('Troll'),
                                 kind=kind if kind is not None and 0 <= kind < 16 else None,
                                 dots=(hv.get('fireStacks') or 0, hv.get('plagueStacks') or 0), hit=hit))
+        alive = {e['ptr'] for e in enemies}
+        dead_hits.update(self.vanished_hits(self.alive - alive - set(dead_hits) - set(ops)))
+        self.alive = alive
         if len(self.hist) > 400:
-            alive = {e['ptr'] for e in enemies}
             self.hist = {k: v for k, v in self.hist.items() if k in alive}
         # gates ahead with their world position
         gates = []

@@ -17,6 +17,7 @@ from collections import Counter, namedtuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import holy as H  # noqa: E402
+import boss as BOSS  # noqa: E402
 import catalog as C  # noqa: E402
 import crowd as CR  # noqa: E402
 import decisions as DEC  # noqa: E402
@@ -73,6 +74,7 @@ class Esp:
         self.frame = NO_FRAME                # what it means (read_frame): the decision log records against it
         self.room_cls = None                 # the catacomb room's interaction manager class, None outside one
         self.crowd = CR.CrowdSampler()       # crowd.py: enemies around the player, logged per segment
+        self.boss = BOSS.BossFight()         # boss.py: the boss fight, one run-file record per fight
         self.opts = dict(DEFAULT_OPTS)       # feature switches (build_helper.Mod fills them from config/overlay.json)
         self.mod_info = None                 # build_helper.Mod sets it: game_writer.GameWriter.overlay_info
         self.key_down = False                # in-game hotkey (V or F7) shows / hides the overlay
@@ -268,6 +270,8 @@ class Esp:
         vit = self.plans.memo('vitals', self.plans.build_key(ids, ctx), lambda: C.vitals(self.cat, ids, ctx))
         epi_left = guarded('epiphany timer', lvl.epiphany_left, 0.0)
         self.crowd_sample(fr, run, ctx, epi_left, ids=ids)
+        if run.get('state') == 'boss':
+            guarded('boss fight', lambda: self.boss.sample(fr, run, self.cat, ids, ctx, self.game_speed()))
         hp_now = run.get('hp') or vit['hp']          # low HP: the pulsing ring and screen edge say it (player_shapes)
         gate, gate_rows = lvl.gate_advice(fr, ids, ctx, run.get('segment') or 0)
         shapes = []
@@ -309,12 +313,16 @@ class Esp:
         """Game seconds: wall time x the game speed the mod set (x1 without the mod or on a speed error), so the
         crowd's flow per second is per game second, like the model's damage per second (the speed was x1.1 to x2.6
         on average per stage in run 3 of 2026-12-08)."""
-        mod = self.mod() or {}
-        speed = 1.0 if mod.get('speed_error') else float(mod.get('speed') or 1.0)
+        speed = self.game_speed()
         last, clock = self._clock or (now, 0.0)
         clock += max(0.0, now - last) * speed
         self._clock = (now, clock)
         return clock
+
+    def game_speed(self):
+        """The game speed the mod set (x1 without the mod or on a speed error)."""
+        mod = self.mod() or {}
+        return 1.0 if mod.get('speed_error') else float(mod.get('speed') or 1.0)
 
     def dot_per_tick(self, ids):
         """{fire, plague}: the damage one stack deals per tick for this build (Player.FireDamage() / PlagueDamage()

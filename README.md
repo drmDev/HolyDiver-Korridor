@@ -97,13 +97,17 @@ Rosaries are the only thing a difficulty changes.
   your build's name once you have a holy effect: "Holy" and its biggest source ("Holy Laser", "Holy Collapse"; "No
   Holy" before); under a gold rule your Rosary count (green, amber at the last
   one, red at none with the F1 key, and the rule turns red) and the game speed (blue below 1x, parchment at 1x, gold
-  above, orange from 2x; it glows when it changes); then **Live DPS** for Holy and Other: the damage you actually dealt per
+  above, orange from 2x; it glows when it changes); then **Live DPS** for Holy, Lightning, Fire, Plague and Other: the damage you actually dealt per
   second over the last one and a half holy cooldowns (8 to 20 seconds, so a holy burst does not make it jump),
-  updated each second, to three figures, blank outside level fights. Under them a thin bar splits it into holy (blue)
-  and other (orange) with their shares, so you see when Holy takes over. It sorts each hit by the game's own damage type: Bash, Collapse, Cleanse, Laser and the mirror's
-  copies are holy; everything else (bullets, the Holy Bullet too, fire, plague, scar, echo, lightning) counts as Other. The mod's version sits small at the bottom. Shown in the corridor (hidden in the boss fight; Epiphany
+  updated each second, to three figures, blank outside level fights. Lightning, Fire and Plague get a row only
+  while they deal damage. Each has its colour: Holy blue, Lightning yellow, Fire red, Plague green, Other pale; a
+  thin bar under them splits the damage in those colours, with the Holy and Other shares at its ends. It sorts each hit
+  by the game's own damage type: Bash, Collapse, Cleanse, Laser and the mirror's copies are holy; Lightning, Fire and
+  Plague are their own; everything else (bullets, the Holy Bullet too, scar, echo) counts as Other. A kill counts for
+  the hit that made it. The mod's version sits small at the bottom. Shown in the corridor and the boss fight (there Live DPS counts the boss and its adds; Epiphany
   included) and at the permanent rune pick; never in a catacomb room (the room's plaque says what matters there).
-  With Holy Bullet or Holy Fervor as your permanent rune the heading names it. Beside the name, up to three small
+  The heading names your biggest holy source right now (it can change within a stage); Holy Bullet or Holy Fervor
+  as your permanent rune names its plan while it is that source. Beside the name, up to three small
   icons show what your build looks for next (Holy Bash: armor, Lightning, Echo); a rune you already hold drops off.
 * **One look:** the title screen's Holy Diver lettering everywhere: every plaque, banner and chip is outlined
   text straight on the game, in its colour (green good, red bad, gold), with gold rules and diamonds; no plates.

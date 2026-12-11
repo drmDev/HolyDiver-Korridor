@@ -168,8 +168,9 @@ Once you have holy damage, the panel at the top shows what the helper sees:
   shows "-" for the run, because it goes at the boss.
 - **Wants:** the runes you don't have that would help most.
 
-With Holy Bullet or Holy Fervor as your permanent rune, the panel's heading becomes that plan. Wants then lists the
-runes that grow that plan: Lightning, Burst, Echo and Shadow for Holy Bullet; Fire, Plague, Destroyer, Focus, Pierce
+The heading always names your biggest holy source right now ("Holy Collapse"), so it can change within a stage.
+With Holy Bullet or Holy Fervor as your permanent rune the heading becomes that plan while it is your biggest
+source. Either way, with such a rune Wants lists the runes that grow its plan: Lightning, Burst, Echo and Shadow for Holy Bullet; Fire, Plague, Destroyer, Focus, Pierce
 and Burst for Holy Fervor. Holy Fervor also shows how much of the time fervor is on.
 
 Beside the build's name, up to three icons show what that build looks for, best first; a rune you already hold drops

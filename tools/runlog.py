@@ -6,7 +6,7 @@ plan when it changes, and the version at the start and at every F5 reload. tools
 first (one file = one run, never cut by the log's rotation).
 
 Each line: {"t": "YYYY-MM-DD HH:MM:SS", "type": ..., ...fields}. Types: start / resume (version), end, decide (a
-decisions record or outcome, as logged), crowd (a crowd.py segment), run (state, stage, gold, marks, hp), items
+decisions record or outcome, as logged), crowd (a crowd.py segment), boss (a boss.py fight), run (state, stage, gold, marks, hp), items
 (gained, lost), speed (speed, why), plan (the panel's build plan).
 
 An F5 reload starts a new process in the same run: logs/runs/current.json points at the open file, and a resumed

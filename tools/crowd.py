@@ -85,12 +85,26 @@ SLOT = 1.25                     # R.SpawnSlotSize: track width 7.5 / 6 lanes (th
 DEATH_RADII = (3.2, 4, 5)       # 3.2: Player.BloodlustRange (baseBloodlustRange)
 DOT_TICK = dict(fire=0.4375, plague=0.875)   # OpponentHealth.FireUpdate / PlagueUpdate: seconds per tick
 DOTS = tuple('%s_%s' % (d, k) for d in DOT_TICK for k in ('on', 'stacks', 'ticks', 'dps', 'behind', 'past30', 'far'))
-FLOW = ('arrived', 'arrived_hp', 'killed', 'passed', 'dealt', 'own_dealt', 'life', 'lived', 'holy_dealt', 'typed_kills')
-FLOW_ROUND = ('arrived_hp', 'dealt', 'own_dealt', 'life', 'holy_dealt')       # floats, written to one decimal
+FLOW = ('arrived', 'arrived_hp', 'killed', 'passed', 'dealt', 'own_dealt', 'life', 'lived', 'holy_dealt',
+        'lightning_dealt', 'fire_dealt', 'plague_dealt', 'typed_kills')
+FLOW_ROUND = ('arrived_hp', 'dealt', 'own_dealt', 'life', 'holy_dealt', 'lightning_dealt', 'fire_dealt',
+              'plague_dealt')                                                  # floats, written to one decimal
 # OpponentBehavior.lastDamageType (DamageType, docs/FORMULAS.md) that count as holy: laser 5, holyHammer 8 (Cleanse),
-# holyBash 9 (Bash and Collapse), shadow 17 (the mirror's copies of holy hits). The Holy Bullet hits as a bullet (0)
-# and fire, plague, scar, echo and lightning have their own types: all of those count as the gun's.
+# holyBash 9 (Bash and Collapse), shadow 17 (the mirror's copies of holy hits). The Holy Bullet hits as a bullet (0).
 HOLY_TYPES = frozenset((5, 8, 9, 17))
+# the Live DPS groups, in the panel's order: holy, lightning 4, fire 3, plague 10; 'gun' is every other type
+# (bullets, scar, echo, focus, bloodbat...)
+DAMAGE_GROUPS = (('holy', HOLY_TYPES), ('lightning', frozenset((4,))), ('fire', frozenset((3,))),
+                 ('plague', frozenset((10,))))
+GROUPS = tuple(g for g, _ in DAMAGE_GROUPS) + ('gun',)
+
+
+def group_of(hit):
+    """The Live DPS group of a DamageType (DAMAGE_GROUPS; 'gun' for the rest and for an unknown type)."""
+    for g, types in DAMAGE_GROUPS:
+        if hit in types:
+            return g
+    return 'gun'
 
 
 def dots(fr, read, per_tick):
@@ -191,7 +205,7 @@ class CrowdSampler:
         self.level = None           # GameSave.currentLevel (catalog.LEVELS), set by the caller, written with each segment
         self.last = 0.0             # time of the last sample
         self.known = {}             # priest ptr -> z when last seen, kept across segments: a priest is seen once
-        self.recent = deque()       # (game time, HP enemies lost that frame) over NOW_WINDOW, kept across segments
+        self.recent = deque()       # (game time, HP enemies lost that frame, by group) over NOW_WINDOW, kept across segments
         self.recent_t0 = None       # first frame watched since clear_recent (a short window is not a rate yet)
         self.reset()
 
@@ -254,7 +268,7 @@ class CrowdSampler:
         p = fr.get('player')
         if not p:
             return
-        cur, born, got, holy = {}, {}, 0.0, 0.0
+        cur, born, got, split = {}, {}, 0.0, dict.fromkeys(GROUPS, 0.0)
         dead_hits = fr.get('dead_hits') or {}
         for e in fr.get('enemies') or ():
             if e.get('boss') or not e.get('pos') or e.get('ptr') is None:
@@ -271,9 +285,7 @@ class CrowdSampler:
             else:
                 lost = max(0.0, old[5] - hp)
                 got += lost
-                if e.get('hit') in HOLY_TYPES:            # the type of the hit that took it (one per frame)
-                    holy += lost
-                    self.flow['holy_dealt'] += lost
+                self._deal(split, e.get('hit'), lost)    # the type of the hit that took it (one per frame)
                 self.flow['dealt'] += lost
                 if e['ptr'] in self.born:
                     self.flow['own_dealt'] += lost
@@ -298,9 +310,7 @@ class CrowdSampler:
                 if ptr in dead_hits:                      # the killing hit, read from the dead object
                     hit = dead_hits[ptr]
                     self.flow['typed_kills'] += 1
-                if hit in HOLY_TYPES:
-                    holy += max(0.0, hp)
-                    self.flow['holy_dealt'] += max(0.0, hp)
+                self._deal(split, hit, max(0.0, hp))
                 if arrived is not None:
                     self.flow['own_dealt'] += max(0.0, hp)
                     self.flow['life'] += now - arrived
@@ -316,15 +326,22 @@ class CrowdSampler:
             self.known = {k: v for k, v in self.known.items() if k in cur}
         self.t0 = now if self.t0 is None else self.t0
         self.t1 = now
-        self.recent.append((now, got, holy))
+        self.recent.append((now, got, split))
         self.recent_t0 = now if self.recent_t0 is None else self.recent_t0
         while self.recent and self.recent[0][0] < now - NOW_WINDOW_MAX:
             self.recent.popleft()
 
+    def _deal(self, split, hit, amount):
+        """Add HP lost to its Live DPS group (group_of) and, but for the gun, to the flow's '<group>_dealt'."""
+        g = group_of(hit)
+        split[g] += amount
+        if g != 'gun':
+            self.flow[g + '_dealt'] += amount
+
     def recent_rate(self, window=NOW_WINDOW):
-        """dict(holy, gun): damage dealt per game second over the last `window` game seconds watched (clamped to
-        NOW_WINDOW..NOW_WINDOW_MAX), split by the type of the hit (HOLY_TYPES; gun = everything else), the info
-        panel's 'Live' column. None before a second has
+        """dict(holy, lightning, fire, plague, gun): damage dealt per game second over the last `window` game seconds
+        watched (clamped to NOW_WINDOW..NOW_WINDOW_MAX), split by the type of the hit (DAMAGE_GROUPS; gun = every
+        other type), the info panel's 'Live' column. None before a second has
         been watched since clear_recent. Kept across segments, so a gate does not zero it."""
         if not self.recent or self.recent_t0 is None:
             return None
@@ -332,9 +349,8 @@ class CrowdSampler:
         span = min(max(NOW_WINDOW, min(NOW_WINDOW_MAX, window)), last - self.recent_t0)
         if span < 1.0:
             return None
-        rows = [(v, h) for t, v, h in self.recent if t > last - span]
-        total, holy = sum(v for v, _ in rows), sum(h for _, h in rows)
-        return dict(holy=holy / span, gun=(total - holy) / span)
+        rows = [split for t, _v, split in self.recent if t > last - span]
+        return {g: sum(s[g] for s in rows) / span for g in GROUPS}
 
     def clear_recent(self):
         """Out of level combat (boss fight, Epiphany, a pause, the catacombs): 'Now' starts over when it resumes."""

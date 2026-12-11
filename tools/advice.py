@@ -410,7 +410,8 @@ def build_plan(cat, ids, ctx):
         levers.append(dict(id=rid, name=C.title(cat.name(rid)), now=now['pct'] or 0.0, run=run['pct'] or 0.0,
                            helps=helps(now) or helps(run)))
     levers.sort(key=lambda lv: -lv['run'])
-    plan = dict(title=title, holy=dps['total'], gun=dps['gun'], interval=dps['cooldown'], levers=levers, note=None)
+    plan = dict(title=title, part=part, holy=dps['total'], gun=dps['gun'], interval=dps['cooldown'], levers=levers,
+                note=None)
     if rune == 'rune_holybullet':
         lane = crowd.get('lane30')
         plan.update(hit=dps['bullet']['hit'], hp=crowd.get('hp'),
@@ -454,7 +455,10 @@ def looks_for(part, ids):
 
 def evaluate(cat, ids, ctx):
     """The info panel's evaluator view, for tuning: dict(
-      title  = the plan's title (build_plan: 'Holy Fervor') or None,
+      title  = the plan's title (build_plan: 'Holy Fervor') while its part is your biggest holy source now
+               (holy.SOURCE_PARTS), else None: the heading then names that source (holy.describe: 'Holy Collapse'),
+               so it can change within a stage (2026-12-10: a permanent Holy Bullet at 10% of the holy damage named
+               the panel while a floor Holy Collapse dealt 77%); the plan's levers and note still show,
       holy   = holy damage per second, shots = your own shots' damage per second (holy_dps 'gun'),
       parts  = [(word, holy per second)] of each holy part that adds, biggest first ('Laser', 'Fire'...),
       held   = [dict(id, name, now, run)] for each rune you hold: its share of the holy damage now (share_of) and,
@@ -491,7 +495,9 @@ def evaluate(cat, ids, ctx):
         wants = sorted(rows, key=lambda w: -w['run'])[:WANTS]
     parts = sorted(((holy.PART_WORDS[p], v) for p, v in dps['parts'].items() if v > holy.HELPS),
                    key=lambda pv: -pv[1])
-    return dict(title=plan['title'] if plan else None, holy=dps['total'], shots=dps['gun'], parts=parts,
+    top = max(holy.SOURCE_PARTS, key=lambda k: dps['parts'][k])
+    return dict(title=plan['title'] if plan and plan['part'] == top else None, holy=dps['total'], shots=dps['gun'],
+                parts=parts,
                 held=held, wants=wants, note=plan['note'] if plan else None, plan=plan)
 
 

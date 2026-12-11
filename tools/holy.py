@@ -23,7 +23,8 @@ Two kinds of holy effect share one cooldown (Player.StartHoly fires them all):
 Echo repeats every hit (x (1 + echo)); the shadow repeats Bash, Cleanse and Laser hits (x (1 + shadow)).
 
 Left out on purpose:
-  - the boss fight's cooldown halving (bossBonusHolyCooldownReduction): it speeds up every effect alike;
+  - the boss fight's bonuses unless ctx gives 'boss' (BOSS_COOLDOWN, BOSS_FIRE_RATE below); the fire and plague
+    tick speed (2x in a boss fight) moves when a stack ticks, not how much it deals in all;
   - Epiphany's cooldown division; its +4000 Cleanse damage per level counts only when ctx gives 'epiphany';
   - temporary buffs, bloodlust stacks, holy charges (no item gives holyCharges);
   - Cleanse's manager on/off flag (HolyHammerManager, assumed on);
@@ -46,6 +47,11 @@ import catalog as C  # noqa: E402
 DEFAULTS = dict(baseHolyCooldown=14.0, baseHolyDuration=3.0, baseDamage=6, baseReloadTime=0.2, baseHP=600,
                 baseHPPerMark=10, baseRegen=12.0, baseBurstDelay=0.066)
 MIN_COOLDOWN = 0.5                     # Player.HolyCooldown: maxss 0.5
+# The boss fight (MainManager.bossT > 0, docs/FORMULAS.md Holy and Fire rate): HolyCooldown x bossBonusHolyCooldownReduction
+# 0.5 before its floors, ReloadSpeed x bossBonusFireRate 3.5 (the gun's shots and the laser's strikes). Only ctx
+# 'boss' counts them: the advice never does (it leaves the boss out); boss.py asks for the boss model beside it.
+BOSS_COOLDOWN = 0.5
+BOSS_FIRE_RATE = 3.5
 COLLAPSE_LANES = (1.0, 0.5, 0.25)      # LevelManager.HolyCollapseCoroutine: walls in, x1, x0.5, x0.25
 COLLAPSE_LANES_LESS = (1.0, 0.75, 0.5)  # with HolyCollapseHasLessReduction
 HAMMER_PER_EPIPHANY = 4000             # Player.HolyHammerDamage
@@ -89,7 +95,9 @@ HELPS = 1e-9                           # an option helps when it adds more than 
 # 5.7 / 6.3 at stages 1 and 5) with the max HP the stage sets. supply = LEVEL_RATE[level] x ARRIVE_HP[stage]; an
 # unknown level (Marseille, or a stage not reached yet) keeps the stage's mean CROWD supply. Two runs of 2026-12-08/09.
 LEVEL_RATE = {0: 3.77, 1: 3.32, 2: 5.97, 4: 3.04, 5: 5.96}     # catalog.LEVELS: Anagni, Cluny, Toulouse, Inab, Sorbonne
-ARRIVE_HP = (92.0, 250.0, 752.0, 1755.0, 2219.0, 5476.0)       # max HP per arriving enemy, by stage
+# ARRIVE_HP stages 3-5 refit 2026-12-10 to the pooled HP per arriving enemy of the 7 runs that reached stage 6
+# (run_report --pool: 594, 1484, 2628; were 752, 1755, 2219, which put stage 4 at 112% of what arrived in run 16).
+ARRIVE_HP = (92.0, 250.0, 594.0, 1484.0, 2628.0, 5476.0)       # max HP per arriving enemy, by stage
 BLOODLUST_SEEN = 0.15                  # bloodlust was on at most this share of the time with it held (10-15%, three
                                        # stages of two runs), well under what the deaths near you predict: the mean
                                        # stacks are capped softly at it (bloodlust_stacks)
@@ -175,7 +183,8 @@ SINGLE = dict(ahead15=1.0, ahead30=1.0, lane30=1.0, near4=1.0, near5=1.0, near6=
               supply=None, one=True)
 
 
-def context(stage=0, gold=0, marks=0, teeth=0, level=None, hp=None, permanent=(), epiphany=0, single=False):
+def context(stage=0, gold=0, marks=0, teeth=0, level=None, hp=None, permanent=(), epiphany=0, single=False,
+            boss=False):
     """The run context (ctx) every holy, advice and catalog function reads, built in this one place:
       stage      the stage you are on, from 0 (the run lines show it from 1)
       gold, marks, teeth   the purses
@@ -184,9 +193,11 @@ def context(stage=0, gold=0, marks=0, teeth=0, level=None, hp=None, permanent=()
       permanent  the runes kept past the boss ('rune_x-permanent'), which outlast the floor
       epiphany   Epiphany levels (its Cleanse damage counts only when given)
       single     True = the single-target number (SINGLE) instead of the crowd model
+      boss       True = the boss fight's bonuses (BOSS_COOLDOWN, BOSS_FIRE_RATE); off for the advice
     holy_dps is cached per catalog on (ids, these fields)."""
     return dict(stage=stage or 0, gold=gold or 0, marks=marks or 0, teeth=teeth or 0, level=level, hp=hp,
-                permanent=frozenset(permanent or ()), epiphany=epiphany or 0, single=bool(single))
+                permanent=frozenset(permanent or ()), epiphany=epiphany or 0, single=bool(single),
+                boss=bool(boss))
 
 
 def run_context(run):
@@ -324,7 +335,8 @@ def holy_dps(cat, ids, ctx):
     hp = ctx.get('hp')
     full = hp is not None and hp >= vitals(cat, known, ctx)['hp']
     key = (tuple(sorted(known)), ctx.get('stage') or 0, ctx.get('gold', 0) or 0, ctx.get('marks', 0) or 0,
-           ctx.get('teeth', 0) or 0, ctx.get('epiphany', 0) or 0, bool(ctx.get('single')), full, ctx.get('level'),
+           ctx.get('teeth', 0) or 0, ctx.get('epiphany', 0) or 0, bool(ctx.get('single')), bool(ctx.get('boss')),
+           full, ctx.get('level'),
            id(cat.items), len(cat.items))
     cache = getattr(cat, '_holy_dps_cache', None)
     if cache is None:
@@ -363,6 +375,8 @@ def _holy_dps(cat, ids, ctx):
     fervor_on = any(T[t] > 0 for t in C.HOLY_FERVOR) or holy_dmg > 0 or hammer_dmg > 0
     duration = P['baseHolyDuration'] * (1 + T['holyFervorDuration'] / 100.0)
     cooldown = P['baseHolyCooldown'] / (1 + T['holyCooldown'] / 100.0)
+    if ctx.get('boss'):
+        cooldown *= BOSS_COOLDOWN
     if fervor_on:
         cooldown = max(cooldown, duration)                             # never below the fervor's length
     cooldown = max(MIN_COOLDOWN, cooldown)
@@ -405,7 +419,7 @@ def _holy_dps(cat, ids, ctx):
         mult = 1 + (T['fireRate'] + gold_k * T['goldToFireRate'] + T['holyFervorReloadSpeedMultiplier'] * fervors
                     + T['bloodlustReloadSpeedMultiplier'] * stacks
                     + (T['maxHPFireRateMultiplier'] if full else 0)) / 100.0
-        speed = mult * (1 + T['fireRateMultiplier'] / 100.0) / divider
+        speed = mult * (1 + T['fireRateMultiplier'] / 100.0) / divider * (BOSS_FIRE_RATE if ctx.get('boss') else 1.0)
         return speed * (1 + burst) / (P['baseReloadTime'] + P['baseBurstDelay'] * burst)
 
     lanes = COLLAPSE_LANES_LESS if T['holyCollapseLessReduction'] > 0 else COLLAPSE_LANES

@@ -208,6 +208,11 @@ class Mod:
         self.log_run_events(st)
 
     def log_run_events(self, st):
+        if getattr(self, 'esp', None) is not None:     # a boss fight that just ended, written before the file closes
+            try:
+                self.esp.boss.watch(st)
+            except Exception:
+                log.warning('boss fight record failed', exc_info=True)
         run = (bool(st.get('in_level')), bool(st.get('started')), st.get('state'), st.get('stage'))
         if run != self.run_last:
             # a run is `started` the whole time, also between stages in the catacombs (in_level False: shop, rune wall)

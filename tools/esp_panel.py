@@ -13,7 +13,7 @@ import runlog  # noqa: E402
 from version import __version__ as MOD_VERSION  # noqa: E402
 from esp_log import log, log_once  # noqa: E402
 from esp_style import (  # noqa: E402
-    PLAQUE_TOP, P_AMBER, P_BRASS, P_CYAN, P_DIM, P_GOLD, P_GREEN, P_GUN, P_HOLY, P_LABEL, P_PARCH, P_RED, blend,
+    PLAQUE_TOP, P_AMBER, P_BRASS, P_CYAN, P_DIM, P_GOLD, P_GREEN, LIVE_COLOURS, P_GUN, P_HOLY, P_LABEL, P_PARCH, P_RED, blend,
     cross, kicker, scale, speed_color
 )
 
@@ -73,23 +73,39 @@ def steady(v):
     return float(round(v, 2 - int(math.floor(math.log10(v)))))
 
 
-def share_bar(x0, x1, y, holy, gun, k):
-    """The Live column's holy and gun as one thin bar (holy blue from the left, gun orange to the right), inked, with
-    the holy share and the gun share in small figures at its ends. Nothing when nothing was dealt."""
-    total = (holy or 0) + (gun or 0)
+def share_bar(x0, x1, y, parts, k):
+    """The Live column's groups as one thin bar: parts = [(damage per second, colour)] in the panel's order (holy from
+    the left, the gun to the right), inked, with the first and the last part's shares in small figures at its ends.
+    Nothing when nothing was dealt."""
+    total = sum(v or 0 for v, _ in parts)
     if total <= 0:
         return []
-    share = (holy or 0) / total
-    bh, mid = 4 * k, x0 + (x1 - x0) * share
+    bh = 4 * k
     out = [('poly', [x0 - 1, y - bh / 2 - 1, x1 + 1, y - bh / 2 - 1, x1 + 1, y + bh / 2 + 1, x0 - 1, y + bh / 2 + 1],
             O.INK, O.INK, max(1, round(k)), '')]
-    for a, b, c in ((x0, mid, P_HOLY), (mid, x1, P_GUN)):
+    a = x0
+    for v, c in parts:
+        b = a + (x1 - x0) * (v or 0) / total
         if b - a >= 1:
             out.append(('poly', [a, y - bh / 2, b, y - bh / 2, b, y + bh / 2, a, y + bh / 2], c, '', 0, ''))
+        a = b
     size, ty = max(8, int(11 * k)), y + 11 * k
-    out.append(('texto', x0, ty, '%d%%' % round(100 * share), P_HOLY, size, 'numeral', 'w', 1))
-    out.append(('texto', x1, ty, '%d%%' % round(100 * (1 - share)), P_GUN, size, 'numeral', 'e', 1))
+    (first, c0), (last, c1) = parts[0], parts[-1]
+    out.append(('texto', x0, ty, '%d%%' % round(100 * (first or 0) / total), c0, size, 'numeral', 'w', 1))
+    out.append(('texto', x1, ty, '%d%%' % round(100 * (last or 0) / total), c1, size, 'numeral', 'e', 1))
     return out
+
+
+LIVE_ROWS = (('Holy', 'holy'), ('Lightning', 'lightning'), ('Fire', 'fire'), ('Plague', 'plague'), ('Other', 'gun'))
+LIVE_SHOWN = 0.005                 # Lightning, Fire and Plague get a row once they deal this share of the damage
+
+
+def live_rows(live):
+    """The Live DPS rows (word, crowd group) in order: Holy and Other always, Lightning, Fire and Plague while they
+    deal LIVE_SHOWN of the damage in the window."""
+    total = sum(v or 0 for v in (live or {}).values())
+    return [(w, g) for w, g in LIVE_ROWS
+            if g in ('holy', 'gun') or (total > 0 and (live.get(g) or 0) >= LIVE_SHOWN * total)]
 
 
 class Panel:
@@ -225,9 +241,10 @@ class Panel:
             3 (rosary) F1          >> 2x  + -       Rosaries with the F1 key, the game speed with its keys
             ----- Live DPS -----
             Holy                 980            what you dealt per game second over the last 1.5 holy cooldowns (8 to
-            Other                610            20 s; crowd.recent_rate), split by hit type, three figures, updated
-            [====holy====|==gun==]              each NOW_REFRESH; the bar: the holy / gun shares (share_bar)
-            62%                 38%
+            Lightning            240            20 s; crowd.recent_rate), split by hit type, three figures, updated
+            Other                610            each NOW_REFRESH; Lightning, Fire and Plague rows only while they deal
+            [==holy==|=lt=|==gun==]             (live_rows), each in its colour (LIVE_COLOURS); the bar: the shares
+            braces 54%            33%           (share_bar), the first and last at its ends
                    v0.9090                      the mod's version, small (to see an F5 reload take)
 
         0 Rosaries: dying ends the run, the count, the key and the rule go red and the icon is struck through. A
@@ -307,14 +324,41 @@ class Panel:
         out += caption('Live DPS', (x0 + x1) / 2, y, cap, k, tw)
         dps = self.damage(ids, ctx)                         # the model: only its holy cooldown, for the window
         live = self.live_damage(now, (dps or {}).get('cooldown'))
-        for i, (word, key, c) in enumerate((('Holy', 'holy', P_HOLY), ('Other', 'gun', P_GUN))):
+        rows = live_rows(live)
+        for i, (word, key) in enumerate(rows):
             ry = y + (22 + 24 * i) * k
+            c = LIVE_COLOURS[key]
             out.append(('texto', x0, ry, word, c, int(20 * k), 'display', 'w', stroke))
             out.append(('texto', x1, ry, per_second(steady(live.get(key)) if live else None), c, int(20 * k),
                         'numeral', 'e', stroke))
+        bar = y + (22 + 24 * (len(rows) - 1) + 22) * k
         if live:
-            out += share_bar(x0, x1, y + 68 * k, live.get('holy'), live.get('gun'), k)
-        out.append(('texto', (x0 + x1) / 2, y + 98 * k, 'v' + MOD_VERSION, P_LABEL, hint, None, 'center', 1))
+            out += share_bar(x0, x1, bar, [(live.get(key), LIVE_COLOURS[key]) for _, key in rows], k)
+        version_y = bar + 30 * k
+        boss_rows = self.boss_rows(live, x0, x1, bar + 46 * k, k, int(16 * k), stroke, tw)
+        if boss_rows:                                       # the boss fight only: the boss model beside what it deals
+            out += boss_rows
+            version_y = bar + 46 * k + 2 * 22 * k + 30 * k
+        out.append(('texto', (x0 + x1) / 2, version_y, 'v' + MOD_VERSION, P_LABEL, hint, None, 'center', 1))
+        return out
+
+    def boss_rows(self, live, x0, x1, y, k, size, stroke, tw):
+        """In the boss fight, two rows under the Live bar: the boss model's holy damage per second (boss.py's
+        'boss' model: one target, the boss fight's bonuses, at the fight's start) and the holy damage dealt now (the
+        boss recorder's Holy group), with the ratio. Nothing outside a fight or without its model."""
+        fight = getattr(self.core, 'boss', None)
+        model = (getattr(fight, 'fight', None) or {}).get('model') or {}
+        if not model or model.get('boss') is None:
+            return []
+        now = (live or {}).get('holy')
+        model_v = float(model['boss'])
+        ratio = '' if now is None or model_v <= 0 else '  x%.1f' % (now / model_v)
+        out = caption('Boss', (x0 + x1) / 2, y, size, k, tw)
+        y1, y2 = y + 22 * k, y + 44 * k
+        out.append(('texto', x0, y1, 'Model', P_HOLY, size, 'display', 'w', stroke))
+        out.append(('texto', x1, y1, per_second(steady(model_v)) + ' holy/s', P_HOLY, size, 'numeral', 'e', stroke))
+        out.append(('texto', x0, y2, 'Now', P_HOLY, size, 'display', 'w', stroke))
+        out.append(('texto', x1, y2, per_second(steady(now)) + ' holy/s' + ratio, P_HOLY, size, 'numeral', 'e', stroke))
         return out
 
     def looks(self, build, plan, ids):
@@ -334,10 +378,13 @@ class Panel:
     def live_damage(self, now, cooldown=None):
         """The 'Live' column: the crowd sampler's damage dealt per game second, holy and gun by hit type
         (crowd.recent_rate: measured, not the model), over LIVE_CASTS holy cooldowns (crowd clamps it to 8..20 game
-        s), read once per NOW_REFRESH so the numbers can be read; None out of level combat."""
+        s), read once per NOW_REFRESH so the numbers can be read; None out of level combat. In a boss fight it is the
+        boss recorder's (boss.BossFight.recent_rate: the boss and its adds, same groups and window)."""
         if self._now_dps is None or not 0 <= now - self._now_dps[0] < NOW_REFRESH:
             try:
-                value = self.core.crowd.recent_rate(LIVE_CASTS * (cooldown or 0))
+                fight = getattr(self.core, 'boss', None)
+                src = fight if fight is not None and fight.fight is not None else self.core.crowd
+                value = src.recent_rate(LIVE_CASTS * (cooldown or 0))
             except Exception:
                 log_once('info panel: damage now')
                 value = None

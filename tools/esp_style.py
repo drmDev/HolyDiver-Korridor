@@ -13,7 +13,10 @@ P_GOLD, P_AMBER, P_PARCH, P_LABEL, P_DIM = O.P_GOLD, O.P_AMBER, O.P_PARCH, O.P_L
 P_GREEN, P_RED, P_CYAN = O.P_GREEN, O.P_RED, O.P_CYAN
 P_BRASS = '#9a7a3c'                # the speed compartment's resting line: antique bronze
 P_SLOW, P_FAST, P_FASTER = '#7fb6e6', P_GOLD, '#ff7a2a'     # game speed: below 1x cool blue, above it gold, orange from 2x
-P_HOLY, P_GUN = '#8fd0ff', '#e8b070'   # the panel's damage per second: holy a pale sky blue, the gun a warm brass
+# the panel's Live DPS by damage group (crowd.GROUPS): holy sky blue, lightning yellow, fire red, plague green, the
+# rest (gun) a pale parchment; checked as one palette (deutan / normal-vision separation), each row also named
+P_HOLY, P_LIGHTNING, P_FIRE, P_PLAGUE, P_GUN = '#5cb8ff', '#f5e050', '#ff5a3c', '#6fd64a', '#cfc6b4'
+LIVE_COLOURS = dict(holy=P_HOLY, lightning=P_LIGHTNING, fire=P_FIRE, plague=P_PLAGUE, gun=P_GUN)
 HP_STOPS = ((0.0, (255, 59, 48)), (0.35, (255, 122, 0)), (0.6, (255, 176, 0)), (1.0, (109, 255, 58)))   # red..green
 
 PLAQUE_TOP = 0.02                  # top edge of the top-centre plaque, share of the height: one per scene (boss
