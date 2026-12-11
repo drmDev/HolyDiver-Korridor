@@ -7,9 +7,11 @@ show what each kind of damage did to the boss:
 
   bosses        each boss enemy seen (name, max HP, HP at the start and the end, its phases and HP pool (a boss whose
                 HP refills, as Simon and Amaury's did 6 times in 39 s on 2026-12-10, starts a phase at each refill:
-                hp_pool = the start HP + every refill), the lanes it stood in (slotID,
-                counted per frame) and its mean x): which lane decides Holy Collapse's multiplier (x1 at the walls,
-                x0.25 in the middle, docs/FORMULAS.md)
+                hp_pool = the start HP + every refill), the lanes it stood in (`lanes`: lane_of its x, counted per
+                frame, from 0.9145; `slots`: the game's slotID, always 0 for a boss) and its mean x: which lane decides
+                Holy Collapse's multiplier (x1 at the walls, x0.25 in the middle, docs/FORMULAS.md). Every boss stands
+                still (it throws things down the lanes); the bosses are esp.boss_names (OpponentConfig_Boss_*, the
+                stage-6 Sloth too from 0.9145); shields and crosses are other enemies
   by_type       the boss HP lost, split by the boss's OpponentBehavior.lastDamageType in the frame it was lost
                 (DamageType, docs/FORMULAS.md: holyBash 9 is Bash and Collapse, holyHammer 8 Cleanse, laser 5, ...):
                 {type: {dealt, frames, biggest}}; `biggest` is the largest loss in one frame, so a Collapse hit can be
@@ -82,8 +84,10 @@ WIDE = 2.0                        # the look-again box for 'nothing near' drops:
 NEAR_Z, NEAR_X = 3.0, 1.5               # an enemy this close (world z either way, x across) when your HP falls:
                                         # its source
 TAKEN_MAX = 40                          # the biggest HP drops written one by one
-SCENERY_X = 4.5                         # |world x| past the 7.5-wide track (+-3.75) and a margin: scenery, not a foe
-STILL_SPEED = 0.1                       # world units per game s: under this an enemy is stationary
+SCENERY_X = 4.0                         # |world x| past the 7.5-wide track (+-3.75): scenery, not a foe (the Cluny
+                                        # Closing Walls were seen at x +-4.48 for a frame, 2026-12-10)
+STILL_SPEED = 0.5                       # world units per game s: under this an enemy is stationary (the Cluny Walls
+                                        # creep at 0.26; RollingJoan, the slowest that comes at you, 1.1)
 DEATH_WINDOW = 3.0                      # game seconds of HP drops before a Rosary written as its cause
 REUSE_SHARE = 0.5                       # a pooled pointer back with HP up by this share of max HP: a new enemy
 ROSARY_BURST = 3.0                      # game seconds after a Rosary whose damage counts as the revive's (its holy
@@ -138,6 +142,8 @@ class BossFight:
                 continue
             if e.get('pos') and abs(e['pos'][0]) > SCENERY_X:
                 self.scenery(f, e)
+                if f['bosses'].pop(e['ptr'], None) is not None:   # seen on the track a frame before: not a boss
+                    log.info('boss fight: %s moved off the track, dropped from the bosses', e.get('name'))
                 continue
             if not e.get('boss'):
                 self.other(f, e, pz)
@@ -146,7 +152,8 @@ class BossFight:
             b = f['bosses'].get(e['ptr'])
             if b is None:
                 b = f['bosses'][e['ptr']] = dict(name=e.get('name') or '?', maxhp=e.get('maxhp') or e['hp'],
-                                                 hp_start=e['hp'], hp_end=e['hp'], slots=Counter(), xs=0.0, n=0,
+                                                 hp_start=e['hp'], hp_end=e['hp'], slots=Counter(), lanes=Counter(),
+                                                 xs=0.0, n=0,
                                                  gone=False, phases=1, pool=e['hp'])
                 log.info('boss fight: %s seen, %.0f / %.0f HP', b['name'], e['hp'], b['maxhp'])
             b['maxhp'] = max(b['maxhp'], e.get('maxhp') or 0)
@@ -169,6 +176,7 @@ class BossFight:
             if e.get('pos'):
                 b['xs'] += e['pos'][0]
                 b['n'] += 1
+                b['lanes'][lane_of(e['pos'][0])] += 1
             if lost > 0:
                 self.deal(f, e.get('hit'), lost)
                 f['split'][CR.group_of(e.get('hit'))] += lost
@@ -407,6 +415,7 @@ class BossFight:
                        hp_end=0 if b['gone'] and b['hp_end'] <= WIN_SHARE * b['maxhp'] else round(b['hp_end']),
                        gone=b['gone'], phases=b['phases'], hp_pool=round(b['pool']),
                        slots={str(k): v for k, v in b['slots'].most_common()},
+                       lanes={str(k): v for k, v in b['lanes'].most_common()},
                        x=round(b['xs'] / b['n'], 2) if b['n'] else None) for b in f['bosses'].values()]
         secs = f['secs']
         return dict(run=DEC.current_run(), stage=f['stage'], level=f['level'], outcome=outcome, end_state=state,
@@ -439,7 +448,7 @@ class BossFight:
             g = groups.setdefault(o['name'], dict(n=0, killed=0, reached=0, maxhp=0.0, dealt=0.0, by_type={}))
             g['n'] += 1
             g['killed'] += o['end'] == 'killed'
-            g['reached'] += o['end'] == 'reached you'
+            g['reached'] += o['end'] == 'reached you' or o.get('reached_at') is not None
             g['maxhp'] = max(g['maxhp'], o['maxhp'])
             g['dealt'] += o['dealt']
             for k, v in o['by_type'].items():

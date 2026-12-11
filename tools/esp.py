@@ -38,6 +38,7 @@ import panel_art  # noqa: E402
 import title_banner as TB  # noqa: E402
 from version import __version__ as MOD_VERSION  # noqa: E402
 
+BOSS_ASSET = 'OpponentConfig_Boss_'     # a boss's enemy config (catalog enemy_assets): boss_names
 TICK_MS = 33                        # target time between overlay redraws: smooth markers
 # feature switches: name -> default (overridden by config/overlay.json, edited by hand)
 DEFAULT_OPTS = dict(panel=True, danger=True, hitbox=True, hazards=True,
@@ -109,7 +110,12 @@ class Esp:
         return self.mod_info() if callable(self.mod_info) else None
 
     def boss_names(self):
-        return {n for n, hp in self.cat.enemies.items() if hp and hp[0] >= 10000} | {'Bernard Cross'}
+        """The enemies that are a boss: the game's OpponentConfig_Boss_* configs (the stage-6 Sloth, whose stage-1 HP
+        is 1, included; shields and crosses, OpponentConfig_BossShield_ / BossCross_, are other enemies). A catalog
+        without assets: the old rule (stage-1 HP of 10,000 or more)."""
+        assets = getattr(self.cat, 'enemy_assets', None) or {}
+        named = {n for n, a in assets.items() if a and a.startswith(BOSS_ASSET)}
+        return named or {n for n, hp in self.cat.enemies.items() if hp and hp[0] >= 10000}
 
     def decision_context(self, ids, ctx):
         """What a decision was made in, for the decision log (decisions.record fields): stage (as the run lines show

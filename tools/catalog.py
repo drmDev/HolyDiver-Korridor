@@ -42,6 +42,7 @@ class Catalog:
         ps = _read_json(os.path.join(root, 'data', 'player_settings.json'))
         self.settings = {k: v['value'] for k, v in ps.items()}
         self.enemies = {k: v['baseHpPerStage'] for k, v in c.get('enemies', {}).items() if v['baseHpPerStage']}
+        self.enemy_assets = {k: v.get('asset') for k, v in c.get('enemies', {}).items()}   # OpponentConfig_*
         self.bonus_types = set((c.get('enums') or {}).get('BonusType', {}).values())   # the game's BonusType enum
         self.text = {}
         p = os.path.join(root, 'data', 'text_KORRIDOR_Textual_Content.csv')

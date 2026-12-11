@@ -368,8 +368,9 @@ class GameWriter:
         self.log('speed: x%g -> x%g (%s pressed)%s' % (old, new, '+' if sign > 0 else '-',
                  ' during boss auto-slow, x%g comes back after the fight' % self.speed.saved
                  if self.speed.auto_slow else ''))
-        if not self.speed.auto_slow:
-            runlog.write('speed', speed=new, why='+' if sign > 0 else '-')
+        # also during auto-slow (boss=True): the boss fight's game seconds use the speed you set in it, and the run
+        # file's speed changes said nothing between 'boss' and 'boss over' (run 20: x1 to x9 in the stage-6 fight)
+        runlog.write('speed', speed=new, why='+' if sign > 0 else '-', **({'boss': True} if self.speed.auto_slow else {}))
 
     def write_speed_now(self, speed):
         """Key thread: write a new speed at once when a level is being played and Time.timeScale is known; otherwise
