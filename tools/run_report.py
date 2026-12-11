@@ -201,6 +201,11 @@ def render_decision(d):
                                              num(d.get('value'), '%+.2f'), d.get('why') or ''))
         if d.get('verdict'):
             out.append('Plan for the wall: ' + ', '.join('%s %s' % (n, a) for n, a in d['verdict'].items()))
+    elif kind == 'pages':
+        out.append('Seller order: ' + ', '.join('%s %s' % (o.get('mark'), o.get('name') or o.get('id'))
+                                                for o in d.get('options') or []))
+        out.append('Pay: %s more x %sg (gold covers %s; paid before %s)' % (d.get('pay'), d.get('price'),
+                                                                         d.get('afford'), d.get('paid')))
     elif kind == 'shop':
         for o in d.get('options') or []:
             out.append('- %s %s%s%s %s %s%s' % (o.get('name') or o.get('id'), num(o.get('value')), single(o),
@@ -538,7 +543,7 @@ def decision_counts(run):
     """What the advisor decided, by kind. Never what the player took: fast, inaccurate play (high game speed, gates
     missed) says nothing about the advice, which is judged on its own."""
     lines = []
-    for kind in ('gate', 'rune_pick', 'shop', 'favor', 'ban'):
+    for kind in ('gate', 'rune_pick', 'shop', 'pages', 'favor', 'ban'):
         ds = [d for d in run.decisions if d.get('kind') == kind]
         if not ds:
             continue
@@ -1202,6 +1207,36 @@ def default_logs():
     return [p for p in (os.path.join(base, 'debug.txt.1'), os.path.join(base, 'debug.txt')) if os.path.exists(p)]
 
 
+def render_table(name, rows, options=False):
+    """One line per row of a digest table (digest.TABLES): the fields a review reads, nothing else."""
+    out = []
+    for r in rows:
+        if name == 'decisions':
+            opts = '; '.join('%s %s%s' % (o['name'], num(o.get('value'), '%+.2f'), ' (%s)' % o['why'] if o.get('why')
+                                          else '') for o in r.get('options') or [])
+            ctx = ' '.join('%s=%s' % (k, r[k]) for k in ('gold', 'marks', 'dice', 'gems') if r.get(k) is not None)
+            out.append('run %s #%s %s stage %s %s | advised: %s | reroll: %s | %s | outcome: %s%s' % (
+                r['run'], r.get('seq'), r.get('t'), r.get('stage'), r.get('kind'), r.get('advised') or '-',
+                'yes' if r.get('reroll') else 'no', ctx or '-', r.get('outcome') or 'none seen',
+                ' | options: ' + opts if options and opts else ''))
+        elif name == 'stages':
+            out.append('run %s stage %s | %.0fs | supply %s | dealt %s | model %s | level %s' % (
+                r['run'], r['stage'], r['secs'], num(r.get('supply'), '%.0f'), num(r.get('dealt'), '%.0f'),
+                num(r.get('model'), '%.0f'), r.get('level')))
+        elif name == 'gains':
+            out.append('run %s stage %s %s %s | dealt/s %s -> %s (%s) | model %s | %s%s' % (
+                r['run'], r.get('stage'), r.get('t'), ' + '.join(r.get('names') or []), num(r.get('before'), '%.0f'),
+                num(r.get('after'), '%.0f'), num(None if r.get('ratio') is None else 100 * (r['ratio'] - 1), '%+.0f%%'),
+                num(None if r.get('model') is None else 100 * (r['model'] - 1), '%+.0f%%'), r.get('kind') or '-',
+                ' | overlaps ' + ', '.join(r['overlaps']) if r.get('overlaps') else ''))
+        elif name == 'bosses':
+            out.append('run %s stage %s %s | %s | %.0fs | corridor %s/s | fight %s/s | fight/corridor %s | %s' % (
+                r['run'], r.get('stage'), r.get('name'), r.get('level') or '-', r.get('secs') or 0,
+                num(r.get('corridor'), '%.0f'), num(r.get('fight'), '%.0f'),
+                num(r.get('ratio'), 'x%.2f'), r.get('outcome') or '-'))
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="The mod's decisions in one run, out of the log.")
     ap.add_argument('--list', action='store_true', help='list the runs in the log')
@@ -1223,6 +1258,14 @@ def main(argv=None):
                     'corridor: damage dealt per game second, by group')
     ap.add_argument('--log', action='append', metavar='PATH', help='a log file to read (repeatable)')
     ap.add_argument('--runs', metavar='DIR', help='the run files folder (default logs/runs)')
+    ap.add_argument('--from-files', action='store_true', help='parse the run files, not their digests '
+                    '(logs/digests, tools/digest.py): the same output, slower')
+    ap.add_argument('--table', choices=('decisions', 'stages', 'gains', 'bosses'),
+                    help='one row per decision / stage / rune or trinket gain / boss fight from the digests, one line '
+                    'each (with --run N, --stage S, --kind K to filter): the condensed form for a review')
+    ap.add_argument('--stage', type=int, help='with --table: only this stage (from 1)')
+    ap.add_argument('--options', action='store_true', help='with --table decisions: the options and their values too')
+    ap.add_argument('--kind', help='with --table decisions: only this kind (gate, rune_pick, shop, favor, ban)')
     ap.add_argument('--watch', metavar='PATH', help='the watch list for --summary (default docs/WATCH.md)')
     args = ap.parse_args(argv)
     try:
@@ -1230,7 +1273,22 @@ def main(argv=None):
     except (AttributeError, ValueError):
         pass
     watch = args.watch or os.path.join(paths.ROOT, 'docs', 'WATCH.md')
-    files = [] if args.log else load_runs(args.runs or os.path.join(paths.ROOT, 'logs', 'runs'))
+    runs_dir = args.runs or os.path.join(paths.ROOT, 'logs', 'runs')
+    if args.table:
+        import digest as DG
+        rows = DG.tables_rows(runs_dir, args.table)
+        rows = [r for r in rows if (args.run is None or r['run'] == args.run)
+                and (args.stage is None or r.get('stage') == args.stage)
+                and (args.kind is None or r.get('kind') == args.kind)]
+        sys.stdout.write('\n'.join(render_table(args.table, rows, args.options) or ['no rows']) + '\n')
+        return 0
+    if args.log:
+        files = []
+    elif args.from_files:
+        files = load_runs(runs_dir)
+    else:
+        import digest as DG                                    # every report reads the cached run digests
+        files = DG.load_runs_digest(runs_dir)
     if files:
         if args.list:
             for run, records, events in files:

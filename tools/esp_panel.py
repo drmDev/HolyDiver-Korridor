@@ -19,8 +19,8 @@ from esp_style import (  # noqa: E402
 # Info panel left of the track: the build, Rosaries and game speed as single words and numbers (info_panel_shapes).
 PANEL_LEFT = 0.045                 # panel's left edge, share of the width (the game's thin bar is left of it)
 PANEL_W = 250                      # px at 1080p: the panel's width (the heading's name may be long: Holy Fervor)
-PANEL_TOP = 0.27                   # panel's top edge, share of the height: under the gold counter, so the middle of the
-                                   # left wall stays free
+PANEL_TOP = 0.30                   # panel's top edge, share of the height: under the gold counter, so the middle of the
+                                   # left wall stays free (2026-12-11: 0.27 sat tight under the golden imp badge)
 PANEL_MAX_RIGHT = 0.26             # the panel never reaches past this share of the width (the track is beyond)
 SPEED_BANNER = 3.5                 # seconds the boss auto-slow announcement stays up
 ROSARY_POPUP = 2.5                 # seconds the 'ROSARIES +3' plaque stays after F1

@@ -165,7 +165,15 @@ def run_gain(cat, ids, ctx, option):
 
 def judge(cat, ids, ctx, option, horizon='now'):
     """The one measure every decision ranks by: gain ('now': this stage, on everything you hold) or run_gain ('run':
-    what you keep, over the stages ahead)."""
+    what you keep, over the stages ahead); 'kept': the better share of the two, for a gem or gear taken mid-stage (it
+    serves this stage with your floor runes, and the stages ahead with what you keep)."""
+    if horizon == 'kept':
+        now, run = gain(cat, ids, ctx, option), run_gain(cat, ids, ctx, option)
+        if run['kind'] is None or (run.get('pct') or 0) <= (now.get('pct') or 0) or not now.get('before'):
+            return now
+        # the run's share, priced on today's holy damage, so the options of one gate rank on one scale
+        return dict(run, value=run['pct'] * now['before'], before=now['before'],
+                    after=now['before'] * (1 + run['pct']), horizon='run')
     return (run_gain if horizon == 'run' else gain)(cat, ids, ctx, option)
 
 
@@ -195,8 +203,9 @@ def share_of(cat, ids, ctx, iid, stages=None):
 
 
 def _ranked(cat, ids, ctx, options, over_run=False):
-    """judge rows, best first; unknown ids last. over_run: averaged over the stages ahead (run_gain)."""
-    rows = [judge(cat, ids, ctx, o, 'run' if over_run else 'now') for o in options]
+    """judge rows, best first; unknown ids last. over_run: averaged over the stages ahead (run_gain); 'kept': the
+    better of now and over the run (judge)."""
+    rows = [judge(cat, ids, ctx, o, 'kept' if over_run == 'kept' else 'run' if over_run else 'now') for o in options]
     return sorted(rows, key=lambda r: (r['kind'] is None, -r['value']))
 
 
@@ -206,10 +215,18 @@ def persistent(cat, ids, ctx):
     return [i for i in ids if not is_rune(cat, i) or i in perm]
 
 
+def kept_for_run(cat, options):
+    """True when no option is a rune: what the gate gives (gems, gear) stays for the run."""
+    return not any(is_rune(cat, o) for o in options)
+
+
 def gate_choice(cat, ids, ctx, options):
     """A gate's options, best first. rows[0]['pick']: a clear winner that helps; else rows[0]['either'] says why it
-    is a free choice: 'No Holy option' (nothing helps) or 'Same for Holy' (a tie)."""
-    rows = _ranked(cat, ids, ctx, options)
+    is a free choice: 'No Holy option' (nothing helps) or 'Same for Holy' (a tie). A gate with no rune (gems, gear)
+    is judged on the better of now and over the run (judge 'kept'): a gem stays, and one that adds little now while
+    the stage's supply caps the holy damage pays on the tougher stages (2026-12-11: a Holy Gem at +0.4% now, +1.7% over the run,
+    lost to a Regen Gem twice)."""
+    rows = _ranked(cat, ids, ctx, options, over_run='kept' if kept_for_run(cat, options) else False)
     if not rows:
         return rows
     steered = _steer_rows(cat, ids, ctx, rows)
@@ -639,6 +656,30 @@ def wall_marks(cat, ids, ctx, pool):
     return out
 
 
+PAGE_ACTS = ('ban', 'favor')          # a page worth paying for: one you will ban or favor once it is shown
+
+
+def page_payments(acts, paid, gold, price, limit=None):
+    """How many pages to pay the page seller for (CatacombsDeal_BanPages: each payment uncovers the next page in the
+    seller's order, WaitThenReveal: page i shows once dealCount > i; the ban or favor is free once it shows).
+    acts: each page's verdict in that order ('ban', 'favor', 'skip', or 'done' for one already banned or favored);
+    paid: payments made (dealCount); limit: the payments the seller takes (maxDeals). Pay up to the last page you will
+    ban or favor (the pages before it must be paid through), as far as the gold goes: the pages come before the shelf.
+    dict(need: payments to reach every such page, afford: those the gold pays for, cost: afford x price, targets: the
+    pages (indexes) those payments show to act on, missed: the ones the gold does not reach)."""
+    n = len(acts) if not limit or limit <= 0 else min(len(acts), limit)
+    paid = max(0, min(int(paid or 0), n))
+    want = [i for i in range(paid, n) if acts[i] in PAGE_ACTS]
+    need = want[-1] + 1 - paid if want else 0
+    can = int((gold or 0) // price) if price and price > 0 else need
+    # short of gold: pay only as far as the last page to act on that the gold reaches (a payment that shows only
+    # skip pages is wasted)
+    afford = max([i + 1 - paid for i in want if i + 1 - paid <= can], default=0)
+    reach = paid + afford
+    return dict(need=need, afford=afford, cost=afford * (price or 0), targets=[i for i in want if i < reach],
+                missed=[i for i in want if i >= reach])
+
+
 def _offer(cat, ids, ctx, iid):
     """A shop row: run_gain (gear stays for the run: judged on what you keep over the stages ahead, as the rune
     wall) plus price and currency."""
@@ -653,8 +694,9 @@ def offer_rows(cat, ids, ctx, shelf):
 
 
 # Shops whose shelf is never rerolled: the imp shop sells imps (Sketches, Depictions) and three gems; a reroll there
-# shows more imps, so the shelf says 'done' once its buys are made (2026-12-10).
-NO_REROLL_SHOPS = ('mercs',)
+# shows more imps, so the shelf says 'done' once its buys are made (2026-12-10). The Turks' shop (constantinople): its
+# two shelf items stay for the visit, a reroll only deals new gems for the Turks' trade (2026-12-11, in-game).
+NO_REROLL_SHOPS = ('mercs', 'constantinople')
 
 # The shop's three tiers, bought in this order while the purse pays (2026-12-10: the game is hard, and leaving a shop
 # with thousands of gold and dice wastes them). 'holy': adds holy damage (green). 'life': a lifesaver, by bonus type
@@ -829,8 +871,8 @@ def gem_loss(cat, ids, ctx, gem, n=1):
 
 def pick_gem(cat, ids, ctx, gems):
     """The cups game: the gem with the biggest gain; when none of them helps, the fallback's pick (None when it has
-    none either)."""
-    rows = [r for r in _ranked(cat, ids, ctx, sorted(set(gems))) if worth(r)]
+    none either). Judged as a gem gate (judge 'kept'): the gem stays."""
+    rows = [r for r in _ranked(cat, ids, ctx, sorted(set(gems)), over_run='kept') if worth(r)]
     if rows:
         return rows[0]['id']
     fb = fallback(cat, ids, ctx, sorted(set(gems)))

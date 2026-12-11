@@ -18,6 +18,11 @@ recommended in green, at a gate, a reroll, the permanent rune, the cups, the sho
 Less than that is within the helper's margin of error, so the fallback chooses instead (in gold). The rune wall
 still only bans a rune that adds nothing at all.
 
+**A gem is kept, so a gem gate also looks ahead.** At a gate of gems (no rune) and at the cups, an option is judged
+on whichever is bigger: what it adds now, or what it adds on average over the stages still to come, with what you
+keep past the boss. Early on you often already kill everything the stage sends, so a Holy Gem adds almost nothing
+today; on the tougher stages ahead it adds more. A rune gate looks only at now: floor runes go at the boss.
+
 ## How it works out your holy damage
 
 1. **It adds up everything you hold:** every rune, gem and trinket.
@@ -103,6 +108,14 @@ while Damocles steers, see Gates).
   - Lightning is never banned ("Chains holy hits").
   - A rune that costs HP but helps a little is left, because it may pay off later.
 
+**Paying the page seller.** The page seller in a shop takes 300 gold per page. Each payment shows the next page in
+the seller's fixed order, and the ban or favor is then free. The helper already knows every page, so it tells you
+how many payments to make: as many as reach the last page you would ban or favor, paying through any pages in front
+of it ("Pages: pay 2 x 300g → ✔ Spread", with "In order: skip Haste, ✔ Spread, skip Plague" under it). If no hidden
+page is worth acting on, it says "Pages: don't pay". The pages come before the shelf: their gold is set aside before
+the shelf's buys are planned. Short of gold, it pays only as far as a page you would act on ("Not enough gold for
+..." names the rest), never for a payment that shows only pages to skip.
+
 ### Shops
 
 The game is hard, and leaving a shop with thousands of gold and dice wastes them, so a shop buys in three tiers, in
@@ -128,7 +141,7 @@ In a shop that sells one item per visit, it recommends the best one only.
   that the gold could pay for instead: 2695 gold buys one item, so good gear waits while +2% Holy gear can still show.
 - **Before the last stage, with no holy effect yet, it keeps one die** for a rune gate, since a gate reroll is how
   Holy starts.
-- **The imp shop is the one exception:** a reroll there only shows more imps, so it says "Shelf: done".
+- **Two shops never reroll the shelf:** in the imp shop a reroll only shows more imps, and in the Turks' shop the two items on the shelf stay for the visit (a reroll only deals new gems for the Turks' trade). Both say "Shelf: done" once the buys are made.
 - **An Eye of Saint X** is priced as the gems its priests will drop over the rest of the run.
 
 ### Gem handover

@@ -35,7 +35,12 @@ GATE_HEIGHT = 1.5                   # height of the gate check mark above the fl
 GATE_TEXT_LIFT = 40                 # the gate mark and its word float this many px above the gate point, clear of the
                                     # game's own labels on the gate
 GATE_WORD_SIZE = 16                 # the gate's words: outlined serif lettering at 1080p (the title banner's look)
-RING_DELAY = 10.0                   # seconds into a level before the player ring appears (the camera settles)
+MARK_IMP_ASSET = 'OpponentConfig_MarkImp'   # the green imp whose kill gives a mark (+HPPerMark max HP, 10 base)
+MARK_IMP_RANGE = 40.0               # a mark imp gets its marker this far ahead (you pick your lane well before)
+MARK_IMP_SIZE = (4.0, 7.0, 0.12)    # its diamond's half-size in px at 1080p: min, max, share of the imp's height on screen
+MARK_IMP_LIFT = 10                  # px at 1080p: the diamond floats this far above the imp's head
+MARK_IMP_COLOR = P_GOLD             # gold, ink-edged: reads on the green levels where the imp itself does not
+RING_DELAY = 10.0                  # seconds into a level before the player ring appears (the camera settles)
 RING_LIFT = 0.28                    # the player ring floats this high (25% of the ~1.1 m body)
 LOW_HP_SHARE = 0.3                  # below this share of max HP the player marker pulses and the HP orb beats
 # the game's HP orb in a level (bottom left; px at 1080p, scaled with the height, measured on screenshots at 1920x1080)
@@ -269,6 +274,36 @@ class Level:
                 continue
             hh = max(10, base[1] - top[1])
             out += self.warning_shapes(levels[i], top[0], top[1] - WARNING_LIFT, top[1], hh)
+        return out
+
+    def mark_imp_names(self):
+        """The enemy names (OpponentConfig.opponentName) of the mark imp: from the catalog's enemy assets, else the
+        game's own name."""
+        assets = getattr(self.core.cat, 'enemy_assets', None) or {}
+        return {n for n, a in assets.items() if a == MARK_IMP_ASSET} or {'MarkImp'}
+
+    def mark_imp_shapes(self, fr, w, h):
+        """A small gold diamond (a stud of the sigil ring, ink-edged) over each mark imp ahead, so the green imp
+        stands out on the green levels: where the key targets are, nothing about how to get there (the lane is the
+        player's to choose). Quiet: no pulse, no ring, no text, sized by the imp's height on screen. Option
+        'markimps'."""
+        if not self.core.opt('markimps'):
+            return []
+        names = self.core.plans.memo('mark_imp_names', id(self.core.cat), self.mark_imp_names)
+        P, pz, k = self.projector(fr, w, h), fr['player'][2], scale(h)
+        lo, hi, share = MARK_IMP_SIZE
+        out = []
+        for e in fr['enemies']:
+            if e.get('name') not in names or not pz - 0.5 <= e['pos'][2] <= pz + MARK_IMP_RANGE:
+                continue
+            x, y, z = e['pos']
+            base, top = P((x, y, z)), P((x, y + 0.8, z))
+            if not base or not top:
+                continue
+            r = min(hi, max(lo, (base[1] - top[1]) * share)) * k
+            cx, cy = top[0], top[1] - MARK_IMP_LIFT * k - r
+            out += [('poly', O.diamond(cx, cy, r + 2.5 * k), O.INK, '', 0, ''),
+                    ('poly', O.diamond(cx, cy, r), MARK_IMP_COLOR, O.IRON_LO, 1, '')]
         return out
 
     def warning_shapes(self, level, cx, ty, head_y, hh):

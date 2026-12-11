@@ -3,7 +3,16 @@
 Versions from 0.9000 on count up by 
 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9181
+- **Page seller: how many pages to pay for.** Each 300 g payment shows the next page in the seller's fixed order, so the shop plaque now says how many payments reach the last page worth banning or favoring ("Pages: pay 2 x 300g → ✔ Spread", with the pages in order under it), or "Pages: don't pay". That gold is set aside before the shelf is planned.
+- **Gem gates look ahead.** A gate of gems and the cups game judge a gem on the better of what it adds now and over the stages ahead (a gem is kept). A Holy Gem no longer loses to a Regen Gem just because the stage's enemies already die as fast as they arrive.
+- **Mark imps are marked.** A small gold diamond floats over every mark imp (+10 max HP when killed) up to 40 m ahead, so they stand out on the green levels. No lane or text is drawn. Switch: `markimps` in `config/overlay.json`.
+- **Secret labels match the other labels:** the house lettering and colours, with a diamond marker.
+- **Turks' shop:** no shelf reroll is advised there (a reroll only deals new trade gems); its shelf rings sit on the gems. Lyon's first table's ring sits on its item.
+- The info panel sits a little lower, clear of the gold and golden imp counters.
+
 ## 0.9168
+- **Run digests.** `tools/digest.py` parses each run file once into `logs/digests/` (what the report reads: decisions, crowd records, events, and derived tables). Every report reads the digests now; `--from-files` parses the run files. The output is identical on all 25 runs for every view (summary, full, boss, crowd, spikes, list, checks, versus, pool). New: `--table decisions|stages|gains|bosses` prints one line per row, with `--run`, `--stage`, `--kind` filters (`--options` adds the advisor's options to decisions).
 - **Boss log: who hit you.** The boss record counts an enemy as having reached you when it hit you, not only when it walked within 1.0 of you. A lancer (Grunt_Lance) hits from further, so run 23's 5,076 + 4,005 HP from it were logged as 'reached you 0'. Each big other enemy now has `hit_you` (HP it took from you), `hit_n` and `hit_from` (the distance ahead it first hit from); the first hit is logged, and `--boss` shows a 'hit you (HP, from ahead)' column. The walking-in test (REACHED) and the damage checks are unchanged.
 
 ## 0.9167

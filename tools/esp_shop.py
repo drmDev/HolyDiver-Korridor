@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import advice as AD  # noqa: E402
 import catalog as C  # noqa: E402
 import decisions as DEC  # noqa: E402
-from esp_log import log, log_once  # noqa: E402
+from esp_log import guarded, log, log_once  # noqa: E402
 from esp_style import (  # noqa: E402
     DIM, GREEN, PLAQUE_SECOND, PLAQUE_TOP, P_GOLD, P_GREEN, P_PARCH, P_RED, RED, scale, scaled, sigil_ring
 )
@@ -44,9 +44,13 @@ SHELF_TUNE = {
     'rome': (0.0, 0.01),              # 2026-12-10: both rings sat low
     ('rome', 1): (0.004, 0.006),      # the middle display: a little more up and right
     'lisbon': (0.008, 0.05),          # 2026-12-11: the Bash gem's and the bust's rings sat ~55 px low, a bit left
+    ('lyon', 0): (0.024, 0.065),      # 2026-12-11: the Sausages' ring sat ~70 px under and ~45 px left of them
+    'constantinople': (0.006, 0.09),  # 2026-12-11 (the Turks' shop): the Fervor gem's ring sat ~105 px low, a bit left
 }
 SHELF_CAPTION = 74                   # px at 1080p: a buy's caption on its display, this far above the ring's centre
 SHELF_SPOTS = ('itemDisplay', 'placeholderParent')   # ShopOfferingDisplay parts tried, in order, for where the item is
+PAGE_PRICE = 300                   # gold the page seller takes per page (user, 2026-12-11: 300 each, the ban or favor
+                                   # is then free; the deal has no price field of its own, CatacombsDeal_BanPages)
 ARROWS = {(-1, -1): '↖', (0, -1): '↑', (1, -1): '↗', (-1, 0): '←', (1, 0): '→', (-1, 1): '↙', (0, 1): '↓', (1, 1): '↘'}
 
 
@@ -302,8 +306,8 @@ class Shop:
             base = self._gem_base or {}
             gems_total = len(self.core.gem_ids(ids))
             cfg = g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopConfig')
-            line = 'shown=%s displays=%s given=%s wants_gems=%s listed=%s gems=%d(start %s)' % (
-                self._shop_offers_shown, rows, g.num(cur, 'CatacombsInteractionManager_Shop', 'requirementCount'),
+            line = 'shop=%s shown=%s displays=%s given=%s wants_gems=%s listed=%s gems=%d(start %s)' % (
+                self.shop_name([r[0] for r in rows if r[0]]), self._shop_offers_shown, rows, g.num(cur, 'CatacombsInteractionManager_Shop', 'requirementCount'),
                 g.num(cfg, 'ShopConfig', 'requireGemsToMakeOffers', 'b') if cfg else None,
                 self.gems_handed_over(cur), gems_total, base.get('total'))
             if line != self._shop_dbg:
@@ -385,6 +389,7 @@ class Shop:
         beside the game's UI."""
         g = self.core.lv.g
         out, notes, turks = [], [], []
+        self._page_reserve = 0                 # gold the page seller's payments take first (ban_pages_note)
         for deal in self.core.obj_array(g.ptr(cur, 'CatacombsInteractionManager_Shop', 'deals')):
             if deal and not g.q(deal + 0x10):
                 kind_off = g.learn(deal) or ''
@@ -398,9 +403,7 @@ class Shop:
             elif kind == 'CatacombsDeal_Turks':
                 turks.append(self.turks_offer(deal, kind, ids, ctx, cur))
             elif kind == 'CatacombsDeal_BanPages' and self.core.opt('runes'):
-                note = self.ban_pages_note(deal, kind, ids, ctx)
-                if note:
-                    notes.append(note)
+                notes += self.ban_pages_note(deal, kind, ids, ctx)
         # the Turks deals share one spot: the best offer of the shop is the one shown (the rest are logged)
         best = max((t for t in turks if t), key=lambda t: t['deal']['pick']['value'], default=None)
         if best:
@@ -450,41 +453,77 @@ class Shop:
         return out + [('plaque', w / 2, h * PLAQUE_TOP, scaled(self.note_lines(notes), scale(h)))]
 
     def ban_pages_note(self, deal, kind, ids, ctx):
-        """Vendor deal 'pay gold, then favor or ban a rune': one short note for the shop plaque, (text, actionable),
-        grouped by what to do with the wall chips' symbols ('Pages ✖ Noise · ✔ Echo · skip Focus, Burst', names
-        without 'Holy': 'Pages ✔ Collapse, Bash'; the page is hidden until you pay,
-        so it says what paying gets); actionable when a page is worth paying for. None when every page is banned or
-        favored already. The reasons go to the log."""
+        """The page seller (CatacombsDeal_BanPages: pay PAGE_PRICE gold, the next page in the seller's order shows,
+        then ban or favor it for free) as the shop plaque's notes [(text, actionable)]:
+          'Pages ✔ Spread'                a shown page to act on now
+          'Pages: pay 2 x 300g → ✔ Spread' the payments that reach the last page to ban or favor (advice.page_payments;
+                                          the skip pages in front of it are paid through), gold allowing: the pages
+                                          come before the shelf (their cost is reserved, `_page_reserve`)
+          'In order: skip Haste, ✔ Spread' the pages still hidden, in the order the payments show them
+          "Pages: don't pay" / "Pages: don't pay more"   nothing hidden is worth a payment
+        The verdicts (the rune wall's marks) are planned once for this seller's pages (Encounter) and logged as a
+        'pages' decision; the payments tick off as dealCount grows. [] when every page is done."""
         g = self.core.lv.g
-        groups = {'ban': [], 'favor': [], 'skip': []}
         unlocked, banned, favored = self.core.save.rune_pool_state()
         done = set(banned) | set(favored)
         pages = []
         for page in self.core.obj_array(g.ptr(deal, kind, 'banPages')):
             pc = (g.learn(page) or 'BanPage') if page else None
             cfg = g.ptr(page, pc, 'currentConfig') if pc else 0
-            if not cfg:
-                continue
-            iid = item_id(g, cfg)
-            if iid and iid in self.core.cat.items:
-                pages.append(iid)
+            iid = item_id(g, cfg) if cfg else None
+            pages.append(iid if iid and iid in self.core.cat.items else None)     # the position counts, read or not
+        num = getattr(g, 'num', None)
+        paid = guarded('pages: dealCount', lambda: num(deal, kind, 'dealCount'), 0) if num else 0
+        limit = guarded('pages: maxDeals', lambda: num(deal, kind, 'maxDeals'), None) if num else None
         # verdicts planned once for this seller's pages (Encounter): paying gold or acting on a page changes nothing
-        plan = self.core.plans.encounter('page seller').get((deal, tuple(pages)), lambda: {
-            i: self.rune_verdict(i, ids, ctx) for i in pages if i not in done})
-        for iid in pages:
-            if iid in done or iid not in plan:
+        plan = self.core.plans.encounter('page seller').get((deal, tuple(pages)), lambda: self.page_plan(
+            deal, pages, done, ids, ctx, paid))
+        acts = ['done' if i in done else plan.get(i, ('skip',))[0] if i else 'skip' for i in pages]
+        mark = {'favor': RUNE_ACTION['favor'][0].split()[0], 'ban': RUNE_ACTION['ban'][0].split()[0], 'skip': 'skip'}
+
+        def short(i):
+            name = C.title(self.core.cat.name(i)) if i else '?'
+            return name[5:] if name.startswith('Holy ') else name           # 'Collapse': short
+        paid = max(0, min(int(paid or 0), len(pages)))
+        pay = AD.page_payments(acts, paid, (ctx or {}).get('gold') or 0, PAGE_PRICE, limit)
+        self._page_reserve = pay['cost']
+        notes = []
+        shown = [i for i in range(paid) if acts[i] in AD.PAGE_ACTS]
+        if shown:                                           # shown and not acted on yet: say what to do with them
+            notes.append(('Pages ' + ' · '.join('%s %s' % (mark[acts[i]], short(pages[i])) for i in shown), True))
+        hidden = range(paid, min(len(pages), limit) if limit and limit > 0 else len(pages))
+        if pay['afford']:
+            targets = ', '.join('%s %s' % (mark[acts[i]], short(pages[i])) for i in pay['targets'])
+            notes.append(('Pages: pay %d x %dg → %s' % (pay['afford'], PAGE_PRICE, targets), True))
+        if pay['missed']:
+            notes.append(('Not enough gold for ' + ', '.join(
+                '%s %s' % (mark[acts[i]], short(pages[i])) for i in pay['missed']), False))
+        if pay['need']:
+            notes.append(('In order: ' + ', '.join('%s %s' % (mark.get(acts[i], 'done'), short(pages[i]))
+                                                   for i in hidden), False))
+        elif len(hidden):
+            notes.append(("Pages: don't pay more" if paid else "Pages: don't pay", False))
+        return notes
+
+    def page_plan(self, deal, pages, done, ids, ctx, paid):
+        """{rune id: (act, verdict text)} for the seller's pages (act 'ban', 'favor' or 'skip'), made once; logged as
+        a 'pages' decision with the pages in the seller's order and the payments planned then."""
+        plan = {}
+        for i in pages:
+            if not i or i in done:
                 continue
-            txt = plan[iid][0]
-            act = ('skip' if txt.startswith(RUNE_ACTION['leave'][0]) else
-                   'ban' if txt.startswith(RUNE_ACTION['ban'][0]) else 'favor')
-            name = C.title(self.core.cat.name(iid))
-            groups[act].append(name[5:] if name.startswith('Holy ') else name)      # 'Collapse': short
-        mark = {act: RUNE_ACTION[a][0].split()[0] for act, a in (('favor', 'favor'), ('ban', 'ban'))}
-        mark['skip'] = 'skip'                                                       # the wall chips' symbols
-        parts = ['%s %s' % (mark[act], ', '.join(names)) for act, names in groups.items() if names]
-        if not parts:
-            return None
-        return 'Pages ' + ' · '.join(parts), bool(groups['ban'] or groups['favor'])
+            txt = self.rune_verdict(i, ids, ctx)[0]
+            plan[i] = ('skip' if txt.startswith(RUNE_ACTION['leave'][0]) else
+                       'ban' if txt.startswith(RUNE_ACTION['ban'][0]) else 'favor', txt)
+        acts = ['done' if i in done else plan.get(i, ('skip',))[0] if i else 'skip' for i in pages]
+        pay = AD.page_payments(acts, paid, (ctx or {}).get('gold') or 0, PAGE_PRICE)
+        log.info('pages: seller order %s; paid %s; pay %d more (%d afforded, %dg)', ', '.join(
+            '%s %s' % (a, i) for a, i in zip(acts, pages)), paid, pay['need'], pay['afford'], pay['cost'])
+        self.core.log_decision('pages', (deal, tuple(pages)), pay=pay['need'], afford=pay['afford'],
+                               price=PAGE_PRICE, paid=paid,
+                               options=[dict(id=i, name=self.core.cat.name(i) if i else None, mark=a, order=n)
+                                        for n, (i, a) in enumerate(zip(pages, acts))])
+        return plan
 
     def shelf_items(self, disp):
         """[(display object, item id)] for the items currently on the shop shelves."""
@@ -559,7 +598,7 @@ class Shop:
                 todo.append((i, d[0]))
         if bought and self.shop_only_one(cur):              # one item per visit, and it is bought: nothing left to do
             todo = []
-        todo, short = self.affordable(cur, todo, rr, ctx)
+        todo, short = self.affordable(cur, todo, rr, self.after_pages(ctx))
         price = {r['id']: r['price'] for r in (rr or {}).get('buys') or () if r.get('currency', 'gold') == 'gold'
                  and r.get('price') is not None}
         sell = AD.sell_teeth(ctx, sum(price.get(i, 0) for i, _ in todo))    # last stage: the teeth pay the rest
@@ -596,6 +635,14 @@ class Shop:
                 self._shop_line = True
                 out.append(('plaque', w / 2, h * PLAQUE_TOP, scaled(lines, k)))
         return out
+
+    def after_pages(self, ctx):
+        """ctx with the gold the page seller's payments still take (`_page_reserve`) set aside: the pages to ban or
+        favor come before the shelf (user, 2026-12-11)."""
+        reserve = getattr(self, '_page_reserve', 0) or 0
+        if not reserve or not ctx:
+            return ctx
+        return dict(ctx, gold=max(0, (ctx.get('gold') or 0) - reserve))
 
     def affordable(self, cur, todo, rr, ctx):
         """(todo, short): the planned buys the purse still pays for, in the plan's order, and the ones it no longer
@@ -678,7 +725,7 @@ class Shop:
             return
         self._shelf_spots_logged = key
         slots = slots or {}
-        log.debug('shop: rings in %s: %s', shop, '; '.join(
+        log.info('shop: rings in %s: %s', shop, '; '.join(        # info: logged without --debug, to tune SHELF_TUNE
             '%s slot %s at %s (%s)' % (i, slots.get(d), '%.0f,%.0f' % p if p else 'unknown', src)
             for (i, d), (p, src) in zip(todo, spots)))
 
@@ -701,7 +748,7 @@ class Shop:
 
     def shelf_plan(self, cur, ids, ctx, items, seen):
         """(shop plan, [(item id, None)] to buy, rune verdicts) for a settled shelf. Logged."""
-        rr = self.shop_plan(cur, ids, ctx, [i for _, i in items], seen)
+        rr = self.shop_plan(cur, ids, self.after_pages(ctx), [i for _, i in items], seen)
         buys = [(r['id'], None) for r in rr['buys']]
         runes = {i: self.rune_verdict(i, ids, ctx) for _, i in items
                  if C.item_kind(self.core.cat, i) == 'rune' and self.core.opt('runes')}

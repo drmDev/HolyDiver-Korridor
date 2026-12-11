@@ -43,7 +43,7 @@ TICK_MS = 33                        # target time between overlay redraws: smoot
 # feature switches: name -> default (overridden by config/overlay.json, edited by hand)
 DEFAULT_OPTS = dict(panel=True, danger=True, hitbox=True, hazards=True,
                     gates=True, runepick=True, runes=True, shop=True, secrets=True, treasure=True,
-                    plan=True)
+                    plan=True, markimps=True)
 HOTKEY_VKS = (0x56, 0x76)           # V (visible) or F7: hide / show the overlay in game; the mod keeps running
 HIDE_HINT = '[V]: Hide'             # the last line of a catacomb room's plaque
 ROOM_SCANNING = 'Scanning...'         # a catacomb room whose treasure count is not known yet (esp_secrets.room_scanning)
@@ -320,6 +320,7 @@ class Esp:
         if lvl.markers_wanted(epi_left):           # Epiphany: the panel alone, no markers on the game world
             shapes += lvl.guide_shapes(fr, w, h, hp_now, vit['armor'], boss_fight=run.get('state') == 'boss',
                                        hp_max=vit['hp'])
+            shapes += guarded('mark imps', lambda: lvl.mark_imp_shapes(fr, w, h), [])   # where the +max HP imps are
             shapes += lvl.hazard_shapes(fr, w, h)     # markers first, the advice goes on top
             if self.opt('hitbox') and lvl.ring_wanted(hp_now, vit['hp']) and lvl.ring_ready(run):
                 shapes += lvl.player_shapes(fr, hp_now, vit['hp'], w, h)

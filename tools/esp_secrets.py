@@ -11,14 +11,20 @@ import heapscan as HS  # noqa: E402
 import overlay as O  # noqa: E402
 import unitynative as U  # noqa: E402
 from esp_log import log, log_once  # noqa: E402
-from esp_style import DIM, GREEN, P_GOLD, scale, sigil_ring  # noqa: E402
+from esp_style import P_GOLD, scale, sigil_ring  # noqa: E402
 
 SECRET_LABEL_RANGE = 14.0           # a secret object's text appears when it is this close (metres from the camera)
-SECRET_CLASSES = {'CatacombsSecretTrivia': ('trivia', '#ff9cf0'), 'CatacombsUniqueObject': ('item', '#ffd84a'),
-                  'CatacombsPathUnlocker': ('lever', '#2fd8ff'),
-                  'CatacombsDoor': ('door', '#ff7a00')}
+# each secret's colour, in the house palette (overlay P_*: the title banner's lettering), not marker neons
+SECRET_CLASSES = {'CatacombsSecretTrivia': ('trivia', O.P_PARCH), 'CatacombsUniqueObject': ('item', O.P_GOLD),
+                  'CatacombsPathUnlocker': ('lever', O.P_CYAN),
+                  'CatacombsDoor': ('door', O.P_AMBER)}
+SECRET_LABEL = 16                  # px at 1080p: a secret's label, the house's outlined lettering (overlay PLATE_MIN_SIZE
+                                   # and up gets the banner's diamonds, as the shop's 'Buy ...' captions)
+SECRET_LABEL_DY = 26               # px at 1080p: the label this far above the marker
+SECRET_STUD = 9                    # px at 1080p: the marker, a stud of the sigil ring (ink-edged diamond)
 ROOM_SCAN_WAIT = 4.0               # seconds after entering a room that an unknown treasure count reads 'Scanning…' (the
                                    # heap scan takes about 2 s); past it the room plaque says Done, never stuck
+PLATE_MIN = O.PLATE_MIN_SIZE
 TREASURE_CLASS = 'CatacombsTreasureSpot'    # scanned with the secrets: counted on the plaque, ringed only while X is on
 TREASURE_HOLY = 5                           # a holy treasure: TryObtain calls Player.HasHoly, nothing to take without one
 TREASURE_RING_M = 0.7               # metres: the ring's radius around a treasure spot, so it surrounds the item, not on it
@@ -83,7 +89,7 @@ class Secrets:
         self.start_secret_scan()
         if not self.found:
             return [('text', 140, 60, 'Searching for secrets…' if self.scan and self.scan.is_alive() else '',
-                     DIM, 10)]
+                     O.P_DIM, max(8, int(12 * scale(h))))]
         cam = self.core.find_camera()
         if not cam:
             return []
@@ -131,25 +137,30 @@ class Secrets:
             p = U.project(cw[0], cw[1], fov, w, h, pos)
             if p and 0 <= p[0] <= w and 0 <= p[1] <= h:
                 near = math.dist(cw[0], pos) <= SECRET_LABEL_RANGE
-                out += self.secret_marker(cls, obj, label, p, col, near)
+                out += self.secret_marker(cls, obj, label, p, col, near, scale(h))
         return out
 
-    def secret_marker(self, cls, obj, label, p, col, near):
-        """A quiet icon for a secret object, its text only when you are close (progressive disclosure). A locked door
-        shows a padlock: bright green with a short note when you hold its key (something you can act on), dim grey
-        when you do not (a note only up close)."""
+    def secret_marker(self, cls, obj, label, p, col, near, k=1.0):
+        """A quiet icon for a secret object, its text only when you are close (progressive disclosure), in the house
+        style (2026-12-11: the small neon labels did not match the other labels): the marker is a stud of the sigil
+        ring in the secret's colour, the label the outlined lettering of the shop's captions. A locked door shows a
+        padlock: green with a short note when you hold its key (something you can act on), dim when you do not (a
+        note only up close)."""
         x, y = p
+        size, dy = max(PLATE_MIN, int(SECRET_LABEL * k)), SECRET_LABEL_DY * k
         if cls == 'CatacombsDoor':
             have = self.has_door_key(obj)
-            out = self.lock_icon(x, y, 9, GREEN if have else DIM)
+            out = self.lock_icon(x, y, 9 * k, O.P_GREEN if have else O.P_DIM)
             if have:
-                out.append(('text', x, y - 22, 'You have the key: it opens', GREEN, 11))
+                out.append(('text', x, y - dy, 'You have the key: it opens', O.P_GREEN, size))
             elif near:
-                out.append(('text', x, y - 22, label, DIM, 10))
+                out.append(('text', x, y - dy, label, O.P_DIM, size))
             return out
-        out = [('poly', [x, y - 8, x + 6.5, y, x, y + 8, x - 6.5, y], O.IRON_FACE, col, 2, '')]   # small iron diamond
+        col = O.TONE.get(col, col)
+        out = [('poly', O.diamond(x, y, (SECRET_STUD + 3) * k), O.INK, '', 0, ''),
+               ('poly', O.diamond(x, y, SECRET_STUD * k), col, O.IRON_LO, 1, '')]
         if near:
-            out.append(('text', x, y - 18, label, col, 11))
+            out.append(('text', x, y - dy, label, col, size))
         return out
 
     @staticmethod
@@ -157,9 +168,12 @@ class Secrets:
         """A padlock drawn from shapes (no font needed): a U-shaped shackle above a filled body."""
         top, mid = y - s * 0.9, y - s * 0.2
         left, right = x - s * 0.6, x + s * 0.6
-        return [('line', left, mid, left, top, col, 2.5), ('line', left, top, right, top, col, 2.5),
+        body = [x - s, mid, x + s, mid, x + s, y + s * 0.9, x - s, y + s * 0.9]
+        return [('line', left, mid, left, top, O.INK, 5), ('line', left, top, right, top, O.INK, 5),     # ink edge
+                ('line', right, top, right, mid, O.INK, 5),
+                ('line', left, mid, left, top, col, 2.5), ('line', left, top, right, top, col, 2.5),
                 ('line', right, top, right, mid, col, 2.5),
-                ('poly', [x - s, mid, x + s, mid, x + s, y + s * 0.9, x - s, y + s * 0.9], O.IRON_FACE, col, 2, '')]
+                ('poly', body, O.IRON_FACE, O.INK, 4, ''), ('poly', body, O.IRON_FACE, col, 2, '')]
 
     def has_door_key(self, door):
         """True when the key this door needs is in your hands (picked up and not used yet)."""
