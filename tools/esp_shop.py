@@ -31,8 +31,20 @@ RUNE_PICK_WHY_DY = 135             # px at 1080p: its why label below the ring c
 TURKS_RING_DY = 0.04                 # share of the height: + moves the Turks ring down, - up
 TURKS_RING_DX = 0.025             # share of the width: the Turks offer's ring sits this far right of the gem's point
 SHELF_RING = 52                    # px at 1080p: the same ring around a shelf item to buy
-SHELF_LIFT = 0.11                  # share of the height a shelf ring sits above its spot (the foot of the item's table)
-SHELF_BOTTOM = 0.86                # top edge of the plaque under the shop's tables naming the numbered buys
+SHELF_LIFT = 0.053                 # share of the height a shelf ring sits above its spot (the foot of the item's table):
+                                   # the same pixels for a near and a far item
+SHELF_RAISE = 0.0                  # metres above the item's spot in the world, before projecting: grows with nearness
+                                   # (a near item's ring rises more), so it fits every item of a shelf; move LIFT into it
+SHELF_DX = -0.008                  # share of the width: - moves the shelf ring left, + right (-0.008: ~15 px at 1920)
+# per-shop nudges on top of SHELF_DX / SHELF_LIFT, as (right, up) in shares of the width / height: 'rome' moves every
+# ring of that shop, ('rome', 1) one display (slot 0 = the shelf's first display; the log line 'shop: rings' names
+# each ring's shop and slot). The shop names are the game files' (catalog 'shops'): rome, lisbon, naples, lyon,
+# constantinople, mercs, mephisto
+SHELF_TUNE = {
+    'rome': (0.0, 0.01),              # 2026-12-10: both rings sat low
+    ('rome', 1): (0.004, 0.006),      # the middle display: a little more up and right
+}
+SHELF_CAPTION = 74                   # px at 1080p: a buy's caption on its display, this far above the ring's centre
 SHELF_SPOTS = ('itemDisplay', 'placeholderParent')   # ShopOfferingDisplay parts tried, in order, for where the item is
 ARROWS = {(-1, -1): '↖', (0, -1): '↑', (1, -1): '↗', (-1, 0): '←', (1, 0): '→', (-1, 1): '↙', (0, 1): '↓', (1, 1): '↘'}
 
@@ -492,6 +504,11 @@ class Shop:
         items = self.shelf_items(disp)
         self._shop_offers_shown = bool(items)                # offers on the shelves: the vendor already has its gems
         seen = [i for _, i in items]
+        if not seen:
+            # the shelf is still loading (or a reroll empties it for a moment): no plan from an empty shelf, which
+            # settled as 'nothing to buy' and then flashed until the real shelf was planned. The last advice stays.
+            held = self.core.plans.encounter('shop shelf', SHOP_SETTLE).held(cur, None)
+            return self.shop_advice_line(*held[:2], w, h, planned=held[2]) if held else []
         # the shelf's plan (Encounter): made once the shelf (displays, items incl. bought ones, dice) held still for
         # SHOP_SETTLE (a reroll takes the die first, then refills the displays one by one), then kept as you buy:
         # bought items drop off it and it never switches to another item. A bought display keeps its item (it only
@@ -539,16 +556,20 @@ class Shop:
         # displays (the display itself does not sit on its item). The rings carry no words: a plaque under the tables
         # names the buys in order ('Buy Ale · Ale · Mutton'; 'Buy 1', 'Buy 2' on the rings only repeated it)
         k = scale(h)
-        spots = [self.shelf_spot(d, w, h) for _, d in todo]
+        spots = [self.shelf_spot(d, w, h, SHELF_RAISE) for _, d in todo]
+        shop = self.shop_name(seen)
+        slots = {d: n for n, (d, _) in enumerate(self.shelf_items(disp))}
         ringed = []
-        for (i, _), (p, _src) in zip(todo, spots):
+        for (i, d), (p, _src) in zip(todo, spots):
             if p:
-                p = (p[0], p[1] - SHELF_LIFT * h)
+                dx, up = self.shelf_nudge(shop, slots.get(d))
+                p = (p[0] + dx * w, p[1] - up * h)
                 out += self.rune_pick_ring(p, '', k, SHELF_RING)
+                # the caption sits on the display, above its ring: the first buy 'Buy', the rest 'then' (in order)
+                out.append(self.shelf_caption(p, ('Buy ' if not ringed else 'then ') + C.title(self.core.cat.name(i)),
+                                              self.buy_colour(rr, i), h))
                 ringed.append(i)
-        self.log_shelf_spots(cur, todo, spots)
-        if ringed:
-            out.append(self.shelf_buy_plaque(ringed, w, h, rr))
+        self.log_shelf_spots(cur, todo, spots, shop, slots)
         todo = [(i, '' if p else self.shelf_hint(items, d, w, h), bool(p)) for (i, d), (p, _) in zip(todo, spots)]
         if items or bought:
             out += self.shop_advice_line(rr, todo, w, h, planned=bool(buys), short=short)
@@ -594,16 +615,15 @@ class Shop:
         tier = next((r.get('tier') for r in (rr or {}).get('buys') or () if r.get('id') == iid), 'holy')
         return P_GREEN if tier in (None, 'holy') else P_GOLD
 
-    def shelf_buy_plaque(self, ringed, w, h, rr=None):
-        """The plaque under the shop's tables (SHELF_BOTTOM) naming the ringed buys in order: 'Buy Ale · Ale ·
-        Mutton', or 'Buy Ale' for one; green while every buy is Holy gear, gold once one is not. ringed: [item id]."""
-        words = ' · '.join(C.title(self.core.cat.name(i)) for i in ringed)
-        colour = P_GREEN if all(self.buy_colour(rr, i) == P_GREEN for i in ringed) else P_GOLD
-        return ('plaque', w / 2, h * SHELF_BOTTOM, scaled([('Buy ' + words, colour, 22)], scale(h)))
+    def shelf_caption(self, p, text, col, h):
+        """A buy's caption on its display: one line just above the ring at p (SHELF_CAPTION px at 1080p), in the buy's
+        colour (green Holy gear, gold other gear). Replaces the plaque that used to name the buys under the tables."""
+        return ('text', p[0], p[1] - SHELF_CAPTION * scale(h), text, col, 18)
 
-    def shelf_spot(self, d, w, h):
-        """((x, y) or None, source): where a shelf display's item is on screen, from the first of SHELF_SPOTS that
-        has a position (the item's model, then its placeholder), else the display itself ('display')."""
+    def shelf_spot(self, d, w, h, dy=0.0):
+        """((x, y) or None, source): where a shelf display's item is on screen, `dy` metres above it, from the first
+        of SHELF_SPOTS that has a position (the item's model, then its placeholder), else the display itself
+        ('display')."""
         g = self.core.lv.g
         try:
             c = g.learn(d) or 'ShopOfferingDisplay'
@@ -615,27 +635,40 @@ class Shop:
                 p = g.ptr(d, c, f)
                 if not p:
                     continue
-                s = self.core.go_screen(p, w, h) if (g.learn(p) or '') == 'GameObject' else self.core.obj_screen(p, w, h)
+                s = (self.core.go_screen(p, w, h, dy=dy) if (g.learn(p) or '') == 'GameObject'
+                     else self.core.obj_screen(p, w, h, dy=dy))
             except Exception:
                 log_once('shop: shelf spot ' + f)
                 continue
             if s:
                 return s, f
         try:
-            return self.core.obj_screen(d, w, h), 'display'
+            return self.core.obj_screen(d, w, h, dy=dy), 'display'
         except Exception:
             log_once('shop: shelf spot display')
             return None, 'none'
 
-    def log_shelf_spots(self, cur, todo, spots):
-        """Log once per shelf plan where each item to buy was ringed and which part gave the spot, to check the
-        rings against a screenshot."""
+    @staticmethod
+    def shelf_nudge(shop, slot):
+        """(right, up) in shares of the width / height for a shelf ring: SHELF_DX / SHELF_LIFT plus the shop's and
+        the display's SHELF_TUNE nudges."""
+        dx, up = SHELF_DX, SHELF_LIFT
+        for key in (shop, (shop, slot)):
+            ndx, nup = SHELF_TUNE.get(key, (0.0, 0.0))
+            dx, up = dx + ndx, up + nup
+        return dx, up
+
+    def log_shelf_spots(self, cur, todo, spots, shop=None, slots=None):
+        """Log once per shelf plan where each item to buy was ringed (before the nudges), which part gave the spot,
+        and the shop and slot SHELF_TUNE keys on, to check the rings against a screenshot."""
         key = (cur, tuple(i for i, _ in todo))
         if not todo or self._shelf_spots_logged == key:
             return
         self._shelf_spots_logged = key
-        log.debug('shop: rings %s', '; '.join(
-            '%s at %s (%s)' % (i, '%.0f,%.0f' % p if p else 'unknown', src) for (i, _), (p, src) in zip(todo, spots)))
+        slots = slots or {}
+        log.debug('shop: rings in %s: %s', shop, '; '.join(
+            '%s slot %s at %s (%s)' % (i, slots.get(d), '%.0f,%.0f' % p if p else 'unknown', src)
+            for (i, d), (p, src) in zip(todo, spots)))
 
     def shelf_rerolls(self, cur):
         """Dice spent in this shop room so far (each one a shelf reroll): part of the shelf's encounter key. Not the
@@ -703,8 +736,8 @@ class Shop:
         lines = []
         if rr and rr['reroll'] and named:           # two short lines: the room plaque on the left is narrow
             lines += [('Shelf: buy %s' % name, colour, 24), ('then reroll', P_GOLD, 15)]
-        elif rr and rr['reroll'] and todo:          # the rings say what to buy first
-            lines.append(('Buy, then reroll', P_GOLD, 20))
+        elif rr and rr['reroll'] and todo:          # the captions on the rings say what to buy first
+            lines.append(('Then reroll', P_GOLD, 20))      # the captions on the displays say what to buy
         elif rr and rr['reroll']:
             lines.append(('Shelf: reroll', P_GOLD, 24))
         elif named:

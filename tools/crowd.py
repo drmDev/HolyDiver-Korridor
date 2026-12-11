@@ -92,11 +92,25 @@ FLOW_ROUND = ('arrived_hp', 'dealt', 'own_dealt', 'life', 'holy_dealt', 'lightni
 # OpponentBehavior.lastDamageType (DamageType, docs/FORMULAS.md) that count as holy: laser 5, holyHammer 8 (Cleanse),
 # holyBash 9 (Bash and Collapse), shadow 17 (the mirror's copies of holy hits). The Holy Bullet hits as a bullet (0).
 HOLY_TYPES = frozenset((5, 8, 9, 17))
+BASH_TYPE = 9                  # holyBash: Bash, and Collapse (it passes holyBash too: docs/FORMULAS.md)
 # the Live DPS groups, in the panel's order: holy, lightning 4, fire 3, plague 10; 'gun' is every other type
 # (bullets, scar, echo, focus, bloodbat...)
 DAMAGE_GROUPS = (('holy', HOLY_TYPES), ('lightning', frozenset((4,))), ('fire', frozenset((3,))),
                  ('plague', frozenset((10,))))
 GROUPS = tuple(g for g, _ in DAMAGE_GROUPS) + ('gun',)
+# DamageType (Assembly-CSharp, dump/types.txt) by value: every type's HP lost is written per segment (`types`, from
+# 0.9134), so the review sees what Damocles (12), echo, scar and the rest deal beside the groups above
+DAMAGE_TYPES = {0: 'bullet', 1: 'melee', 2: 'revenge', 3: 'fire', 4: 'lightning', 5: 'laser', 6: 'bile', 7: 'scar',
+                8: 'Cleanse', 9: 'Bash/Collapse', 10: 'plague', 11: 'focus', 12: 'damocles', 13: 'troll', 14: 'echo',
+                15: 'gold', 16: 'bloodbat', 17: 'shadow'}
+
+
+def type_name(hit):
+    """The DamageType's name (DAMAGE_TYPES), 'type N' for a value the table lacks, 'unread' when no type was read."""
+    try:
+        return DAMAGE_TYPES.get(int(hit), 'type %s' % hit)
+    except (TypeError, ValueError):
+        return 'unread'
 
 
 def group_of(hit):
@@ -225,6 +239,10 @@ class CrowdSampler:
         self.dots = Counter()       # DOTS summed over the samples (*_far: over the samples with one burning ahead)
         self.far_n = Counter()      # 'fire' / 'plague' -> samples with a burning enemy ahead
         self.flow = Counter()       # FLOW summed over every frame
+        self.types = Counter()      # DamageType name -> HP lost to it (type_name)
+        self.type_kills = Counter() # DamageType name -> kills it landed
+        self.obs = Counter()        # what the typed view cannot show (see _observe), written as 'obs' when any
+        self.masked_to = Counter()  # DamageType name -> Bash-typed enemies' hits that another type overwrote
         self.born = {}              # enemy ptr -> game time it arrived in this segment (own_dealt, life)
         self.primed = False         # the segment's first frame was watched (arrivals count from the next)
 
@@ -275,7 +293,8 @@ class CrowdSampler:
                 continue
             item = e.get('item')
             hp = e.get('hp') or 0.0
-            cur[e['ptr']] = (e['pos'][0], e['pos'][2], p[0], p[2], item, hp, e.get('hit'))
+            cur[e['ptr']] = (e['pos'][0], e['pos'][2], p[0], p[2], item, hp, e.get('hit'), e.get('scar'))
+            self.obs['scar_read' if e.get('scar') is not None else 'scar_unread'] += 1
             old = self.seen.get(e['ptr'])
             if old is None or abs(e['pos'][2] - old[1]) >= RESPAWN_JUMP:
                 if self.primed:
@@ -289,12 +308,13 @@ class CrowdSampler:
                 self.flow['dealt'] += lost
                 if e['ptr'] in self.born:
                     self.flow['own_dealt'] += lost
+                self._observe(old, e, lost)
             if item:
                 last = self.known.get(e['ptr'])
                 if last is None or abs(e['pos'][2] - last) >= RESPAWN_JUMP:
                     self.pseen[item] += 1
                 self.known[e['ptr']] = e['pos'][2]
-        for ptr, (x, z, px, pz, item, hp, hit) in self.seen.items():
+        for ptr, (x, z, px, pz, item, hp, hit, _scar) in self.seen.items():
             again = cur.get(ptr)
             if again is not None and abs(again[1] - z) < RESPAWN_JUMP:
                 continue                                      # still alive
@@ -311,6 +331,7 @@ class CrowdSampler:
                     hit = dead_hits[ptr]
                     self.flow['typed_kills'] += 1
                 self._deal(split, hit, max(0.0, hp))
+                self.type_kills[type_name(hit)] += 1
                 if arrived is not None:
                     self.flow['own_dealt'] += max(0.0, hp)
                     self.flow['life'] += now - arrived
@@ -331,10 +352,33 @@ class CrowdSampler:
         while self.recent and self.recent[0][0] < now - NOW_WINDOW_MAX:
             self.recent.popleft()
 
+    def _observe(self, old, e, lost):
+        """Counts the typed view cannot show (the record's 'obs'). A frame where an enemy lost HP with holyBash (9) as its
+        last hit: bash_hit (Bash and Collapse). A Bash-typed enemy (9 last frame) that lost HP to another type now:
+        bash_masked, bash_masked_hp (that HP may include the Bash hit) and masked_to by type. The scar counter
+        (OpponentHealth.scar, read per enemy): scar_points added between frames, scar_procs (the counter fell, a proc
+        took it down; a frame with a proc and new points counts as points only). Dead enemies are not read here."""
+        hit, prev_hit = e.get('hit'), old[6]
+        if lost > 0 and hit == BASH_TYPE:
+            self.obs['bash_hit'] += 1
+        if lost > 0 and prev_hit == BASH_TYPE and hit != BASH_TYPE:
+            self.obs['bash_masked'] += 1
+            self.obs['bash_masked_hp'] += lost
+            self.masked_to[type_name(hit)] += 1
+        sc, prev = e.get('scar'), old[7]
+        if sc is not None and prev is not None:
+            if sc > prev:
+                self.obs['scar_points'] += sc - prev
+            elif sc < prev:
+                self.obs['scar_procs'] += 1
+
     def _deal(self, split, hit, amount):
-        """Add HP lost to its Live DPS group (group_of) and, but for the gun, to the flow's '<group>_dealt'."""
+        """Add HP lost to its Live DPS group (group_of), but for the gun to the flow's '<group>_dealt', and to its
+        DamageType's total (types)."""
         g = group_of(hit)
         split[g] += amount
+        if amount > 0:
+            self.types[type_name(hit)] += amount
         if g != 'gun':
             self.flow[g + '_dealt'] += amount
 
@@ -376,7 +420,12 @@ class CrowdSampler:
                                       2) for k in DOTS},
                        flow={k: round(self.flow[k], 1) if k in FLOW_ROUND else self.flow[k] for k in FLOW},
                        priests={g: dict(seen=self.pseen[g], killed=self.pkilled[g])
-                                for g in sorted(set(self.pseen) | set(self.pkilled))})
+                                for g in sorted(set(self.pseen) | set(self.pkilled))},
+                       types={t: round(v, 1) for t, v in sorted(self.types.items())},
+                       type_kills=dict(sorted(self.type_kills.items())))
+            if self.obs:
+                rec['obs'] = dict({k: round(v, 1) for k, v in sorted(self.obs.items())},
+                                  masked_to=dict(sorted(self.masked_to.items())))
             log.debug('crowd %s', json.dumps(rec, separators=(',', ':')))
             runlog.write('crowd', rec)
         self.reset()
@@ -385,13 +434,16 @@ class CrowdSampler:
 def summary(records):
     """{stage: dict(samples, segments, mean={count: weighted mean}, peak={count: max}, hp, maxhp, xs=Counter,
     pseen / pkilled = Counter of priests by gem, flow = per second: arrive_rate, supply (arriving max HP),
-    kill_rate, pass_rate, dealt; None for older lines)} over the records, each segment weighted by its samples."""
+    kill_rate, pass_rate, dealt; None for older lines; types / type_kills = Counter of HP lost / kills by DamageType
+    name over type_secs game seconds, 0 for older lines)} over the records, each segment weighted by its samples."""
     out = {}
     for r in records:
         s = out.setdefault(r.get('stage'), dict(samples=0, segments=0, sums=Counter(), peak=Counter(), hp=[],
                                                 xs=Counter(), secs=0.0, deaths=Counter(), bl=0.0, bl_on=0.0,
                                                 dots=Counter(), dot_samples=0, flow=Counter(), flow_secs=0.0, has=set(),
-                                                pseen=Counter(), pkilled=Counter()))
+                                                pseen=Counter(), pkilled=Counter(), types=Counter(),
+                                                type_kills=Counter(), type_secs=0.0, obs=Counter(),
+                                                masked_to=Counter()))
         n = r.get('samples') or 0
         s['samples'] += n
         s['segments'] += 1
@@ -415,6 +467,13 @@ def summary(records):
         if r.get('flow'):
             s['flow_secs'] += r.get('secs') or 0.0
             s['flow'].update(r['flow'])
+        if r.get('types') is not None:               # from 0.9134
+            s['types'].update(r['types'])
+            s['type_kills'].update(r.get('type_kills') or {})
+            s['type_secs'] += r.get('secs') or 0.0
+        if r.get('obs'):                             # from 0.9139
+            s['obs'].update({k: v for k, v in r['obs'].items() if k != 'masked_to'})
+            s['masked_to'].update(r['obs'].get('masked_to') or {})
         for g, c in (r.get('priests') or {}).items():
             s['pseen'][g] += c.get('seen') or 0
             s['pkilled'][g] += c.get('killed') or 0

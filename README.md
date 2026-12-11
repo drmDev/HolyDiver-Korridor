@@ -88,7 +88,8 @@ Rosaries are the only thing a difficulty changes.
 * The speed applies while you play a level. Pauses, choices and menus run at the game's own speed.
 * The info panel shows the current speed; it glows for a moment when it changes.
 * **Boss auto-slow:** when a boss fight starts the speed drops to 1x, and your speed comes back when the boss is
-  down. `+` / `-` still work during the fight.
+  down. `+` / `-` still work during the fight. When the boss is down the speed goes back to your default speed (1x unless
+  you changed it in `config/speed.ini`), not to the speed you had before the fight, so the menus and UI look normal.
 * Settings in `config\speed.ini`: starting speed, the maximum, and auto-slow on/off with its speed.
 
 ## The overlay

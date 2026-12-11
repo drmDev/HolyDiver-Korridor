@@ -168,8 +168,10 @@ It never picks Aura or Portals, or anything that costs max HP. Its advice is sho
 
 ## Max HP has a price
 
-Passion, Hystery and the nails cost max HP. Such an option counts as helping only if the share of holy damage it
-adds is at least the share of max HP it takes: "+35% holy, -30% HP" helps, but "Not worth -30% HP" does not.
+Passion, Hystery and the nails cost max HP, and less HP is a real risk of dying. Such an option counts as helping
+only if the share of holy damage it adds is at least twice the share of max HP it takes: "+65% holy, -30% HP" helps,
+but "Not worth -30% HP" does not. And the advice never takes you past 30% max HP lost in all: one nail, never two
+("Too much max HP lost (-50%)").
 
 ## Advice that stays put while you follow it
 

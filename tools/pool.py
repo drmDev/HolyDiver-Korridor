@@ -25,6 +25,14 @@ import holy as H
 import spikes as SPK
 
 FULL_STAGE = 6                   # a run pools when its decisions reached this stage (from 1)
+BURN_PARTS = ('fire', 'plague', 'scar', 'bash')     # the stage burn rows (run_report --pool, '## Burn')
+DOT_BURN = ('fire', 'plague')                          # measured from the DoT ticks; the others from `types`
+BURN_TYPES = {'scar': 'scar', 'bash': 'Bash/Collapse'}  # crowd.DAMAGE_TYPES names of the typed HP
+def _burn_model(parts, part):
+    """The model's per-second part for a burn row (bash includes Collapse: both are holyBash hits)."""
+    if part == 'bash':
+        return parts.get('bash', 0) + parts.get('collapse', 0)
+    return parts.get(part, 0)
 PARTS = ((0, 10, 'early'), (10, 20, 'mid'), (20, None, 'late'))   # parts of a stage, by segment number
 MIN_SECS = 20.0                  # game seconds a cell needs before its rate is shown
 MIN_READABLE = 3                 # readable gains a rune needs for a verdict
@@ -204,14 +212,20 @@ def pooled(files, cat):
             then = sum(r['_model']['total'] * r['secs'] for r in logged) / secs if logged else None
             per.append(dict(supply=supply, now=now, then=then))
         out['model'][st] = per
-        for part in ('fire', 'plague'):
+        for part in BURN_PARTS:
+            # fire / plague: the DoT ticks' measured rate; scar and bash: HP lost to the typed hits (types, from 0.9134:
+            # Bash/Collapse is holyBash, the model's bash + collapse; typed by the last hit, see crowd.py 'obs')
             pick = [(k, r) for k, (*_, segs) in enumerate(reps) for r in segs
-                    if r['stage'] == st and '_now' in r and r['_now']['parts'].get(part)]
+                    if r['stage'] == st and '_now' in r and _burn_model(r['_now']['parts'], part)
+                    and (part in DOT_BURN or r.get('types') is not None)]
             cell = [r for _, r in pick]
             secs = sum(r['secs'] for r in cell)
             if len(cell) >= 3 and secs >= MIN_SECS:
-                meas = sum((r.get('dots') or {}).get(part + '_dps', 0) * r['secs'] for r in cell) / secs
-                mod = sum(r['_now']['parts'][part] * r['secs'] for r in cell) / secs
+                if part in DOT_BURN:
+                    meas = sum((r.get('dots') or {}).get(part + '_dps', 0) * r['secs'] for r in cell) / secs
+                else:
+                    meas = sum((r.get('types') or {}).get(BURN_TYPES[part], 0) for r in cell) / secs
+                mod = sum(_burn_model(r['_now']['parts'], part) * r['secs'] for r in cell) / secs
                 out['burn'][(part, st)] = dict(measured=meas, model=mod, segs=len(cell),
                                                runs=len({k for k, _ in pick}))
     # 4. gains by name: measured against today's model of the same gain

@@ -10,11 +10,10 @@ import advice as AD  # noqa: E402
 import holy as H  # noqa: E402
 import overlay as O  # noqa: E402
 import runlog  # noqa: E402
-from version import __version__ as MOD_VERSION  # noqa: E402
 from esp_log import log, log_once  # noqa: E402
 from esp_style import (  # noqa: E402
     PLAQUE_TOP, P_AMBER, P_BRASS, P_CYAN, P_DIM, P_GOLD, P_GREEN, LIVE_COLOURS, P_GUN, P_HOLY, P_LABEL, P_PARCH, P_RED, blend,
-    cross, kicker, scale, speed_color
+    VERSION, cross, kicker, scale, speed_color
 )
 
 # Info panel left of the track: the build, Rosaries and game speed as single words and numbers (info_panel_shapes).
@@ -339,7 +338,7 @@ class Panel:
         if boss_rows:                                       # the boss fight only: the boss model beside what it deals
             out += boss_rows
             version_y = bar + 46 * k + 2 * 22 * k + 30 * k
-        out.append(('texto', (x0 + x1) / 2, version_y, 'v' + MOD_VERSION, P_LABEL, hint, None, 'center', 1))
+        out.append(('texto', (x0 + x1) / 2, version_y, VERSION, P_LABEL, hint, None, 'center', 1))
         return out
 
     def boss_rows(self, live, x0, x1, y, k, size, stroke, tw):

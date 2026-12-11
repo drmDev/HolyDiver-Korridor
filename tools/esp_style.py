@@ -5,6 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import overlay as O  # noqa: E402
+from version import __version__ as MOD_VERSION  # noqa: E402
 
 GREEN, RED, DIM = '#6dff3a', '#ff3b30', '#8d9199'
 # panel look: blackened iron with gold and parchment lettering, shared by every plate and mark the overlay draws
@@ -52,6 +53,35 @@ def hp_color(frac):
 def scale(h):
     """Size factor for the window height: sizes in the overlay are pixels at 1080p (0.75x .. 2x)."""
     return max(0.75, min(2.0, h / 1080.0))
+
+
+VERSION = 'v' + MOD_VERSION         # the mod's version, on every screen the overlay draws (to see an F5 reload take)
+VERSION_AT = (0.035, 0.985)        # share of the width / height: bottom-left, beside the game's own version
+
+
+def version_line(k):
+    """The version as a plaque line (text, colour, size, serif): small and dim, a plaque's last line."""
+    return (VERSION, P_DIM, max(8, int(11 * k)), True)
+
+
+def shows_version(shapes):
+    """True when a shape already carries the version: a text shape of it, or a plaque line of it."""
+    for s in shapes:
+        if s[0] in ('text', 'textl', 'texto') and s[3] == VERSION:
+            return True
+        if s[0] == 'plaque' and any(line[0] == VERSION for line in s[3]):
+            return True
+    return False
+
+
+def with_version(shapes, w, h):
+    """`shapes` with the version added when the overlay draws anything and nothing shows it yet (the info panel and a
+    catacomb room's plaque carry it already): small dim lettering at VERSION_AT. Nothing drawn: nothing added."""
+    if not shapes or shows_version(shapes):
+        return shapes
+    k = scale(h)
+    return list(shapes) + [('texto', w * VERSION_AT[0], h * VERSION_AT[1], VERSION, P_LABEL, max(8, int(11 * k)),
+                            None, 'w', 1)]
 
 
 def kicker(text, k):

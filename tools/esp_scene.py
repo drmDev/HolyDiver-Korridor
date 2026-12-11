@@ -140,10 +140,17 @@ class Scene:
                                    ) if cfg else (0.0, 1, None)
             # hp, max HP and the fire / plague stack lists (crowd.py counts them) in one read; hp alone until the
             # stack fields are known
-            lay = (self.block_layout('OpponentHealth', dict(hp='f', maxHp='f', fireStacks='Q', plagueStacks='Q'))
+            # scar: OpponentHealth.scar (the scar counter; read as an int, a value out of range reads as None: the
+            # 'scar_unread' count in crowd.py says so if the field is not an int)
+            lay = (self.block_layout('OpponentHealth', dict(hp='f', maxHp='f', fireStacks='Q', plagueStacks='Q',
+                                                            scar='i'))
+                   or self.block_layout('OpponentHealth', dict(hp='f', maxHp='f', fireStacks='Q', plagueStacks='Q'))
                    or self.block_layout('OpponentHealth', dict(hp='f', maxHp='f')))
             hv = self.read_block(h, lay) if h else None
             hp = hv['hp'] if hv else 0
+            scar = hv.get('scar') if hv else None
+            if scar is not None and not 0 <= scar < 100000:
+                scar = None
             if hp is None or not hp > 0:
                 if hv and hit is not None:
                     dead_hits[p] = hit
@@ -168,7 +175,8 @@ class Scene:
                                 cls=cls, money=money if 0 <= money < 1e4 else 0.0,
                                 size=size if 0 < size < 6 else 1, item=item, troll=name.startswith('Troll'),
                                 kind=kind if kind is not None and 0 <= kind < 16 else None,
-                                dots=(hv.get('fireStacks') or 0, hv.get('plagueStacks') or 0), hit=hit))
+                                dots=(hv.get('fireStacks') or 0, hv.get('plagueStacks') or 0), hit=hit,
+                                scar=scar))
         alive = {e['ptr'] for e in enemies}
         dead_hits.update(self.vanished_hits(self.alive - alive - set(dead_hits) - set(ops)))
         self.alive = alive

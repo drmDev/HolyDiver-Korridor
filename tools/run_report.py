@@ -266,6 +266,21 @@ def crowd_for(entries, run, runs):
     return out
 
 
+def obs_line(s):
+    """The crowd 'obs' counts of one stage as rates (per game second of the stage's segments): Bash/Collapse hit frames,
+    Bash-typed hits another type overwrote (and the HP they held), scar points and procs, and how many scar reads
+    were usable (scar_unread: the counter did not read as an int). crowd.py _observe says what each count is."""
+    o, secs = s['obs'], s.get('secs') or 0.0
+    rate = (lambda k: o.get(k, 0) / secs) if secs > 0 else (lambda k: 0.0)
+    reads = o.get('scar_read', 0) + o.get('scar_unread', 0)
+    top = ', '.join('%s %d' % kv for kv in sorted(s.get('masked_to', {}).items(), key=lambda kv: -kv[1])[:3])
+    return ('Bash / scar: Bash hit frames %.1f/s; Bash hits overwritten by another type %.1f/s (%.0f HP, %s); '
+            'scar points %.0f/s, procs %.2f/s; scar read %s' % (
+                rate('bash_hit'), rate('bash_masked'), o.get('bash_masked_hp', 0), top or 'none',
+                rate('scar_points'), rate('scar_procs'),
+                '%.0f%%' % (100.0 * o.get('scar_read', 0) / reads) if reads else 'n/a'))
+
+
 def render_crowd(run, records):
     """Per stage: the mean (and peak) enemies each holy effect would reach, their HP, and where enemies stand across
     the track (the lanes). What to paste for the crowd measurements."""
@@ -301,6 +316,8 @@ def render_crowd(run, records):
             out.append('Flow: %.2f enemies/s arrive with %.0f HP/s; %.2f/s killed, %.2f/s walk past; damage dealt %.0f/s '
                        '(%.0f%% of what arrives)' % (f['arrive_rate'], f['supply'], f['kill_rate'], f['pass_rate'],
                                                      f['dealt'], 100.0 * f['dealt'] / f['supply'] if f['supply'] else 0))
+        if s.get('obs'):
+            out.append(obs_line(s))
         m = models.get(stage)
         if m:
             out.append('Model (the last decision before each segment, by time): holy %.0f/s' % m['total'] + ''.join(
@@ -529,6 +546,9 @@ def render_summary(run, records, events, watch=None):
             out.append('| %d | %s | %.0f | %s | %s | %s | %s |' % (
                 st, C.level_name(r.get('level')) or 'n/a', r['secs'], num(r['supply'], '%.0f'),
                 num(r['dealt'], '%.0f'), num(r['model'], '%.0f'), share))
+    dmg = damage_rows(records, events)
+    if dmg:
+        out += ['', '## Damage by type (level fights: HP lost to each DamageType)'] + dmg
     changes = SPK.power_changes(records, events)
     marked = [c for c in changes if c['kind'] in SPK.MARKED]
     if marked:
@@ -544,6 +564,9 @@ def render_summary(run, records, events, watch=None):
     fights = boss_fights(events)
     if fights:
         out += ['', '## Boss fights (--boss for the damage by type)'] + boss_rows(fights)
+        checks = damage_checks(fights)
+        if checks:
+            out += ['', '## Damage checks (big enemies of the boss fights; every run: --checks)'] + checks
     out += ['', 'Decisions: ' + '; '.join(decision_counts(run))]
     bad = anomalies(run, rows)
     if bad:
@@ -565,22 +588,92 @@ def render_summary(run, records, events, watch=None):
     return '\n'.join(out) + '\n'
 
 
-# DamageType (docs/FORMULAS.md), named for the boss table; holyBash 9 is Bash and Collapse alike
-DAMAGE_TYPES = {0: 'bullet', 1: 'melee', 2: 'revenge', 3: 'fire', 4: 'lightning', 5: 'laser', 6: 'bile', 7: 'scar',
-                8: 'Cleanse', 9: 'Bash/Collapse', 10: 'plague', 11: 'focus', 12: 'damocles', 13: 'troll', 14: 'echo',
-                15: 'gold', 16: 'bloodbat', 17: 'shadow'}
+damage_type_name = CR.type_name       # DamageType names (crowd.DAMAGE_TYPES); holyBash 9 is Bash and Collapse alike
+DAMAGE_FOCUS = 'damocles'             # the type the damage table gives its own columns (raised 2026-12-10)
+DAMAGE_TOP = 4                        # types named per stage
 
 
-def damage_type_name(key):
-    try:
-        return DAMAGE_TYPES.get(int(key), 'type %s' % key)
-    except (TypeError, ValueError):
-        return 'unread'
+def damage_rows(records, events=()):
+    """The damage-by-type table of level fights (crowd records' `types`, from 0.9134): per stage the game seconds,
+    DAMAGE_FOCUS's HP lost per game second, its share and its kills, and the DAMAGE_TOP biggest types with their
+    share; then one line per boss fight with the focus type's share of the boss HP lost. [] when no record has types."""
+    stages = {st: s for st, s in CR.summary(records).items() if s['types']}
+    if not stages:
+        return []
+    out = ['| stage | game s | %s/s | %s share | %s kills | biggest types |' % ((DAMAGE_FOCUS,) * 3),
+           '|---|---|---|---|---|---|']
+    for st, s in sorted(stages.items(), key=lambda t: (t[0] is None, t[0] or 0)):
+        total = sum(s['types'].values()) or 1.0
+        secs = s['type_secs'] or 0.0
+        mine = s['types'].get(DAMAGE_FOCUS, 0.0)
+        top = ', '.join('%s %.0f%%' % (k, 100.0 * v / total) for k, v in s['types'].most_common(DAMAGE_TOP))
+        out.append('| %s | %.0f | %s | %.1f%% | %d | %s |' % (
+            st + 1 if st is not None else '?', secs, '%.0f' % (mine / secs) if secs else 'n/a', 100.0 * mine / total,
+            s['type_kills'].get(DAMAGE_FOCUS, 0), top))
+    for f in boss_fights(events):
+        by = f.get('by_type') or {}
+        total = sum(v.get('dealt') or 0.0 for v in by.values())
+        mine = sum(v.get('dealt') or 0.0 for k, v in by.items() if damage_type_name(k) == DAMAGE_FOCUS)
+        if total:
+            out.append('Boss, stage %s: %s %.1f%% of the boss HP lost (%.0f of %.0f)' % (
+                f.get('stage') or '?', DAMAGE_FOCUS,                    # boss.py: 1-based already
+                100.0 * mine / total, mine, total))
+    return out
 
 
 def boss_fights(events):
     """The run's boss records (boss.py, from 0.9104), in order."""
     return [e for e in events if e.get('type') == 'boss']
+
+
+CHECK_HP = 20000        # an other enemy of a boss fight this big that came at you is a damage check (RollingJoan:
+                        # 20,000 HP at stage 2, 130,000 at stage 5, 2026-12-10)
+
+
+def check_verdict(o, deaths=()):
+    """'failed' (it reached you, the revive's blast took part of it, or a Rosary went while it lived: older fights
+    without rosary_dealt), 'passed' (killed before that), else 'open' (it left or outlived the fight)."""
+    born, ended = o.get('born') or 0, o.get('ended_at')
+    died = any(born <= d <= (ended if ended is not None else 1e9) + 0.5 for d in deaths or ())
+    if o.get('end') == 'reached you' or (o.get('rosary_dealt') or 0) > 0 or died:
+        return 'failed'
+    return 'passed' if o.get('end') == 'killed' else 'open'
+
+
+def span(vals, fmt='%.0f'):
+    """'a' or 'a-b' over the known values, 'n/a' without one."""
+    vals = sorted(v for v in vals if v is not None)
+    if not vals:
+        return 'n/a'
+    lo, hi = fmt % vals[0], fmt % vals[-1]
+    return lo if lo == hi else '%s-%s' % (lo, hi)
+
+
+def damage_checks(fights, label=None):
+    """Table rows of every damage check (an other enemy of CHECK_HP or more that moved at you, boss.py `big`), one
+    row per enemy name and fight: how many, what it needed per game second, what your build dealt to it (own_dps:
+    before any Rosary; from 0.9137, older fights n/a), the shortfall, the revive's share and the worst verdict.
+    label: a first column (the run, for --checks)."""
+    rows = []
+    order = ('failed', 'open', 'passed')
+    for b in fights:
+        groups = {}
+        for o in (b.get('others') or {}).get('big') or ():
+            if (o.get('maxhp') or 0) < CHECK_HP or o.get('stationary') or o.get('need') is None:
+                continue
+            groups.setdefault(o['name'], []).append(o)
+        for name, os_ in groups.items():
+            verdicts = [check_verdict(o, b.get('deaths')) for o in os_]
+            rows.append('| %s%s | %s%s | %s | %s | %s | %s | %s | %s |' % (
+                (label + ' | ') if label else '', b.get('stage'), name, ' x%d' % len(os_) if len(os_) > 1 else '',
+                span(o['maxhp'] for o in os_), span(o['need'] for o in os_), span(o.get('own_dps') for o in os_),
+                span(o.get('short') for o in os_), span(o.get('rosary_dealt') for o in os_),
+                min(verdicts, key=order.index)))
+    if not rows:
+        return []
+    head = '| %sstage | enemy | max HP | need/s | your build/s | short/s | by the revive | check |' % (
+        'run | ' if label else '')
+    return [head, '|' + '---|' * (head.count('|') - 1)] + rows
 
 
 def boss_rows(fights):
@@ -658,6 +751,11 @@ def render_boss(run, events):
             out += ['', '| your HP lost to | HP | hits | biggest |', '|---|---|---|---|']
             out += ['| %s | %d | %d | %d |' % (k, t['lost'], t['hits'], t['biggest'])
                     for k, t in taken['by_source'].items()]
+            nn = taken['by_source'].get('nothing near') or {}
+            if nn.get('wide') is not None and nn.get('lost'):
+                out.append('"nothing near" with something in the 2x box: %d of %d HP (%.0f%%; nearest there: %s)' % (
+                    nn['wide'], nn['lost'], 100.0 * nn['wide'] / nn['lost'],
+                    ', '.join('%s %d' % kv for kv in (nn.get('wide_names') or {}).items()) or 'none'))
             if taken.get('biggest'):
                 out.append('Biggest drops (game s: HP lost, left, your lane, near): ' + '; '.join(
                     '%s: -%s, %s, lane %s%s' % (d[0], d[1], d[2], d[3], ', ' + ' + '.join(d[4]) if d[4] else '')
@@ -668,9 +766,15 @@ def render_boss(run, events):
             out.append('Boss HP jumps (set by the game, not counted as damage): ' + '; '.join(
                 '%s s %s -> %s%s' % (j[0], j[1], j[2], jump_context(j)) for j in b['jumps']))
         if b.get('death_causes'):
-            out.append('Deaths (your HP drops in the seconds before each Rosary): ' + '; '.join(
-                'at %s s: %s' % (d['at'], ', '.join('-%s %s' % (h[1], ' + '.join(h[2]) or 'nothing near')
-                                                    for h in d['hits']) or 'no drop seen') for d in b['death_causes']))
+            out.append('Deaths (your HP drops in the seconds before each Rosary; the biggest enemies alive): ' + '; '.join(
+                'at %s s: %s%s' % (d['at'], ', '.join('-%s %s' % (h[1], ' + '.join(h[2]) or 'nothing near')
+                                                      for h in d['hits']) or 'no drop seen',
+                                   ' | alive: ' + ', '.join('%s %s/%s %s ahead' % (a[0], a[1], a[2], num(a[3], '%.1f'))
+                                                            for a in d['alive']) if d.get('alive') else '')
+                for d in b['death_causes']))
+        checks = damage_checks([b])
+        if checks:
+            out += ['', 'Damage checks:', ''] + checks
         if b.get('scenery'):
             out.append('Scenery (off the track, not counted): ' + '; '.join(
                 '%s x %s, %s HP, -%s' % (sc['name'], sc['x'], sc['maxhp'], sc['lost']) for sc in b['scenery']))
@@ -774,6 +878,8 @@ def main(argv=None):
                     'the player HP, the model one-target numbers (run files from 0.9104)')
     ap.add_argument('--pool', action='store_true', help='every run that reached stage 6 together, re-priced with '
                     "today's model (run files only)")
+    ap.add_argument('--checks', action='store_true', help='the damage checks of every boss fight in every run file '
+                    '(big enemies that came at you: what they needed per second, what your build dealt)')
     ap.add_argument('--log', action='append', metavar='PATH', help='a log file to read (repeatable)')
     ap.add_argument('--runs', metavar='DIR', help='the run files folder (default logs/runs)')
     ap.add_argument('--watch', metavar='PATH', help='the watch list for --summary (default docs/WATCH.md)')
@@ -788,6 +894,12 @@ def main(argv=None):
         if args.list:
             for run, _, _ in files:
                 print(summary(run))
+            return 0
+        if args.checks:
+            rows = []
+            for run, _, events in files:
+                rows += damage_checks(boss_fights(events), label=str(run.n))[0 if not rows else 2:]
+            sys.stdout.write('\n'.join(rows or ['no damage checks in the run files']) + '\n')
             return 0
         if args.pool:
             import pool as POOL

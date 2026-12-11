@@ -30,8 +30,12 @@ import holy  # noqa: E402
 
 
 FAVOR_SHARE = 0.10                     # the rune wall favors a rune that adds this share of your holy damage or more
-HP_PRICE = 1.0                         # an option that costs max HP must add this many times the share it takes
-                                       # (Passion, -30% max HP: +30% holy or more), or it does not help
+HP_PRICE = 2.0                         # an option that costs max HP must add this many times the share it takes
+                                       # (Passion, -30% max HP: +60% holy or more), or it does not help: less max HP
+                                       # is a real risk of dying, which the damage model does not see (was 1)
+HP_CAP = 30                            # never advise an option that takes your max HP cost items past this many percent
+                                       # in all (healthMultiplier): one nail, not two (2026-12-10: Iron Nail, then
+                                       # True Nail advised: -50% max HP)
 HURT_SHARE = 0.4                       # the fallback heals first below this share of max HP
 REGEN_GEM_HEAL = 5                     # Player.GetItem: a regen gem heals 5 x Regen() at once (x2 with regenGemBuff)
 NEVER = ('aura', 'portals')            # never a fallback pick: Aura slows bullets until they vanish, Portals fire from a
@@ -59,7 +63,12 @@ def _price(cat, ids, ctx, row):
         return row
     row = dict(row, hp_cost=cost, raw_value=row['value'])
     lost = '-%d%% HP' % round(cost * 100)
-    if row['pct'] is not None and row['pct'] >= HP_PRICE * cost:
+    total = -C.totals(cat, [C.norm_id(i) for i in list(ids or ()) + [row['id']]])['healthMultiplier']
+    if total > HP_CAP:                          # past the cap in all: never, whatever it adds
+        words = 'Too much max HP lost (-%d%%)' % round(total)
+        row.update(value=0.0, short=words, why='%s (%s)' % (words, holy.pct_words(row['pct'])) if row['pct'] is not None
+                   else words)
+    elif row['pct'] is not None and row['pct'] >= HP_PRICE * cost:
         row.update(short='%s, %s' % (row['short'], lost), why='%s, %s' % (row['why'], lost))
     else:
         worth = holy.pct_words(row['pct']) if row['pct'] is not None else ''

@@ -42,7 +42,7 @@ default = 1
 ; the fastest + can go
 max = 10
 ; auto-slow: when a boss fight starts the speed drops to `slow`; + / - still work during the fight, and the speed
-; you had before comes back when the fight is over. true / false
+; the speed goes back to `default` when the fight is over (not the speed you had before the fight). true / false
 auto_slow = true
 slow = 1
 """
@@ -89,7 +89,8 @@ def clamp(v, cfg):
 
 class SpeedControl:
     """What speed the game should run at (no game access: testable). `speed` is the target while playing; during a boss
-    fight with auto-slow, `saved` is the speed that comes back when the fight is over."""
+    fight with auto-slow, `saved` is the speed that comes back when the fight is over: the configured default, so the
+    game is back at normal speed (menus, UI) whatever the player had set before or during the fight."""
 
     def __init__(self, cfg):
         self.cfg = cfg
@@ -109,7 +110,7 @@ class SpeedControl:
             return None
         with self.lock:
             if boss and self.saved is None:
-                self.saved, self.speed = self.speed, self.cfg['slow']
+                self.saved, self.speed = self.cfg['default'], self.cfg['slow']
                 return 'on'
             if not boss and self.saved is not None:
                 self.speed, self.saved = self.saved, None

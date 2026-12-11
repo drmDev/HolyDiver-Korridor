@@ -25,7 +25,8 @@ import live as L  # noqa: E402
 import overlay as O  # noqa: E402
 import unitynative as U  # noqa: E402
 from esp_log import guarded, log, log_once  # noqa: E402
-from esp_style import P_DIM, P_PARCH, RED, PLAQUE_SECOND, PLAQUE_TOP, scale  # noqa: E402
+from esp_style import (P_DIM, P_GREEN, P_PARCH, RED, PLAQUE_SECOND, PLAQUE_TOP, scale, version_line,  # noqa: E402
+                       with_version)
 from plans import Planner  # noqa: E402
 from esp_save import Save  # noqa: E402
 from esp_scene import CAM_FOV_OFF, Scene  # noqa: E402
@@ -44,6 +45,7 @@ DEFAULT_OPTS = dict(panel=True, danger=True, hitbox=True, hazards=True,
                     plan=True)
 HOTKEY_VKS = (0x56, 0x76)           # V (visible) or F7: hide / show the overlay in game; the mod keeps running
 HIDE_HINT = '[V]: Hide'             # the last line of a catacomb room's plaque
+ROOM_DONE = '✔ Done'                # a catacomb room with nothing left to advise (the plaque never goes blank)
 TREASURE_VKS = (0x58,)              # X: show / hide rings around the room's treasure (off at start: finding it is the
 TREASURE_HINT = '[X]: Treasure'     # player's job, the rings are for when it cannot be spotted); joins HIDE_HINT
 ROOM_LEFT = 0.045                   # a catacomb room's advice: one compact plaque on the far left (left edge, share of
@@ -218,6 +220,7 @@ class Esp:
             self.level.leave()
             shapes = self.catacombs_shapes(f.ids, f.ctx, w, h)
             shapes += self.panel.speed_shapes(w, h)       # 'Speed back to x2' after the boss (win screen, rune pick)
+            shapes = with_version(shapes, w, h)           # the title banner below carries its own
             if self.title_wanted(f):
                 shapes += self.title_shapes(w, h)
             self.ov.show(bool(shapes))
@@ -229,7 +232,7 @@ class Esp:
             self.ov.show(False)
             return
         self.ov.show(True)
-        self.ov.draw(self.level_shapes(f, fr, w, h))
+        self.ov.draw(with_version(self.level_shapes(f, fr, w, h), w, h))
 
     def title_wanted(self, f):
         """The title banner: the title screen's MenuManager was read from the game (so the mod is operational) and no
@@ -375,20 +378,23 @@ class Esp:
         notes = self.shop.treasure_note()
         if not shop:                                 # the shop adds its own notes
             out = self.shop.room_notes(out, notes, w, h)
-        return self.declutter(self.room_plaque(out, w, h, treasure=bool(notes))), False
+        return self.declutter(self.room_plaque(out, w, h, treasure=bool(notes), done=self.opt('panel'))), False
 
     @staticmethod
-    def room_plaque(out, w, h, treasure=False):
+    def room_plaque(out, w, h, treasure=False, done=True):
         """A catacomb room's plaques (the top one: shelf, wall, notes; the second: gems, Turks) as ONE compact plaque
         on the far left (ROOM_LEFT, ROOM_TOP), lines in order, set small (ROOM_BIG for what to do, ROOM_SMALL for
         the rest), with the hide key's hint last ('[V]: Hide'; with treasure in the room also the key that rings it,
         '[V]: Hide  [X]: Treasure'), then the mod's version (to see that an F5 reload took): a top-centre plaque hid
-        treasure. Other shapes stay where they are."""
+        treasure. With nothing left to say the plaque reads ROOM_DONE ('✔ Done'), so no catacomb screen is blank
+        (done False: the panel is turned off, nothing then). Other shapes stay where they are."""
         slots = (h * PLAQUE_TOP, h * PLAQUE_SECOND)
         plaques = sorted((s for s in out if s[0] == 'plaque' and s[2] in slots), key=lambda s: slots.index(s[2]))
-        if not plaques:
-            return out
         k = scale(h)
+        if not plaques and not done:      # the panel turned off (config/overlay.json): nothing of the mod's own
+            return out
+        if not plaques:                   # nothing left to do here: still say so, never an empty screen
+            plaques = [('plaque', w / 2, slots[0], [(ROOM_DONE, P_GREEN, max(8, int(ROOM_BIG * k)), True)])]
         big = max(8, int(ROOM_BIG * k))
         lines = []
         for s in plaques:
@@ -397,6 +403,7 @@ class Esp:
                               serif))
         hint = HIDE_HINT + ('  ' + TREASURE_HINT if treasure else '')
         lines.append((hint, P_DIM, max(8, int(11 * k)), True))           # how to clear the screen (and ring treasure)
+        lines.append(version_line(k))
         rest = [s for s in out if not (s[0] == 'plaque' and s[2] in slots)]
         return rest + [('plaque', w * ROOM_LEFT, h * ROOM_TOP, lines, 'left')]
 

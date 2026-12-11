@@ -26,7 +26,10 @@ show what each kind of damage did to the boss:
                 (reached_at, from first sight; else at the speed it came), hp_at_reach = its HP when it got within
                 REACHED of you (what you had to absorb), ended_at: the damage per second a check like Philip and
                 Joan's RollingJoan asks; an enemy that hardly moves (STILL_SPEED: the Cluny Walls) is `stationary`, with
-                broke_in = the seconds it took to break instead of need. The game pools its enemy objects: a pointer
+                broke_in = the seconds it took to break instead of need. From 0.9137 each also has own_dealt (HP it
+                lost before any Rosary of its life: your build's share), rosary_dealt (in the ROSARY_BURST game
+                seconds after one: the revive's blast), own_dps (own_dealt over the seconds it lived before that
+                Rosary, or all its life) and short = need - own_dps (what the build lacked, > 0 a failed check). The game pools its enemy objects: a pointer
                 seen again after its enemy ended (or under another name, or back near full HP) is a new enemy
                 for (2026-12-10: the stage-2 boss rolls a big enemy at you; failing it cost a Rosary). A boss-sized
                 enemy outside esp.boss_names (RollingJoan 10,000 HP at stage 2, under the 10,000 stage-1 cut) is here.
@@ -41,7 +44,8 @@ show what each kind of damage did to the boss:
   scenery       enemies standing off the track (|x| over SCENERY_X: the Cluny Closing Walls, 1,000,000 HP at x +-7.2
                 and +-8.4): not bosses, their damage kept out of dealt
   death_causes  for each Rosary used, your HP drops in the DEATH_WINDOW game seconds before it, with the nearest enemies
-                (run 17: Troll_Buff -4,864, then the Rosary)
+                (run 17: Troll_Buff -4,864, then the Rosary), and `alive` = the DEATH_BIG biggest other enemies alive
+                then [name, HP, max HP, how far ahead] (from 0.9137: RollingJoan rolling at you)
   rosaries, deaths   the Rosaries held at the start, and the game seconds at which one was used (a death and
                 revive): the saved HP never shows it
   outcome       'win' (the boss died or left at low HP while the fight was on), 'defeat' (state defeat, or the run
@@ -74,6 +78,7 @@ BIG_OTHERS = 8                          # the biggest other enemies written one 
 REACHED = 1.0                           # world z within this of the player (or behind): the enemy reached you
 ROSARY_ITEM = 'trinket_revive'          # game_writer.ROSARY_ITEM
 JUMP_SHARE = 0.2                        # a one-frame boss HP loss over this share of its max HP is a jump, not damage
+WIDE = 2.0                        # the look-again box for 'nothing near' drops: NEAR_Z / NEAR_X times this (logging only)
 NEAR_Z, NEAR_X = 3.0, 1.5               # an enemy this close (world z either way, x across) when your HP falls:
                                         # its source
 TAKEN_MAX = 40                          # the biggest HP drops written one by one
@@ -81,6 +86,9 @@ SCENERY_X = 4.5                         # |world x| past the 7.5-wide track (+-3
 STILL_SPEED = 0.1                       # world units per game s: under this an enemy is stationary
 DEATH_WINDOW = 3.0                      # game seconds of HP drops before a Rosary written as its cause
 REUSE_SHARE = 0.5                       # a pooled pointer back with HP up by this share of max HP: a new enemy
+ROSARY_BURST = 3.0                      # game seconds after a Rosary whose damage counts as the revive's (its holy
+                                        # blast: one Cleanse hit of 88,954 on RollingJoan, stage 5, 2026-12-10)
+DEATH_BIG = 3                           # the biggest enemies still alive written with each Rosary used
 
 
 def lane_of(x):
@@ -172,7 +180,7 @@ class BossFight:
                     'reached you' if o['near'] is not None and o['near'] <= REACHED else 'gone')
                 o['ended_at'] = f['secs']
                 if ptr in dead and dead[ptr] is not None:
-                    self.hit_other(o, dead[ptr], max(0.0, o['hp']))
+                    self.hit_other(o, dead[ptr], max(0.0, o['hp']), f)
                     f['split'][CR.group_of(dead[ptr])] += max(0.0, o['hp'])
                     o['hp'] = 0.0
         f['recent'].append((f['secs'], f['split']))        # the info panel's Live DPS in the fight (recent_rate)
@@ -203,17 +211,18 @@ class BossFight:
             o = f['others'][e['ptr']] = dict(name=e.get('name') or '?', maxhp=e.get('maxhp') or e['hp'], hp=e['hp'],
                                              born=f['secs'], last=f['secs'], ahead0=ahead, near=ahead, end=None,
                                              by_type={}, dealt=0.0, reached_at=None, hp_at_reach=None,
-                                             ended_at=None)
+                                             ended_at=None, ahead_now=ahead, own=0.0, rosary=0.0, own_until=None)
         lost = max(0.0, o['hp'] - e['hp'])
         o['hp'] = e['hp']
         o['last'] = f['secs']
         o['maxhp'] = max(o['maxhp'], e.get('maxhp') or 0)
+        o['ahead_now'] = ahead
         if ahead is not None:
             o['near'] = ahead if o['near'] is None else min(o['near'], ahead)
             if ahead <= REACHED and o['reached_at'] is None:
                 o['reached_at'], o['hp_at_reach'] = f['secs'], e['hp']
         if lost > 0:
-            self.hit_other(o, e.get('hit'), lost)
+            self.hit_other(o, e.get('hit'), lost, f)
             f['split'][CR.group_of(e.get('hit'))] += lost
 
     @staticmethod
@@ -234,7 +243,7 @@ class BossFight:
         if not hp or last is None or hp >= last:
             return
         lost = last - hp
-        near = []
+        near, wide = [], []
         if player[2] is not None:
             for e in enemies:
                 if not e.get('pos'):
@@ -242,12 +251,17 @@ class BossFight:
                 dz, dx = abs(e['pos'][2] - player[2]), abs(e['pos'][0] - player[0])
                 if dz <= NEAR_Z and dx <= NEAR_X:
                     near.append((dz + dx, e.get('name') or '?'))
+                elif dz <= WIDE * NEAR_Z and dx <= WIDE * NEAR_X:
+                    wide.append((dz + dx, e.get('name') or '?'))
         names = [n for _, n in sorted(near)[:2]]
         src = names[0] if names else 'nothing near'
-        g = f['taken'].setdefault(src, dict(lost=0.0, hits=0, biggest=0.0))
+        g = f['taken'].setdefault(src, dict(lost=0.0, hits=0, biggest=0.0, wide=0.0, wide_names=Counter()))
         g['lost'] += lost
         g['hits'] += 1
         g['biggest'] = max(g['biggest'], lost)
+        if not names and wide:                  # nothing in the NEAR box, but something in the WIDE one: NEAR may be too tight
+            g['wide'] += lost
+            g['wide_names'][sorted(wide)[0][1]] += 1
         f['drops'].append([round(f['secs'], 1), round(lost), round(hp), lane, names])
 
     def recent_rate(self, window=CR.NOW_WINDOW):
@@ -264,10 +278,21 @@ class BossFight:
         return {g: sum(s[g] for s in rows) / span for g in CR.GROUPS}
 
     @staticmethod
-    def hit_other(o, hit, lost):
+    def hit_other(o, hit, lost, f=None):
+        """HP an other enemy lost, by type; with the fight, also as your build's (own: before any Rosary of its life)
+        or the revive's (rosary: within ROSARY_BURST game s after one)."""
         key = str(hit) if hit is not None else '?'
         o['by_type'][key] = o['by_type'].get(key, 0.0) + lost
         o['dealt'] += lost
+        if f is None:
+            return
+        since = [d for d in f['deaths'] if d >= o['born']]
+        if not since:
+            o['own'] += lost
+        elif f['secs'] - since[-1] <= ROSARY_BURST:
+            o['rosary'] += lost
+        if since and o['own_until'] is None:
+            o['own_until'] = since[0]
 
     def count_rosaries(self, f, run):
         """A Rosary fewer than last seen: a death and revive at this game second."""
@@ -279,10 +304,17 @@ class BossFight:
         elif n < f['rosaries_now']:
             f['deaths'] += [round(f['secs'], 1)] * (f['rosaries_now'] - n)
             hits = [[d[0], d[1], d[4]] for d in f['drops'] if d[0] >= f['secs'] - DEATH_WINDOW]
-            f['death_causes'].append(dict(at=round(f['secs'], 1), hits=hits))
-            log.info('boss fight: a Rosary used at %.0f game s (%d left); the last %.0f s: %s', f['secs'], n,
-                     DEATH_WINDOW, ', '.join('-%d %s' % (h[1], '+'.join(h[2]) or 'nothing near') for h in hits) or
-                     'no HP drop seen')
+            alive = sorted((o for o in f['others'].values() if o['end'] is None and o['hp'] > 0),
+                           key=lambda o: -o['maxhp'])[:DEATH_BIG]
+            f['death_causes'].append(dict(at=round(f['secs'], 1), hits=hits, alive=[
+                [o['name'], round(o['hp']), round(o['maxhp']),
+                 round(o['ahead_now'], 1) if o['ahead_now'] is not None else None] for o in alive]))
+            log.info('boss fight: a Rosary used at %.0f game s (%d left); the last %.0f s: %s; biggest alive: %s',
+                     f['secs'], n, DEATH_WINDOW,
+                     ', '.join('-%d %s' % (h[1], '+'.join(h[2]) or 'nothing near') for h in hits) or 'no HP drop seen',
+                     ', '.join('%s %.0f/%.0f %s ahead' % (o['name'], o['hp'], o['maxhp'],
+                                                          '?' if o['ahead_now'] is None else '%.1f' % o['ahead_now'])
+                               for o in alive) or 'none')
         f['rosaries_now'] = n
 
     def begin(self, run, cat, ids, ctx, now):
@@ -345,8 +377,10 @@ class BossFight:
         rec = self.record(f, st)
         runlog.write('boss', rec)
         for o in rec['others']['big']:
-            log.info('boss fight: other %s, %.0f HP, came at %.0f s %s ahead, %s after %.1f s, needed %s/s',
-                     o['name'], o['maxhp'], o['born'], o['ahead'], o['end'], o['life'], o['need'])
+            log.info('boss fight: other %s, %.0f HP, came at %.0f s %s ahead, %s after %.1f s, needed %s/s, '
+                     'your build dealt %s/s (%.0f before a Rosary, %.0f by the revive)', o['name'], o['maxhp'],
+                     o['born'], o['ahead'], o['end'], o['life'], o['need'], o['own_dps'], o['own_dealt'],
+                     o['rosary_dealt'])
         for src, t in list(rec['taken']['by_source'].items())[:5]:
             log.info('boss fight: HP lost to %s: %d in %d hits (biggest %d)', src, t['lost'], t['hits'], t['biggest'])
         if rec['deaths']:
@@ -388,7 +422,8 @@ class BossFight:
                     jumps=[j + [min((round(abs(j[0] - d), 1) for d in f['deaths']), default=None)]
                            for j in f['jumps']],
                     scenery=[dict(sc, hp=round(sc['hp']), lost=round(sc['lost'])) for sc in f['scenery'].values()],
-                    taken=dict(by_source={k: dict(lost=round(v['lost']), hits=v['hits'], biggest=round(v['biggest']))
+                    taken=dict(by_source={k: dict(lost=round(v['lost']), hits=v['hits'], biggest=round(v['biggest']),
+                                                  wide=round(v['wide']), wide_names=dict(v['wide_names'].most_common(3)))
                                           for k, v in sorted(f['taken'].items(), key=lambda kv: -kv[1]['lost'])},
                                biggest=sorted(sorted(f['drops'], key=lambda d: -d[1])[:TAKEN_MAX])),
                     lanes={str(k): round(v, 1) for k, v in sorted(f['lanes'].items())})
@@ -414,7 +449,12 @@ class BossFight:
                    for k, g in sorted(groups.items(), key=lambda kv: -kv[1]['maxhp'])}
         big = []
         for o in sorted(everyone, key=lambda o: -o['maxhp'])[:BIG_OTHERS]:
+            o.setdefault('own', o['dealt'])               # an enemy made without the fight's tracking (tests)
+            o.setdefault('rosary', 0.0)
+            o.setdefault('own_until', None)
             life = max(0.0, o['last'] - o['born'])
+            own_secs = (o['own_until'] if o['own_until'] is not None else o['last']) - o['born']
+            own_dps = o['own'] / own_secs if own_secs > 0 else None
             close = (o['ahead0'] or 0) - (o['near'] if o['near'] is not None else 0)
             speed = close / life if life > 0 and close > 0 else None
             still = o['reached_at'] is None and (speed is None or speed < STILL_SPEED)
@@ -432,8 +472,12 @@ class BossFight:
                             reached_at=round(o['reached_at'], 1) if o['reached_at'] is not None else None,
                             hp_at_reach=round(o['hp_at_reach']) if o['hp_at_reach'] is not None else None,
                             ended_at=round(o['ended_at'], 1) if o['ended_at'] is not None else None,
-                            stationary=still,
+                            stationary=still, own_dealt=round(o['own'], 1), rosary_dealt=round(o['rosary'], 1),
+                            own_dps=round(own_dps) if own_dps is not None else None,
                             broke_in=round(o['ended_at'] - o['born'], 1) if still and o['end'] == 'killed'
                             and o['ended_at'] is not None else None,
                             by_type={t: round(v, 1) for t, v in sorted(o['by_type'].items(), key=lambda kv: -kv[1])}))
+        for o in big:
+            o['short'] = (o['need'] - o['own_dps'] if o['need'] is not None and o['own_dps'] is not None
+                          else None)
         return dict(by_name=by_name, big=big)
