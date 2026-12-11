@@ -121,8 +121,12 @@ def note_gains(gained, name_of):
 
 def option(row, **extra):
     """One offered option of a decision record, from an advice row: id, name, value, why, before, after, single,
-    plus `extra` (a shop row's price, currency, buy, tier)."""
+    horizon ('run' when the row was judged over the stages ahead, advice.run_gain / judge 'kept', else 'now'),
+    stages (the stages a 'run' row averaged), plus `extra` (a shop row's price, currency, buy, tier)."""
     out = {k: row.get(k) for k in ('name', 'value', 'why', 'before', 'after', 'single')}
+    out['horizon'] = row.get('horizon') or ('run' if row.get('stages') else 'now')
+    if row.get('stages'):
+        out['stages'] = list(row['stages'])
     return dict(id=row['id'], **out, **extra)
 
 

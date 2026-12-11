@@ -107,7 +107,9 @@ Holy Bullet   per activation: SpendHolyBullet flags the next shot (PlayerWeapon 
               the main cannon, each burst repeat, portal repeats, side cannons (SideCannonHolyBulletDamage) and the
               shadow's copies (x ShadowDamageMultiplier). During a laser fervor each laser strike of that shot adds it
               instead (PlayerLaser.Strike). Rune: 800 damage, pierce 2; it has Pierce() + 3 + HolyBulletPierce() lives (Bullet hits, above): that many imps,
-              a larger enemy costs 2.
+              a larger enemy costs 2. The calculator scales the lives by holy.LIFE_REACH (enemies of your lane per
+              life spent, crowd lanebound / lane_cost: 0.74 / 0.69 / 0.60 / 0.59 / 0.58 / 0.60 by stage, runs 18 and
+              25; 1 on one target).
               Copies: linear. The calculator counts the main cannon x (1 + Burst()) x (1 + shadow); in a crowd each
               bullet of the shot is its own hit down your lane (holy.volley_hits): a Burst repeat, 0.066 /
               ReloadSpeed() s later, hits the first Pierce() + 3 + HolyBulletPierce() enemies still alive, so where
@@ -222,7 +224,8 @@ type reaches Focus only on a hit that already killed the enemy (HP <= 0), so Bas
 whatever the game text says ("triggers on all sources of damage"). The calculator adds FocusDamage() to gun bullets,
 not to laser strikes.
 
-Spread, Radius, Noise (read 2026-12-08; side cannons in the calculator's fervor parts):
+Spread, Radius, Noise (read 2026-12-08; side cannons in the calculator's fervor parts, and outside fervor in its
+`gun` figure: each half bullet on the first enemy its line meets, none on one target):
 ```
 side cannons SideCannonsPairAmount() = round(T(sideCannonsPairAmount)) + HolySideCannonsPairAmount() while
              HolyEffectOn() (round(T(holySideCannonsPairBonus)): the Laser Gem, +1 pair in holy) + bloodlust pairs.

@@ -29,7 +29,8 @@ Left out on purpose:
   - temporary buffs, bloodlust stacks, holy charges (no item gives holyCharges);
   - Cleanse's manager on/off flag (HolyHammerManager, assumed on);
   - single target only (ctx 'single'): Cleanse's radius, the laser beam's line, Bullet's pierce;
-  - portal shots, Bloodshots' cannons (bloodlust only), and side cannons outside fervor (the gun is not holy);
+  - portal shots, Bloodshots' cannons (bloodlust only), and side cannons outside fervor (the gun is not holy; they
+    count in the `gun` figure, one enemy per half bullet);
     in fervor every side cannon's bullet, or its laser in a laser fervor, counts (side_angles: an angled beam
     reaches your lane's count over the length it stays on the track);
   - Focus on holy hits (the game only reaches it on a hit that already killed): it counts on gun bullets only;
@@ -142,6 +143,12 @@ BASH_LANES = 16.0 / 36.0
 BASH_LANES_WIDE = 30.0 / 36.0
 HOLY_BULLET_LIVES = 3                  # BulletBehavior.Setup: a bullet has Pierce() + 1 lives, the Holy Bullet 2 more
                                        # + HolyBulletPierce(): it hits Pierce() + 3 + HolyBulletPierce() imps
+# A pierce life reaches fewer enemies than one: an enemy bigger than a plain imp costs a bullet two lives. Enemies of
+# your lane per life spent (crowd lanebound / lane_cost) by stage, runs 18 and 25 (run 16 stage 6 only: 0.59); the
+# Holy Bullet's reach is its lives x this (1 on one target).
+LIFE_REACH = (0.74, 0.69, 0.60, 0.59, 0.58, 0.60)
+for _row, _r in zip(CROWD, LIFE_REACH):
+    _row['life'] = _r
 # Player.HolyHammerSize() = 3.2 x (0.5 + 0.5 x T(holyHammerSize)): 3.2 with one Cleanse, 4.8 with two (a flag and
 # a x3 on another manager are assumed off). PlayerEffects.HolyHammerUpdate hits an enemy within that distance of you
 # (OpponentBehavior.InHolyHammerRange) and less than HolyHammerSize() + 3 ahead.
@@ -293,6 +300,15 @@ def side_angles(T, pairs):
         return []
     step = max(0.0, SIDE_SPREAD + T['sideCannonsSpread']) / SIDE_STEP_DIV[min(pairs, len(SIDE_STEP_DIV)) - 1]
     return [k * step for k in range(1, pairs + 1) for _ in (0, 1)]
+
+
+def beam_n(crowd, angle):
+    """Enemies a line turned `angle` degrees reaches (a side laser, or a side bullet's path): your lane's count over the
+    length it stays on the track; none of the one target straight ahead."""
+    if crowd.get('one'):
+        return 0.0
+    s = math.sin(math.radians(angle))
+    return crowd['lane30'] * (min(LASER_LENGTH, HALF_TRACK / s) / LASER_LENGTH if s > 1e-6 else 1.0)
 
 
 def bloodlust_stacks(T, crowd):
@@ -465,17 +481,22 @@ def _holy_dps(cat, ids, ctx):
     # Holy Bullet's numbers for the panel's evaluator view: what each bullet of the flagged shot adds, how many
     # enemies one bullet reaches (its lives: Pierce() + 3 + HolyBulletPierce())
     bullet = dict(hit=round(holy_dmg + T['holyBulletDamage'] * dm) if T['holyBulletDamage'] > 0 else 0,
-                  reach=max(0.0, T['pierce']) + HOLY_BULLET_LIVES + T['holyBulletPierce'])
+                  reach=(max(0.0, T['pierce']) + HOLY_BULLET_LIVES + T['holyBulletPierce']) * crowd.get('life', 1.0))
     raw, bolt_share = _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, uptime, echo,
                                    shadow, burst, focus, damage, shots, lanes, scar_point)
     potential = sum(raw.values())
     total = supply_cap(potential, crowd.get('supply'))             # the stage's HP runs out: every part scaled alike
     parts = {k: v * total / potential for k, v in raw.items()} if potential > 0 else dict(raw)
     bolts = {k: v * bolt_share[k] for k, v in parts.items()}       # the lightning in each part (typed lightning)
+    # the gun outside fervor: the main bullet, and each side cannon's half bullet on the first enemy its line meets
+    # (beam_n, at most one; angled bullets miss the one target). Run 25: Spread measured +21% pooled (19 readable /
+    # 10 runs) against +1% when the gun left its side cannons out.
+    side = (round(damage(0) * 0.5) + SCAR_SIDE * scar_point) * sum(
+        min(1.0, beam_n(crowd, a)) for a in side_angles(T, max(0, round(T['sideCannonsPairAmount']))))
     return dict(total=total, potential=potential, parts=parts, raw_parts=raw, bolts=bolts, cooldown=cooldown,
                 uptime=uptime,
                 casts=casts, echo=echo, shadow=shadow,
-                gun=(damage(0) + focus + SCAR_SHOT * scar_point) * shots(0) * chain,
+                gun=(damage(0) + focus + SCAR_SHOT * scar_point + side) * shots(0) * chain,
                 crowd=crowd, stacks=stacks, bullet=bullet, shots=dict(on=shots(1), off=shots(0)))
 
 
@@ -590,7 +611,7 @@ def _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, u
         add = round(holy_dmg + T['holyBulletDamage'] * dm)
         # every bullet of the flagged shot (the shot and each Burst repeat) carries it, each its own hit: a repeat
         # reaches the enemies behind those the earlier bullets killed (volley_hits), not the dead again
-        reach = pierce + HOLY_BULLET_LIVES + T['holyBulletPierce']
+        reach = (pierce + HOLY_BULLET_LIVES + T['holyBulletPierce']) * crowd.get('life', 1.0)
         hits = volley_hits(add * own * (1 + echo), hp, reach, 1 + burst, bullet_lane)
         source('bullet', [Hit(add, n, casts, own, ticks=0, points=0) for n in hits])
     collapse = round(T['holyCollapseDamageMultiplier'] / 100.0 * vit['hp'] * dm)
@@ -604,20 +625,12 @@ def _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, u
         pairs_on = pairs_off + max(0, round(T['holySideCannonsPairBonus']))     # the Laser Gem: while holy is on
         on, off = side_angles(T, pairs_on), side_angles(T, pairs_off)
 
-        def beam_n(angle):
-            """Enemies an angled beam reaches: your lane's count over the length it stays on the track (none of the one
-            target straight ahead)."""
-            if one:
-                return 0.0
-            s = math.sin(math.radians(angle))
-            return lane * (min(LASER_LENGTH, HALF_TRACK / s) / LASER_LENGTH if s > 1e-6 else 1.0)
-
         def volley(fervors, angles, rate):
             """One shot's bullets, `rate` shots a second: the main one (its Focus on the front enemy) and each side
             cannon's half bullet, as many enemies as it pierces along its line."""
             d, side = damage(fervors) + focus, round(damage(fervors) * 0.5)
             return [Hit(d, shot_n, rate, own, points=SCAR_SHOT)] + [
-                Hit(side, min(1 + pierce, beam_n(a)), rate, own, ticks=SIDE_TICKS, points=SCAR_SIDE) for a in angles]
+                Hit(side, min(1 + pierce, beam_n(crowd, a)), rate, own, ticks=SIDE_TICKS, points=SCAR_SIDE) for a in angles]
 
         bullets_on, bullets_off = volley(1, on, shots(1) * uptime), volley(0, off, shots(0) * uptime)
         if T['holyLaser'] > 0:
@@ -626,7 +639,7 @@ def _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, u
             # bullets it replaces, and the fervor part is only the faster bullets' damage
             beam = damage(1) + T['holyLaser']
             beams = [Hit(beam, lane, shots(1) * uptime, own, points=SCAR_SHOT)] + [
-                Hit(beam, beam_n(a), shots(1) * uptime, own, ticks=SIDE_TICKS, points=SCAR_SIDE) for a in on]
+                Hit(beam, beam_n(crowd, a), shots(1) * uptime, own, ticks=SIDE_TICKS, points=SCAR_SIDE) for a in on]
             # what fervor adds in all: the beams over the bullets outside fervor (a laser strike loses Focus, so with
             # Focus that can be nothing); the laser's share is the beams over the faster bullets, the rest is fervor's
             beams_dealt = dealt(beams)
@@ -648,8 +661,9 @@ def _crowd_parts(T, P, crowd, vit, dm, holy_dmg, hammer_dmg, fervor_on, casts, u
 
 
 def pct_words(pct):
-    """'+12% holy'; a gain under half a percent says '+<1% holy', never '+0%' (it does help, a little)."""
-    return '+<1% holy' if round(pct * 100) < 1 else '+%d%% holy' % round(pct * 100)
+    """'+12% holy'; a gain under 1% says '+<1% holy', never '+0%' (it does help, a little), nor '+1%' for 0.8% (run 25:
+    the why read '+1% holy' beside the pick's 'Under 1% for Holy', advice.PICK_SHARE)."""
+    return '+<1% holy' if pct < 0.01 else '+%d%% holy' % round(pct * 100)
 
 
 def held(cat, ids, ctx, dps=None):

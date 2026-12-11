@@ -1120,8 +1120,11 @@ CR_PART = {'hammer': 'cleanse'}
 # holy_dps parts, plus the gun) it is compared with. The game types what the gun fires by what fired it: 'bullet' for
 # the gun, Holy Bullet and fervor bullets, 'laser' for every shot once Holy Laser turns them into lasers (run 20 stage
 # 4: laser 10,786/s, bullet 11/s), 'echo' for Echo's repeats, 'focus' for Focus: one 'shots' row against every
-# gun-driven part. Lightning is not in the model (its row has no model value).
-BOSS_ROWS = (('shots', ('bullet', 'laser', 'echo', 'focus'), ('bullet', 'fervor', 'gun', 'laser')),
+# gun-driven part. 'shadow' joins it: the mirror repeats laser strikes (and Bash, Cleanse) at 33% each, and its copy,
+# landing after the strike, is the boss's last hit in most frames (run 25 stages 5-6: shots 0.00 of the model with
+# shadow apart, 0.98 / 1.05 with it); the model's parts already hold the shadow's copies. Lightning is not in the model
+# (its row has no model value).
+BOSS_ROWS = (('shots', ('bullet', 'laser', 'echo', 'focus', 'shadow'), ('bullet', 'fervor', 'gun', 'laser')),
              ('Bash/Collapse', ('Bash/Collapse',), ('bash', 'collapse')),
              ('Cleanse', ('Cleanse',), ('hammer',)),
              ('plague', ('plague',), ('plague',)),

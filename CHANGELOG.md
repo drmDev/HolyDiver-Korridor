@@ -3,10 +3,17 @@
 Versions from 0.9000 on count up by 
 0.0001 (0.9000, 0.9001, 0.9002...).
 
+## 0.9184
+- **Turks' shop: no reroll, for real.** The shelf plan named the shop from its pool, which did not match what the rings saw, so the Turks' shelf still said "Reroll" (run 25). The shop is now named from what stands on its shelves; the plan's shop is logged ("shop: plan in constantinople: ...") and written to the run file.
+- **Spread counts in the gun.** The side cannons' half bullets now count in your shot damage outside fervor too. Pooled over 10 runs, Spread raised damage by +21% while the model said +1%; now it says +18%. The holy advice itself is unchanged: outside fervor the gun is not holy.
+- **Holy Bullet reach.** A pierce life reaches about 0.6 enemies, not 1 (a big enemy costs two lives; three runs agree), so the Holy Bullet's reach is scaled by it.
+- **Gains under 1% read "+<1% holy",** never "+1%" beside "Under 1% for Holy".
+- **Reports:** `--boss` counts the Shadow's copies with the shots (run 25 stages 5-6 now read 0.98 and 1.05 of the model, was 0.00); each option in the run file says whether it was judged now or over the run (`horizon`, `stages`).
+
 ## 0.9181
 - **Page seller: how many pages to pay for.** Each 300 g payment shows the next page in the seller's fixed order, so the shop plaque now says how many payments reach the last page worth banning or favoring ("Pages: pay 2 x 300g → ✔ Spread", with the pages in order under it), or "Pages: don't pay". That gold is set aside before the shelf is planned.
 - **Gem gates look ahead.** A gate of gems and the cups game judge a gem on the better of what it adds now and over the stages ahead (a gem is kept). A Holy Gem no longer loses to a Regen Gem just because the stage's enemies already die as fast as they arrive.
-- **Mark imps are marked.** A small gold diamond floats over every mark imp (+10 max HP when killed) up to 40 m ahead, so they stand out on the green levels. No lane or text is drawn. Switch: `markimps` in `config/overlay.json`.
+- **Mark imps are marked.** A bright cyan ring on the floor under every mark imp (+10 max HP when killed) up to 40 m ahead, so they stand out in a crowd and on the green levels. No lane or text is drawn. Switch: `markimps` in `config/overlay.json`.
 - **Secret labels match the other labels:** the house lettering and colours, with a diamond marker.
 - **Turks' shop:** no shelf reroll is advised there (a reroll only deals new trade gems); its shelf rings sit on the gems. Lyon's first table's ring sits on its item.
 - The info panel sits a little lower, clear of the gold and golden imp counters.

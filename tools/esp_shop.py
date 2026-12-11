@@ -372,15 +372,18 @@ class Shop:
         dice = self.core.state.get('rerolls') or 0
         try:
             pool, _ = self.shop_pool(cur, seen or shelf) if dice > 0 else ([], 3)
-            shop = self.shop_name(pool or seen or shelf) if dice > 0 else None
+            # the shop is named from what stands on its shelves, as the rings name it ('shop: rings in ...'); the pool
+            # only when the shelf names none. Run 25: the Turks' shelf rang as constantinople but planned a reroll.
+            shop = self.shop_name(list(seen or ()) + list(shelf or ())) or self.shop_name(pool)
             info = AD.shop_plan(self.core.cat, ids, ctx, shelf, pool, dice, only_one=self.shop_only_one(cur),
                                 shop=shop)
         except Exception:
             log_once('shop plan')                    # no advice for this shelf; cups, gems and the panel still show
-            return dict(buys=[], reroll=False, hope=[], dice=int(dice), why='')
-        log.debug('shop: %s%s (%d dice, shop %s, pool of %d); %s',
+            return dict(buys=[], reroll=False, hope=[], dice=int(dice), why='', shop=None)
+        info['shop'] = shop
+        log.info('shop: plan in %s: %s%s (%d dice, pool of %d); %s', shop or 'an unknown shop',
                  'buy ' + ', '.join('%s (%s)' % (r['id'], r.get('tier')) for r in info['buys']) if info['buys']
-                 else 'buy nothing', ', then reroll' if info['reroll'] else '', dice, shop, len(pool), info['why'])
+                 else 'buy nothing', ', then reroll' if info['reroll'] else '', dice, len(pool), info['why'])
         return info
 
     def shop_object_shapes(self, cur, ids, ctx, w, h):
@@ -764,7 +767,7 @@ class Shop:
             log_once('decision log: shop rows')
             rows = [dict(id=i) for i in seen]
         self.core.log_decision('shop', (cur, tuple(seen), rr.get('dice')), buys=buy_ids, reroll=bool(rr.get('reroll')),
-                          dice=rr.get('dice'), hope=rr.get('hope'), why=rr.get('why'),
+                          dice=rr.get('dice'), hope=rr.get('hope'), why=rr.get('why'), shop=rr.get('shop'),
                           options=[DEC.option(r, price=r.get('price'), currency=r.get('currency'),
                                               buy=r['id'] in buy_ids, tier=tiers.get(r['id']))
                                    for r in rows])
