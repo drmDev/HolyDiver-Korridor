@@ -1103,3 +1103,46 @@ def turks_deal(cat, ids, ctx, offers, gem, need, receive=None):
         return dict(pick=pick, ok=True)
     cost = run_total(cat, ids, ctx) - run_total(cat, _without(ids, gem, need), ctx)
     return dict(pick=pick, ok=pick['value'] > cost)
+
+
+TURKS_DRAW = ('gem_damage', 'gem_reload', 'gem_regen', 'gem_armor', 'gem_holy')   # the gems a Turks deal draws from
+TURKS_DICE_KEEP = 2                    # before the last stage a Turks reroll leaves this many dice: the next shop and the
+                                       # rune gates want them too (2026-12-11: a shop came right after the Turks')
+TURKS_REROLL_SHARE = 2 * PICK_SHARE    # a reroll's expected trade must beat the deal now by this share of the run's total
+
+
+def turks_value(cat, ids, ctx, offers, gem, need, receive=None, received=()):
+    """What one Turks deal is worth taking now: the best offer's value when it is ok (turks_deal), else 0. A gem
+    received in this shop visit is never traded back (esp_shop.turks_offer): 0."""
+    if gem in received:
+        return 0.0
+    found = turks_deal(cat, ids, ctx, offers, gem, need, receive)
+    return found['pick']['value'] if found and found['ok'] else 0.0
+
+
+def turks_reroll(cat, ids, ctx, deals, dice, received=()):
+    """Reroll the Turks' deals for a better trade? deals: [dict(gem=asked gem, need=, receive=, value=what taking it
+    now is worth, 0 for a skip)]. A reroll (CatacombsDeal_Turks.Reroll, read from the game's code 2026-12-11) draws the
+    asked gem again (SetPrice: any of TURKS_DRAW but the ones already asked in this shop, so never the current one) and
+    then the offered gem (SetOffers: any but the asked one). The expected deal is the mean over those draws of what
+    each is worth (a skip: 0); reroll when it beats the deals now by TURKS_REROLL_SHARE of the run's total. Rounded,
+    not all in: before the last stage it keeps TURKS_DICE_KEEP dice for the shops and gates ahead, so with 3 dice it
+    rolls once. dict(reroll, now, expect, keep, why)."""
+    keep = 0 if last_stage(ctx) else TURKS_DICE_KEEP
+    gems = [g for g in TURKS_DRAW if g in cat.items]
+    now = sum(d['value'] for d in deals)
+    expect = 0.0
+    for d in deals:
+        draws = [(a, o) for a in gems if a != d['gem'] for o in gems if o != a]
+        if not draws:
+            expect += d['value']
+            continue
+        expect += sum(turks_value(cat, ids, ctx, [o], a, d['need'], d.get('receive'), received)
+                      for a, o in draws) / len(draws)
+    base = run_total(cat, ids, ctx)
+    better = expect - now >= TURKS_REROLL_SHARE * base and expect > holy.HELPS
+    if dice <= keep:
+        why = 'Keep the dice for later' if better and dice else ''
+        return dict(reroll=False, now=now, expect=expect, keep=keep, why=why)
+    why = 'A better trade is likely' if better else ''
+    return dict(reroll=better, now=now, expect=expect, keep=keep, why=why)

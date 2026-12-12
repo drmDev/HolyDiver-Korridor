@@ -12,10 +12,10 @@ import decisions as DEC  # noqa: E402
 from esp_log import guarded, log, log_once  # noqa: E402
 import esp_style as ST  # noqa: E402
 from esp_style import (  # noqa: E402
-    DIM, GREEN, PLAQUE_SECOND, PLAQUE_TOP, P_GOLD, P_GREEN, P_PARCH, P_RED, RED, scale, scaled, sigil_ring
+    DIM, GREEN, PLAQUE_SECOND, PLAQUE_TOP, P_DIM, P_GOLD, P_GREEN, P_PARCH, P_RED, RED, scale, scaled, sigil_ring
 )
 
-GEM_BY_INDEX = ['gem_damage', 'gem_reload', 'gem_regen', 'gem_armor', 'gem_holy']      # gem id numbers in cups / deals
+GEM_BY_INDEX = list(AD.TURKS_DRAW)     # gem id numbers in cups / deals: damage, reload, regen, armor, holy
 CUP_NAMES = {0: 'Damage', 1: 'Fire Rate', 2: 'Regen', 3: 'Armor', 4: 'Holy'}
 # rune favor / ban / leave: one word per action, always the same colour and symbol (never colour alone); 'leave'
 # is small and dim so the two actions stand out: (chip text, colour, size at 1080p)
@@ -426,8 +426,12 @@ class Shop:
             elif kind == 'CatacombsDeal_BanPages' and self.core.opt('runes'):
                 notes += self.ban_pages_note(deal, kind, ids, ctx)
         # the Turks deals share one spot: the best offer of the shop is the one shown (the rest are logged)
-        best = max((t for t in turks if t), key=lambda t: t['deal']['pick']['value'], default=None)
-        if best:
+        turks = [t for t in turks if t]
+        best = max((t for t in turks if t['deal']), key=lambda t: t['deal']['pick']['value'], default=None)
+        reroll = guarded('turks reroll', lambda: self.turks_reroll(turks, ids, ctx), None) if turks else None
+        if reroll and reroll['reroll']:                     # the dice first: a better trade is likely
+            out += self.turks_reroll_line(best, reroll, w, h)
+        elif best:
             out += self.turks_line(best, w, h)
         elif turks:                                         # a Turks deal is here and nothing in it is worth the gems
             out += [('plaque', w / 2, h * PLAQUE_SECOND, [('Turks: skip', P_RED, int(15 * scale(h)), True)])]
@@ -983,14 +987,38 @@ class Shop:
         if base is None or base[0] != cur:
             base = self._turks_base = (cur, now)
         received = {gm for gm in now if now[gm] > base[1][gm]}
+        self._turks_received = received
+        info = dict(deal=None, need=need, gem=gem, receive=receive, disp=None)
         if gem in received:
             log.debug('turks: %s was received in this shop visit; not offered back', gem)
-            return None
+            return info
         found = AD.turks_deal(self.core.cat, ids, ctx, offers, gem, need, receive)
         self.log_turks(gem, need, gem_idx, offers, ids, found)
-        if not found:
+        if found:
+            info.update(deal=found, disp=displays.get(found['pick']['id']))
+        return info
+
+    def turks_reroll(self, turks, ids, ctx):
+        """advice.turks_reroll for the Turks deals in front of you (memoized on the build, the deals and the dice);
+        each new answer is logged ('turks: reroll ...')."""
+        dice = int(self.core.state.get('rerolls') or 0)
+        if not turks or dice <= 0:
             return None
-        return dict(deal=found, need=need, gem=gem, disp=displays.get(found['pick']['id']))
+        deals = [dict(gem=t['gem'], need=t['need'], receive=t['receive'],
+                      value=t['deal']['pick']['value'] if t['deal'] and t['deal']['ok'] else 0.0)
+                 for t in turks if t.get('gem')]
+        if not deals:
+            return None
+        received = frozenset(getattr(self, '_turks_received', ()) or ())
+        key = (self.core.plans.build_key(ids, ctx), tuple(tuple(sorted(d.items())) for d in deals), dice, received)
+
+        def compute():
+            r = AD.turks_reroll(self.core.cat, ids, ctx, deals, dice, received)
+            log.info('turks: %s (deals now %.1f, a reroll expects %.1f; %d dice, keep %d)%s',
+                     'reroll' if r['reroll'] else 'no reroll', r['now'], r['expect'], dice, r['keep'],
+                     ': ' + r['why'] if r['why'] else '')
+            return r
+        return self.core.plans.memo('turks_reroll', key, compute)
 
     def turks_line(self, best, w, h):
         """The Turks line: the best offer you can take (green) or 'Turks: skip' (red), at a fixed spot."""
@@ -1011,6 +1039,18 @@ class Shop:
                      [('Turks: take %s' % C.title(self.core.cat.name(iid)), ST.pick(), int(20 * k), True),
                       (found['pick'].get('short') or '', P_PARCH, int(13 * k), True)])]
         return [('plaque', w / 2, h * PLAQUE_SECOND, [('Turks: skip', P_RED, int(15 * k), True)])]
+
+    def turks_reroll_line(self, best, reroll, w, h):
+        """'Turks: reroll' (a die for a better trade), with what to do once the dice are spent: the deal now or a
+        skip."""
+        k = scale(h)
+        found = best['deal'] if best else None
+        alt = ('Else: take %s' % C.title(self.core.cat.name(found['pick']['id'])) if found and found['ok']
+               else 'Else: skip')
+        return [('plaque', w / 2, h * PLAQUE_SECOND,
+                 [('Turks: ↻ reroll', ST.pick(), int(20 * k), True),
+                  (reroll['why'], P_PARCH, int(13 * k), True),
+                  (alt, P_DIM, int(12 * k), True)])]
 
     def banwall_shapes(self, cur, ids, ctx, w, h):
         """Ban/favor advice above each uncovered page: favor the best rune for the next floor, ban the weakest."""

@@ -171,6 +171,11 @@ It gives one gem at a time: always the one whose loss costs Holy the least.
   were worth, and only when that adds at least 1% to your holy damage. Only the best offer is shown ("Turks: take
   Holy gem for 1× Regen gem"), or "Turks: skip". It never asks for Regen gems that would leave you under 10, and never
   trades back a gem you got in the same shop visit.
+- **Rerolling the Turk:** a die redraws the gem the Turk asks for (never the same one again) and the gem he offers
+  (never the one he asks for). When the trade you can expect from a fresh draw beats the deal in front of you by 2% or
+  more, the plaque says "Turks: ↻ reroll", with what to do once you stop rolling ("Else: take Holy Gem" or "Else:
+  skip"). It does not go all in: before the last stage it keeps 2 dice for the shops and rune gates ahead, so with 3
+  dice it rolls once.
 
 ## When Holy has no answer: the fallback
 
