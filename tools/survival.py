@@ -104,6 +104,26 @@ def revenge_dps(T, hurt, crowd):
     return T['revenge'] / 100.0 * hurt * targets
 
 
+BAT_BITES = 3.0                        # Bloodbat: bites a second once a bat is on its enemy (every 0.33 s)
+BAT_FLY = 0.33                         # the flight in before the first bite
+BAT_MAX_BITES = 11                     # a bat leaves once it has drained more than 10 bites' worth
+
+
+def bat_heal(T, crowd, stage, dm):
+    """Bloodbat's heal per game second (docs/RUNES.md, Bloodbat): every death within bloodlust range sends a bat that
+    bites BloodbatDamage x (stage + 1) x DamageMultiplier() three times a second while bloodlust lasts, and the bats
+    bring it all back as healing when bloodlust ends. Deaths Poisson at crowd 'deaths' per second, each adding a stack
+    of BloodlustDuration(): a bat keeps biting for the rest of that bloodlust, (e^(rate x duration) - 1) / rate on
+    average (the busy period), at most BAT_MAX_BITES bites. The bites' damage itself is not counted."""
+    rate = (crowd or {}).get('deaths') or 0.0
+    if T['bloodbat'] <= 0 or rate <= 0:
+        return 0.0
+    duration = holy.BLOODLUST_DURATION * max(0.0, 1 + T['bloodlustDuration'] / 100.0)
+    life = math.expm1(rate * duration) / rate
+    bites = min(BAT_MAX_BITES, max(0.0, BAT_BITES * (life - BAT_FLY)))
+    return rate * bites * round(T['bloodbatDamage']) * (stage + 1) * dm
+
+
 _cache = {}
 CACHE_MAX = 20000
 
@@ -127,7 +147,13 @@ def _score(cat, ids, ctx):
     vit = C.vitals(cat, ids, ctx)
     rate, size = hits_at(ctx)
     hurt = taken(vit['armor'], rate, size)
-    defense = (vit['hp'] + WINDOW * healed(vit['regen'], hurt)) / max(hurt, 1e-6)
+    crowd = holy.crowd_at(dict(ctx, single=False))
+    regen = vit['regen']
+    if T['bloodlustRegenMultiplier'] > 0:          # Player regen x (1 + T(bloodlustRegenMultiplier)/100 x stacks)
+        regen *= 1 + T['bloodlustRegenMultiplier'] / 100.0 * holy.bloodlust_stacks(T, crowd)
+    dm = 1 + T['damageMultiplier'] / 100.0
+    bats = bat_heal(T, crowd, max(0, min(STAGES - 1, int(ctx.get('stage') or 0))), dm)
+    defense = (vit['hp'] + WINDOW * healed(regen + bats, hurt)) / max(hurt, 1e-6)
     hctx = dict(ctx, target='holy')
     dps = holy.holy_dps(cat, ids, hctx)
     armor_gun = 0.0
@@ -136,12 +162,23 @@ def _score(cat, ids, ctx):
         base = cat.settings.get('baseDamage', 6) + T['baseDamage'] + from_armor
         armor_gun = dps['gun'] * from_armor / base if base > 0 else 0.0
     parts = dict(defense=defense, bash=dps['parts']['bash'], damocles=damocles_dps(T, vit['armor'], rate, size),
-                 revenge=revenge_dps(T, hurt, holy.crowd_at(dict(ctx, single=False))), armor_gun=armor_gun)
+                 revenge=revenge_dps(T, hurt, crowd), armor_gun=armor_gun)
     damage = sum(parts[k] for k in DAMAGE_PARTS)
     ref = DMG_REF * supply_at(ctx)
     total = defense * (1.0 + damage / ref)
     return dict(total=total, parts=parts, raw_parts=dict(parts), defense=defense, taken=hurt, hp=vit['hp'],
-                armor=vit['armor'], regen=vit['regen'], damage=damage, ref=ref, hits=(rate, size))
+                armor=vit['armor'], regen=regen, bats=bats, damage=damage, ref=ref, hits=(rate, size))
+
+
+def split(cat, ids, ctx, iid):
+    """What one held `iid` gives, apart: dict(defense, damage) = 1 - without / with of the seconds you last and of
+    the damage the build deals (survival's damage parts); damage None when the build deals none."""
+    rest = list(ids)
+    if iid in rest:
+        rest.remove(iid)
+    w, r = score(cat, ids, ctx), score(cat, rest, ctx)
+    return dict(defense=1.0 - r['defense'] / w['defense'] if w['defense'] > 0 else None,
+                damage=1.0 - r['damage'] / w['damage'] if w['damage'] > HELPS else None)
 
 
 def pct_words(pct):

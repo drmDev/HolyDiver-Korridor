@@ -199,12 +199,16 @@ of the holy question; `survival.py` answers it, and the words read '+20% surviva
 * **The damage your defense deals:** Holy Bash (3x armor), Damocles (40% of what armor stops, struck on the biggest
   enemy), Revenge and Avenge (40% of the HP you lose, each), the armor-to-damage trinket. Damage gems, fire rate and
   Passion add nothing.
+* **Healing:** Bloodbat's bats bring back what they drained, Bloodbile's gem multiplies regen while bloodlust lasts;
+  both count as regen, from how often enemies die near you. Bloodbat is not banned on the rune wall in Survival.
 * **Equal shares:** the two multiply, so +10% to how long you last and +10% to that damage count the same.
 * Max HP is in the measure itself, so a Survival option that costs max HP is not priced again (the 30% cap stays).
 * At a gate or the cups, anything that helps survival at all is the pick, even under 1%: a Holy Gem that feeds Holy
   Bash beats a Damage Gem that adds nothing (Holy keeps its 1% floor).
 * The fallback order is heal, armor, regen, max HP, then shot damage. The gem handover gives damage and fire rate
   gems first. Holy-only advice is off: no keeper runes, no Damocles steer, no Holy Bullet / Holy Fervor plan.
+* The run file keeps each held rune's share of how long you last and of the damage, apart ('Held runes by the
+  model' in the run summary).
 * The info panel heading reads 'Survival' (with the biggest damage source: 'Survival: Damocles'), in cyan.
 
 ## Max HP has a price

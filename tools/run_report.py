@@ -316,27 +316,54 @@ def path_text(steps, events=()):
     return ' -> '.join(out)
 
 
-def same_stage_rows(rows, others):
+def same_stage_rows(rows, others, target='Holy'):
     """Like for like: per stage of this run, the other runs at the same stage AND level (the level sets the
-    arrivals, the enemy mix and the boss; the stage the HP), never just the same stage number. rows: stage_rows of
-    this run; others: [(run number, stage_rows)]. Table lines: the other runs' medians of supply and dealt per game
-    second beside this run's."""
+    arrivals, the enemy mix and the boss; the stage the HP), never just the same stage number, and the same build
+    target (run_target: the advice coached another build). rows: stage_rows of this run; others: [(run number,
+    stage_rows[, build target])], 'Holy' when left out; target: this run's. Table lines: the same build's medians of
+    supply and dealt per game second beside this run's, and the other build's runs here with their median dealt."""
     def med(xs):
         xs = [x for x in xs if x is not None]
         return statistics.median(xs) if xs else None
     out = ['| stage | level | other runs here | supply/s (them / this run) | dealt/s (them / this run) | this run / '
-           'them |', '|---|---|---|---|---|---|']
+           'them | other build: runs (dealt/s) |', '|---|---|---|---|---|---|---|']
     for st, r in sorted(rows.items()):
         lvl = r.get('level')
         if lvl is None:
-            out.append('| %d | not read | - | - | - | - |' % st)
+            out.append('| %d | not read | - | - | - | - | - |' % st)
             continue
-        peers = [(n, o[st]) for n, o in others if st in o and o[st].get('level') == lvl]
+        here = [(o[0], o[1][st], o[2] if len(o) > 2 else 'Holy') for o in others
+                if st in o[1] and o[1][st].get('level') == lvl]
+        peers = [(n, p) for n, p, t in here if t == target]
+        apart = [(n, p, t) for n, p, t in here if t != target]
         sup, dealt = med(p['supply'] for _, p in peers), med(p['dealt'] for _, p in peers)
         ratio = '%.2f' % (r['dealt'] / dealt) if dealt and r.get('dealt') else 'n/a'
-        out.append('| %d | %s | %s | %s / %s | %s / %s | %s |' % (
+        other = ('%s: %s (dealt %s)' % ('/'.join(sorted({t for _, _, t in apart})), ', '.join(str(n) for n, _, _ in apart),
+                                 num(med(p['dealt'] for _, p, _ in apart), '%.0f')) if apart else '-')
+        out.append('| %d | %s | %s | %s / %s | %s / %s | %s | %s |' % (
             st, C.level_name(lvl), ', '.join(str(n) for n, _ in peers) or 'none (first time here)',
-            num(sup, '%.0f'), num(r.get('supply'), '%.0f'), num(dealt, '%.0f'), num(r.get('dealt'), '%.0f'), ratio))
+            num(sup, '%.0f'), num(r.get('supply'), '%.0f'), num(dealt, '%.0f'), num(r.get('dealt'), '%.0f'), ratio,
+            other))
+    return out
+
+
+def held_rows(events):
+    """What each held rune gave by the model, from the last `eval` record of each stage (esp_panel): its share now
+    and over the run of the target's measure and, in a Survival run (from 0.9202), apart, its share of the seconds
+    you last (defense) and of the damage dealt. [] when no eval record holds a rune."""
+    last = {}
+    for e in events:
+        if e.get('type') == 'eval' and e.get('held'):
+            last[e.get('stage')] = e
+    if not last:
+        return []
+    pc = lambda v: '-' if v is None else '%+.0f%%' % (100 * v)                   # noqa: E731
+    out = ['| stage | rune | share now | over the run | defense | damage |', '|---|---|---|---|---|---|']
+    for st, e in sorted(last.items(), key=lambda t: t[0] or 0):
+        for h in e['held']:
+            out.append('| %s | %s | %s | %s | %s | %s |' % (st or '?', h.get('name'), pc(h.get('now')),
+                                                          pc(h.get('run')), pc(h.get('defense')),
+                                                          pc(h.get('damage'))))
     return out
 
 
@@ -765,8 +792,11 @@ def render_summary(run, records, events, watch=None, others=None):
             out.append('| %d | %s | %.0f | %s | %s | %s | %s |' % (
                 st, C.level_name(r.get('level')) or 'n/a', r['secs'], num(r['supply'], '%.0f'),
                 num(r['dealt'], '%.0f'), num(r['model'], '%.0f'), share))
+        held = held_rows(events)
+        if held:
+            out += ['', '## Held runes by the model (last evaluation of each stage)'] + held
         if others is not None:
-            out += ['', '## Same stage and level in other runs (like for like)'] + same_stage_rows(rows, others)
+            out += ['', '## Same stage and level in other runs (like for like)'] + same_stage_rows(rows, others, run_target(run))
     sources = top_sources(records, events)
     if sources:
         out += ['', '## Damage sources by stage', SOURCES_NOTE, ''] + sources
@@ -1481,7 +1511,7 @@ def main(argv=None):
             return 1
         run, records, events = picked
         if args.summary:
-            others = [(f[0].n, stage_rows(f[1])) for f in files if f is not picked]
+            others = [(f[0].n, stage_rows(f[1]), run_target(f[0])) for f in files if f is not picked]
             sys.stdout.write(render_summary(run, records, events, watch, others))
         elif args.spikes:
             sys.stdout.write(render_spikes(run, records, events))

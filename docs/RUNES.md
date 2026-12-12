@@ -128,7 +128,9 @@ links are indirect:
 - A bite adds 1 scar point (a holy hit adds 16) and a 1-strength fire / plague stack (a holy hit adds 6): small.
 
 The Holy calculator does not count bat damage or the heal; it reads `bloodbat` only to know you have a blood effect
-(`holy.BLOOD_EFFECTS`). For the advice Bloodbat is worth about nothing to Holy, but its heal is real survival.
+(`holy.BLOOD_EFFECTS`). For the advice Bloodbat is worth about nothing to Holy, but its heal is real survival: the Survival measure
+(`survival.bat_heal`) counts it as regen, each death within bloodlust range a bat that bites three times a second for
+the rest of that bloodlust ((e^(deaths/s x duration) - 1) / deaths/s on average, at most 11 bites).
 
 ## Fire and Plague (Code)
 

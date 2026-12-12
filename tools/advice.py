@@ -641,6 +641,8 @@ def evaluate(cat, ids, ctx):
         first = [w for w in wants if s and w['id'] == s[0]]
         wants = (first + [w for w in wants if w not in first])[:WANTS]
     if M is survival:
+        for h in held:                           # each rune's share of the seconds you last and of the damage
+            h.update(survival.split(cat, ids, ctx, h['id']))
         parts = sorted(((survival.PART_WORDS[p], dps['parts'][p]) for p in survival.DAMAGE_PARTS
                         if dps['parts'][p] > holy.HELPS), key=lambda pv: -pv[1])
         return dict(title=None, holy=dps['damage'], shots=holy.holy_dps(cat, ids, ctx)['gun'], parts=parts,

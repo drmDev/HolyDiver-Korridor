@@ -453,7 +453,9 @@ class Panel:
                                                                              plan['shots_off'])
             log.debug('eval: %s: holy %.1f/s (%s), shots %.1f/s%s; held %s; wants %s', ev['title'] or 'no plan',
                      ev['holy'], ', '.join('%s %.1f' % pv for pv in ev['parts']), ev['shots'], own,
-                     ', '.join('%s now %s run %s' % (h['name'], pc(h['now']), pc(h['run'])) for h in ev['held']),
+                     ', '.join('%s now %s run %s%s' % (h['name'], pc(h['now']), pc(h['run']),
+                                                       ' (defense %s, damage %s)' % (pc(h['defense']), pc(h['damage']))
+                                                       if 'defense' in h else '') for h in ev['held']),
                      ', '.join('%s now %s run %s' % (w['name'], pc(w['now']), pc(w['run'])) for w in ev['wants']))
             sig = (ev['title'], (ctx or {}).get('stage'), tuple(h['id'] for h in ev['held']),
                    tuple(w['id'] for w in ev['wants']))
@@ -465,7 +467,9 @@ class Panel:
                              holy=round(ev['holy'], 1), shots=round(ev['shots'], 1),
                              parts={w: round(v, 1) for w, v in ev['parts']},
                              plan={k: v for k, v in plan.items() if k not in ('levers', 'title')} or None,
-                             held=[dict(name=h['name'], now=r4(h['now']), run=r4(h['run'])) for h in ev['held']],
+                             held=[dict(name=h['name'], now=r4(h['now']), run=r4(h['run']),
+                                        **({'defense': r4(h['defense']), 'damage': r4(h['damage'])}
+                                           if 'defense' in h else {})) for h in ev['held']],
                              wants=[dict(name=w['name'], now=r4(w['now']), run=r4(w['run'])) for w in ev['wants']])
             return ev
         try:
