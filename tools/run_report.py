@@ -168,7 +168,7 @@ def render_decision(d):
         if d.get(key) is not None:
             head.append('%s %s' % (label, d[key]))
     out = ['### ' + ' | '.join(h for h in head if h)]
-    ctx = [('dice', 'rerolls'), ('marks', 'marks'), ('gems', 'gems')]
+    ctx = [('dice', 'rerolls'), ('marks', 'marks'), ('teeth', 'teeth'), ('gems', 'gems')]
     parts = ['%s %s' % (label, d[key]) for label, key in ctx if d.get(key) is not None]
     if d.get('owned'):
         parts.append('owned: ' + ', '.join(d['owned']))
@@ -227,9 +227,17 @@ def title(run):
     return 'run %d' % run.n
 
 
+def run_target(run):
+    """The build the advice coached in the run (target.py): 'Survival' when any start / resume line says so, else
+    'Holy' (every run before 0.9193)."""
+    return 'Survival' if 'survival' in (getattr(run, 'targets', None) or ()) else 'Holy'
+
+
 def summary(run, records=None, events=None):
     span = '%s -> %s' % (run.first_ts or '?', (run.last_ts or '?')[11:] if run.last_ts else '?')
     line = '%s | %s | %d decisions | deepest stage %d' % (title(run), span, len(run.decisions), run.stage_max)
+    if run_target(run) != 'Holy':
+        line += ' | ' + run_target(run)
     if records is not None or events is not None:
         line += ' | ' + route_text(route(records or (), events or ()))
     return line
@@ -264,7 +272,9 @@ def run_mode(runs, levels):
     return 'Sleep' if levels.get(1) == SLEEP_LEVEL else 'Play'
 
 
-ROOM_NAMES = {'BanWall': 'Rune wall'}  # a 'room' record's class (CatacombsInteractionManager_X) as the path shows it
+# a 'room' record's class (CatacombsInteractionManager_X) as the path shows it; the base class itself (no suffix) is
+# every room without its own manager (the passages and treasure rooms between the boss and the shops)
+ROOM_NAMES = {'BanWall': 'Rune wall', 'LevelDoor': 'Level door', 'CatacombsInteractionManager': 'Room'}
 
 
 def path_steps(records, events, decisions=()):
@@ -498,7 +508,7 @@ def load_run_file(path, n):
     after an F5 reload: a resume line starts a new count); each crowd record gets '_model', the holy damage per second
     of the last decision before it (as crowd_for does for the log)."""
     run = Run(n, 'file', 0, None)
-    run.path, run.versions, run.games = path, [], []
+    run.path, run.versions, run.games, run.targets = path, [], [], []
     records, events, by_seq, model = [], [], {}, None
     with open(path, encoding='utf-8', errors='replace') as f:
         lines = f.readlines()
@@ -514,6 +524,7 @@ def load_run_file(path, n):
         if typ in ('start', 'resume'):
             run.versions.append((t, typ, r.get('version')))
             run.games.append(r.get('game'))
+            run.targets.append(r.get('target') or 'holy')         # the build the advice coached (from 0.9193)
             by_seq.clear()
         if typ == 'decide':
             if 'outcome' in r:
@@ -1392,6 +1403,8 @@ def main(argv=None):
                     "today's model (run files only)")
     ap.add_argument('--build', metavar='ID', help="with --pool: only the runs of this game build ('current': the "
                     "installed one; the build ids are in the pool's Coverage table)")
+    ap.add_argument('--target', choices=('holy', 'survival'), help='with --pool: only the runs the advice coached '
+                    'for this build target (target.py; runs before 0.9193 are holy)')
     ap.add_argument('--checks', action='store_true', help='the damage checks of every boss fight in every run file '
                     '(big enemies that came at you: what they needed per second, what your build dealt)')
     ap.add_argument('--versus', action='store_true', help='every boss fight in every run file against its stage\'s '
@@ -1459,7 +1472,8 @@ def main(argv=None):
             return 0
         if args.pool:
             import pool as POOL
-            sys.stdout.write('\n'.join(POOL.render(POOL.pooled(files, C.Catalog(), build=args.build))) + '\n')
+            sys.stdout.write('\n'.join(POOL.render(POOL.pooled(files, C.Catalog(), build=args.build,
+                                                                target=args.target))) + '\n')
             return 0
         picked = files[-1] if args.run is None else next((f for f in files if f[0].n == args.run), None)
         if picked is None:

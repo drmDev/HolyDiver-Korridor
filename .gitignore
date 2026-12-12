@@ -4,6 +4,7 @@ logs/
 runs/
 dist/
 config/overlay.json
+config/target.ini
 config/game_path.txt
 config/*.bak
 __pycache__/

@@ -15,7 +15,8 @@ say together, so this module pools every run file that reached the last stage (F
   4. every rune / trinket gain pooled by name: the measured change in damage dealt per second (spikes.power_changes:
      single-name gains with no other gain in their window) against today's model of the same gain (holy + gun damage
      per second, _power, with the item over without it, at that moment), with a verdict once enough gains are
-     readable (MIN_READABLE).
+     readable (MIN_READABLE); a gain the model misses ('model low' / 'model high') is split by stage, with the
+     model's load on the supply before it (gain_stages: potential / supply, where holy.supply_cap flattens it).
 
 Reuse: pooled(files, cat[, build]) gives the numbers, render(pooled) the text; run_report --pool prints it."""
 import collections
@@ -26,6 +27,7 @@ import catalog as C
 import gamebuild as GB
 import holy as H
 import spikes as SPK
+import survival as SV
 
 FULL_STAGE = 6                   # a run pools when its decisions reached this stage (from 1)
 BURN_PARTS = ('fire', 'plague', 'scar', 'bash', 'lightning')     # the stage burn rows (run_report --pool, '## Burn')
@@ -175,15 +177,19 @@ def _rate(segs, key='arrived_hp'):
     return sum(r['flow'].get(key) or 0 for r in segs) / secs if secs >= MIN_SECS else None
 
 
-def pooled(files, cat, build=None):
+def pooled(files, cat, build=None, target=None):
     """Everything render() prints, as numbers (see the module doc). files: run_report.load_runs output. build: only
-    the runs of this game build ('current': the installed one, gamebuild.current)."""
+    the runs of this game build ('current': the installed one, gamebuild.current); target: only the runs the advice
+    coached for this build target ('holy' / 'survival': a Survival run measures other things)."""
     runs = full_runs(files)
+    if target:
+        runs = [f for f in runs if target in (getattr(f[0], 'targets', None) or ['holy'])]
     labels = {run.n: GB.of_run(run) for run, _, _ in runs}
     if build == 'current':
         fp = GB.current()
         build = fp['id'] if fp else 'unknown'
-    out = dict(runs=[], supply={}, levels={}, stage_levels={}, model={}, burn={}, gains={}, build=build,
+    out = dict(runs=[], supply={}, levels={}, stage_levels={}, model={}, burn={}, gains={}, build=build, hits={},
+               target=target,
                builds=dict(collections.Counter(labels.values())))
     if build:
         runs = [f for f in runs if labels[f[0].n] == build]
@@ -213,6 +219,15 @@ def pooled(files, cat, build=None):
         row['rate'] = _rate(cell, 'arrived')
         row['hp_each'] = sum(r['flow']['arrived_hp'] or 0 for r in cell) / arrived if arrived else None
         out['supply'][st] = row
+        # the hits that reached you (crowd 'hits', from 0.9193): against survival.HITS, the Survival prior
+        logged = [r for r in cell if r.get('hits')]
+        secs = sum(r['secs'] for r in logged)
+        if secs > 0:
+            n = sum(r['hits'].get('n', 0) for r in logged)
+            out['hits'][st] = dict(secs=secs, rate=n / secs, size=sum(r['hits'].get('pre', 0) for r in logged) / n
+                                   if n else None, lost=sum(r['hits'].get('lost', 0) for r in logged) / secs,
+                                   armor=sum(r['hits'].get('armor', 0) for r in logged) / n if n else None,
+                                   prior=SV.HITS[st])
     for lvl in sorted({r.get('level') for _, r in all_segs if r.get('level') is not None}):
         cell = [r for _, r in all_segs if r.get('level') == lvl]
         out['levels'][lvl] = dict(parts={name: _rate([r for r in cell if _part(r['segment']) == name], 'arrived')
@@ -279,15 +294,18 @@ def pooled(files, cat, build=None):
             t = _time(c['t'])
             iid = idx.get(c['names'][0].lower())
             after = rep.held(t)
-            model = None
+            model = load = None
             if iid and after.get(iid):
                 before = after.copy()
                 before[iid] -= 1
                 st, lvl = c['stage'] - 1, next((r.get('level') for r in records if r.get('stage') == c['stage'] - 1
                                                 and r.get('level') is not None), None)
-                b, a = _power(rep.dps(+before, t, st, lvl)), _power(rep.dps(after, t, st, lvl))
+                bd = rep.dps(+before, t, st, lvl)
+                b, a = _power(bd), _power(rep.dps(after, t, st, lvl))
                 model = a / b if b > 0 else None
-            gains[c['names'][0]].append(dict(c, now_model=model, run=run.n))
+                supply = (bd.get('crowd') or {}).get('supply')
+                load = bd['potential'] / supply if supply else None
+            gains[c['names'][0]].append(dict(c, now_model=model, load=load, run=run.n))
     for name, cs in gains.items():
         readable = [c['ratio'] for c in cs if c['kind'] not in SPK.UNREAD]
         models = [c['now_model'] for c in cs if c['now_model']]
@@ -303,7 +321,25 @@ def pooled(files, cat, build=None):
             verdict = 'model low' if meas > mod else 'model high'
         out['gains'][name] = dict(n=len(cs), runs=len({c['run'] for c in cs}), readable=len(readable),
                                   measured=meas, measured_all=statistics.median(c['ratio'] for c in cs),
-                                  model=mod, verdict=verdict)
+                                  model=mod, verdict=verdict, stages=gain_stages(cs))
+    return out
+
+
+def _median(xs):
+    xs = [x for x in xs if x is not None]
+    return statistics.median(xs) if xs else None
+
+
+def gain_stages(cs):
+    """One gain's readable changes split by stage (from 1): {stage: dict(n, runs, measured, model, load)}, load = the
+    model's potential before the gain over the stage's supply (holy.supply_cap flattens a gain from about 1 on), so a
+    'model low' verdict shows where it is measured and whether the cap is what holds the model's gain down."""
+    out = {}
+    for st in sorted({c['stage'] for c in cs}):
+        rs = [c for c in cs if c['stage'] == st and c['kind'] not in SPK.UNREAD]
+        if rs:
+            out[st] = dict(n=len(rs), runs=len({c['run'] for c in rs}), measured=_median(c['ratio'] for c in rs),
+                           model=_median(c['now_model'] for c in rs), load=_median(c.get('load') for c in rs))
     return out
 
 
@@ -328,8 +364,9 @@ def render(p):
             p['build'], FULL_STAGE, _builds(builds)) if p.get('build') else
             'No run reached stage %d yet: nothing to pool.' % FULL_STAGE]
     ns = [r['n'] for r in p['runs']]
-    out = ['# Pooled: %d runs that reached stage %d (runs %s)%s' % (
-        len(ns), FULL_STAGE, ', '.join(map(str, ns)), ', game build %s only' % p['build'] if p.get('build') else '')]
+    out = ['# Pooled: %d runs that reached stage %d (runs %s)%s%s' % (
+        len(ns), FULL_STAGE, ', '.join(map(str, ns)), ', game build %s only' % p['build'] if p.get('build') else '',
+        ', %s runs only' % p['target'] if p.get('target') else '')]
     if len(builds) > 1 and not p.get('build'):
         out.append('Game builds mixed: %s. A balance patch changes what the runs measure: --build current pools '
                    "the installed build's runs alone." % _builds(builds))
@@ -402,4 +439,22 @@ def render(p):
         out.append('| %s | %d (%d) | %d | %s | %s | %s | %s |' % (
             name, g['n'], g['runs'], g['readable'], _pct(g['measured']), _pct(g['measured_all']), _pct(g['model']),
             g['verdict']))
+    split = [(name, g) for name, g in sorted(p['gains'].items()) if g['verdict'] in ('model low', 'model high')]
+    if split:
+        out += ['', "## Gains the model misses, by stage (readable gains only; load = the model's potential before the "
+                'gain / the supply: the supply cap flattens a gain from about 1)',
+                '| gain | stage | readable (runs) | measured | model | load |', '|---|---|---|---|---|---|']
+        for name, g in split:
+            for st, r in sorted((g.get('stages') or {}).items()):
+                out.append('| %s | %d | %d (%d) | %s | %s | %s |' % (
+                    name, st, r['n'], r['runs'], _pct(r['measured']), _pct(r['model']), _num(r['load'], '%.2f')))
+    if p.get('hits'):
+        out += ['', '## Hits that reached you (crowd hits, from 0.9193) vs the Survival prior (survival.HITS)',
+                'A hit = your HP fell in a frame; its size before armor = the drop + your Armor().',
+                '| stage | game s | hits/s | prior | HP each before armor | prior | HP lost/s | armor |',
+                '|---|---|---|---|---|---|---|---|']
+        for st, h in sorted(p['hits'].items()):
+            out.append('| %d | %.0f | %.3f | %.3f | %s | %.0f | %.1f | %s |' % (
+                st + 1, h['secs'], h['rate'], h['prior'][0], '%.0f' % h['size'] if h['size'] else '-', h['prior'][1],
+                h['lost'], '%.0f' % h['armor'] if h['armor'] is not None else '-'))
     return out

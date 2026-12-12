@@ -20,6 +20,24 @@ P_HOLY, P_LIGHTNING, P_FIRE, P_PLAGUE, P_GUN = '#5cb8ff', '#f5e050', '#ff5a3c', 
 LIVE_COLOURS = dict(holy=P_HOLY, lightning=P_LIGHTNING, fire=P_FIRE, plague=P_PLAGUE, gun=P_GUN)
 HP_STOPS = ((0.0, (255, 59, 48)), (0.35, (255, 122, 0)), (0.6, (255, 176, 0)), (1.0, (109, 255, 58)))   # red..green
 
+# The colour of advice to act on: green for Holy, cyan for Survival (target.py), so the two never read alike. The
+# core sets the target each frame (Esp.frame_once: set_target); features read pick() for plaques, pick_raw() for
+# world labels.
+_target = ['holy']
+
+
+def set_target(target):
+    _target[0] = target or 'holy'
+
+
+def pick():
+    return P_CYAN if _target[0] == 'survival' else P_GREEN
+
+
+def pick_raw():
+    return '#2fd8ff' if _target[0] == 'survival' else GREEN
+
+
 PLAQUE_TOP = 0.02                  # top edge of the top-centre plaque, share of the height: one per scene (boss
                                    # auto-slow / speed popup, rune gate reroll, shop, rune wall)
 PLAQUE_SECOND = 0.17               # a second centre plaque under the shop plaque (gem handover, Turks deal)

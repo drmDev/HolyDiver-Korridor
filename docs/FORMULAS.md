@@ -337,14 +337,42 @@ Armor() = round( (T(armor) + gold/1000 * T(goldToArmor)) * (1 + T(armorMultiplie
 MaxHP() = ( 600 + T(maxHPPerLevel) * (currentStage+1) + HPPerMark() * marks + teeth*10 )
           * max(0.00001, 1 + T(healthMultiplier)/100)
 HPPerMark() = max(1, 10 + T(hpPerMark))     (each mark = +10 HP)
-Regen() = max(0, 12 + T(regen) + gold/1000 * T(goldToRegen)) * level multiplier
+Regen() = max(0, 12 + T(regen) + gold/1000 * T(goldToRegen)) * epiphany factor
           * (1 + T(bloodlustRegenMultiplier)/100 * stacks + T(holyRegen)/100 * holy)
           * (1 + T(regenMultiplier)/100) / (1 + T(regenSlow)/100)
+          * 2 per regen mercenary effect * bossBonusRegen 3 while a boss is present
 ```
+Regen is applied every frame (`MainManager.Update` -> `RegenUpdate`: `GainHP(Regen() x deltaTime)`, HP per game
+second while HP > 0 and not paused), clamped at MaxHP(): at full HP it is wasted. The epiphany factor is
+`epiphanyBonusRegenPerEpiphany[currentStage]` (x12 at stage 1, +4 a stage, up to x32) while the altar's epiphany
+is on (`Altar.Unlock` sets the flag, `MainManager.StopEpiphany` clears it), else x1. Read 2026-12-11.
 Selling teeth (CatacombsInteractionManager_Shop.TryOfferTeeth, from HealthUI.ClickTeeth in a shop): every tooth at once, GainGold(teeth x 10), and the teeth x 10 max HP go with them (TakeDamage teeth x 10 when HP is above it); the 'sell for 300g' at 30 teeth. advice.TOOTH_GOLD / spendable.
-Taking damage (`TakeDamage`, `OpponentBehavior.HandlePlayerCollision`):
-an enemy that reaches the player deals **its remaining HP − Armor()**.
-If armor ≥ the hit, the hit is fully absorbed. If the hit ≥ HP + armor, the player dies (or a revive triggers).
+Taking damage (`Player.TakeDamage(amount, ignoreArmor, source)`, read 2026-12-11): armor is a flat subtraction
+per hit, no cap, no damage-taken multiplier. Nothing while dead, in fast-forward or `invincible` (Divine Shield, 1
+game second: the only invulnerability; no window after a hit). With armor (`!ignoreArmor`, Armor() > 0): Damocles
+stacks (below), then hpLoss = amount − Armor(); hpLoss ≤ 0 is fully absorbed and nothing else happens. Then
+`hp -= hpLoss`, Revenge and Avenge fire with hpLoss, CheckDeath.
+Contact (`OpponentBehavior.HandlePlayerCollision`): the enemy's queued bullets land first (dead: no hit); else the
+hit is **the enemy's remaining HP** (above HP + Armor(): HP + Armor() + 1, a lethal hit), and the enemy takes the
+same as melee (DamageType 1): it dies, unless the hit was clamped. So **an enemy that reaches you deals its
+remaining HP − Armor()** and is spent. Armor applies to arrows, instant attacks and troll explosions; distance
+strikes and damage zones (a tick every 0.25 s) ignore it.
+
+Damocles (`damoclesAmount`, `damoclesMultiplier`, `damoclesKills`; DamageType 12): every armored hit adds
+`ceil((0.4 + T(damoclesMultiplier)/100) x min(hit, Armor()))` to **every** sword (`DamoclesSwords() =
+round(T(damoclesAmount))`), each capped at its target's HP − Armor() (its full HP with damoclesKills). A sword's
+target: the enemy with the highest max HP at world z 3-44, not inside BloodlustRange, not held by another sword
+(hp > Armor() unless damoclesKills; a boss at once in its fight). It strikes once when full, when the target comes
+within BloodlustRange() (3.2), when it gets past you (z < 1), a boss within 8, and all swords at the boss finisher:
+one hit of the stack, no DamageMultiplier, no scar / fire / plague (HighHP and Echo still apply). Without the gem a
+full strike leaves the target at Armor() HP: its contact then does 0.
+
+Revenge / Avenge (`revenge`, `revengeRange`, `avengeRange`; DamageType 2): every hit that costs HP (contact,
+arrows, hazards' ticks too; not a fully absorbed hit; no cooldown) deals `T(revenge)/100 x hpLoss` to each target,
+no DamageMultiplier (both runes give revenge 40, so both held: 80% each). Revenge: every enemy at world z 2 to
+`T(revengeRange)` (8; +3 with its extension). Avenge: one enemy, the highest max HP at z 2 to `T(avengeRange)` (16;
++15), never the one that hit you. In a boss fight both ranges are 20 and the boss is a target. Type 2 adds scar 2,
+fire 3, plague 3. `survival.py` models these.
 
 ## Movement speed
 ```
@@ -354,10 +382,10 @@ Speed() = 4 * (acceleration) * (1 + T(moveSpeed)/100 ...)
 Weight barely slows movement (factor 0.085) but cuts fire rate hard.
 
 ## Not read from the code
-* The special mechanics of the runes listed as Stats or Text in `docs/RUNES.md` (Damocles, Silver Bullet, Onde,
-  Revenge, Avenge, Bloodbile, Radius and Noise). Scar was read 2026-12-09 (above, after Fire and Plague);
+* The special mechanics of the runes listed as Stats or Text in `docs/RUNES.md` (Silver Bullet, Onde, Bloodbile,
+  Radius and Noise). Damocles, Revenge and Avenge were read 2026-12-11 (Survival, above). Scar was read 2026-12-09 (above, after Fire and Plague);
   Bloodbat, the rest of Fire and Plague, and bullet pierce, size and overkill (Destroyer, Pierce) 2026-12-10.
-* Regen()'s level multiplier: advice.fallback's pickup heal leaves it out (x1).
+* Regen()'s epiphany factor: advice.fallback's pickup heal and survival.py leave it out (x1).
 
 ## Healing on pickup (Player.GetItem / GainMark)
 

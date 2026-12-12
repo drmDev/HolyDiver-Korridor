@@ -10,6 +10,7 @@ import advice as AD  # noqa: E402
 import catalog as C  # noqa: E402
 import decisions as DEC  # noqa: E402
 from esp_log import guarded, log, log_once  # noqa: E402
+import esp_style as ST  # noqa: E402
 from esp_style import (  # noqa: E402
     DIM, GREEN, PLAQUE_SECOND, PLAQUE_TOP, P_GOLD, P_GREEN, P_PARCH, P_RED, RED, scale, scaled, sigil_ring
 )
@@ -284,7 +285,7 @@ class Shop:
             return []
         names = ', '.join('%d %s' % (n, re.sub(r'\s+gem$', '', C.title(self.core.cat.name(g)), flags=re.I))
                           for g, n in todo)
-        return [('plaque', w / 2, h * PLAQUE_SECOND, [('Gems: give ' + names, P_GREEN, int(20 * scale(h)), True)])]
+        return [('plaque', w / 2, h * PLAQUE_SECOND, [('Gems: give ' + names, ST.pick(), int(20 * scale(h)), True)])]
 
     def rune_verdict(self, iid, ids, ctx):
         """(text, colour, why) for one revealed rune (page seller, shop shelf): the rune wall's mark
@@ -613,6 +614,7 @@ class Shop:
         """The best buy on the shelves gets a starred name, a revealed rune gets favor / keep / ban, and one line says
         what to do when nothing is worth it (skip, or spend a reroll). Bought items get nothing. A shop that sells one
         item per visit says Done once one is bought."""
+        ctx = self.spares(ids, ctx)                          # the gems you can sell for nothing count as gold
         self._shop_offers_shown = False
         disp = self.core.lv.g.ptr(cur, 'CatacombsInteractionManager_Shop', 'shopDisplay')
         if not disp:
@@ -669,7 +671,7 @@ class Shop:
         todo, short = self.affordable(cur, todo, rr, self.after_pages(ctx))
         price = {r['id']: r['price'] for r in (rr or {}).get('buys') or () if r.get('currency', 'gold') == 'gold'
                  and r.get('price') is not None}
-        sell = AD.sell_teeth(ctx, sum(price.get(i, 0) for i, _ in todo))    # deep in the run: the teeth pay the rest
+        sell = AD.selling(self.after_pages(ctx), sum(price.get(i, 0) for i, _ in todo))   # spare gems, then teeth
         # each item to buy gets the rune pick's ring where the item stands (shelf_spot, lifted SHELF_LIFT: the spot
         # is the foot of the item's table); without a spot, a word on the plaque says where it is among the shelf's
         # displays (the display itself does not sit on its item). The rings carry no words: a plaque under the tables
@@ -704,6 +706,19 @@ class Shop:
                 out.append(('plaque', w / 2, h * PLAQUE_TOP, scaled(lines, k)))
         return out
 
+    def spares(self, ids, ctx):
+        """ctx with the spare gems (advice.with_spares: gems that add nothing to the target, 100 g each), made once per
+        build (selling one changes the ids: made again, so the purse plus the gems left stays the same)."""
+        if not ctx:
+            return ctx
+        try:
+            spare = self.core.plans.memo('spare gems', self.core.plans.build_key(ids, ctx),
+                                         lambda: AD.spare_gems(self.core.cat, ids, ctx))
+        except Exception:
+            log_once('shop: spare gems')
+            spare = ()
+        return dict(ctx, spare_gems=spare)
+
     def after_pages(self, ctx):
         """ctx with the gold the page seller's payments still take (`_page_reserve`) set aside: the pages to ban or
         favor come before the shelf (user, 2026-12-11)."""
@@ -719,7 +734,7 @@ class Shop:
         another (logged once per shelf). A buy without a price (tests) always stays."""
         price = {r['id']: (r['price'], r.get('currency') or 'gold') for r in (rr or {}).get('buys') or ()
                  if r.get('price') is not None}
-        purse = dict(gold=AD.spendable(ctx), marks=(ctx or {}).get('marks') or 0)     # deep in the run: teeth too
+        purse = dict(gold=AD.spendable(ctx), marks=(ctx or {}).get('marks') or 0)     # teeth too
         keep, short = [], []
         for i, d in todo:
             cost, money = price.get(i, (None, None))
@@ -740,7 +755,7 @@ class Shop:
     def buy_colour(rr, iid):
         """Green for a Holy buy, gold for a lifesaver or good gear (advice.shop_tier): not Holy advice."""
         tier = next((r.get('tier') for r in (rr or {}).get('buys') or () if r.get('id') == iid), 'holy')
-        return P_GREEN if tier in (None, 'holy') else P_GOLD
+        return ST.pick() if tier in (None, 'holy') else P_GOLD
 
     def shelf_caption(self, p, text, col, h):
         """A buy's caption on its display: one line just above the ring at p (SHELF_CAPTION px at 1080p), in the buy's
@@ -848,19 +863,20 @@ class Shop:
             return ''
         return '  ' + word.split()[0] if word else ''         # the arrow alone: '↘'
 
-    def shop_advice_line(self, rr, todo, w, h, planned=False, short=(), sell=False):
+    def shop_advice_line(self, rr, todo, w, h, planned=False, short=(), sell=None):
         """The shop's one plaque (moved to the far left with the room's other lines: esp.room_plaque). Every line
         names what it is about: the shelf ('Shelf: buy Red Mare ↘' + 'then reroll', 'Shelf: reroll', 'Shelf: buy Red Mare ↘', 'Shelf: done' once the planned
         buys are made, or in parchment when nothing here helps and a reroll is not worth a die), then the room's notes (note_lines: 'Pages: favor Focus', 'Treasure'). The plan's why
         ('Looking for: ...') goes to the log only. A buy line is green for Holy gear, gold for other gear.
         todo: [(item id, where, ringed)] still to buy from the shelf's plan: a ringed item ('Buy 1' on the shelf) is
         not named again, only one without a ring; planned: the plan had buys at all; short: planned buys the purse no
-        longer pays for (affordable): 'Shelf: not enough gold' when nothing else is left; sell: teeth to sell first
-        for the buys left (deep in the run, advice.spendable): 'Sell the teeth first'. Nothing to say: no plaque."""
+        longer pays for (affordable): 'Shelf: not enough gold' when nothing else is left; sell: what to sell first
+        for the buys left (advice.selling: spare gems, then the teeth): 'Sell 3 Damage gems first'. Nothing to say:
+        no plaque."""
         k = scale(h)
         named = [(i, where) for i, where, ringed in todo if not ringed]
         name = ', '.join(C.title(self.core.cat.name(i)) + (where or '') for i, where in named)
-        colour = P_GREEN if all(self.buy_colour(rr, i) == P_GREEN for i, _ in named) else P_GOLD
+        colour = ST.pick() if all(self.buy_colour(rr, i) == ST.pick() for i, _ in named) else P_GOLD
         lines = []
         if rr and rr['reroll'] and named:           # two short lines: the room plaque on the left is narrow
             lines += [('Shelf: buy %s' % name, colour, 24), ('then reroll', P_GOLD, 15)]
@@ -878,8 +894,9 @@ class Shop:
             lines.append(('Shelf: done', P_GREEN, 20))
         else:                                       # nothing to buy and no reroll worth a die: move on
             lines.append(('Shelf: done', P_PARCH, 20))
-        if sell and todo:
-            lines.append(('Sell the teeth first', P_GOLD, 15))
+        words = AD.sell_words(self.core.cat, sell) if isinstance(sell, dict) else ('sell the teeth' if sell else '')
+        if words and todo:
+            lines.append((words[:1].upper() + words[1:] + ' first', P_GOLD, 15))
         lines += self.note_lines(self._shop_notes)
         self._shop_line = True
         return [('plaque', w / 2, h * PLAQUE_TOP, scaled(lines, k))] if lines else []
@@ -909,7 +926,7 @@ class Shop:
         out = []
         for cup, gid in cups:
             if gem_of.get(gid) == best:
-                out += self.core.obj_label(cup, '★ ' + CUP_NAMES.get(gid, str(gid)), GREEN, 16, w, h, dy=0.6)
+                out += self.core.obj_label(cup, '★ ' + CUP_NAMES.get(gid, str(gid)), ST.pick_raw(), 16, w, h, dy=0.6)
         return out
 
     def log_turks(self, gem, need, gem_idx, offers, ids, deal):
@@ -991,7 +1008,7 @@ class Shop:
                 rings = self.rune_pick_ring((p[0] + TURKS_RING_DX * w, p[1] + TURKS_RING_DY * h), '', k, SHELF_RING)
         if found['ok']:
             return rings + [('plaque', w / 2, h * PLAQUE_SECOND,
-                     [('Turks: take %s' % C.title(self.core.cat.name(iid)), P_GREEN, int(20 * k), True),
+                     [('Turks: take %s' % C.title(self.core.cat.name(iid)), ST.pick(), int(20 * k), True),
                       (found['pick'].get('short') or '', P_PARCH, int(13 * k), True)])]
         return [('plaque', w / 2, h * PLAQUE_SECOND, [('Turks: skip', P_RED, int(15 * k), True)])]
 

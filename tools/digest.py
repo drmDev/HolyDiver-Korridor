@@ -18,7 +18,7 @@ import paths  # noqa: E402
 import run_report as RR  # noqa: E402
 import spikes as SPK  # noqa: E402
 
-SCHEMA = 3                      # bump when what a digest holds changes; a digest of another schema is rebuilt
+SCHEMA = 4                      # bump when what a digest holds changes; a digest of another schema is rebuilt
 # the modules whose code decides what a digest holds (a change to any of them rebuilds every digest)
 DERIVED_FROM = ('run_report.py', 'digest.py', 'spikes.py', 'boss.py', 'crowd.py')
 TABLES = ('decisions', 'stages', 'gains', 'bosses')
@@ -32,6 +32,7 @@ class RunView(RR.Run):
         self.path = d.get('path')
         self.versions = [tuple(v) for v in d['versions']]
         self.games = d['games']
+        self.targets = d.get('targets') or []
         self.end_ts = d['end_ts']
         self.endless = d['endless']
         self.decisions = d['decisions']
@@ -100,6 +101,7 @@ def build(path, n):
     st = os.stat(path)
     return dict(schema=SCHEMA, code=code_stamp(), stamp=dict(size=st.st_size, mtime=st.st_mtime),
                 run=dict(path=os.path.basename(path), versions=[list(v) for v in run.versions], games=run.games,
+                         targets=getattr(run, 'targets', []),
                          start_ts=run.start_ts, end_ts=getattr(run, 'end_ts', None),
                          endless=getattr(run, 'endless', None), decisions=run.decisions),
                 records=records, events=events, tables=derive(run, records, events))

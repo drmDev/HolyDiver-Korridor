@@ -165,7 +165,7 @@ class Panel:
         mod = self.core.mod()
         m = dict(build=None, rosaries=None, speed=None, keys=bool(mod))
         try:
-            m['build'] = self.core.plans.memo('panel_build', self.core.plans.build_key(ids, ctx), lambda: H.describe(self.core.cat, ids, ctx))
+            m['build'] = self.core.plans.memo('panel_build', self.core.plans.build_key(ids, ctx), lambda: AD.measure(ctx).describe(self.core.cat, ids, ctx))
         except Exception:
             log_once('info panel: holy heading')
         if not (mod and mod.get('rosary_pending')):
@@ -302,8 +302,9 @@ class Panel:
         # ---- the heading: a small gold cross and the build's name
         b = m['build']
         holy = bool(b and b['state'] == 'holy')
+        surv = bool(b and b['state'] == 'survival')        # Survival (target.py): its name, in the survival colour
         name = ((plan or {}).get('title') or b['name']) if holy else (b['name'] if b else 'No Holy')
-        col = P_GOLD if holy else P_PARCH
+        col = P_GOLD if holy else P_CYAN if surv else P_PARCH
         cy = round(h * PANEL_TOP) + hs * 0.55
         out += cross(x0 + 7 * k, cy, 18 * k, col, k)
         out.append(('texto', x0 + 20 * k, cy, name, col, hs, 'display', 'w', stroke))
@@ -460,6 +461,7 @@ class Panel:
                 self._eval_sig = sig
                 r4 = lambda v: None if v is None else round(v, 4)                     # noqa: E731
                 runlog.write('eval', title=ev['title'], stage=((ctx or {}).get('stage') or 0) + 1,
+                             **({'target': 'survival', 'note': ev['note']} if ev.get('survival') else {}),
                              holy=round(ev['holy'], 1), shots=round(ev['shots'], 1),
                              parts={w: round(v, 1) for w, v in ev['parts']},
                              plan={k: v for k, v in plan.items() if k not in ('levers', 'title')} or None,
@@ -467,7 +469,8 @@ class Panel:
                              wants=[dict(name=w['name'], now=r4(w['now']), run=r4(w['run'])) for w in ev['wants']])
             return ev
         try:
-            return self.core.plans.memo('evaluate', (tuple(sorted(ids)), (ctx or {}).get('stage'), (ctx or {}).get('permanent')),
+            return self.core.plans.memo('evaluate', (tuple(sorted(ids)), (ctx or {}).get('stage'), (ctx or {}).get('permanent'),
+                                                     (ctx or {}).get('target')),
                              make)
         except Exception:
             log_once('info panel: evaluate')

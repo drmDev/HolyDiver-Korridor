@@ -62,6 +62,7 @@ All keys work only while the game has focus.
 | `-` (or numpad `-`) | One whole speed slower (never below 1x) |
 | D-pad up / down (Xbox-style pad) | Same as `+` / `-`, from the start of a stage on. The game gets the press too, so in menus it also moves the cursor. Before a stage the D-pad is not read |
 | Up / Down (arrows or D-pad) | Pick the difficulty (title screen only) |
+| Left / Right (arrows or D-pad) | Pick the build the advice coaches: Holy or Survival; it wraps around (title screen only) |
 | F1 | +3 Rosaries on top of the difficulty's (during a run) |
 | F5 | Reload the mod and its settings from disk (the game speed is restored, then reapplied) |
 | V (or F7) | Hide or show the overlay; the mod keeps running (a room's plaque reminds you: "[V]: Hide") |
@@ -83,6 +84,22 @@ its Rosaries (Smite Me Plenty is the original game). During a run up / down chan
 | `hard` | Smite Me Plenty | 0 (the base game) |
 
 Rosaries are the only thing a difficulty changes.
+
+## Build target
+
+Pick it on the title screen with left / right (arrow keys or the D-pad): the Build section under the difficulty.
+It wraps around: left on the first target gives the last, right on the last gives the first.
+The choice is saved in `config\target.ini` (default **holy**) and holds for the run.
+
+* **Holy** (default): every piece of advice is what an option adds to holy damage per second.
+* **Survival**: armor and regen first. Every option is judged by how long you last under the hits your stage sends
+  (armor takes a flat amount off every hit, regen heals it back, max HP holds it), times the damage your defense
+  deals: Holy Bash (3x your armor), Damocles (it stores 40% of what your armor stops), Revenge and Avenge (40% of
+  the HP you lose, to the enemies near you) and the armor-to-damage trinket. Plain damage (damage gems, fire rate,
+  Passion) counts for nothing. Survival advice is shown in **cyan**, Holy advice in green.
+
+The Survival model's hit sizes are an estimate from earlier Holy runs; it is checked against your Survival runs as
+they come in (`run_report.py --pool --target survival`).
 
 ## Game speed
 
@@ -134,7 +151,7 @@ Rosaries are the only thing a difficulty changes.
   what the rings cannot say: "Buy, then reroll", "Shelf: reroll" (with a die, whenever that shop's stock still holds
   something worth buying that you can pay for; never in the imp shop) or "Shelf: done" (an item without a ring is named: "Shelf: buy Red Mare ↘"); when gold spent
   elsewhere (favoring pages) leaves too little for a planned buy, its ring goes and the plaque says "Shelf: not
-  enough gold". The shop never counts on selling your teeth or gems. The page seller: "Pages ✔
+  enough gold". The shop counts as gold the gems that add nothing to your build (100 g each) and your teeth (sold all at once, 10 g each): "Sell 3 Damage gems first" when a buy needs them, gems before teeth. The page seller: "Pages ✔
   Collapse, Bash" (✔ favor, ✖ ban, as on the wall's chips; small for "skip"). And
   "Treasure" while the room holds some. The reasons are in the log.
   Also: which cup hides the gem that helps Holy most, whether the Turks deal is worth it, and which gems to keep
@@ -201,6 +218,7 @@ your gun.
 
 * `config\overlay.json`: which overlay parts are on.
 * `config\difficulty.ini`: the difficulty.
+* `config\target.ini`: the build the advice coaches (holy or survival).
 * `config\speed.ini`: game speed settings.
 * `config\update.json`: `"check": false` turns the update check off.
 * `config\game_path.txt` (create it if needed): the game folder, the one with `GameAssembly.dll`. Only needed if

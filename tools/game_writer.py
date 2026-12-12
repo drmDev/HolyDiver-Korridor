@@ -29,6 +29,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gamespeed as GS  # noqa: E402
 import runlog  # noqa: E402
+import target as TG  # noqa: E402
 from paths import ROOT  # noqa: E402
 
 log = logging.getLogger('mod')
@@ -324,6 +325,8 @@ VK_MENU = 0x12                     # Alt: Alt+F4 closes the game, it must not ad
 VK_FASTER = (0xBB, 0x6B)           # + : the =/+ key (with or without Shift) and numpad +
 VK_SLOWER = (0xBD, 0x6D)           # - : the -/_ key and numpad -
 VK_UP, VK_DOWN = 0x26, 0x28        # the title screen's difficulty picker: the arrow keys and the D-pad
+VK_LEFT, VK_RIGHT = 0x25, 0x27     # the title screen's target picker (target.py): the arrow keys and the D-pad
+PAD_LEFT, PAD_RIGHT = 0x0004, 0x0008   # XINPUT_GAMEPAD_DPAD_LEFT / _RIGHT
 SPEED_CFG = os.path.join(ROOT, 'config', 'speed.ini')
 TS_RETRY = 5.0                     # seconds between attempts to locate Time.timeScale
 TICK_MS = 100                      # the writer's tick on the Tk loop
@@ -348,6 +351,10 @@ class GameWriter:
         self.speed_keys = self.f1_key = None   # key threads, made by start()
         self.diff_up = self.diff_down = None   # the difficulty picker's key threads (title screen only)
         self.diff_steps = 0               # picker steps the key threads saw (-1 up, +1 down), taken by the tick
+        self.target_left = self.target_right = None   # the target picker's key threads (title screen only)
+        self.target_steps = 0             # target picker steps (-1 left, +1 right), taken by the tick
+        self.target = TG.load(log=self.log)
+        self.log('target: %s (config/target.ini)' % TG.TARGETS[self.target]['name'])
         self.on_title = False             # the title screen is up (MenuManager read, no level, start not clicked)
         key = load_difficulty(log=self.log)
         self.difficulty = key
@@ -373,12 +380,20 @@ class GameWriter:
         # the difficulty picker: up / down (arrows or D-pad) on the title screen only; the pad is read only there
         on_title = lambda: O.game_is_foreground() and self.on_title
         held = lambda vk, bit: self.on_title and (GS._key_down(vk) or GS._pad_down(bit))
+        side = lambda vk, bit: self.on_title and (GS._key_down(vk) or GS._pad_side(bit))
         self.diff_up = GS.TapKey('up', on_title, lambda: self.diff_pressed(-1),
                                  keystate=lambda _: held(VK_UP, GS.PAD_FASTER), name='difficulty-up')
         self.diff_down = GS.TapKey('down', on_title, lambda: self.diff_pressed(1),
                                    keystate=lambda _: held(VK_DOWN, GS.PAD_SLOWER), name='difficulty-down')
         self.diff_up.start()
         self.diff_down.start()
+        # the target picker: left / right (arrows or D-pad), title screen only
+        self.target_left = GS.TapKey('left', on_title, lambda: self.target_pressed(-1),
+                                     keystate=lambda _: side(VK_LEFT, PAD_LEFT), name='target-left')
+        self.target_right = GS.TapKey('right', on_title, lambda: self.target_pressed(1),
+                                      keystate=lambda _: side(VK_RIGHT, PAD_RIGHT), name='target-right')
+        self.target_left.start()
+        self.target_right.start()
         self.tick()
 
     # ------------------------------------------------------------------ game access
@@ -504,6 +519,25 @@ class GameWriter:
         except OSError as ex:
             self.log('difficulty.ini not saved: %s' % ex)
 
+    def target_pressed(self, step):
+        """Key thread: left (-1) or right (+1) on the title screen; the tick applies it."""
+        self.target_steps += step
+
+    def set_target(self, step):
+        """Move the target `step` places in target.ORDER, wrapping around like a carousel (left on the first gives
+        the last, right on the last the first), and save it to config/target.ini. The advice reads it from the next
+        frame on (esp puts it in ctx)."""
+        i = TG.ORDER.index(self.target)
+        key = TG.ORDER[(i + step) % len(TG.ORDER)]
+        if key == self.target:
+            return
+        self.target = key
+        self.log('target: %s, picked on the title screen' % TG.TARGETS[key]['name'])
+        try:
+            TG.save(key)
+        except OSError as ex:
+            self.log('target.ini not saved: %s' % ex)
+
     def tell(self, big, small):
         """A line for the overlay's Rosary plaque (esp.rosary_popup)."""
         self.rosary_event = (self.rosary_event[0] + 1, big, small)
@@ -529,7 +563,10 @@ class GameWriter:
                     rosary_event=self.rosary_event, safe_off=tuple(sorted(self.off)),
                     difficulty=DIFF_ORDER.index(self.difficulty),
                     difficulty_names=tuple(DIFF_PRESETS[k]['name'] for k in DIFF_ORDER),
-                    difficulty_effects=tuple(difficulty_effect(k) for k in DIFF_ORDER))
+                    difficulty_effects=tuple(difficulty_effect(k) for k in DIFF_ORDER),
+                    target=getattr(self, 'target', TG.DEFAULT), target_index=TG.ORDER.index(getattr(self, 'target', TG.DEFAULT)),
+                    target_names=tuple(TG.TARGETS[k]['name'] for k in TG.ORDER),
+                    target_effects=tuple(TG.TARGETS[k]['effect'] for k in TG.ORDER))
 
     def shutdown(self):
         """Game speed back to stock (on exit). Runs once; safe before start()."""
@@ -537,7 +574,8 @@ class GameWriter:
             return
         self.done = True
         for keys in (getattr(self, 'speed_keys', None), getattr(self, 'f1_key', None),
-                     getattr(self, 'diff_up', None), getattr(self, 'diff_down', None)):
+                     getattr(self, 'diff_up', None), getattr(self, 'diff_down', None),
+                     getattr(self, 'target_left', None), getattr(self, 'target_right', None)):
             if keys is not None:
                 keys.stop()
         self.speed_live = False
@@ -570,6 +608,9 @@ class GameWriter:
         steps, self.diff_steps = self.diff_steps, 0
         if steps and self.on_title:
             self.set_difficulty(steps)
+        steps, self.target_steps = getattr(self, 'target_steps', 0), 0
+        if steps and self.on_title:
+            self.set_target(steps)
         while self.f1_hits > 0:                           # presses the key thread saw since the last tick
             self.f1_hits -= 1
             if 'rosary' in self.off:

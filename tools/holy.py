@@ -134,6 +134,11 @@ PAST30 = (1.36, 1.43, 2.36, 2.8, 3.25, 3.8)
 BOUND_SHARE = 0.62
 for _row, _r in zip(CROWD, PAST30):
     _row['past30'] = round(_row['ahead30'] * _r, 2)
+# Tried and dropped 2026-12-11: Holy Collapse on the measured bound (the crowd sampler's 'bound', mean of 12 runs:
+# 50, 43, 42, 36, 31, 39 by stage) in place of ahead30 x bound_reach (83, 67, 75, 110, 76, 105). Pooled (15 runs):
+# Bash/Collapse burn 0.62 / 0.67 / 0.43 -> 0.94 / 0.92 / 0.68 at stages 4-6, but 1.27 / 1.25 -> 1.74 / 1.87 at
+# stages 2-3; the Holy Collapse gain only +10% -> +13% (measured +38%); Holy Laser turned 'model high'. The count is
+# not what keeps the Collapse gain low (docs/WATCH.md, 'Collapse and bullets reach the bullet bound').
 STAGES = len(CROWD)                    # LevelSettings.levels: 6 stages in a run
 LANES = 6
 # PlayerEffects.SingleHolyBash hits an enemy when |dx| < holyBashWidth (1.2, x3 with WiderHolyBash) + its size x
@@ -197,7 +202,7 @@ SINGLE = dict(ahead15=1.0, ahead30=1.0, lane30=1.0, near4=1.0, near5=1.0, near6=
 
 
 def context(stage=0, gold=0, marks=0, teeth=0, level=None, hp=None, permanent=(), epiphany=0, single=False,
-            boss=False):
+            boss=False, target='holy'):
     """The run context (ctx) every holy, advice and catalog function reads, built in this one place:
       stage      the stage you are on, from 0 (the run lines show it from 1)
       gold, marks, teeth   the purses
@@ -208,19 +213,20 @@ def context(stage=0, gold=0, marks=0, teeth=0, level=None, hp=None, permanent=()
       epiphany   Epiphany levels (its Cleanse damage counts only when given)
       single     True = the single-target number (SINGLE) instead of the crowd model
       boss       True = the boss fight's bonuses (BOSS_COOLDOWN, BOSS_FIRE_RATE); off for the advice
+      target     the build the advice coaches (target.py): 'holy' or 'survival'; holy_dps ignores it
     holy_dps is cached per catalog on (ids, these fields)."""
     return dict(stage=stage or 0, gold=gold or 0, marks=marks or 0, teeth=teeth or 0, level=level, hp=hp,
                 permanent=frozenset(permanent or ()), epiphany=epiphany or 0, single=bool(single),
-                boss=bool(boss))
+                boss=bool(boss), target=target or 'holy')
 
 
-def run_context(run):
+def run_context(run, target='holy'):
     """(item ids, ctx) of the live run state (live.Live.state): the ids normalised, ctx from its purses, stage, level
-    and HP, the runes kept past the boss read from their '-permanent' suffix."""
+    and HP, the runes kept past the boss read from their '-permanent' suffix; target: the build the advice coaches."""
     raw = [i for i in run.get('items') or [] if i]
     ctx = context(stage=run.get('stage'), gold=run.get('gold'), marks=run.get('marks'), teeth=run.get('teeth'),
                   level=run.get('level'), hp=run.get('hp') or None,      # 0 = not read: unknown, not 'dying'
-                  permanent=(C.norm_id(i) for i in raw if i.endswith('-permanent')))
+                  permanent=(C.norm_id(i) for i in raw if i.endswith('-permanent')), target=target)
     return [C.norm_id(i) for i in raw], ctx
 
 
@@ -372,7 +378,8 @@ def ctx_key(ctx, gold_step=None):
     if gold_step:
         gold = gold // gold_step * gold_step
     return (ctx.get('stage') or 0, gold, ctx.get('marks', 0) or 0, ctx.get('teeth', 0) or 0,
-            ctx.get('epiphany', 0) or 0, bool(ctx.get('single')), bool(ctx.get('boss')), ctx.get('level'))
+            ctx.get('epiphany', 0) or 0, bool(ctx.get('single')), bool(ctx.get('boss')), ctx.get('level'),
+            ctx.get('target') or 'holy')
 
 
 DPS_CACHE_MAX = 20000                   # holy_dps results kept per catalog (cleared when full)

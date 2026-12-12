@@ -279,7 +279,8 @@ class Mod:
                 # attaching (or reloading with F5) in the middle of a run: it goes on, it is not a new one
                 midrun = self.run_last is None and ((st.get('gold') or 0) > 0 or (st.get('stage') or 0) > 0)
                 log.debug('decision log: run %d %s', decisions.start_run(), 'resumed' if midrun else 'started')
-                runlog.start(midrun, _version(), game=_game_build())
+                runlog.start(midrun, _version(), game=_game_build(),
+                             target=getattr(getattr(self, 'keys', None), 'target', None))
             elif was_running and not run[1]:
                 decisions.end_run()
                 runlog.end()

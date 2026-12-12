@@ -191,6 +191,20 @@ def _pad_down(bit):
     return vertical_alone(_pad_buttons(), bit, time.monotonic(), _pad_state)
 
 
+PAD_VERTICAL = PAD_FASTER | PAD_SLOWER
+
+
+def horizontal_alone(buttons, bit):
+    """True when D-pad `bit` (left or right) is held without up / down (a diagonal is not a left / right press)."""
+    return bool(buttons & bit) and not buttons & PAD_VERTICAL
+
+
+def _pad_side(bit):
+    """True while D-pad left / right (`bit`) is held alone on any connected XInput pad: the title screen's target
+    picker (_pad_down refuses every frame left / right is held, so it can never read them)."""
+    return horizontal_alone(_pad_buttons(), bit)
+
+
 class _PollThread(threading.Thread):
     """A daemon thread that calls poll() every KEY_POLL seconds until stop(); a failing poll is logged and backs off a
     second. Subclasses set `note` (what the start line adds) and write poll()."""

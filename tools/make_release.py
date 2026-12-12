@@ -21,11 +21,12 @@ sys.path.insert(0, os.path.join(ROOT, 'tools'))
 from version import __version__  # noqa: E402
 import updater  # noqa: E402
 
-TOOLS = ['build_helper', 'game_writer', 'catalog', 'holy', 'advice', 'gamespeed', 'panel_art', 'esp', 'esp_log', 'esp_style', 'plans', 'esp_save', 'esp_scene', 'esp_level', 'esp_panel', 'esp_shop', 'esp_secrets', 'title_banner', 'live', 'memreader', 'unitynative', 'overlay', 'heapscan', 'update_data', 'gamebuild', 'gamepath', 'selfcheck', 'decisions', 'runlog', 'digest', 'spikes', 'crowd', 'boss', 'run_report', 'pool', 'runframes', 'il2cpp_code', 'dump_metadata', 'cheat_sheet',
+TOOLS = ['build_helper', 'game_writer', 'catalog', 'holy', 'target', 'survival', 'advice', 'gamespeed', 'panel_art', 'esp', 'esp_log', 'esp_style', 'plans', 'esp_save', 'esp_scene', 'esp_level', 'esp_panel', 'esp_shop', 'esp_secrets', 'title_banner', 'live', 'memreader', 'unitynative', 'overlay', 'heapscan', 'update_data', 'gamebuild', 'gamepath', 'selfcheck', 'decisions', 'runlog', 'digest', 'spikes', 'crowd', 'boss', 'run_report', 'pool', 'runframes', 'il2cpp_code', 'dump_metadata', 'cheat_sheet',
          'extract_catalog', 'extract_text', 'player_settings', 'unity_assets', 'version', 'paths', 'updater']
 DOCS = ['README.md']
 # config/difficulty.ini is not shipped: the title screen's picker writes the player's choice into it, so the repo copy
 # holds the developer's last pick; the mod writes the default (easy) on first launch (game_writer.load_difficulty)
+# config/target.ini likewise: the title screen's left / right picker writes it, target.load writes the default (holy)
 CONFIG = ['config/update.json', 'config/speed.ini']
 ASSETS = ['assets/fonts/PirataOne-Regular.ttf', 'assets/fonts/OFL-PirataOne.txt',   # overlay display font (SIL OFL,
           'assets/fonts/Cinzel-VariableFont.ttf', 'assets/fonts/OFL-Cinzel.txt']      # licence shipped alongside) and numerals
@@ -53,7 +54,7 @@ def manifest(files, kind):
 def write_manifest(z, top, files, kind):
     z.writestr('%s/%s' % (top, updater.MANIFEST), json.dumps(manifest(files, kind), indent=1))
 # imported inside functions or by name: listed so PyInstaller packs them for sure
-HIDDEN = ['esp', 'gamespeed', 'panel_art', 'PIL', 'PIL.ImageTk', 'holy', 'advice', 'selfcheck', 'update_data', 'dump_metadata', 'extract_catalog', 'player_settings',
+HIDDEN = ['esp', 'gamespeed', 'panel_art', 'PIL', 'PIL.ImageTk', 'holy', 'target', 'survival', 'advice', 'selfcheck', 'update_data', 'dump_metadata', 'extract_catalog', 'player_settings',
           'extract_text', 'memreader', 'il2cpp_code', 'gamepath', 'heapscan', 'version', 'paths', 'live',
           'unitynative', 'overlay', 'unity_assets', 'updater', 'gamebuild', 'numpy', 'pefile', 'capstone']
 

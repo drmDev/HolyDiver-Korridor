@@ -13,6 +13,7 @@ import decisions as DEC  # noqa: E402
 import overlay as O  # noqa: E402
 import unitynative as U  # noqa: E402
 from esp_log import log, log_once  # noqa: E402
+import esp_style as ST  # noqa: E402
 from esp_style import (  # noqa: E402
     PLAQUE_TOP, P_DIM, P_GOLD, P_GREEN, P_PARCH, RED, blend, cross, hp_color, scale, scaled
 )
@@ -431,7 +432,7 @@ class Level:
             out = [('poly', O.diamond(px_, py_, 8 * k), P_GOLD, O.INK, max(1, round(k)), '')]
         label = pick.get('short') or ''                  # a few words ('+40% holy', 'More shot damage'); why goes to the log
         if label and not self.reroll_on(fr, gate):       # the reroll plaque says it when it shows
-            out.append(('texto', px_ + 13 * k, py_, label[:1].upper() + label[1:], P_GREEN if holy_pick else P_GOLD,
+            out.append(('texto', px_ + 13 * k, py_, label[:1].upper() + label[1:], ST.pick() if holy_pick else P_GOLD,
                         int(GATE_WORD_SIZE * k), 'serif', 'w', O.Overlay.stroke_for(GATE_WORD_SIZE * k)))
         return out
 

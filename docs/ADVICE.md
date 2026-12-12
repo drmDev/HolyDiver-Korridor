@@ -130,9 +130,11 @@ this order, while you can pay:
 3. **Good gear:** a trinket or gem that adds shot damage, armor, regen, max HP or speed (in that order of
    preference) with no downside: no max HP cost, no weight, nothing it makes worse, no holy loss. Gold.
 
-In the last two stages (5 and 6) your teeth count as gold too: the shop sells them all at once for 10 gold each, and
-that deep into the run the gold buys more than the max HP they give. When a buy or a reroll's target needs them, the
-plaque says to sell the teeth first.
+Gems and teeth count as gold too, at every stage. A gem sells for 100 gold; only the gems that add nothing to what
+the advice coaches count (in a Holy Bash or a Survival run the Damage and Fire Rate gems; Regen keeps 10 in a Holy
+run). The teeth sell all at once for 10 gold each (and you lose the max HP they give). When a buy needs them, the
+plaque says what to sell first: the spare gems before the teeth ('Sell 3 Damage gems first', '..., then the
+teeth').
 
 In a shop that sells one item per visit, it recommends the best one only.
 
@@ -183,6 +185,27 @@ first rule that tells the options apart:
 
 It never picks Aura or Portals, or anything that costs max HP. Its advice is shown in **gold**, never in the
 **green** of Holy advice. Wall bans never use it; shops have their own lifesaver and good-gear tiers (see Shops).
+
+## Survival: the other target
+
+On the title screen, left / right picks what the advice coaches (`config/target.ini`). With **Survival** the one
+question becomes: how much does this add to how long you last, times the damage your defense deals? Every decision
+below (gates, rerolls, the permanent pick, the rune wall, shops, cups, the gem handover, the Turks) asks it instead
+of the holy question; `survival.py` answers it, and the words read '+20% survival'.
+
+* **How long you last:** (max HP + 30 seconds of regen) / the HP the stage's hits take per second. An enemy that
+  reaches you deals its remaining HP minus your armor (read from the game's code), so armor matters most when the
+  hits are small; the hits' sizes per stage come from earlier runs, and regen beyond what the hits take is wasted.
+* **The damage your defense deals:** Holy Bash (3x armor), Damocles (40% of what armor stops, struck on the biggest
+  enemy), Revenge and Avenge (40% of the HP you lose, each), the armor-to-damage trinket. Damage gems, fire rate and
+  Passion add nothing.
+* **Equal shares:** the two multiply, so +10% to how long you last and +10% to that damage count the same.
+* Max HP is in the measure itself, so a Survival option that costs max HP is not priced again (the 30% cap stays).
+* At a gate or the cups, anything that helps survival at all is the pick, even under 1%: a Holy Gem that feeds Holy
+  Bash beats a Damage Gem that adds nothing (Holy keeps its 1% floor).
+* The fallback order is heal, armor, regen, max HP, then shot damage. The gem handover gives damage and fire rate
+  gems first. Holy-only advice is off: no keeper runes, no Damocles steer, no Holy Bullet / Holy Fervor plan.
+* The info panel heading reads 'Survival' (with the biggest damage source: 'Survival: Damocles'), in cyan.
 
 ## Max HP has a price
 

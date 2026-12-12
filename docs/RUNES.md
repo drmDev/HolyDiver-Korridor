@@ -53,7 +53,7 @@ Holy gems and items: `gem_holy` +3% holy cooldown; cooldown and duration trinket
 | Focus | focus 15, fireRate +30, sideCannonsSpread -10, bulletNoise -1 | Every bullet that hits the front enemy in your lane adds `round(15 x DamageMultiplier())`. Not laser strikes; holy hits only after a kill (so never). Gem: bullet speed +10, fire rate +10. | Code |
 | Bloodlust | bloodlustReloadSpeedMultiplier 200 | A death within 3.2 of you adds a stack (1.2 s, max 1); +200% fire rate per stack in the same sum as Holy Fervor; the next shot is instant. Gem: +1 max stack, -25% duration. | Code |
 | Bloodshots | bloodlustSideCannonsPairBonus 2, weight 20 | +2 side-cannon pairs per bloodlust stack (+-11, +-22 deg, half damage); turns the lasers too (inferred). Weight always. Gem: +1 pair, +25 spread. | Code |
-| Damocles | damoclesAmount 1, armor +30, armorMultiplier +30% | Armor feeds Bash fully. Text: 40% of the damage armor mitigates builds up on high-HP enemies and lands when you get near or when it brings them below your Armor. Gem: Damocles can kill. | Stats + Text |
+| Damocles | damoclesAmount 1, armor +30, armorMultiplier +30% | Armor feeds Bash fully. Each armored hit stacks 40% of what armor stopped (min(hit, Armor())) on every sword; the sword holds the biggest enemy 3-44 ahead and strikes it once (no DamageMultiplier) when the stack reaches its HP − Armor(), when it comes near (3.2) or gets past you. Without the gem it never kills: it leaves the target at Armor() HP, so its contact does 0. Gem (damoclesKills): the strike can kill. docs/FORMULAS.md, Survival. | Code |
 
 ## Max HP cost runes
 
@@ -189,6 +189,11 @@ Stats only: their mechanic was not read. The bonuses in bold have a known formul
 | Silver Bullet | silverBullet 40, silverBulletPierce 2, **weight 40** | megaSilverBullet, **weight 20** |
 | Revenge | revenge 40, revengeRange 8, **regenMultiplier +30%** | revengeRange +3 |
 | Avenge | revenge 40, avengeRange 16, **regenMultiplier +40%** | avengeRange +15 |
+
+Revenge and Avenge (read 2026-12-11, docs/FORMULAS.md, Survival): every hit that costs you HP deals T(revenge)% of
+the HP lost, no DamageMultiplier, to every enemy within z 2-8 (Revenge) and to the biggest enemy within 16 that did
+not hit you (Avenge); both held, each deals 80%. A fully absorbed hit triggers neither, so armor and Revenge pull
+against each other.
 | Bloodbat | bloodbat 1, bloodbatDamage 10 (one bat per bloodlust trigger; see Bloodbat above) | **bloodlustDuration +50%** |
 | Bloodbile | bloodbileSlow 15, bloodbileDuration 3, bloodbileDamage 10 | **bloodlustRegenMultiplier +200%**, **healthMultiplier -20%** |
 

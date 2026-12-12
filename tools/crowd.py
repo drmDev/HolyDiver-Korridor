@@ -247,11 +247,16 @@ class CrowdSampler:
         self.masked_to = Counter()  # DamageType name -> Bash-typed enemies' hits that another type overwrote
         self.born = {}              # enemy ptr -> game time it arrived in this segment (own_dealt, life)
         self.primed = False         # the segment's first frame was watched (arrivals count from the next)
+        self.hits = Counter()       # the hits that reached you (hit): n, lost (HP), pre (HP + armor: the hit before
+                                    # armor), armor (summed per hit), passed_hp (remaining HP of the enemies that walked
+                                    # past), absorbed (hits armor ate whole cannot be seen: an enemy passing with no drop)
+        self.hit_sizes = Counter()  # power-of-two bucket of the hit before armor -> hits (survival.py's prior)
+        self.php = None             # your HP last frame (None: not read yet)
 
-    def sample(self, fr, run, stage, segment, now, read=None, per_tick=None, level=None):
+    def sample(self, fr, run, stage, segment, now, read=None, per_tick=None, level=None, hp=None, armor=None):
         """Count this frame if PERIOD has passed; a new (run, stage, segment) flushes the old one first. With read
         (a List<int> reader) the enemies' fire and plague stacks are counted too (dots). level: GameSave.currentLevel,
-        written with the segment."""
+        written with the segment. hp, armor: your HP now and Armor() (the hits that reach you: hit)."""
         key = (run, stage, segment)
         if key != self.key:
             self.flush()
@@ -259,6 +264,7 @@ class CrowdSampler:
         if level is not None:
             self.level = level
         self.watch(fr, now)
+        self.hit(hp, armor)
         if now - self.last < PERIOD:
             return
         s = count(fr)
@@ -342,6 +348,7 @@ class CrowdSampler:
                     self.pkilled[item] += 1
             else:
                 self.flow['passed'] += 1
+                self.hits['passed_hp'] += max(0.0, hp)
         self.born.update(born)
         self.seen = cur
         self.primed = True
@@ -353,6 +360,24 @@ class CrowdSampler:
         self.recent_t0 = now if self.recent_t0 is None else self.recent_t0
         while self.recent and self.recent[0][0] < now - NOW_WINDOW_MAX:
             self.recent.popleft()
+
+    def hit(self, hp, armor):
+        """Every frame: your HP fell since the last frame = a hit reached you (regen only adds; two hits in one frame
+        count as one). An enemy deals its remaining HP - Armor() (docs/FORMULAS.md), so the hit before armor is the
+        drop + Armor(), bucketed by powers of two (hit_sizes): what survival.HITS models. A hit armor ate whole shows
+        no drop and is not counted (passed_hp keeps the HP of what walked past)."""
+        if hp is None:
+            return
+        last, self.php = self.php, hp
+        if last is None or hp >= last:
+            return
+        lost = last - hp
+        pre = lost + max(0, armor or 0)
+        self.hits['n'] += 1
+        self.hits['lost'] += lost
+        self.hits['pre'] += pre
+        self.hits['armor'] += max(0, armor or 0)
+        self.hit_sizes[str(2 ** int(math.log2(max(1.0, pre))))] += 1
 
     def _observe(self, old, e, lost):
         """Counts the typed view cannot show (the record's 'obs'). A frame where an enemy lost HP with holyBash (9) as its
@@ -424,7 +449,9 @@ class CrowdSampler:
                        priests={g: dict(seen=self.pseen[g], killed=self.pkilled[g])
                                 for g in sorted(set(self.pseen) | set(self.pkilled))},
                        types={t: round(v, 1) for t, v in sorted(self.types.items())},
-                       type_kills=dict(sorted(self.type_kills.items())))
+                       type_kills=dict(sorted(self.type_kills.items())),
+                       hits={k: round(v, 1) for k, v in sorted(self.hits.items())},
+                       hit_sizes=dict(sorted(self.hit_sizes.items(), key=lambda kv: int(kv[0]))))
             if self.obs:
                 rec['obs'] = dict({k: round(v, 1) for k, v in sorted(self.obs.items())},
                                   masked_to=dict(sorted(self.masked_to.items())))

@@ -240,6 +240,70 @@ def difficulty_art(runtime, names, effects, selected, flash=False):
     return name
 
 
+TARGET_H = 210                        # the target picker's design height (same width as the banner)
+TARGET_GAP = 24                       # design units between the difficulty picker and the target picker
+TARGET_TINTS = ((236, 218, 160), (150, 196, 236))   # Holy: pale gold; Survival: steel blue
+TARGET_HINT = 'D-Pad or Arrow Keys'
+
+
+def _side_arrow(draw, x, cy, left, fill, w=18, half=17, width=3):
+    """An outlined triangle pointing left or right, its tip at x."""
+    base = x + w if left else x - w
+    draw.polygon([(x, cy), (base, cy - half), (base, cy + half)], fill=fill, outline=INK + (255,), width=width)
+
+
+def render_target(names, effects, selected, height, flash=False):
+    """The title screen's build target picker, under the difficulty picker:
+        <>----- Build -----<>
+           <   Survival   >
+          Armor and regen first
+          < >  D-Pad or Arrow Keys
+    Only the selected target is shown, in its tint; both arrows are always lit: the picker wraps around (a
+    carousel: left on the first gives the last)."""
+    img = Image.new('RGBA', (DIFF_W, TARGET_H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    cx = DIFF_W / 2
+    hf = _font(DISPLAY_FONT, 34)
+    head = 'Build'
+    hw = d.textlength(head, font=hf)
+    ry = 24
+    for sgn in (-1, 1):
+        a, b = cx + sgn * (hw / 2 + 14), cx + sgn * (hw / 2 + 120)
+        d.line([(a, ry), (b, ry)], fill=INK + (255,), width=6)
+        d.line([(a, ry), (b, ry)], fill=GOLD + (255,), width=3)
+        _diamond(d, b + sgn * 8, ry, 7, GOLD_HI + (255,))
+    _centered(d, cx, ry - 22, head, hf, GOLD_HI + (255,))
+    tint = TARGET_TINTS[selected % len(TARGET_TINTS)] + (255,)
+    nf = _fit(d, names[selected], DISPLAY_FONT, 50, DIFF_W - 140)
+    name_y = 56
+    nw = d.textlength(names[selected], font=nf)
+    if flash:
+        d.text((cx - nw / 2, name_y), names[selected], font=nf, fill=tint, stroke_width=8,
+               stroke_fill=(150, 92, 24, 255))
+    _centered(d, cx, name_y, names[selected], nf, tint)
+    ay = name_y + 34
+    _side_arrow(d, cx - nw / 2 - 30, ay, True, GOLD_HI + (255,))
+    _side_arrow(d, cx + nw / 2 + 30, ay, False, GOLD_HI + (255,))
+    ef = _font(SERIF_FONT, 25)
+    _centered(d, cx, 124, effects[selected], ef, PARCH + (255,))
+    tf = _hint_font(22)
+    tw = d.textlength(TARGET_HINT, font=tf)
+    x0 = cx - (tw + 48) / 2
+    _side_arrow(d, x0, 186, True, PARCH + (255,), w=14, half=9, width=2)
+    _side_arrow(d, x0 + 38, 186, False, PARCH + (255,), w=14, half=9, width=2)
+    d.text((x0 + 48, 172), TARGET_HINT, font=tf, fill=(232, 220, 196, 255), stroke_width=3, stroke_fill=INK + (255,))
+    return _finish(img, height)
+
+
+def target_art(runtime, names, effects, selected, flash=False):
+    """The art name of the target picker showing `selected` (glowing when `flash`), registered in `runtime`."""
+    name = 'title_target_%d%s' % (selected, '_flash' if flash else '')
+    if name not in runtime:
+        names, effects = tuple(names), tuple(effects)
+        runtime[name] = lambda h: render_target(names, effects, selected, h, flash)
+    return name
+
+
 def install(runtime, title):
     """Register the banner as the 'title_banner' art: panel_art.load(NAME, h) calls title.render(h)."""
     runtime[NAME] = title.render

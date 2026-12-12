@@ -26,6 +26,9 @@ import overlay as O  # noqa: E402
 import runlog  # noqa: E402
 import unitynative as U  # noqa: E402
 from esp_log import guarded, log, log_once  # noqa: E402
+import esp_style as ST  # noqa: E402
+import survival as SV  # noqa: E402
+import target as TG  # noqa: E402
 from esp_style import (P_DIM, P_GOLD, P_GREEN, P_PARCH, RED, PLAQUE_SECOND, PLAQUE_TOP, scale, version_line,  # noqa: E402
                        with_version)
 from plans import Planner  # noqa: E402
@@ -94,6 +97,7 @@ class Esp:
         self.secrets = Secrets(self)
         self.shop = Shop(self)
         self.title_diff = None                # (difficulty shown, when it last changed): the picker's glow
+        self.title_target = None              # (target shown, when it last changed): the target picker's glow
         self.book_open = False                # the title screen's book was open last frame (logged on change)
         self.title_starting = False           # MenuManager.starting last seen (title_wanted logs a change)
         self.title = TB.install(panel_art.RUNTIME, TB.Title(MOD_VERSION))   # the title banner's two lines, this session
@@ -112,6 +116,10 @@ class Esp:
         """What the mod reports for the overlay (game_writer.GameWriter.overlay_info), or None without the mod."""
         return self.mod_info() if callable(self.mod_info) else None
 
+    def target(self):
+        """The build the advice coaches (target.py), from the mod's title-screen picker; 'holy' without the mod."""
+        return (self.mod() or {}).get('target') or 'holy'
+
     def boss_names(self):
         """The enemies that are a boss: the game's OpponentConfig_Boss_* configs (the stage-6 Sloth, whose stage-1 HP
         is 1, included; shields and crosses, OpponentConfig_BossShield_ / BossCross_, are other enemies). A catalog
@@ -122,7 +130,7 @@ class Esp:
 
     def decision_context(self, ids, ctx):
         """What a decision was made in, for the decision log (decisions.record fields): stage (as the run lines show
-        it, from 1), gold, marks, dice, the panel's heading ('Holy' / 'No Holy'), holy damage per second and its
+        it, from 1), gold, marks, teeth (10 g each when sold, advice.TOOTH_GOLD), dice, the panel's heading ('Holy' / 'No Holy'), holy damage per second and its
         breakdown (holy_parts, holy_cooldown, holy_uptime), and what the build holds (runes and trinkets by name, 40 at
         most; the gems only as a count: there are dozens)."""
         perm = ctx.get('permanent') or ()
@@ -132,8 +140,15 @@ class Esp:
                 held[C.title(self.cat.name(i)) + (' (permanent)' if i in perm else '')] += 1
         d = H.describe(self.cat, ids, ctx)
         dps = H.holy_dps(self.cat, ids, ctx)
+        extra = {}
+        if TG.survival(ctx):                       # Survival: its heading and numbers beside the holy ones
+            sv = SV.score(self.cat, ids, ctx)
+            extra = dict(target='survival', survival=round(sv['total'], 4), defense=round(sv['defense'], 2),
+                         armor=sv['armor'], regen=round(sv['regen'], 2), taken=round(sv['taken'], 2),
+                         survival_parts={k: round(v, 2) for k, v in sv['parts'].items()})
         return dict(stage=(ctx.get('stage') or 0) + 1, gold=ctx.get('gold'), marks=ctx.get('marks'),
-                    rerolls=(self.state or {}).get('rerolls'), build=d['name'],
+                    teeth=ctx.get('teeth') or 0, rerolls=(self.state or {}).get('rerolls'),
+                    build=SV.describe(self.cat, ids, ctx)['name'] if extra else d['name'], **extra,
                     holy_dps=round(d['total'], 2), holy_parts={k: round(v, 2) for k, v in dps['parts'].items()},
                     holy_cooldown=round(dps['cooldown'], 2), holy_uptime=round(dps['uptime'], 3),
                     owned=['%s x%d' % (n, c) if c > 1 else n for n, c in held.most_common(40)],
@@ -190,10 +205,10 @@ class Esp:
         guarded('overlay error line', lambda: self.ov.draw([('text', 300, 20, 'overlay: %s' % ex, RED, 10)]))
 
     @staticmethod
-    def read_frame(run):
+    def read_frame(run, target='holy'):
         """What the run state means for this frame (Frame): ids and ctx (holy.run_context), playing a level (in it,
         started, and playing, at the boss or paused), and the pause menu up over the corridor."""
-        ids, ctx = H.run_context(run)
+        ids, ctx = H.run_context(run, target)
         playing = bool(run.get('in_level') and run.get('started') and run.get('state') in ('play', 'boss', 'pause'))
         paused = bool(run.get('state') == 'pause' and run.get('in_level'))
         return Frame(run, ids, ctx, playing, paused)
@@ -213,7 +228,8 @@ class Esp:
         if self.scene is None or self.scene.g is not self.lv.g:     # first frame, or the game was reattached
             self.scene = Scene(self.lv, self.boss_names())
         self.state = self.lv.state(max_age=0.25)
-        f = self.frame = self.read_frame(self.state)
+        f = self.frame = self.read_frame(self.state, self.target())
+        ST.set_target(f.ctx.get('target'))
         if f.paused:
             self.ov.show(False)                    # the pause menu sits on top of the corridor: keep it clean
             return
@@ -265,7 +281,8 @@ class Esp:
 
     def title_shapes(self, w, h):
         """The title banner tucked into the top-right corner (its design scaled so 270 units are 15% of the window
-        height): small, it is only a signature. Under it, after a gap (DIFF_GAP), the difficulty picker (up / down on the title screen, game_writer.GameWriter.set_difficulty)."""
+        height): small, it is only a signature. Under it, after a gap (DIFF_GAP), the difficulty picker (up / down on the title screen, game_writer.GameWriter.set_difficulty),
+        then the build target picker (left / right, GameWriter.set_target)."""
         k = max(90, int(h * 0.15)) / TB.DESIGN_H                 # px per design unit
         height = round(TB.BASE_H * k)
         shapes = [('image', w - 10, 10, TB.NAME, height, 'ne')]
@@ -280,6 +297,16 @@ class Esp:
             art = TB.difficulty_art(panel_art.RUNTIME, mod['difficulty_names'], mod['difficulty_effects'], sel, flash)
             shapes.append(('image', w - 10, 10 + height + round(TB.DIFF_GAP * k), art, round(TB.DIFF_H * k), 'ne'))
         below = 10 + height + round((TB.DIFF_GAP + TB.DIFF_H) * k) + 8          # under the difficulty picker
+        if mod and mod.get('target_names'):
+            sel, now = mod['target_index'], time.monotonic()
+            if self.title_target is not None and sel != self.title_target[0]:
+                self.title_target = (sel, now)
+            elif self.title_target is None:
+                self.title_target = (sel, -1e9)
+            flash = now - self.title_target[1] < TB.FLASH_S
+            art = TB.target_art(panel_art.RUNTIME, mod['target_names'], mod['target_effects'], sel, flash)
+            shapes.append(('image', w - 10, below + round(TB.TARGET_GAP * k), art, round(TB.TARGET_H * k), 'ne'))
+            below += round((TB.TARGET_GAP + TB.TARGET_H) * k) + 8                  # under the target picker
         if mod and mod.get('safe_off'):
             shapes += self.safe_mode_shapes(mod['safe_off'], w, h, below)
             below += round(2.9 * 18 * scale(h))
@@ -346,9 +373,13 @@ class Esp:
                     read = self.scene.g.list_i32
                     per_tick = self.plans.memo('dot per tick', self.plans.build_key(ids, ctx),
                                                lambda: self.dot_per_tick(ids))
+                armor = None
+                if ids is not None:
+                    armor = self.plans.memo('vitals', self.plans.build_key(ids, ctx),
+                                            lambda: C.vitals(self.cat, ids, ctx))['armor']
                 self.crowd.sample(fr, DEC.current_run(), ctx.get('stage'), run.get('segment') or 0,
                                   self.game_clock(time.time() if now is None else now), read=read, per_tick=per_tick,
-                                  level=run.get('level'))
+                                  level=run.get('level'), hp=run.get('hp') or None, armor=armor)
             else:
                 self.crowd_flush()
         except Exception:
@@ -429,8 +460,10 @@ class Esp:
         """The player's path between stages: one 'room' run record per catacomb room entered (its interaction
         manager's class without the prefix: Shop, BanWall...; the stage and level read then), so run_report can show
         the route through the catacombs beside the levels. The room object names the visit: two shops in a row are
-        two records."""
-        if not cur or not cls or cur == self.room_logged:
+        two records. Nothing is marked written while no run file is open: after an F5 the overlay's first frames come
+        before the mod resumes the run file, and the room the reload happened in was lost (run 26: the naples shop at
+        20:04:50)."""
+        if not cur or not cls or cur == self.room_logged or runlog.current() is None:
             return
         self.room_logged = cur
         room = cls.replace('CatacombsInteractionManager_', '')
