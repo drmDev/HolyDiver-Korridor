@@ -666,7 +666,15 @@ def page_payments(acts, paid, gold, price, limit=None):
     paid: payments made (dealCount); limit: the payments the seller takes (maxDeals). Pay up to the last page you will
     ban or favor (the pages before it must be paid through), as far as the gold goes: the pages come before the shelf.
     dict(need: payments to reach every such page, afford: those the gold pays for, cost: afford x price, targets: the
-    pages (indexes) those payments show to act on, missed: the ones the gold does not reach)."""
+    pages (indexes) those payments show to act on, missed: the ones the gold does not reach). A seller with limit 1
+    shows every page for its one payment."""
+    if limit == 1:
+        # a seller that takes one payment shows every page with it (WaitThenReveal: maxDeals <= 1 uncovers them all;
+        # 2026-12-11, a 500 g seller with Haste and Hystery: one payment, both pages)
+        want = [i for i, a in enumerate(acts) if a in PAGE_ACTS] if not paid else []
+        afford = 1 if want and (gold or 0) >= (price or 0) else 0
+        return dict(need=1 if want else 0, afford=afford, cost=afford * (price or 0),
+                    targets=want if afford else [], missed=[] if afford else want)
     n = len(acts) if not limit or limit <= 0 else min(len(acts), limit)
     paid = max(0, min(int(paid or 0), n))
     want = [i for i in range(paid, n) if acts[i] in PAGE_ACTS]
@@ -746,15 +754,24 @@ def shop_tier(cat, ids, ctx, row):
 
 TOOTH_GOLD = 10                        # gold per tooth: the shop's TryOfferTeeth sells every tooth at once for teeth x 10
                                        # gold (GainGold) and takes teeth x 10 max HP (the 'sell for 300g' at 30 teeth)
+TEETH_STAGE = holy.STAGES - 2          # from this stage (from 0: stage 5 of 6) the teeth count as gold: deep in the run
+                                       # the gold buys more than their max HP is worth. 2026-12-11, stage 5: 1 die, 1,502
+                                       # gold, 30 teeth (300 g), Green Horse 1,750 on the shelf: the advice said nothing,
+                                       # the player sold the teeth and bought it. Was the last stage only.
+
+
+def deep_stage(ctx):
+    """True from TEETH_STAGE on: the last stages, where the shop spends everything the player can turn into gold."""
+    return int((ctx or {}).get('stage') or 0) >= TEETH_STAGE
 
 
 def spendable(ctx):
-    """The gold a shelf plan may spend: the purse, and on the last stage also the teeth (sold all at once, TOOTH_GOLD
-    each: they are only max HP, and past the last stage's shop no later shop needs the gold). 2026-12-11, stage 6: 4
-    dice, 2,107 gold and 30 teeth (300 gold), the shelf said done while the pool's items cost 2,250+."""
+    """The gold a shelf plan may spend: the purse, and deep in the run (deep_stage) also the teeth (sold all at once,
+    TOOTH_GOLD each: they are only max HP). 2026-12-11, stage 6: 4 dice, 2,107 gold and 30 teeth (300 gold), the shelf
+    said done while the pool's items cost 2,250+; the same at stage 5 (TEETH_STAGE)."""
     ctx = ctx or {}
     gold = ctx.get('gold', 0) or 0
-    return gold + (ctx.get('teeth', 0) or 0) * TOOTH_GOLD if last_stage(ctx) else gold
+    return gold + (ctx.get('teeth', 0) or 0) * TOOTH_GOLD if deep_stage(ctx) else gold
 
 
 def sell_teeth(ctx, cost):

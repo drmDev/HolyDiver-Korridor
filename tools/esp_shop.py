@@ -556,8 +556,11 @@ class Shop:
         pay = AD.page_payments(acts, paid, (ctx or {}).get('gold') or 0, price, limit)
         self._page_reserve = pay['cost']
         notes = []
-        shown = [i for i in range(paid) if acts[i] in AD.PAGE_ACTS]
-        if shown:                                           # shown and not acted on yet: say what to do with them
+        # the pages on show: one per payment, or all of them once a one-payment seller is paid (maxDeals 1:
+        # WaitThenReveal uncovers every page). While one is still to ban or favor, each shown page gets its word, a
+        # skip too, so none goes unmentioned ('Pages ✖ Haste · skip Hystery'); once acted on, the line goes
+        shown = [i for i in (range(len(pages)) if limit == 1 and paid else range(paid)) if acts[i] != 'done']
+        if any(acts[i] in AD.PAGE_ACTS for i in shown):
             notes.append(('Pages ' + ' · '.join('%s %s' % (mark[acts[i]], short(pages[i])) for i in shown), True))
         hidden = range(paid, min(len(pages), limit) if limit and limit > 0 else len(pages))
         if pay['afford']:
@@ -666,7 +669,7 @@ class Shop:
         todo, short = self.affordable(cur, todo, rr, self.after_pages(ctx))
         price = {r['id']: r['price'] for r in (rr or {}).get('buys') or () if r.get('currency', 'gold') == 'gold'
                  and r.get('price') is not None}
-        sell = AD.sell_teeth(ctx, sum(price.get(i, 0) for i, _ in todo))    # last stage: the teeth pay the rest
+        sell = AD.sell_teeth(ctx, sum(price.get(i, 0) for i, _ in todo))    # deep in the run: the teeth pay the rest
         # each item to buy gets the rune pick's ring where the item stands (shelf_spot, lifted SHELF_LIFT: the spot
         # is the foot of the item's table); without a spot, a word on the plaque says where it is among the shelf's
         # displays (the display itself does not sit on its item). The rings carry no words: a plaque under the tables
@@ -716,7 +719,7 @@ class Shop:
         another (logged once per shelf). A buy without a price (tests) always stays."""
         price = {r['id']: (r['price'], r.get('currency') or 'gold') for r in (rr or {}).get('buys') or ()
                  if r.get('price') is not None}
-        purse = dict(gold=AD.spendable(ctx), marks=(ctx or {}).get('marks') or 0)     # last stage: teeth too
+        purse = dict(gold=AD.spendable(ctx), marks=(ctx or {}).get('marks') or 0)     # deep in the run: teeth too
         keep, short = [], []
         for i, d in todo:
             cost, money = price.get(i, (None, None))
@@ -853,7 +856,7 @@ class Shop:
         todo: [(item id, where, ringed)] still to buy from the shelf's plan: a ringed item ('Buy 1' on the shelf) is
         not named again, only one without a ring; planned: the plan had buys at all; short: planned buys the purse no
         longer pays for (affordable): 'Shelf: not enough gold' when nothing else is left; sell: teeth to sell first
-        for the buys left (last stage, advice.spendable): 'Sell the teeth first'. Nothing to say: no plaque."""
+        for the buys left (deep in the run, advice.spendable): 'Sell the teeth first'. Nothing to say: no plaque."""
         k = scale(h)
         named = [(i, where) for i, where, ringed in todo if not ringed]
         name = ', '.join(C.title(self.core.cat.name(i)) + (where or '') for i, where in named)

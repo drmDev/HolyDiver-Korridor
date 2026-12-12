@@ -249,7 +249,7 @@ game's machine code (`docs/FORMULAS.md`), mapping where the game keeps its data 
 the item, gate and shop rating model, and the overlay's enemy markers and catacomb secret finder.
 
 This fork reworked it into a window-less overlay mod with difficulty presets, game speed control, and Holy
-build advice. See `CHANGELOG.md` for the history.
+build advice. Each GitHub release lists what changed in it.
 
 The display font is [Pirata One](https://fonts.google.com/specimen/Pirata+One) by Rodrigo Fuenzalida and Nicolas
 Massi, under the SIL Open Font License (`assets/fonts/OFL-PirataOne.txt`).

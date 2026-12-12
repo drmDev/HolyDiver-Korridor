@@ -111,7 +111,7 @@ while Damocles steers, see Gates).
 **Paying the page seller.** The page seller in a shop takes a price per page that depends on the shop (300 gold in one, 500 in another); the helper reads it from the seller. Each payment shows the next page in
 the seller's fixed order, and the ban or favor is then free. The helper already knows every page, so it tells you
 how many payments to make: as many as reach the last page you would ban or favor, paying through any pages in front
-of it ("Pages: pay 2 x 300g → ✔ Spread"). If no hidden page is worth acting on, it says "Pages: don't pay". Until the
+of it ("Pages: pay 2 x 300g → ✔ Spread"). If no hidden page is worth acting on, it says "Pages: don't pay". Some sellers take a single payment and show every page for it; there one payment is the advice, and the shown pages each get their word ("Pages ✖ Haste · skip Hystery"). Until the
 seller has dealt its pages (in a shop whose vendors come only after you turn in the seals) it says nothing about
 them: no page can be read yet. The pages come before the shelf: their gold is set aside before
 the shelf's buys are planned. Short of gold, it pays only as far as a page you would act on ("Not enough gold for
@@ -129,6 +129,10 @@ this order, while you can pay:
    Saint Louis (no stun or slow). A bust you already hold is skipped; a second Rosary is still a life. Gold.
 3. **Good gear:** a trinket or gem that adds shot damage, armor, regen, max HP or speed (in that order of
    preference) with no downside: no max HP cost, no weight, nothing it makes worse, no holy loss. Gold.
+
+In the last two stages (5 and 6) your teeth count as gold too: the shop sells them all at once for 10 gold each, and
+that deep into the run the gold buys more than the max HP they give. When a buy or a reroll's target needs them, the
+plaque says to sell the teeth first.
 
 In a shop that sells one item per visit, it recommends the best one only.
 

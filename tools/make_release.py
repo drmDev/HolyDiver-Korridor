@@ -23,7 +23,7 @@ import updater  # noqa: E402
 
 TOOLS = ['build_helper', 'game_writer', 'catalog', 'holy', 'advice', 'gamespeed', 'panel_art', 'esp', 'esp_log', 'esp_style', 'plans', 'esp_save', 'esp_scene', 'esp_level', 'esp_panel', 'esp_shop', 'esp_secrets', 'title_banner', 'live', 'memreader', 'unitynative', 'overlay', 'heapscan', 'update_data', 'gamebuild', 'gamepath', 'selfcheck', 'decisions', 'runlog', 'digest', 'spikes', 'crowd', 'boss', 'run_report', 'pool', 'runframes', 'il2cpp_code', 'dump_metadata', 'cheat_sheet',
          'extract_catalog', 'extract_text', 'player_settings', 'unity_assets', 'version', 'paths', 'updater']
-DOCS = ['README.md', 'CHANGELOG.md']
+DOCS = ['README.md']
 # config/difficulty.ini is not shipped: the title screen's picker writes the player's choice into it, so the repo copy
 # holds the developer's last pick; the mod writes the default (easy) on first launch (game_writer.load_difficulty)
 CONFIG = ['config/update.json', 'config/speed.ini']
@@ -153,22 +153,29 @@ def git_dirty():
         return ''
 
 
-def notes_for(version):
-    """The CHANGELOG.md section of this version: it becomes the release text users see before updating."""
+def git_out(args):
+    """A git command's output in the repo, '' when git or the command fails."""
     try:
-        text = open(os.path.join(ROOT, 'CHANGELOG.md'), encoding='utf-8').read()
-    except OSError:
+        return subprocess.run(['git'] + args, cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
         return ''
-    parts = text.split('\n## ')
-    for p in parts[1:]:
-        head, _, body = p.partition('\n')
-        if head.strip() == version:
-            return body.strip()
-    return ''
+
+
+def notes_for(version, log=None):
+    """The release text users see before updating: the commit messages since the previous release tag (v*; the git
+    history is the changelog), without the Co-Authored-By lines. log: the git log text (tests); else read from git."""
+    if log is None:
+        prev = git_out(['describe', '--tags', '--abbrev=0', '--match', 'v*', 'HEAD'])
+        log = git_out(['log', '--format=%B', (prev + '..HEAD') if prev else '-20'])
+    lines = [ln.rstrip() for ln in log.splitlines() if not ln.startswith('Co-Authored-By')]
+    text = '\n'.join(lines)
+    while '\n\n\n' in text:
+        text = text.replace('\n\n\n', '\n\n')
+    return text.strip() or 'Holy Diver %s' % version
 
 
 def publish(zips):
-    """GitHub release via the gh CLI: tag v<version>, the archives attached, notes from CHANGELOG.md.
+    """GitHub release via the gh CLI: tag v<version>, the archives attached, notes from the commits (notes_for).
     Needs `gh auth login` once and config/update.json -> {"repo": "owner/name"}."""
     import json
     repo = json.load(open(os.path.join(ROOT, 'config', 'update.json'), encoding='utf-8')).get('repo')
@@ -180,9 +187,6 @@ def publish(zips):
         print('Uncommitted changes: commit them first, a release must match a commit.\n' + dirty)
         sys.exit(1)
     notes = notes_for(__version__)
-    if not notes:
-        print('CHANGELOG.md: no section "## %s"' % __version__)
-        sys.exit(1)
     gh = shutil.which('gh') or r'C:\Program Files\GitHub CLI\gh.exe'
     cmd = [gh, 'release', 'create', 'v' + __version__] + list(zips) + [
         '--repo', repo, '--title', 'Holy Diver ' + __version__, '--notes', notes]
