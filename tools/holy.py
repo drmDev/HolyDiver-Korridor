@@ -417,7 +417,8 @@ def _holy_dps(cat, ids, ctx):
     inside each part (after the cap): the game types them lightning, not the hit's type, so a measured Bash/Collapse
     compares with bash + collapse minus their bolts, the measured lightning with the sum of the bolts (pool.py). gun = the main gun's damage
     per second outside fervor (Damage() x shots per
-    second), for advice.fallback when nothing helps Holy. bullet = dict(hit, reach): what each bullet of a Holy
+    second), for advice.fallback when nothing helps Holy; gun_armor = the part of it the armor's damage points deal
+    (baseDamagePerArmor), for survival.py. bullet = dict(hit, reach): what each bullet of a Holy
     Bullet shot adds and how many enemies it pierces to (the panel's evaluator view). shots = dict(on, off): the main
     gun's bullets per second in fervor and outside it."""
     ctx = ctx or {}
@@ -449,12 +450,14 @@ def _holy_dps(cat, ids, ctx):
     scar_hit = round(T['scarDamage'] * (1 + T['scarDamageMultiplier'] / 100.0) * dm) if T['scarDamage'] > 0 else 0
     scar_point = scar_hit / (SCAR_PROC * (1 + T['scarActivationMultiplier'] / 100.0))
 
+    # the damage points armor adds to Damage() (baseDamagePerArmor): survival.py's armor part of the gun
+    armor_points = round(vit['armor'] / T['baseDamagePerArmor']) if T['baseDamagePerArmor'] > 0 else 0
+
     def damage(fervors):
         """Player.Damage() with `fervors` active fervor timers (0 or 1)."""
         weight = max(0.0, T['weight'])
         base = P['baseDamage'] + T['baseDamage'] + round(weight / 10.0 * T['weightDamage'])
-        if T['baseDamagePerArmor'] > 0:
-            base += round(vit['armor'] / T['baseDamagePerArmor'])
+        base += armor_points
         return max(1, round(base * dm + gold_k * T['goldToDamage'] + holy_dmg * fervors))
 
     burst = max(0, round(T['burst']))                                  # Player.Burst
@@ -502,6 +505,7 @@ def _holy_dps(cat, ids, ctx):
                 uptime=uptime,
                 casts=casts, echo=echo, shadow=shadow,
                 gun=(damage(0) + focus + SCAR_SHOT * scar_point + side) * shots(0) * chain,
+                gun_armor=armor_points * dm * shots(0) * chain,
                 crowd=crowd, stacks=stacks, bullet=bullet, shots=dict(on=shots(1), off=shots(0)))
 
 

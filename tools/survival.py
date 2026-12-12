@@ -11,6 +11,9 @@ The measure, equal shares for defense and the damage that comes from defense (do
                                                         (docs/FORMULAS.md); hit sizes exponential with the stage's
                                                         mean (HITS): E = mean x e^(-Armor / mean)
   damage  = Holy Bash + Damocles + Revenge / Avenge + the armor part of the gun's base damage (baseDamagePerArmor)
+            Bash under the supply cap on its own, the gun's part = the armor's damage points x DamageMultiplier x
+            the shots (holy_dps gun_armor): no other damage source lowers either, so a damage option never reads
+            below zero (run 29)
   total   = defense x (1 + damage / (DMG_REF x the stage's supply))
 
 A product, so each side's share counts the same: +10% defense and +10% damage rank alike (for small changes); the
@@ -129,8 +132,9 @@ CACHE_MAX = 20000
 
 
 def score(cat, ids, ctx):
-    """dict(total, parts, raw_parts, defense, taken, hp, armor, regen, damage, ref) of `ids` at ctx's stage (see the
-    module doc). parts: {PARTS} (defense in seconds, the damage parts per second)."""
+    """dict(total, parts, raw_parts, defense, taken, hp, armor, regen, bats, healed, damage, ref, hits) of `ids` at
+    ctx's stage (see the module doc). parts: {PARTS} (defense in seconds, the damage parts per second); bats = the
+    Bloodbat heal per second, healed = the heal that counts (regen + bats, capped by what the hits take)."""
     ctx = ctx or {}
     known = holy._known(cat, ids)
     key = (tuple(sorted(known)), holy.ctx_key(ctx), ctx.get('hp') is not None, id(cat.items), len(cat.items))
@@ -153,21 +157,19 @@ def _score(cat, ids, ctx):
         regen *= 1 + T['bloodlustRegenMultiplier'] / 100.0 * holy.bloodlust_stacks(T, crowd)
     dm = 1 + T['damageMultiplier'] / 100.0
     bats = bat_heal(T, crowd, max(0, min(STAGES - 1, int(ctx.get('stage') or 0))), dm)
-    defense = (vit['hp'] + WINDOW * healed(regen + bats, hurt)) / max(hurt, 1e-6)
-    hctx = dict(ctx, target='holy')
-    dps = holy.holy_dps(cat, ids, hctx)
-    armor_gun = 0.0
-    if T['baseDamagePerArmor'] > 0 and dps['gun'] > 0:
-        from_armor = round(vit['armor'] / T['baseDamagePerArmor'])
-        base = cat.settings.get('baseDamage', 6) + T['baseDamage'] + from_armor
-        armor_gun = dps['gun'] * from_armor / base if base > 0 else 0.0
-    parts = dict(defense=defense, bash=dps['parts']['bash'], damocles=damocles_dps(T, vit['armor'], rate, size),
-                 revenge=revenge_dps(T, hurt, crowd), armor_gun=armor_gun)
+    heal = healed(regen + bats, hurt)
+    defense = (vit['hp'] + WINDOW * heal) / max(hurt, 1e-6)
+    dps = holy.holy_dps(cat, ids, dict(ctx, target='holy'))
+    # Bash under the supply cap on its own: another holy source's potential must not take Bash's share (run 29 priced
+    # Holy Collapse, Laser and Plague 'Hurts Bash'; pooled, each raises the damage dealt)
+    bash = holy.supply_cap(dps['raw_parts']['bash'], (dps.get('crowd') or {}).get('supply'))
+    parts = dict(defense=defense, bash=bash, damocles=damocles_dps(T, vit['armor'], rate, size),
+                 revenge=revenge_dps(T, hurt, crowd), armor_gun=dps.get('gun_armor', 0.0))
     damage = sum(parts[k] for k in DAMAGE_PARTS)
     ref = DMG_REF * supply_at(ctx)
     total = defense * (1.0 + damage / ref)
     return dict(total=total, parts=parts, raw_parts=dict(parts), defense=defense, taken=hurt, hp=vit['hp'],
-                armor=vit['armor'], regen=regen, bats=bats, damage=damage, ref=ref, hits=(rate, size))
+                armor=vit['armor'], regen=regen, bats=bats, healed=heal, damage=damage, ref=ref, hits=(rate, size))
 
 
 def split(cat, ids, ctx, iid):

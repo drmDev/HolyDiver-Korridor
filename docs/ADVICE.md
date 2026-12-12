@@ -203,7 +203,10 @@ of the holy question; `survival.py` answers it, and the words read '+20% surviva
   hits are small; the hits' sizes per stage come from earlier runs, and regen beyond what the hits take is wasted.
 * **The damage your defense deals:** Holy Bash (3x armor), Damocles (40% of what armor stops, struck on the biggest
   enemy), Revenge and Avenge (40% of the HP you lose, each), the armor-to-damage trinket. Damage gems, fire rate and
-  Passion add nothing.
+  Passion add nothing, and no other damage option takes anything from them: Holy Bash is counted as if it were your
+  only killer, the trinket's part as the shots its armor points add, so Holy Collapse or a Damage Gem never reads
+  'Hurts Bash' or 'Hurts Armor shots' (run 29 priced them below zero 32 times). What still reads below zero is a real
+  cost: max HP (Passion), weight that slows the gun (Pierce, Silver Bullet), armor that leaves Revenge less to return.
 * **Healing:** Bloodbat's bats bring back what they drained, Bloodbile's gem multiplies regen while bloodlust lasts;
   both count as regen, from how often enemies die near you. Bloodbat is not banned on the rune wall in Survival.
 * **Equal shares:** the two multiply, so +10% to how long you last and +10% to that damage count the same.
@@ -213,7 +216,8 @@ of the holy question; `survival.py` answers it, and the words read '+20% surviva
 * The fallback order is heal, armor, regen, max HP, then shot damage. The gem handover gives damage and fire rate
   gems first. Holy-only advice is off: no keeper runes, no Damocles steer, no Holy Bullet / Holy Fervor plan.
 * The run file keeps each held rune's share of how long you last and of the damage, apart ('Held runes by the
-  model' in the run summary).
+  model' in the run summary), and with each decision the bats' heal and the heal that counts (`bats`, `healed`:
+  regen and bats beyond what the hits take are wasted).
 * The info panel heading reads 'Survival' (with the biggest damage source: 'Survival: Damocles'), in cyan.
 
 ## Max HP has a price

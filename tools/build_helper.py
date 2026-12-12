@@ -281,6 +281,8 @@ class Mod:
                 log.debug('decision log: run %d %s', decisions.start_run(), 'resumed' if midrun else 'started')
                 runlog.start(midrun, _version(), game=_game_build(),
                              target=getattr(getattr(self, 'keys', None), 'target', None))
+                if not midrun and getattr(self, 'keys', None) is not None:
+                    self.keys.new_run()                  # a new run starts at the default speed (not the last one's)
             elif was_running and not run[1]:
                 decisions.end_run()
                 runlog.end()

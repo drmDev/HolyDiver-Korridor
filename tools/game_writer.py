@@ -432,6 +432,17 @@ class GameWriter:
             ts.set(speed)
             self.ts_written, self.ts_value = True, speed
 
+    def new_run(self):
+        """A new run starts (not an F5 inside one): the speed target goes back to `default`, as at the helper's start,
+        whatever + / - the last run ended at (and a boss auto-slow that was on, which ends with the run)."""
+        with self.speed.lock:
+            old = self.speed.speed
+            self.speed.speed = self.speed.cfg['default']
+            self.speed.saved = None
+        if old != self.speed.speed:
+            self.log('speed: new run, back to x%g (was x%g)' % (self.speed.speed, old))
+            runlog.write('speed', speed=self.speed.speed, why='new run')
+
     def step_speed(self, st):
         """The target speed (changed by + / - on the key thread, SpeedKeys) is written to Time.timeScale only while a
         level is played (play / boss). Auto-slow holds it at `slow` during a boss fight (a pause inside the fight

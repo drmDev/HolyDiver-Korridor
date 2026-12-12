@@ -145,6 +145,7 @@ class Esp:
             sv = SV.score(self.cat, ids, ctx)
             extra = dict(target='survival', survival=round(sv['total'], 4), defense=round(sv['defense'], 2),
                          armor=sv['armor'], regen=round(sv['regen'], 2), taken=round(sv['taken'], 2),
+                         bats=round(sv['bats'], 2), healed=round(sv['healed'], 2),
                          survival_parts={k: round(v, 2) for k, v in sv['parts'].items()})
         return dict(stage=(ctx.get('stage') or 0) + 1, gold=ctx.get('gold'), marks=ctx.get('marks'),
                     teeth=ctx.get('teeth') or 0, rerolls=(self.state or {}).get('rerolls'),
