@@ -172,7 +172,6 @@ SIDE_SPREAD = 66.0
 SIDE_STEP_DIV = (4.0, 6.0, 9.96, 14.24)
 HALF_TRACK = 3.75                      # half the track's width (7.5 / 2): an angled beam leaves it this far across
 LASER_LENGTH = 30                      # the laser beam's reach, assumed (crowd lane30 counts within 30)
-FIRE_TICK = 0.4375
 # Scar (OpponentBehavior.TryScar, docs/FORMULAS.md): each hit adds points to the enemy's counter while you hold Scar,
 # and every SCAR_PROC x ScarActivationMultiplier() points it takes ScarDamage(). Points per hit: a holy Bash, Cleanse
 # or Collapse hit 16, a gun bullet or laser strike 4, a side cannon's 2. The calculator counts what the holy hits and
@@ -180,7 +179,6 @@ FIRE_TICK = 0.4375
 # plague, echo and shadow hits (1-2 points) are left out.
 SCAR_PROC = 16
 SCAR_HOLY, SCAR_SHOT, SCAR_SIDE = 16, 4, 2
-PLAGUE_TICK = 0.875
 BLOOD_EFFECTS = ('bloodlustReloadSpeedMultiplier', 'bloodlustRegenMultiplier', 'bloodlustSideCannonsPairBonus',
                  'bloodbat', 'bloodbileDamage')     # Player.HasBloodEffect: any starts the stacks
 # Eye of Saint X (priestsGive2Gems_X): a priest of that gem type drops two gems (OpponentBehavior_Priest.DoubleGem).
