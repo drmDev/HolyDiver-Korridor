@@ -23,6 +23,7 @@ import crowd as CR  # noqa: E402
 import decisions as DEC  # noqa: E402
 import live as L  # noqa: E402
 import overlay as O  # noqa: E402
+import runlog  # noqa: E402
 import unitynative as U  # noqa: E402
 from esp_log import guarded, log, log_once  # noqa: E402
 from esp_style import (P_DIM, P_GOLD, P_GREEN, P_PARCH, RED, PLAQUE_SECOND, PLAQUE_TOP, scale, version_line,  # noqa: E402
@@ -77,6 +78,7 @@ class Esp:
         self.state = {}                      # the run state of this frame (live.Live.state)
         self.frame = NO_FRAME                # what it means (read_frame): the decision log records against it
         self.room_cls = None                 # the catacomb room's interaction manager class, None outside one
+        self.room_logged = None              # the room last written as a 'room' run record (log_room)
         self.crowd = CR.CrowdSampler()       # crowd.py: enemies around the player, logged per segment
         self.boss = BOSS.BossFight()         # boss.py: the boss fight, one run-file record per fight
         self.opts = dict(DEFAULT_OPTS)       # feature switches (build_helper.Mod fills them from config/overlay.json)
@@ -404,6 +406,7 @@ class Esp:
             return None, False
         cur = g.ptr(cm, 'CatacombsManager', 'currentInteractionManager')
         cls = self.room_cls = g.learn(cur) if cur else None
+        guarded('room record', lambda: self.log_room(cur, cls, ctx))
         out = []
         if self.opt('secrets'):
             out += self.secrets.secret_shapes(w, h)
@@ -421,6 +424,18 @@ class Esp:
         scanning = self.opt('treasure') and not notes and guarded('room scanning', self.secrets.room_scanning, False)
         return self.declutter(self.room_plaque(out, w, h, treasure=bool(notes), done=self.opt('panel'),
                                                scanning=scanning)), False
+
+    def log_room(self, cur, cls, ctx):
+        """The player's path between stages: one 'room' run record per catacomb room entered (its interaction
+        manager's class without the prefix: Shop, BanWall...; the stage and level read then), so run_report can show
+        the route through the catacombs beside the levels. The room object names the visit: two shops in a row are
+        two records."""
+        if not cur or not cls or cur == self.room_logged:
+            return
+        self.room_logged = cur
+        room = cls.replace('CatacombsInteractionManager_', '')
+        log.debug('catacombs: entered %s (stage %s, level %s)', room, (ctx.get('stage') or 0) + 1, ctx.get('level'))
+        runlog.write('room', room=room, stage=(ctx.get('stage') or 0) + 1, level=ctx.get('level'))
 
     @staticmethod
     def room_plaque(out, w, h, treasure=False, done=True, scanning=False):

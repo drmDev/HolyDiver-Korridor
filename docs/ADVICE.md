@@ -108,11 +108,12 @@ while Damocles steers, see Gates).
   - Lightning is never banned ("Chains holy hits").
   - A rune that costs HP but helps a little is left, because it may pay off later.
 
-**Paying the page seller.** The page seller in a shop takes 300 gold per page. Each payment shows the next page in
+**Paying the page seller.** The page seller in a shop takes a price per page that depends on the shop (300 gold in one, 500 in another); the helper reads it from the seller. Each payment shows the next page in
 the seller's fixed order, and the ban or favor is then free. The helper already knows every page, so it tells you
 how many payments to make: as many as reach the last page you would ban or favor, paying through any pages in front
-of it ("Pages: pay 2 x 300g → ✔ Spread", with "In order: skip Haste, ✔ Spread, skip Plague" under it). If no hidden
-page is worth acting on, it says "Pages: don't pay". The pages come before the shelf: their gold is set aside before
+of it ("Pages: pay 2 x 300g → ✔ Spread"). If no hidden page is worth acting on, it says "Pages: don't pay". Until the
+seller has dealt its pages (in a shop whose vendors come only after you turn in the seals) it says nothing about
+them: no page can be read yet. The pages come before the shelf: their gold is set aside before
 the shelf's buys are planned. Short of gold, it pays only as far as a page you would act on ("Not enough gold for
 ..." names the rest), never for a payment that shows only pages to skip.
 

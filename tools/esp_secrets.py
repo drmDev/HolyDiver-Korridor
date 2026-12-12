@@ -25,6 +25,7 @@ SECRET_STUD = 9                    # px at 1080p: the marker, a stud of the sigi
 ROOM_SCAN_WAIT = 4.0               # seconds after entering a room that an unknown treasure count reads 'Scanning…' (the
                                    # heap scan takes about 2 s); past it the room plaque says Done, never stuck
 PLATE_MIN = O.PLATE_MIN_SIZE
+DEAL_MAKER_CLASS = 'CatacombsDealMaker'      # scanned with the secrets: the price a shop's deal takes (Shop.deal_price)
 TREASURE_CLASS = 'CatacombsTreasureSpot'    # scanned with the secrets: counted on the plaque, ringed only while X is on
 TREASURE_HOLY = 5                           # a holy treasure: TryObtain calls Player.HasHoly, nothing to take without one
 TREASURE_RING_M = 0.7               # metres: the ring's radius around a treasure spot, so it surrounds the item, not on it
@@ -45,6 +46,7 @@ class Secrets:
         self.found = []                # [(class, color, obj)] found by a background heap scan
         self.treasures = []            # [obj] CatacombsTreasureSpot objects of the same heap scan (counted; ringed only on X)
         self.cameras = []              # the scan's cameras: the camera fallback (core.find_camera)
+        self.deal_makers = []          # the scan's CatacombsDealMaker objects: what each deal costs (Shop.deal_price)
         self.scan = None               # thread
         self.scene_key = None          # the CatacombsManager the scan was made for
         self.show_treasure = False     # X: rings around the treasure of the current catacomb room (off in every new room)
@@ -55,7 +57,7 @@ class Secrets:
 
     def forget(self):
         """Out of the catacombs: the next visit scans again."""
-        self.found, self.treasures, self.scene_key = [], [], None
+        self.found, self.treasures, self.scene_key, self.deal_makers = [], [], None, []
 
     def toggle_treasure(self):
         self.show_treasure = not self.show_treasure
@@ -74,6 +76,10 @@ class Secrets:
         and the room was entered under ROOM_SCAN_WAIT seconds ago: the room plaque says 'Scanning…', not Done
         (2026-12-11: Done, then 'Treasure' half a second later)."""
         return self.treasure_count() is None and time.time() - self._room_at < ROOM_SCAN_WAIT
+
+    def scanning(self):
+        """True while this visit's heap scan is running (its deal makers not known yet)."""
+        return self.scan is not None and self.scan.is_alive()
 
     def start_secret_scan(self):
         """One background heap scan per visit (per CatacombsManager), never two at once."""
@@ -344,7 +350,7 @@ class Secrets:
         t0 = time.time()
         try:
             g = self.core.lv.g
-            names = list(SECRET_CLASSES) + [TREASURE_CLASS, 'Camera']
+            names = list(SECRET_CLASSES) + [TREASURE_CLASS, 'Camera', DEAL_MAKER_CLASS]
             g.find_klasses_by_name(names, full_scan=True, namespaces={'Camera': 'UnityEngine'})
             t1 = time.time()
             ks = {g.klasses[n]: n for n in names if n in g.klasses}
@@ -353,6 +359,11 @@ class Secrets:
             for k, objs in res.items():
                 if ks[k] == 'Camera':
                     self.cameras = list(objs)
+                    continue
+                if ks[k] == DEAL_MAKER_CLASS:          # every room's (all are loaded at once): Shop.deal_price
+                    for o in objs:
+                        g.learn(o)
+                    self.deal_makers = list(objs)
                     continue
                 if ks[k] == TREASURE_CLASS:
                     for o in objs:

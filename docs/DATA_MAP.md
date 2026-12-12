@@ -46,6 +46,7 @@ Classes from `Assembly-CSharp` (full field list: `dump\types.txt`):
 * `LevelManager.I.currentRolledRunes`: the runes on the current gates. `LevelManager.TryRerollGate` ->
   `SegmentGate.SetupRune` -> `R.RandomItemIDsFromPool`: a reroll draws 2 fresh runes like a new gate.
 * `CatacombsManager` / `ShopOfferingDisplay.currentItem`: what is on the shop shelves now.
+* `CatacombsDealMaker.price` (int): what a shop deal costs (the vendor you click; `gem` set: the price is a gem count). The deal (`CatacombsDeal_BanPages`, `_Cups`, `_Turks`) has no link to its maker: the maker's `MakeDealEvent` (UnityEvent) has one persistent call whose target is the deal (`m_PersistentCalls` +0x18, its `m_Calls` list +0x10, `PersistentCall.m_Target` +0x10: Unity's managed layout, read live 2026-12-11; re-check on a new Unity branch). The makers are found by the catacomb heap scan (`esp_secrets`); the page seller's price is 300 in one shop, 500 in another.
 * `CatacombsInteractionManager_Shop.onlyOneChoice` (bool): the shop sells one item per visit; the shop advice plans one buy there and says Done after any buy. The name is read from the metadata; that it limits buying is from play (two nails planned, one sold), confirmed per shop in the log ('shop: one item per visit').
 
 Field offsets are read from the IL2CPP structures (Il2CppClass -> FieldInfo.offset) of the running game

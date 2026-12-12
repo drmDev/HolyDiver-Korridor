@@ -18,7 +18,7 @@ import paths  # noqa: E402
 import run_report as RR  # noqa: E402
 import spikes as SPK  # noqa: E402
 
-SCHEMA = 2                      # bump when what a digest holds changes; a digest of another schema is rebuilt
+SCHEMA = 3                      # bump when what a digest holds changes; a digest of another schema is rebuilt
 # the modules whose code decides what a digest holds (a change to any of them rebuilds every digest)
 DERIVED_FROM = ('run_report.py', 'digest.py', 'spikes.py', 'boss.py', 'crowd.py')
 TABLES = ('decisions', 'stages', 'gains', 'bosses')
@@ -73,9 +73,10 @@ def decision_rows(run):
                          gold=d.get('gold'), marks=d.get('marks'), dice=d.get('rerolls'), gems=d.get('gems'),
                          build=d.get('build'), holy_dps=d.get('holy_dps'), advised=advised,
                          reroll=(rr.get('advised') if isinstance(rr, dict) else rr),
-                         options=[dict(name=o.get('name') or o.get('id'), value=o.get('value'), why=o.get('why'))
-                                  for o in opts],
+                         options=[dict(id=o.get('id'), name=o.get('name') or o.get('id'), value=o.get('value'),
+                                       why=o.get('why'), horizon=o.get('horizon')) for o in opts],
                          why=d.get('why') or (rr.get('why') if isinstance(rr, dict) else None),
+                         either=d.get('either'), fallback=fb.get('rule') if isinstance(fb, dict) else None,
                          outcome=d.get('outcome')))
     return rows
 

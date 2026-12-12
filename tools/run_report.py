@@ -22,6 +22,7 @@ import argparse
 import json
 import os
 import re
+import statistics
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -241,13 +242,92 @@ def route(records, events):
     sets only the first level; the catacomb doors pick the rest, so two runs compare stage by stage only where their
     levels match: the level sets the enemies' arrival rate, their mix and the boss (catalog.LEVELS)."""
     runs = [e for e in events if e.get('type') == 'run' and e.get('level') is not None]
-    mode = ('Descend' if any(e.get('descending') for e in runs) else 'Play') if runs else None
     seen = {}
     for r in records:
         if 'segment' in r and r.get('level') is not None and isinstance(r.get('stage'), int):
             seen.setdefault(r['stage'] + 1, {}).setdefault(r['level'], 0)
             seen[r['stage'] + 1][r['level']] += 1
-    return mode, {st: max(c, key=c.get) for st, c in sorted(seen.items())}
+    levels = {st: max(c, key=c.get) for st, c in sorted(seen.items())}
+    return run_mode(runs, levels), levels
+
+
+SLEEP_LEVEL = C.LEVELS.index('Cluny')  # a run that starts in Cluny is the menu's Sleep (catalog.LEVELS note)
+
+
+def run_mode(runs, levels):
+    """'Descend' (SaveFile.descending: starts in Toulouse), 'Sleep' (not descending, stage 1 in Cluny) or 'Play'
+    (starts in Anagni); None before the run records carried the level (0.9053)."""
+    if not runs:
+        return None
+    if any(e.get('descending') for e in runs):
+        return 'Descend'
+    return 'Sleep' if levels.get(1) == SLEEP_LEVEL else 'Play'
+
+
+ROOM_NAMES = {'BanWall': 'Rune wall'}  # a 'room' record's class (CatacombsInteractionManager_X) as the path shows it
+
+
+def path_steps(records, events, decisions=()):
+    """The player's path through the run: [(stage from 1, level index or None, [rooms after it])]. Each room (the
+    'room' records, esp.log_room, from 0.9186) goes after the last stage that began before it; a shop is named by
+    its shop decision ('Shop (rome)')."""
+    starts = {}
+    for r in records:
+        if isinstance(r.get('stage'), int) and r.get('_t'):
+            st = r['stage'] + 1
+            starts[st] = min(starts.get(st, r['_t']), r['_t'])
+    levels = route(records, events)[1]
+    steps = {st: [] for st in sorted(set(starts) | set(levels))}
+    rooms = [e for e in events if e.get('type') == 'room' and e.get('t')]
+    shops = [d for d in decisions if d.get('kind') == 'shop' and d.get('shop') and d.get('_full')]
+    for k, e in enumerate(rooms):
+        before = [st for st, t in starts.items() if t <= e['t']]
+        st = max(before) if before else min(steps, default=e.get('stage') or 1)
+        name = ROOM_NAMES.get(e.get('room'), e.get('room') or '?')
+        if e.get('room') == 'Shop':
+            until = rooms[k + 1]['t'] if k + 1 < len(rooms) else None
+            shop = next((d['shop'] for d in shops if d['_full'] >= e['t'] and (until is None or d['_full'] < until)),
+                        None)
+            name += ' (%s)' % shop if shop else ''
+        steps.setdefault(st, []).append(name)
+    return [(st, levels.get(st), steps[st]) for st in sorted(steps)]
+
+
+def path_text(steps, events=()):
+    """'1 Anagni -> Shop (rome), Rune wall -> 2 Cluny -> ...' (ASCII: the console's code page); None without
+    'room' records (before 0.9186): the Route line already gives the levels."""
+    if not steps or not any(e.get('type') == 'room' for e in events):
+        return None
+    out = []
+    for st, lvl, rooms in steps:
+        out.append('%d %s' % (st, C.level_name(lvl) or '?'))
+        if rooms:
+            out.append(', '.join(rooms))
+    return ' -> '.join(out)
+
+
+def same_stage_rows(rows, others):
+    """Like for like: per stage of this run, the other runs at the same stage AND level (the level sets the
+    arrivals, the enemy mix and the boss; the stage the HP), never just the same stage number. rows: stage_rows of
+    this run; others: [(run number, stage_rows)]. Table lines: the other runs' medians of supply and dealt per game
+    second beside this run's."""
+    def med(xs):
+        xs = [x for x in xs if x is not None]
+        return statistics.median(xs) if xs else None
+    out = ['| stage | level | other runs here | supply/s (them / this run) | dealt/s (them / this run) | this run / '
+           'them |', '|---|---|---|---|---|---|']
+    for st, r in sorted(rows.items()):
+        lvl = r.get('level')
+        if lvl is None:
+            out.append('| %d | not read | - | - | - | - |' % st)
+            continue
+        peers = [(n, o[st]) for n, o in others if st in o and o[st].get('level') == lvl]
+        sup, dealt = med(p['supply'] for _, p in peers), med(p['dealt'] for _, p in peers)
+        ratio = '%.2f' % (r['dealt'] / dealt) if dealt and r.get('dealt') else 'n/a'
+        out.append('| %d | %s | %s | %s / %s | %s / %s | %s |' % (
+            st, C.level_name(lvl), ', '.join(str(n) for n, _ in peers) or 'none (first time here)',
+            num(sup, '%.0f'), num(r.get('supply'), '%.0f'), num(dealt, '%.0f'), num(r.get('dealt'), '%.0f'), ratio))
+    return out
 
 
 def route_text(rt):
@@ -636,23 +716,27 @@ def run_build(run):
     return gamebuild.of_run(run)
 
 
-def render_summary(run, records, events, watch=None):
-    """The review digest: a header, one table row per stage, decision counts, anomalies and the watch checks."""
+def render_summary(run, records, events, watch=None, others=None):
+    """The review digest: a header, one table row per stage, decision counts, anomalies and the watch checks.
+    others: [(run number, stage_rows)] of the other runs, for the like-for-like table (same stage and level)."""
     out = ['# Summary: ' + summary(run)]
     versions = getattr(run, 'versions', None) or []
     if versions:
         out.append('Versions: ' + ', '.join('%s at %s%s' % (v, (t or '')[11:], ' (F5)' if typ == 'resume' else '')
                                              for t, typ, v in versions) + '; game build ' + run_build(run))
     runs = [e for e in events if e.get('type') == 'run' and e.get('level') is not None]
+    rt = route(records, events)
     if runs:
-        desc = any(e.get('descending') for e in runs)
         # the level is recorded from 0.9053 on: a run begun on an older version has its first level later
         first = runs[0]
         out.append('Mode: %s (first level recorded: %s%s)' % (
-            'Descend' if desc else 'Play', C.level_name(first['level']),
+            rt[0], C.level_name(first['level']),
             ' at stage %s' % first['stage'] if first.get('stage') and first['stage'] > 1 else ''))
-    out.append('Route: %s (compare stages with other runs only where the level matches: --versus groups the boss '
-               'fights by boss, --pool the supply by stage and level)' % route_text(route(records, events)))
+    out.append('Route: %s (a stage is compared with other runs only at the same stage and level: the table below, '
+               '--versus by boss, --pool by stage and level)' % route_text(rt))
+    path = path_text(path_steps(records, events, run.decisions), events)
+    if path:
+        out.append('Path: ' + path)
     endless = getattr(run, 'endless', None)
     if endless:
         out.append('Endless mode from %s (after the run\'s last boss, the Sloth): left out %d crowd segments, %d '
@@ -670,6 +754,8 @@ def render_summary(run, records, events, watch=None):
             out.append('| %d | %s | %.0f | %s | %s | %s | %s |' % (
                 st, C.level_name(r.get('level')) or 'n/a', r['secs'], num(r['supply'], '%.0f'),
                 num(r['dealt'], '%.0f'), num(r['model'], '%.0f'), share))
+        if others is not None:
+            out += ['', '## Same stage and level in other runs (like for like)'] + same_stage_rows(rows, others)
     sources = top_sources(records, events)
     if sources:
         out += ['', '## Damage sources by stage', SOURCES_NOTE, ''] + sources
@@ -1210,18 +1296,69 @@ def default_logs():
     return [p for p in (os.path.join(base, 'debug.txt.1'), os.path.join(base, 'debug.txt')) if os.path.exists(p)]
 
 
+def option_text(o):
+    """'Holy Gem +2.98 (+<1% holy: Collapse)': an option of a decisions row, its why and, when judge 'kept' took the
+    run's share, 'over the run'."""
+    why = ', '.join(w for w in (o.get('why'), 'over the run' if o.get('horizon') == 'run' else None) if w)
+    return '%s %s%s' % (o['name'], num(o.get('value'), '%+.2f'), ' (%s)' % why if why else '')
+
+
+def decision_reason(r):
+    """Why a decision went to a free choice or the fallback: 'Under 1% for Holy; fallback: More armor', or ''."""
+    if not r.get('either'):
+        return ''
+    return r['either'] + ('; fallback: ' + r['fallback'] if r.get('fallback') else '')
+
+
+def load_catalog():
+    """The game catalog for --find (data/catalog.json), or None without game data: --find then matches names only."""
+    try:
+        return C.Catalog()
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def item_words(cat, iid):
+    """What a player may call an item besides its name: its bonuses as the game words them ('% holy cooldown') and
+    as their type split into words ('holy cooldown'), lower case."""
+    it = cat.items.get(C.norm_id(iid)) if cat is not None and iid else None
+    if not it:
+        return ''
+    words = []
+    for b in it.get('bonuses') or ():
+        t = b.get('type') or ''
+        words += [cat.text.get(t, ''), re.sub('([A-Z])', r' \1', t)]
+    return ' '.join(words).lower()
+
+
+def find_decisions(rows, text, cat=None):
+    """(the rows matching every word of `text`, the words no row has): a word matches the advised item, the reason,
+    an option's name, its why, or what its bonuses do (item_words: 'holy cooldown' finds the Holy Gem). A word no
+    row has at all ('reduction' in 'Holy Cooldown Reduction') is left out, so the player's own wording still finds
+    the gate."""
+    words = re.findall(r'\w+', (text or '').lower())
+    hay = [' '.join([str(r.get('advised') or ''), decision_reason(r)] +
+                    ['%s %s %s' % (o.get('name') or '', o.get('why') or '', item_words(cat, o.get('id')))
+                     for o in r.get('options') or []]).lower() for r in rows]
+    used = [w for w in words if any(w in h for h in hay)]
+    ignored = [w for w in words if w not in used]
+    if not used:
+        return [], ignored
+    return [r for r, h in zip(rows, hay) if all(w in h for w in used)], ignored
+
+
 def render_table(name, rows, options=False):
     """One line per row of a digest table (digest.TABLES): the fields a review reads, nothing else."""
     out = []
     for r in rows:
         if name == 'decisions':
-            opts = '; '.join('%s %s%s' % (o['name'], num(o.get('value'), '%+.2f'), ' (%s)' % o['why'] if o.get('why')
-                                          else '') for o in r.get('options') or [])
+            opts = '; '.join(option_text(o) for o in r.get('options') or [])
             ctx = ' '.join('%s=%s' % (k, r[k]) for k in ('gold', 'marks', 'dice', 'gems') if r.get(k) is not None)
-            out.append('run %s #%s %s stage %s %s | advised: %s | reroll: %s | %s | outcome: %s%s' % (
+            reason = decision_reason(r)
+            out.append('run %s #%s %s stage %s %s | advised: %s%s | reroll: %s | %s | outcome: %s%s' % (
                 r['run'], r.get('seq'), r.get('t'), r.get('stage'), r.get('kind'), r.get('advised') or '-',
-                'yes' if r.get('reroll') else 'no', ctx or '-', r.get('outcome') or 'none seen',
-                ' | options: ' + opts if options and opts else ''))
+                ' (%s)' % reason if reason else '', 'yes' if r.get('reroll') else 'no', ctx or '-',
+                r.get('outcome') or 'none seen', ' | options: ' + opts if options and opts else ''))
         elif name == 'stages':
             out.append('run %s stage %s | %.0fs | supply %s | dealt %s | model %s | level %s' % (
                 r['run'], r['stage'], r['secs'], num(r.get('supply'), '%.0f'), num(r.get('dealt'), '%.0f'),
@@ -1269,6 +1406,10 @@ def main(argv=None):
     ap.add_argument('--stage', type=int, help='with --table: only this stage (from 1)')
     ap.add_argument('--options', action='store_true', help='with --table decisions: the options and their values too')
     ap.add_argument('--kind', help='with --table decisions: only this kind (gate, rune_pick, shop, favor, ban)')
+    ap.add_argument('--last', type=int, metavar='N', help='the newest N decisions of the run (default: the latest '
+                    'run), with their options and reasons: "why did it pick X over Y?" mid-run')
+    ap.add_argument('--find', metavar='TEXT', help="the run's decisions that mention TEXT (an item's name, its why or "
+                    "what its bonuses do: 'holy cooldown' finds the Holy Gem), with their options and reasons")
     ap.add_argument('--watch', metavar='PATH', help='the watch list for --summary (default docs/WATCH.md)')
     args = ap.parse_args(argv)
     try:
@@ -1277,12 +1418,22 @@ def main(argv=None):
         pass
     watch = args.watch or os.path.join(paths.ROOT, 'docs', 'WATCH.md')
     runs_dir = args.runs or os.path.join(paths.ROOT, 'logs', 'runs')
+    pick = args.last is not None or args.find is not None      # one decision: the latest run's, options shown
+    if pick and not args.table:
+        args.table, args.options = 'decisions', True
     if args.table:
         import digest as DG
         rows = DG.tables_rows(runs_dir, args.table)
-        rows = [r for r in rows if (args.run is None or r['run'] == args.run)
+        run = args.run if args.run is not None or not pick else max((r['run'] for r in rows), default=None)
+        rows = [r for r in rows if (run is None or r['run'] == run)
                 and (args.stage is None or r.get('stage') == args.stage)
                 and (args.kind is None or r.get('kind') == args.kind)]
+        if args.find is not None and args.table == 'decisions':
+            rows, ignored = find_decisions(rows, args.find, load_catalog())
+            if ignored:
+                print('find: no decision mentions %s; left out' % ', '.join(repr(w) for w in ignored))
+        if args.last is not None:
+            rows = rows[-args.last:] if args.last > 0 else []
         sys.stdout.write('\n'.join(render_table(args.table, rows, args.options) or ['no rows']) + '\n')
         return 0
     if args.log:
@@ -1316,7 +1467,8 @@ def main(argv=None):
             return 1
         run, records, events = picked
         if args.summary:
-            sys.stdout.write(render_summary(run, records, events, watch))
+            others = [(f[0].n, stage_rows(f[1])) for f in files if f is not picked]
+            sys.stdout.write(render_summary(run, records, events, watch, others))
         elif args.spikes:
             sys.stdout.write(render_spikes(run, records, events))
         elif args.crowd:

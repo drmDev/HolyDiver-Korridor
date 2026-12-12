@@ -37,9 +37,9 @@ GATE_TEXT_LIFT = 40                 # the gate mark and its word float this many
 GATE_WORD_SIZE = 16                 # the gate's words: outlined serif lettering at 1080p (the title banner's look)
 MARK_IMP_ASSET = 'OpponentConfig_MarkImp'   # the green imp whose kill gives a mark (+HPPerMark max HP, 10 base)
 MARK_IMP_RANGE = 40.0               # a mark imp gets its marker this far ahead (you pick your lane well before)
-MARK_IMP_RING_M = 0.55             # metres: the floor ring's radius around a mark imp (x its size), a bit wider than it
-MARK_IMP_RING_LIFT = 0.05           # metres above the floor: the ring lies on it, under the imp's feet
-MARK_IMP_RING_W = (7, 4)            # px at 1080p: the ink edge and the coloured ring
+MARK_IMP_PLATE_HALF = (0.55, 0.3)  # metres: the flat plate's half width (x its size) and half depth, a bit wider than the imp
+MARK_IMP_RING_LIFT = 0.05           # metres above the floor: the plate lies on it, under the imp's feet
+MARK_IMP_PLATE_EDGE = 4             # px at 1080p: the plate's ink edge (the ink colour, drawn under the plate)
 MARK_IMP_COLOR = '#5ff3ff'          # bright cyan: nothing else in the game is (holy gold, white / red numbers, plague
                                     # green); 2026-12-11: a gold diamond over the head was lost in the holy effects
 RING_DELAY = 10.0                  # seconds into a level before the player ring appears (the camera settles)
@@ -285,24 +285,28 @@ class Level:
         return {n for n, a in assets.items() if a == MARK_IMP_ASSET} or {'MarkImp'}
 
     def mark_imp_shapes(self, fr, w, h):
-        """A bright cyan ring on the floor under each mark imp ahead (ink-edged, MARK_IMP_RING_M wide in the world,
-        so a far imp's ring is small and a near one's big): the key targets stand out in a crowd and on the green
-        levels, and the ring covers neither the imp nor the numbers over it. Where they are, nothing about how to get
-        there (the lane is the player's to choose): no path, no text, no pulse. Option 'markimps'."""
+        """A flat cyan plate lying on the floor under each mark imp ahead, like a block the imp stands on (its
+        footprint in the world: MARK_IMP_PLATE_HALF x its size, so a far imp's plate is small and a near one's big).
+        Only the top face, no ring around the feet: the key targets stand out in a crowd and on the green levels, and
+        the plate covers neither the imp nor the numbers over it. Where they are, nothing about how to get there (the
+        lane is the player's to choose): no path, no text, no pulse. Option 'markimps'."""
         if not self.core.opt('markimps'):
             return []
         names = self.core.plans.memo('mark_imp_names', id(self.core.cat), self.mark_imp_names)
         P, pz, k = self.projector(fr, w, h), fr['player'][2], scale(h)
-        ink, line = (max(2, round(v * k)) for v in MARK_IMP_RING_W)
+        edge = max(2, round(MARK_IMP_PLATE_EDGE * k))
+        half_w, half_d = MARK_IMP_PLATE_HALF
         out = []
         for e in fr['enemies']:
             if e.get('name') not in names or not pz - 0.5 <= e['pos'][2] <= pz + MARK_IMP_RANGE:
                 continue
             x, y, z = e['pos']
-            r = MARK_IMP_RING_M * (e.get('size') or 1)
-            pts = [P((x + r * math.sin(2 * math.pi * i / 24), y + MARK_IMP_RING_LIFT, z + r * math.cos(2 * math.pi * i / 24)))
-                   for i in range(25)]                      # 25 points: the last closes the ring
-            out += self.polyline(pts, O.INK, ink) + self.polyline(pts, MARK_IMP_COLOR, line)
+            size = e.get('size') or 1
+            corners = [(x + sx * half_w * size, y + MARK_IMP_RING_LIFT, z + sz * half_d * size)
+                       for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            pts = [P(c) for c in corners]
+            if all(pts):
+                out.append(('poly', [v for p in pts for v in p], MARK_IMP_COLOR, O.INK, edge, ''))
         return out
 
     def warning_shapes(self, level, cx, ty, head_y, hh):

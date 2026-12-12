@@ -344,7 +344,9 @@ def render(p):
             'yes' if r['split'] else 'no', 'yes' if r['life'] else 'no',
             '%d / %d' % (same, n) if n else 'n/a',
             '; unknown names: ' + ', '.join(sorted(r['unknown'])) if r['unknown'] else ''))
-    out += ['', '## Supply: arrived HP per game second (pooled; each run in brackets, - = under %.0f s)' % MIN_SECS,
+    out += ['', '## Supply: arrived HP per game second (pooled; each run in brackets, - = under %.0f s; by stage '
+            'number only, every level mixed: the model\'s fallback table. Like for like: by stage and level below)'
+            % MIN_SECS,
             '| stage | early (seg 0-9) | mid (10-19) | late (20+) | whole | table | enemies/s | HP each (table) |',
             '|---|---|---|---|---|---|---|---|']
     for st, row in sorted(p['supply'].items()):
@@ -373,7 +375,8 @@ def render(p):
                 '%.0f%%' % (100 * row['hp'] / row['model']) if row['hp'] and row['model'] else 'n/a',
                 _num(row['rate'], '%.2f'), _num(row['hp_each']), row['hp_model'] or 0,
                 row['secs'], ' '.join(map(str, row['runs']))))
-    out += ['', "## Today's model (re-priced over every run) / measured supply, by stage",
+    out += ['', "## Today's model (re-priced over every run) / measured supply, by stage (each run against its own "
+            "supply, the model priced at each segment's level)",
             '| stage | ' + ' | '.join('run %d' % n for n in ns) + ' | over 100% | logged model then (pooled) |',
             '|---|' + '---|' * (len(ns) + 2)]
     for st, per in sorted(p['model'].items()):
